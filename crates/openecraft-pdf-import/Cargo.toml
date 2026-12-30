@@ -13,3 +13,10 @@ openecraft-import = { path = "../openecraft-import" }
 openecraft-scan = { path = "../openecraft-scan" }
 png = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+openecraft-see = { path = "../openecraft-see" }
+
+[[example]]
+name = "compare_nets"
+test = true
