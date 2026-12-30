@@ -5,7 +5,7 @@
 //! boxes and tables are no conductors. What the drawing leaves open is reported and not joined: a
 //! wrong connection is worse than a missing one.
 
-use crate::page::{dist, round_to, Path, Point, Rgb, Segment, Text};
+use crate::page::{dist, round_to, within, Path, Point, Rect, Rgb, Segment, Text};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Ends and dots this close are the same.
@@ -166,7 +166,7 @@ impl Ends {
 /// The dots joining conductors.
 fn dot(p: &Path) -> Option<Point> {
     p.fill?;
-    let b = crate::page::bounds(p.segments.iter().flat_map(points))?;
+    let b = p.bounds()?;
     let (w, h) = (b[2] - b[0], b[3] - b[1]);
     let round = p.segments.iter().any(|s| matches!(s, Segment::Circle { .. } | Segment::Bezier(_) | Segment::Arc { .. }));
     (round && DOT.contains(&w) && (w - h).abs() <= 0.2 * w.max(h)).then(|| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0])
@@ -559,6 +559,21 @@ fn tables(pieces: &[Piece], all: &[Piece]) -> Vec<Vec<usize>> {
     out.into_iter().map(|ids| ids.into_iter().flat_map(|i| pieces[i].paths.iter().copied()).collect()).collect()
 }
 
+/// The closed rectangle a path draws with four lines.
+fn rectangle(p: &Path) -> Option<Rect> {
+    let r = p.bounds()?;
+    let [Segment::Line(a, _), Segment::Line(..), Segment::Line(..), Segment::Line(_, b)] = p.segments[..] else { return None };
+    let corner = |p: Point| (0..2).all(|k| (p[k] - r[k]).abs().min((p[k] - r[k + 2]).abs()) <= SKEW);
+    let sides = p.segments.iter().filter_map(Segment::ends);
+    (upright(&p.segments) && dist(a, b) <= TOUCH && sides.clone().all(|(a, b)| corner(a) && corner(b) && dist(a, b) > TOUCH)).then_some(r)
+}
+
+/// The line goes from one side of the rectangle to the other and ends there.
+fn divides(p: &Piece, r: Rect) -> bool {
+    let k = usize::from(!p.level);
+    (p.from - r[k]).abs() <= TOUCH && (p.to - r[k + 2]).abs() <= TOUCH && r[1 - k] + TOUCH < p.at && p.at < r[3 - k] - TOUCH
+}
+
 /// The pieces that make a closed rectangle four by four.
 fn boxes(pieces: &[Piece]) -> HashSet<usize> {
     let level: Vec<usize> = (0..pieces.len()).filter(|k| pieces[*k].level).collect();
@@ -749,7 +764,16 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     let grids = if without.is_empty() {
         tables(&st, &lines)
     } else {
-        let whole = dashed(merged(every), &round);
+        // Conductors between devices enclose areas together with their outlines, a table is divided within its frame.
+        let whole = merged(every.clone());
+        let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
+        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| divides(p, *r))).collect();
+        // Cells of a table have a whole side in common.
+        let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
+        let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
+        let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
+        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
+        let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).collect()), &round);
         tables(&plain(&whole), &whole)
     };
     for paths in grids {

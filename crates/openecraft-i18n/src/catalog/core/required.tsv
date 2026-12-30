@@ -4542,6 +4542,7 @@ not reached	nicht erreicht	non atteint	no alcanzado
 not routed: {}	nicht verlegt: {}	non routé : {}	no tendido: {}
 number of a column that cannot be read, the usual one taken	nicht lesbare Spaltennummer, die übliche genommen	numéro de colonne illisible, le numéro habituel est retenu	número de columna no legible, tomado el habitual
 number of a connection that its conductor has another one for	Verbindungsnummer, zu der ihre Ader eine andere hat	numéro d'une connexion dont le conducteur en a un autre	número de una conexión cuyo conductor tiene otro
+number of a terminal at several places in different nets, left out	Klemmennummer an mehreren Stellen in verschiedenen Netzen, weggelassen	numéro d'une borne à plusieurs endroits dans des réseaux différents, omis	número de un borne en varios lugares de redes distintas, omitido
 number of conductors not stated	Anzahl der Leiter nicht angegeben	nombre de conducteurs non indiqué	número de conductores no indicado
 object behind the end of the file, which was not saved whole	Objekt hinter dem Ende der Datei, die nicht vollständig gespeichert wurde	objet au-delà de la fin du fichier, qui n'a pas été enregistré en entier	objeto tras el final del archivo, que no se guardó completo
 object of a drawing that cannot be shown	Zeichnungsobjekt, das nicht dargestellt werden kann	objet d'un dessin qui ne peut pas être affiché	objeto de un dibujo que no se puede mostrar

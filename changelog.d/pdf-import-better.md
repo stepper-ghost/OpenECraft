@@ -1,0 +1,1 @@
+- **More of a printed schematic becomes a circuit:** the PDF import now also reads plans from printer drivers that write each line alone. It recognises devices named without a sign (`2Q1/B`), numbers of terminals, references with a row (`2.0/A`), and sheets whose title block names their number in any language, as long as the references of the sheets lead to each other.

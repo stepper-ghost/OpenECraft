@@ -84,15 +84,35 @@ struct Sheet {
 /// A connection by its page, group and index, and the net it is in.
 type Named = ((usize, usize, usize), Option<usize>);
 
+/// A terminal by its page and group, and the net it is in.
+type Numbered = (usize, usize, Option<usize>);
+
 /// Takes names away that would join connections of different nets: a project joins equal names of one device.
 fn clear_conflicts(sheets: &mut [Option<Sheet>], report: &mut Report) {
     let mut by: BTreeMap<(String, String), Vec<(Named, bool)>> = BTreeMap::new();
+    let mut numbers: BTreeMap<(String, String), Vec<Numbered>> = BTreeMap::new();
     for (p, s) in sheets.iter().enumerate().filter_map(|(p, s)| Some((p, s.as_ref()?))) {
         for (g, t) in s.tags.iter().filter(|t| s.plan.symbols[*t.0] && !t.1.tag.is_empty()) {
             let group = &s.drawing.groups[*g];
+            if !t.number.is_empty() {
+                let net = group.pins[0].wire.map(|k| s.drawing.wiring.net_of[k]);
+                numbers.entry((t.tag.clone(), t.number.clone())).or_default().push((p, *g, net));
+            }
             for (i, name) in t.names.iter().enumerate().filter(|n| !n.1.is_empty()) {
                 let net = group.pins[i].wire.map(|k| s.drawing.wiring.net_of[k]);
                 by.entry((t.tag.clone(), name.clone())).or_default().push((((p, *g, i), net), group.mark));
+            }
+        }
+    }
+    for list in numbers.into_values().filter(|l| l.len() > 1) {
+        let first = list[0];
+        if first.2.is_some() && list.iter().all(|n| (n.0, n.2) == (first.0, first.2)) {
+            continue;
+        }
+        report.add(LossKind::Ambiguous, "number of a terminal at several places in different nets, left out", list.len(), first.0);
+        for (p, g, _) in list {
+            if let Some(t) = sheets[p].as_mut().and_then(|s| s.tags.get_mut(&g)) {
+                t.number.clear();
             }
         }
     }
@@ -245,6 +265,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
     let mut drawings: Vec<Option<Drawing>> = doc.pages.iter().map(|p| (!p.scan).then(|| symbols::recognise(p))).collect();
     let kinds = kinds::decide(doc, &mut drawings);
     let joined = references::join(doc, &drawings, &kinds);
+    let unsigned = tags::unsigned(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
     let mut sheets: Vec<Option<Sheet>> = drawings.into_iter().zip(&doc.pages).zip(&kinds).map(|((d, page), kind)| {
         let mut drawing = d?;
         if *kind != Kind::Circuit {
@@ -252,7 +273,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
             drawing.interruptions.clear();
         }
         let plan = plan(&mut drawing, *kind == Kind::Circuit);
-        let tags = if *kind == Kind::Circuit { tags::read(page, &drawing) } else { tags::read_marks(page, &drawing) };
+        let tags = if *kind == Kind::Circuit { tags::read(page, &drawing, unsigned) } else { tags::read_marks(page, &drawing) };
         Some(Sheet { drawing, plan, tags })
     }).collect();
     clear_conflicts(&mut sheets, &mut report);

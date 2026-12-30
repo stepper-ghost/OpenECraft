@@ -56,9 +56,14 @@ fn place(s: &str) -> bool {
     s.split_once('.').is_some_and(|(a, b)| digits(a) && digits(b))
 }
 
+/// `2.0/A`, a sheet, a column and the letter of a row: the first two.
+pub fn before_row(s: &str) -> Option<(&str, &str)> {
+    s.trim().rsplit_once('/').filter(|(a, b)| place(a) && b.len() == 1 && b.starts_with(|c: char| c.is_ascii_uppercase()))
+}
+
 /// A reference like `/2.2` or `=S1/12.3` is in the text.
 fn refers(s: &str) -> bool {
-    s.match_indices('/').any(|(k, _)| s[k + 1..].trim_start().starts_with(|c: char| c.is_ascii_digit()))
+    before_row(s).is_some() || s.match_indices('/').any(|(k, _)| s[k + 1..].trim_start().starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// The whole text is a reference: `2.1`, `/2.1`, `=K1/2.1`.
@@ -105,8 +110,9 @@ fn placed(s: &str) -> Option<String> {
     (is_structure(head) && head.len() < a.len() && place(b)).then(|| format!("{head}/{b}"))
 }
 
+/// With a letter, or a voltage such as `+24`.
 fn lettered(s: &str) -> bool {
-    s.contains(|c: char| c.is_ascii_alphabetic())
+    s.contains(|c: char| c.is_ascii_alphabetic()) || s.trim().strip_prefix(['+', '-']).is_some_and(digits)
 }
 
 fn short(s: &str) -> bool {
@@ -315,3 +321,5 @@ fn block(p: Point, lines: &[Line], tip: Point) -> Option<Label> {
     Some(Label { target: by.get(&Part::Target).map(|s| s.to_string()).unwrap_or_default(), name: Some(name), ids: texts })
 }
 
+#[cfg(test)]
+mod tests;

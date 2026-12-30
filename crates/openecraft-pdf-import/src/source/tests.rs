@@ -33,6 +33,81 @@ impl Sheet {
     }
 }
 
+/// What a printer driver writes: each line a path of its own, conductors right after the symbols they lead to.
+impl Sheet {
+    fn sides(&mut self, a: (f64, f64), size: (f64, f64)) -> &mut Self {
+        let b = (a.0 + size.0, a.1 + size.1);
+        self.line(a, (b.0, a.1)).line((b.0, a.1), b).line(b, (a.0, b.1)).line((a.0, b.1), a)
+    }
+
+    fn circle(&mut self, c: (f64, f64), r: f64, paint: &str) -> &mut Self {
+        let k = 0.5523 * r;
+        let p = |x: f64, y: f64| format!("{:.4} {:.4} ", (c.0 + x) * MM, (HEIGHT - c.1 - y) * MM);
+        self.0 += &format!("{}m ", p(r, 0.0));
+        for [a, b, e] in [[(r, k), (k, r), (0.0, r)], [(-k, r), (-r, k), (-r, 0.0)], [(-r, -k), (-k, -r), (0.0, -r)], [(k, -r), (r, -k), (r, 0.0)]] {
+            self.0 += &format!("{}{}{}c ", p(a.0, a.1), p(b.0, b.1), p(e.0, e.1));
+        }
+        self.0 += paint;
+        self.0.push('\n');
+        self
+    }
+
+    fn dot(&mut self, c: (f64, f64)) -> &mut Self {
+        self.circle(c, 0.7, "f").circle(c, 0.7, "S")
+    }
+
+    /// An arrow to the right at the end of a conductor, with its name and reference.
+    fn goes_on(&mut self, tip: (f64, f64), name: &str, to: &str) -> &mut Self {
+        let left = tip.0 < 100.0;
+        self.line(tip, (tip.0 - 1.6, tip.1 - 0.9)).line(tip, (tip.0 - 1.6, tip.1 + 0.9));
+        self.text((if left { tip.0 + 1.0 } else { tip.0 - 6.0 }, tip.1 - 0.6), name).text((if left { tip.0 - 11.0 } else { tip.0 + 2.0 }, tip.1 + 0.8), to)
+    }
+
+    /// The conductors to a coil at `y` from above and on to the rail below it.
+    fn coil(&mut self, x: f64, y: f64, tag: &str, from: f64) -> &mut Self {
+        self.sides((x - 5.0, y - 2.5), (10.0, 5.0)).line((x, y - 5.0), (x, y - 2.5)).line((x, y + 2.5), (x, y + 5.0));
+        self.line((x, from), (x, y - 5.0)).line((x, y + 5.0), (x, RAIL)).dot((x, RAIL));
+        self.text((x - 18.0, y + 1.0), tag).text((x + 0.5, y - 3.2), "A1").text((x + 0.5, y + 4.8), "A2")
+    }
+
+    /// A number at one place of the title block, the numbers of the columns and the letters of the rows.
+    fn numbered(&mut self, sheet: usize) -> &mut Self {
+        self.text((380.0, 280.0), &sheet.to_string()).text((400.0, 280.0), "3");
+        for k in 0..10 {
+            self.text((20.0 + 42.0 * f64::from(k), 18.0), &k.to_string());
+        }
+        for (k, c) in ('A'..='H').enumerate() {
+            self.text((7.0, 41.0 + 30.0 * k as f64), &c.to_string());
+        }
+        self
+    }
+}
+
+const RAIL: f64 = 160.0;
+
+/// Two sheets joined by three signals. `back`: the sheet to which the second one refers.
+fn printed(back: usize) -> [Sheet; 2] {
+    let (mut a, mut b) = (Sheet::default(), Sheet::default());
+    a.numbered(1);
+    a.sides((79.0, 52.5), (2.0, 5.0)).line((80.0, 50.0), (80.0, 60.0)).line((80.0, 40.0), (80.0, 50.0)).line((80.0, 60.0), (80.0, 83.3)).dot((80.0, 40.0));
+    a.text((66.0, 56.0), "1F1/B").text((80.5, 51.8), "1").text((80.5, 60.5), "2");
+    a.circle((80.0, 85.0), 0.5, "S").line((80.0, 83.3), (80.0, 84.5)).line((80.0, 85.5), (80.0, 86.7));
+    a.text((70.0, 86.0), "XM1").text((81.0, 84.0), "7");
+    a.coil(80.0, 120.0, "1K1/D", 86.7);
+    a.line((140.0, 60.0), (140.0, 61.8)).line((140.0, 65.3), (140.0, 67.1)).line((140.0, 65.3), (137.6, 61.2)).line((140.0, 40.0), (140.0, 60.0)).line((140.0, 67.1), (140.0, 70.0)).dot((140.0, 40.0));
+    a.text((122.0, 65.0), "1S3/B").text((140.5, 60.5), "13").text((140.5, 69.0), "14");
+    a.coil(200.0, 120.0, "1K4/D", 40.0).dot((200.0, 40.0)).coil(240.0, 120.0, "1K5/D", 40.0).dot((240.0, 40.0));
+    a.line((80.0, 40.0), (395.0, 40.0)).line((140.0, 70.0), (395.0, 70.0)).line((80.0, RAIL), (395.0, RAIL));
+    b.numbered(2);
+    b.coil(50.0, 120.0, "2K0/D", 40.0).dot((50.0, 40.0)).coil(80.0, 120.0, "2K1/D", 40.0).coil(140.0, 120.0, "2K3/D", 70.0);
+    b.line((25.0, 40.0), (80.0, 40.0)).line((25.0, 70.0), (140.0, 70.0)).line((25.0, RAIL), (140.0, RAIL));
+    for (y, name, row) in [(40.0, "+24", 'A'), (70.0, "S1", 'B'), (RAIL, "0V", 'E')] {
+        a.goes_on((395.0, y), name, &format!("2.0/{row}"));
+        b.goes_on((25.0, y), name, &format!("{back}.9/{row}"));
+    }
+    [a, b]
+}
+
 /// A PDF file of these pages, with an attached file.
 fn file(pages: &[Sheet], attached: Option<(&str, &[u8])>) -> Vec<u8> {
     let kids: String = (0..pages.len()).map(|k| format!("{} 0 R ", 10 + 2 * k)).collect();
@@ -177,4 +252,25 @@ fn no_file_makes_it_fail() {
     }
     assert_eq!(read(&good, "").unwrap().pages[0].placements.iter().filter(|p| p.definition != "pdf.interruption").count(), 6);
     assert!(read(&good, "").unwrap().definitions.values().all(|d| d.function == Function::Main));
+}
+
+#[test]
+fn a_circuit_from_a_printer_is_one_again() {
+    let src = read(&file(&printed(1), None), "").unwrap();
+    let terminal = src.pages[0].placements.iter().find(|p| p.tag == "XM1").unwrap();
+    assert_eq!(terminal.label, "7");
+    let devices: Vec<Vec<String>> = nets(&src).into_iter().map(|n| n.into_iter().filter(|p| p != ":").collect()).collect();
+    // The fuse and the contact do not connect their ends, the terminal does.
+    assert_eq!(devices, [
+        vec!["1F1/B:1", "1K4/D:A1", "1K5/D:A1", "1S3/B:13", "2K0/D:A1", "2K1/D:A1"],
+        vec!["1F1/B:2", "1K1/D:A1", "XM1:", "XM1:"],
+        vec!["1K1/D:A2", "1K4/D:A2", "1K5/D:A2", "2K0/D:A2", "2K1/D:A2", "2K3/D:A2"],
+        vec!["1S3/B:14", "2K3/D:A1"],
+    ]);
+}
+
+#[test]
+fn sheets_are_joined_only_by_references_that_agree() {
+    let named = |back| read(&file(&printed(back), None), "").unwrap().pages.iter().flat_map(|p| &p.placements).filter(|p| p.definition == "pdf.interruption" && !p.label.is_empty()).count();
+    assert_eq!((named(1), named(5)), (6, 0));
 }
