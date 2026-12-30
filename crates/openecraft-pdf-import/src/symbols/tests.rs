@@ -52,3 +52,25 @@ fn a_conductor_ends_at_the_slanted_line_of_a_motor() {
     assert!(!meets_slant([44.0, 44.0], Dir::Down, &motor));
     assert!(!meets_slant([46.5, 46.5], Dir::Up, &motor));
 }
+
+#[test]
+fn a_slanted_line_is_looked_up_along_itself_alone() {
+    let (a, b) = ([0.0, 0.0], [400.0, 300.0]);
+    let cells = Cells::new([(a, b)].into_iter());
+    // Not the 30 000 squares of its extent.
+    assert!((200..2000).contains(&cells.by.len()), "{}", cells.by.len());
+    for k in 0..=1000 {
+        let t = f64::from(k) / 1000.0;
+        assert_eq!(cells.at([a[0] + t * b[0], a[1] + t * b[1]]).collect::<Vec<_>>(), [0]);
+    }
+    assert_eq!(cells.at([300.0, 50.0]).count(), 0);
+}
+
+#[test]
+fn a_line_of_any_length_takes_no_room() {
+    let cells = Cells::new([([0.0, 0.0], [4e7, 3e7]), ([0.0, 0.0], [1e300, 1e299]), ([5.0, 5.0], [9.0, 8.0])].into_iter());
+    assert!(cells.by.len() < 100);
+    // It is still found, at both ends and everywhere between.
+    assert_eq!(cells.at([4e7, 3e7]).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(cells.at([7.0, 6.5]).collect::<Vec<_>>(), [2, 0, 1]);
+}

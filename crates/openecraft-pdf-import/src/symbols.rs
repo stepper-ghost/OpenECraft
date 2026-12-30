@@ -1238,6 +1238,51 @@ struct Mark {
     slant: bool,
 }
 
+/// Side of the squares lines are looked up by, and the longest line entered in them.
+const SQUARE: f64 = 2.0;
+const LONGEST: f64 = 3000.0;
+
+/// Lines by the squares along them, with one more around.
+struct Cells {
+    by: HashMap<(i64, i64), Vec<usize>>,
+    /// Lines longer than any sheet: near everything.
+    long: Vec<usize>,
+}
+
+impl Cells {
+    fn new(lines: impl Iterator<Item = (Point, Point)>) -> Cells {
+        let mut out = Cells { by: HashMap::new(), long: Vec::new() };
+        for (k, (a, b)) in lines.enumerate() {
+            if dist(a, b) <= LONGEST {
+                along(a, b).for_each(|c| out.by.entry(c).or_default().push(k));
+            } else {
+                out.long.push(k);
+            }
+        }
+        out
+    }
+
+    fn at(&self, p: Point) -> impl Iterator<Item = usize> + '_ {
+        self.by.get(&(square(p[0]), square(p[1]))).into_iter().flatten().chain(&self.long).copied()
+    }
+}
+
+fn square(v: f64) -> i64 {
+    (v / SQUARE).floor() as i64
+}
+
+/// The squares along a line and those beside them.
+fn along(a: Point, b: Point) -> impl Iterator<Item = (i64, i64)> {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    (square(a[0].min(b[0])).saturating_sub(1)..=square(a[0].max(b[0])).saturating_add(1)).flat_map(move |x| {
+        // Only as high as the line is within this column and those beside it.
+        let at = |x: f64| ((x * SQUARE - a[0]) / d[0]).clamp(0.0, 1.0);
+        let (t0, t1) = if d[0].abs() < SQUARE { (0.0, 1.0) } else { (at(x as f64 - 1.0), at(x as f64 + 2.0)) };
+        let (y0, y1) = (a[1] + t0 * d[1], a[1] + t1 * d[1]);
+        (square(y0.min(y1)).saturating_sub(1)..=square(y0.max(y1)).saturating_add(1)).map(move |y| (x, y))
+    })
+}
+
 /// Decides which nets are taken over: those with at least one end where something else is, a symbol
 /// or an arrow with a reference, and that are no part of a symbol. The others stay graphics.
 fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
@@ -1259,21 +1304,8 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
         triangles.extend(triangle(p).map(|(r, tip)| (i, r, tip)));
     }
     marks.extend(w.wires.iter().enumerate().map(|(k, l)| Mark { a: l.a, b: l.b, net: Some(w.net_of[k]), slant: false }));
-    let cell = |v: f64| (v / 2.0).floor() as i64;
-    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    for (k, m) in marks.iter().enumerate() {
-        let d = [m.b[0] - m.a[0], m.b[1] - m.a[1]];
-        for x in cell(m.a[0].min(m.b[0])) - 1..=cell(m.a[0].max(m.b[0])) + 1 {
-            // Only as high as the line is within this column and those beside it.
-            let at = |x: i64| if d[0] == 0.0 { 0.0 } else { ((x as f64 * 2.0 - m.a[0]) / d[0]).clamp(0.0, 1.0) };
-            let (t0, t1) = if d[0].abs() < 2.0 { (0.0, 1.0) } else { (at(x - 1), at(x + 2)) };
-            let (y0, y1) = (m.a[1] + t0 * d[1], m.a[1] + t1 * d[1]);
-            for y in cell(y0.min(y1)) - 1..=cell(y0.max(y1)) + 1 {
-                cells.entry((x, y)).or_default().push(k);
-            }
-        }
-    }
-    let near = |p: Point| cells.get(&(cell(p[0]), cell(p[1]))).into_iter().flatten().map(|k| &marks[*k]);
+    let cells = Cells::new(marks.iter().map(|m| (m.a, m.b)));
+    let near = |p: Point| cells.at(p).map(|k| &marks[k]);
     let lines: Vec<Line> = labels::lines(&page.texts);
     // A conductor that leads away from the edge of a symbol is no part of it.
     let from_edge = |e: &End| {
