@@ -107,8 +107,9 @@ impl Import<'_> {
             } else if let Some(a) = core_id.filter(|_| !core.cable.is_empty()) {
                 (out.cable, out.core, out.core_id) = (core.cable, core.name, a.to_string());
             }
-            if !out.number.is_empty() {
-                // The number is a text of the sheet already.
+            let drawn = |id: u32| project.functions.get(id).is_some_and(|f| f.page.is_some() && f.pos.is_some());
+            if !out.number.is_empty() || core_id.is_some_and(drawn) {
+                // The number, or the core of a cable, is a text of the sheet already.
                 out.source.insert("hide_labels".into(), true.into());
             }
             let ends = [a, b].map(|e| (e.kind == EndKind::Function).then(|| terminals.get(&e.id)).flatten());

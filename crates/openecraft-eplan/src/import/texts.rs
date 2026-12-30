@@ -1,13 +1,16 @@
 //! Texts of functions and definition points: each shows a property of its object at a place of its own.
 
+use super::functions::{contact, BOXES};
 use super::symbols::{self, extent};
-use super::{Import, LAYOUT, TAG, TEXTS};
+use super::{r2, Import, LAYOUT, TAG, TEXTS};
 use crate::eod::{Prop, Value};
 use crate::graphics::{Form, Placeholder, Text};
 use crate::plc::Target;
-use crate::project::{Fields, Function, Props};
-use openecraft_core::symbols::FieldKind;
+use crate::project::{Fields, Function, Point, Props, SymbolRef};
+use openecraft_core::render::{name_width, without_structure, SMALL_SIZE};
+use openecraft_core::symbols::{Anchor, FieldKind};
 use openecraft_import::model::{self, Graphic, LossKind};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Class of a text that shows a property, and the property it is stored in.
@@ -20,6 +23,15 @@ const LAYER: u16 = 0xEBFB;
 const BELOW: u16 = 0xEC56;
 const REFERS: u16 = 0xEC57;
 const WHICH: u16 = 0xEE19;
+/// Values of `WHICH`: the name of a connection point turned beside it, and the same one horizontal.
+const TURNED: i64 = 1;
+const HORIZONTAL: i64 = 2;
+/// Of a symbol: which one of its arrangements of texts it has, 1 where it does not say; and of a text its arrangement.
+const ARRANGEMENT: u16 = 0xED98;
+const OF_ARRANGEMENT: u16 = 0xEE18;
+/// Setting that differs between projects with turned and with horizontal names of connection points, and its value in
+/// those with horizontal ones. Seen in projects with a PDF of their source; what else it means is not known.
+const CONFIGURATION: (&str, &str) = ("TrDMProject.Configuration", "2");
 /// Point of the box of a device a text is placed from; without it from where the device is placed.
 const REFERENCE: u16 = 0xEE1A;
 /// Which coordinates of a text are those of the page and not measured from the object: 1 across, 2 up, 3 both.
@@ -44,6 +56,8 @@ const PATH: f64 = 42.0;
 
 /// Properties of functions.
 const TAG_SHOWN: i64 = 20010;
+/// The name of an interruption is the same property.
+pub(super) const POINT_NAME: i64 = TAG_SHOWN;
 const PART: u16 = 20100;
 const ADDRESS: i64 = 20400;
 const SYMBOLIC: [i64; 2] = [20402, 20404];
@@ -60,8 +74,12 @@ const PART_NUMBER: u16 = 22001;
 const PICTURE: i64 = 22045;
 /// The program itself shows these: tag, terminal, cross references and address.
 const BY_PROGRAM: [i64; 8] = [20010, 20011, 20030, 20300, 20301, 20302, 20306, 20400];
-/// The cross reference to the main function of the device. The program shows it, so it never has a value here.
-const TO_MAIN: i64 = 20300;
+const FUNCTION_TEXT: i64 = 20011;
+pub(super) const TERMINAL_NUMBER: i64 = 20030;
+/// The cross references of a function to the others of its device. The program shows them, so it never has a value here.
+const CROSS_REFERENCES: i64 = 20300;
+/// Between the name of an interruption and its cross reference.
+const GAP: f64 = 1.0;
 /// These have a line also without a value: the tag of a cable, and what the program shows or this import does not know.
 const ALWAYS_A_LINE: [i64; 5] = [20005, 20183, 20215, 20301, 20919];
 /// The source does not show them though they have a value.
@@ -148,6 +166,10 @@ struct Texts<'p> {
     enlarged: f64,
 }
 
+fn has_field(d: &model::Definition, wanted: FieldKind) -> bool {
+    d.graphics.iter().any(|g| matches!(g, Graphic::Field { kind, .. } if *kind == wanted))
+}
+
 fn is_part_field(property: i64) -> bool {
     (22000..23000).contains(&property)
 }
@@ -229,6 +251,8 @@ struct Shared<'a> {
     /// The parts of a device by their place in it.
     parts: HashMap<&'a str, BTreeMap<u16, &'a str>>,
     main: HashMap<&'a str, u32>,
+    /// The functions of a device on the sheets.
+    placed: HashMap<&'a str, Vec<u32>>,
     /// The fields of a part by its number.
     fields: HashMap<String, Fields>,
     /// The signs of symbolic addresses, if the project has its own.
@@ -257,6 +281,9 @@ impl<'a> Import<'a> {
         for (id, f) in self.project.functions.iter() {
             for (place, number) in parts(self.function_props(id)) {
                 out.parts.entry(&f.tag).or_default().entry(place).or_insert(number);
+            }
+            if f.readable && !f.tag.is_empty() && f.page.is_some() && f.pos.is_some() {
+                out.placed.entry(&f.tag).or_default().push(id);
             }
             if f.readable && f.main && !f.tag.is_empty() {
                 out.main.entry(&f.tag).or_insert(id);
@@ -416,7 +443,7 @@ impl<'a> Import<'a> {
             _ => at(p),
         };
         if value.is_empty() {
-            let marks = |q: u16| self.text_props(id, property, index).and_then(|t| t.int(q));
+            let marks = |q: u16| self.text_mark(id, f, property, index, q);
             match property {
                 ADDITIONAL => {
                     value = shared.main.get(f.tag.as_str()).filter(|&&m| m != id).map(|&m| at(self.function_props(m))).unwrap_or_default();
@@ -438,12 +465,39 @@ impl<'a> Import<'a> {
         Ok(self.project.text(&value).trim().to_string())
     }
 
-    /// The text of a function that shows a property.
-    fn text_props(&self, id: u32, property: i64, index: i64) -> Option<&'a [Prop]> {
-        self.function_props(id).iter().filter(|q| q.id == SHOWN).find_map(|q| match &q.value {
-            Value::Object(CLASS, o) if o.int(0xED63) == Some(property) && o.int(0xED64).unwrap_or_default() == index => Some(o.as_slice()),
+    /// The properties the texts of a function are in: its own, or those of its symbol while none was moved.
+    pub(super) fn text_places(&self, id: u32, f: &Function) -> Cow<'a, [Prop]> {
+        self.or_of_symbol(self.function_props(id), f.symbol)
+    }
+
+    /// The texts of an interruption or of a point that defines a potential.
+    pub(super) fn point_texts(&self, letter: &str, id: u32, p: &Point) -> Cow<'a, [Prop]> {
+        let table = self.project.tables.get(if letter == "I" { "IPoint" } else { "Potential" });
+        self.or_of_symbol(table.and_then(|t| t.get(id)?.props.as_deref()).unwrap_or_default(), p.symbol)
+    }
+
+    fn or_of_symbol(&self, own: &'a [Prop], symbol: SymbolRef) -> Cow<'a, [Prop]> {
+        if own.iter().any(|q| q.id == SHOWN && matches!(q.value, Value::Object(CLASS, _))) {
+            return own.into();
+        }
+        let mut texts = self.libraries.variant(symbol).map(|v| self.libraries.props(v)).unwrap_or_default();
+        let arrangement = texts.int(ARRANGEMENT).unwrap_or(1);
+        texts.retain(|q| matches!(&q.value, Value::Object(CLASS, o) if q.id == SHOWN && o.int(OF_ARRANGEMENT).is_none_or(|a| a == arrangement)));
+        texts.into()
+    }
+
+    /// The height of the text that shows a property, as the project has it; `None` where none is printed.
+    pub(super) fn printed_height(&self, texts: &[Prop], property: i64, page: Option<u32>) -> Option<f64> {
+        let of = |q: &Prop| if let Value::Object(CLASS, o) = &q.value { (q.id == SHOWN && o.int(0xED63) == Some(property) && !self.graphics.is_hidden(o.int(LAYER))).then(|| self.placeholder(o, page).height) } else { None };
+        texts.iter().find_map(of).map(|height| r2(height * self.enlarged() * symbols::CAPITALS))
+    }
+
+    /// A mark of the text of a function that shows a property.
+    fn text_mark(&self, id: u32, f: &Function, property: i64, index: i64, mark: u16) -> Option<i64> {
+        self.text_places(id, f).iter().filter(|q| q.id == SHOWN).find_map(|q| match &q.value {
+            Value::Object(CLASS, o) if o.int(0xED63) == Some(property) && o.int(0xED64).unwrap_or_default() == index => Some(o.int(mark)),
             _ => None,
-        })
+        })?
     }
 
     /// Whether the program shows the address at this symbol.
@@ -457,11 +511,14 @@ impl<'a> Import<'a> {
     pub(super) fn texts(&mut self) {
         let shared = self.shared();
         let mut paths = Paths::new();
+        let horizontal = self.settings.get(CONFIGURATION.0).is_some_and(|v| v == CONFIGURATION.1);
+        let (shown, not_shown) = if horizontal { (HORIZONTAL, TURNED) } else { (TURNED, HORIZONTAL) };
         let mut functions: Vec<(u32, &'a Function)> = self.project.functions.iter().filter(|(_, f)| f.readable && !f.only_3d).collect();
         functions.sort_by_key(|f| f.0);
         for (id, f) in functions {
             let (Some(pos), Some(&sheet)) = (f.pos, f.page.and_then(|p| self.sheets.get(&p))) else { continue };
-            let texts = Texts::read(self.function_props(id), |p| self.placeholder(p, f.page), self.enlarged(), self.panel_scale(f.page));
+            let places = self.text_places(id, f);
+            let texts = Texts::read(&places, |p| self.placeholder(p, f.page), self.enlarged(), self.panel_scale(f.page));
             if texts.all.is_empty() {
                 continue;
             }
@@ -470,11 +527,15 @@ impl<'a> Import<'a> {
                 (n, value.unwrap_or_else(|| Ok(String::new())))
             }).collect();
             // A tag has its line where the sheet shows it, a cross reference where the main function is on another sheet.
-            let hides_tag = self.placed.get(&format!("F{id}")).is_some_and(|&(s, i)| self.out.definitions[&self.out.pages[s].placements[i].definition].show_tag == Some(false));
-            let elsewhere = shared.main.get(f.tag.as_str()).is_some_and(|&m| m != id && self.project.functions.get(m).is_some_and(|m| m.page.is_some() && m.page != f.page));
+            let placed = self.placed.get(&format!("F{id}")).copied();
+            let hides_tag = placed.is_some_and(|(s, i)| {
+                let d = &self.out.definitions[&self.out.pages[s].placements[i].definition];
+                d.show_tag == Some(false) && !has_field(d, FieldKind::Tag)
+            });
+            let references = self.references(id, f, &shared, placed);
             let lines = |n: i64| match (texts.all[&n].0.property, &values[&n]) {
                 (Some(TAG_SHOWN), Ok(v)) => usize::from(!v.is_empty() && !hides_tag),
-                (Some(TO_MAIN), _) => usize::from(elsewhere),
+                (Some(CROSS_REFERENCES), _) => references,
                 (_, Ok(v)) if !v.is_empty() => v.lines().count(),
                 (property, _) => usize::from(property.is_some_and(|p| ALWAYS_A_LINE.contains(&p))),
             };
@@ -484,13 +545,16 @@ impl<'a> Import<'a> {
                 let from = measured_from(f.frame, p.int(REFERENCE), t.property, pin);
                 on_page(p.int(ON_PAGE), t.pos, (pos.0 + from.0 + t.pos.0, pos.1 + from.1 + t.pos.1))
             };
-            let twice: HashSet<(Option<i64>, i64)> = texts.all.values().filter(|t| t.1.int(WHICH) == Some(2)).map(|t| (t.0.property, t.0.index)).collect();
+            let twice: HashSet<(Option<i64>, i64)> = texts.all.values().filter(|t| t.1.int(WHICH) == Some(shown)).map(|t| (t.0.property, t.0.index)).collect();
             let height = self.sheet_height(f.page);
+            if let Some(placed) = placed {
+                self.fields(placed, &texts, &own, &lines, height, references > 0);
+            }
             // The symbolic address and a block with it are one text.
             let mut addresses: Vec<Shown> = Vec::new();
             for (&n, (t, p)) in &texts.all {
                 let Some(property) = t.property else { continue };
-                let other = p.int(WHICH) == Some(1) && twice.contains(&(t.property, t.index));
+                let other = p.int(WHICH) == Some(not_shown) && twice.contains(&(t.property, t.index));
                 if self.graphics.is_hidden(p.int(LAYER)) || other || BY_PROGRAM.contains(&property) && (property != ADDRESS || self.shows_address(id)) {
                     continue;
                 }
@@ -518,6 +582,86 @@ impl<'a> Import<'a> {
             }
         }
         self.texts_of_points();
+        self.texts_of_interruptions();
+    }
+
+    /// The name of an interruption stands where the source has it, its cross reference after it on the same line.
+    fn texts_of_interruptions(&mut self) {
+        for (id, point) in self.project.interruptions.iter().filter(|(_, p)| p.readable) {
+            let (Some(pos), Some(&(sheet, index))) = (point.pos, self.placed.get(&format!("I{id}"))) else { continue };
+            let places = self.point_texts("I", id, point);
+            let texts = Texts::read(&places, |p| self.placeholder(p, point.page), self.enlarged(), self.panel_scale(point.page));
+            let name = texts.all.iter().find(|(_, (t, p))| t.property == Some(POINT_NAME) && !self.graphics.is_hidden(p.int(LAYER)));
+            let Some((&n, (t, _))) = name else { continue };
+            let at = texts.place(n, &|t, _| (pos.0 + t.pos.0, pos.1 + t.pos.1), &|_| 1);
+            let drawn = self.text(&Text { pos: at, text: String::new(), height: t.height, on_paper: false, angle: texts.angle(n), anchor: texts.anchor(n), color: None, bold: false, italic: false, of: None }, self.sheet_height(point.page));
+            let q = &mut self.out.pages[sheet].placements[index];
+            let (dx, dy) = (drawn.at.0 - q.at.0, drawn.at.1 - q.at.1);
+            let along = f64::from(name_width(without_structure(&q.label), drawn.size as f32)) + GAP;
+            let along = match drawn.anchor {
+                Some(Anchor::Right) => -along,
+                Some(Anchor::Center) => continue,
+                _ => along,
+            };
+            let (sin, cos) = drawn.angle.to_radians().sin_cos();
+            q.text_places.insert("label".into(), (r2(dx), r2(dy), drawn.anchor, drawn.angle));
+            // The place of this one is not that of its baseline.
+            let reference = openecraft_import::symbols::above((dx + along * cos, dy - along * sin), f64::from(SMALL_SIZE), drawn.angle);
+            q.text_places.insert("xref".into(), (r2(reference.0), r2(reference.1), drawn.anchor, drawn.angle));
+        }
+    }
+
+    /// How many lines of cross references a function shows: the main one names the other contacts of its device, unless
+    /// they are in its contact image, and a box the boxes on other sheets; the others name the main one.
+    fn references(&self, id: u32, f: &Function, shared: &Shared, placed: Option<(usize, usize)>) -> usize {
+        let is_box = |f: &Function| f.frame.is_some() && f.definition.0.is_some_and(|c| BOXES.contains(&c));
+        let coil = placed.is_some_and(|(s, i)| self.out.definitions[&self.out.pages[s].placements[i].definition].function == model::Function::Coil);
+        if !f.main {
+            let main = shared.main.get(f.tag.as_str()).filter(|&&m| m != id).and_then(|&m| self.project.functions.get(m));
+            // What belongs to a box on the same sheet does not name it.
+            return usize::from(!coil && main.is_some_and(|m| m.page.is_some() && m.pos.is_some() && (m.page != f.page || !is_box(m) && !is_box(f))));
+        }
+        let others = || shared.placed.get(f.tag.as_str()).into_iter().flatten().filter(|&&o| o != id).filter_map(|&o| self.project.functions.get(o));
+        match (coil, is_box(f)) {
+            (true, _) => 0,
+            (_, true) => others().filter(|o| is_box(o) && o.page != f.page).count(),
+            _ => others().filter(|o| contact(o.definition.0).is_some()).count(),
+        }
+    }
+
+    /// The tag, the function text, the cross references and the number of a terminal stand where the source has them.
+    fn fields(&mut self, (sheet, index): (usize, usize), texts: &Texts, own: &impl Fn(&Placeholder, &[Prop]) -> (f64, f64), lines: &impl Fn(i64) -> usize, height: f64, references: bool) {
+        let q = &self.out.pages[sheet].placements[index];
+        let d = &self.out.definitions[&q.definition];
+        let (at, terminal) = (q.at, d.function == model::Function::Terminal);
+        let has = |kind| has_field(d, kind);
+        let (tag, function_text) = (has(FieldKind::Tag), has(FieldKind::FunctionText));
+        let (mut fields, mut label): (Vec<model::Field>, _) = (Vec::new(), None);
+        for (&n, (t, p)) in &texts.all {
+            let shows = match t.property {
+                Some(TAG_SHOWN) if tag => model::Shows::Tag,
+                Some(FUNCTION_TEXT) if function_text => model::Shows::FunctionText,
+                Some(CROSS_REFERENCES) if tag && references => model::Shows::CrossReferences,
+                Some(TERMINAL_NUMBER) if terminal => model::Shows::Tag,
+                _ => continue,
+            };
+            if self.graphics.is_hidden(p.int(LAYER)) {
+                continue;
+            }
+            let pos = texts.place(n, own, lines);
+            let drawn = self.text(&Text { pos, text: String::new(), height: t.height, on_paper: false, angle: texts.angle(n), anchor: texts.anchor(n), color: None, bold: false, italic: false, of: None }, height);
+            let field = model::Field { shows, at: (r2(drawn.at.0 - at.0), r2(drawn.at.1 - at.1)), size: drawn.size, angle: drawn.angle, anchor: drawn.anchor };
+            if t.property == Some(TERMINAL_NUMBER) {
+                label = Some(field);
+            } else if !fields.iter().any(|f| f.shows == shows) {
+                fields.push(field);
+            }
+        }
+        let q = &mut self.out.pages[sheet].placements[index];
+        q.fields = fields;
+        if let Some(l) = label {
+            q.text_places.insert("label".into(), (l.at.0, l.at.1, l.anchor, l.angle));
+        }
     }
 
     /// A place for a text as the page shows it.
@@ -542,7 +686,8 @@ impl<'a> Import<'a> {
         for (id, point) in points {
             let (Some(pos), Some(&sheet)) = (point.pos, point.page.and_then(|p| self.sheets.get(&p))) else { continue };
             let props = self.project.tables.get("Potential").and_then(|t| t.get(id)?.props.as_deref()).unwrap_or_default();
-            let texts = Texts::read(props, |p| self.placeholder(p, point.page), self.enlarged(), self.panel_scale(point.page));
+            let places = self.point_texts("P", id, point);
+            let texts = Texts::read(&places, |p| self.placeholder(p, point.page), self.enlarged(), self.panel_scale(point.page));
             let fields = props.fields(TEXTS);
             let value = |t: &Placeholder| match t.property {
                 Some(SECTION) => section(&fields),

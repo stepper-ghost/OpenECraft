@@ -21,14 +21,29 @@ const NAME: i64 = 11000;
 const DESCRIPTION: i64 = 11011;
 const NEXT: i64 = 11040;
 const PREVIOUS: i64 = 11041;
+/// The number of the sheet in the project.
+const SHEET: i64 = 25020;
 const PLANT: i64 = 1140;
 const LOCATION: i64 = 1240;
+/// Part of the structure of a page: its code, its description and the code with its sign.
+const CODE: i64 = 1001;
+const CODE_DESCRIPTION: i64 = 1002;
+const SIGNED_CODE: i64 = 1003;
+/// Index of these: plant, location and kind of document.
+const PLANT_PART: i64 = 20132;
+const LOCATION_PART: i64 = 20134;
+const DOCUMENT_PART: i64 = 20136;
 /// The number of sheets of the project; of a form its name, when it was created and changed.
 const SHEETS: i64 = 10300;
+/// The name of a project is that of its file.
+const PROJECT_NAME: i64 = 10000;
+const PROJECT_FILE: &str = "10009";
 const FORM_NAME: i64 = 18000;
 const FORM_DATES: [i64; 2] = [14021, 14023];
 /// Number of a column, that of the first one and how many digits they have.
 const COLUMN_NUMBER: i64 = 19005;
+/// Letter of a row.
+const ROW_LETTER: i64 = 19006;
 const FIRST_COLUMN: u16 = 12025;
 const DIGITS: u16 = 12029;
 const DATES: [i64; 7] = [11021, 11024, 11074, 10021, 10023, 10027, 10058];
@@ -48,11 +63,12 @@ type Shown = (i64, i64, i64);
 fn placeholder(source: i64, property: i64) -> Option<String> {
     let own = match (source, property) {
         (PAGE, NAME) => "{page.name}",
-        (PAGE, NEXT) => "{page.next}",
-        (PAGE, PREVIOUS) => "{page.previous}",
+        (PAGE, NEXT) => "{page.next.short}",
+        (PAGE, PREVIOUS) => "{page.previous.short}",
         (PROJECT, 10011) => "{project.description}",
         (PROJECT, 10015) => "{company}",
         (PROJECT, SHEETS) => "{sheets}",
+        (PAGE, SHEET) => "{sheet}",
         (PAGE, p) => return VALUES.iter().find(|v| i64::from(v.0) == p).map(|v| format!("{{prop:{}}}", v.1)),
         _ => return None,
     };
@@ -70,6 +86,12 @@ pub(crate) fn date(text: &str) -> String {
         [y, m, d] => format!("{d}.{m}.{y}"),
         _ => String::new(),
     }
+}
+
+/// The name of a file without its folder and ending.
+fn file_stem(path: &str) -> &str {
+    let name = path.trim().rsplit(['\\', '/']).next().unwrap_or_default();
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
 
 fn shown(p: &Placeholder) -> Option<Shown> {
@@ -99,6 +121,23 @@ fn column(form: &Form, x: f64) -> String {
     });
     let digits = number(form, DIGITS, 1..=12).and_then(Result::ok).unwrap_or(1) as usize;
     format!("{:0digits$}", first_column(form) + i.count() as u32)
+}
+
+/// The upper edge of the first row of a frame and the heights of its rows, if it has several.
+pub(super) fn rows(form: &Form, height: f64) -> Option<(f64, Vec<f64>)> {
+    let (bottom, heights) = (form.rows.0, &form.rows.1);
+    let top = height - bottom - heights.iter().sum::<f64>();
+    ((2..=26).contains(&heights.len()) && heights.iter().all(|h| *h > 0.0) && top > -0.5).then(|| (top.max(0.0), heights.clone()))
+}
+
+/// The letter of the row a text of a frame is in, A for the first one.
+pub(super) fn row(form: &Form, height: f64, y: f64) -> Option<String> {
+    let (mut lower, heights) = rows(form, height)?;
+    let i = heights.iter().take(heights.len() - 1).take_while(|h| {
+        lower += **h;
+        height - y > lower
+    });
+    ('A'..='Z').nth(i.count()).map(String::from)
 }
 
 /// Something drawn, on a sheet.
@@ -242,7 +281,7 @@ impl<'a> Import<'a> {
     }
 
     /// The value a frame or form shows on a page; `None` where it is not known what it is.
-    fn value(&self, (source, property, index): Shown, id: u32, page: &Page, frame: Option<&Form>) -> Option<String> {
+    pub(super) fn value(&self, (source, property, index): Shown, id: u32, page: &Page, frame: Option<&Form>) -> Option<String> {
         let sheet = |step: isize| self.sheets.get(&id).and_then(|i| self.out.pages.get(i.checked_add_signed(step)?)).map(|p| p.full_name()).unwrap_or_default();
         let signed = |sign: char, name: &str| if name.is_empty() { String::new() } else { format!("{sign}{name}") };
         Some(match (source, property) {
@@ -252,6 +291,19 @@ impl<'a> Import<'a> {
             (PAGE, PREVIOUS) => sheet(-1),
             (PAGE, PLANT) => signed('=', &page.plant),
             (PAGE, LOCATION) => signed('+', &page.location),
+            (PAGE, CODE | CODE_DESCRIPTION | SIGNED_CODE) => {
+                let (sign, level, code) = match index {
+                    PLANT_PART => ('=', 1100, &page.plant),
+                    LOCATION_PART => ('+', 1200, &page.location),
+                    DOCUMENT_PART => ('&', 1500, &page.document),
+                    _ => return None,
+                };
+                match property {
+                    CODE => code.clone(),
+                    SIGNED_CODE => format!("{sign}{code}"),
+                    _ => self.project.structures.get(&(level, code.clone())).map(|s| s.description.trim().to_string()).unwrap_or_default(),
+                }
+            }
             (PAGE, _) => {
                 let entries = self.page_props(id).entries(TEXTS);
                 let text = entries.iter().find(|e| i64::from(e.0) == property && i64::from(e.1) == index).map(|e| e.2).unwrap_or_default();
@@ -261,6 +313,7 @@ impl<'a> Import<'a> {
             (PROJECT, _) => match self.project.info.get(&property.to_string()).filter(|t| !t.is_empty()) {
                 Some(text) => self.page_text(property, text),
                 None if property == SHEETS => self.project.pages.len().to_string(),
+                None if property == PROJECT_NAME => self.project.info.get(PROJECT_FILE).map(|f| file_stem(f).to_string()).unwrap_or_default(),
                 None => String::new(),
             },
             (FRAME_ITSELF, _) => {
@@ -295,11 +348,12 @@ impl<'a> Import<'a> {
     fn frame(&self, form: &Form, cut: &BTreeSet<Shown>) -> (Frame, Vec<String>) {
         let height = form.size.map_or(super::A3, |s| s.1);
         let (width, own_height) = form.size.unwrap_or_default();
-        let mut out = Frame { name: form.name.clone(), width, height: own_height, columns: Some((form.columns.0, form.columns.1.clone(), first_column(form))), ..Default::default() };
+        let mut out = Frame { name: form.name.clone(), width, height: own_height, columns: Some((form.columns.0, form.columns.1.clone(), first_column(form))), rows: rows(form, height), ..Default::default() };
         let texts = form.placeholders.iter().filter_map(|p| {
             let of = shown(p)?;
             let text = match (of.0, of.1) {
                 (COLUMN, COLUMN_NUMBER) => column(form, p.pos.0),
+                (COLUMN, ROW_LETTER) => row(form, height, p.pos.1)?,
                 _ => placeholder(of.0, of.1).filter(|_| !cut.contains(&of)).unwrap_or_else(|| format!("{{prop:import.{}}}", key(of))),
             };
             Some(Item::Text(text_at(p, text)))

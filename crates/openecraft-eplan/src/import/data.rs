@@ -64,17 +64,25 @@ impl Import<'_> {
     /// The identifiers with a description, in the order of the project.
     fn structures(&mut self) {
         let mut found: Vec<_> = self.project.structures.iter().filter(|(_, s)| !s.description.trim().is_empty()).filter_map(|((level, id), s)| Some((ASPECTS.iter().position(|a| a.0 == *level)?, id, s))).collect();
-        found.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.rank.unwrap_or(f64::MAX).total_cmp(&b.2.rank.unwrap_or(f64::MAX))));
+        found.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.rank.unwrap_or(0.0).total_cmp(&b.2.rank.unwrap_or(0.0))));
         self.out.structures = found.into_iter().map(|(aspect, id, s)| Structure { aspect: ASPECTS[aspect].1.into(), identifier: id.clone(), description: s.description.trim().into(), defined: true }).collect();
     }
 
     fn cross_references(&mut self) {
         let is_set = |name: &str| self.settings.get(&format!("EsCrossReference.{name}")).is_some_and(|v| v.trim() == "1");
         // Without a source the 1st and 2nd, 3rd and 4th interruption with the same name refer to each other.
-        let mut out = json!({ "interruptions": "Pairs" });
+        let mut out = json!({ "interruptions": "Pairs", "skip_points": true, "contact_image_place": "page_bottom" });
         for (name, field) in [("SeparatorForPage", "prefix"), ("SeparatorBetweenPageAndPath", "separator")] {
             if let Some(sign) = self.settings.get(&format!("EsCrossReference.Format.{name}")) {
                 out[field] = sign.as_str().into();
+            }
+        }
+        // The row belongs to a cross reference where the sheets with devices have some.
+        let mut with_devices = self.out.pages.iter().filter(|p| !p.placements.is_empty()).peekable();
+        if with_devices.peek().is_some() && with_devices.all(|p| self.out.frames.get(&p.frame).is_some_and(|f| f.rows.is_some())) {
+            out["row"] = true.into();
+            if let Some(sign) = self.settings.get("EsCrossReference.Format.SeparatorBetweenPathAndPos") {
+                out["row_separator"] = sign.as_str().into();
             }
         }
         if is_set("Function.ShowJustOneCrossReferencePerPlacementType") {

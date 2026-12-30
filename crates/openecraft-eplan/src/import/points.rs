@@ -2,9 +2,12 @@
 
 use super::functions::is_terminal;
 use super::symbols::{Role, Wanted};
+use super::texts::POINT_NAME;
 use super::union::Union;
 use super::{natural, Import};
 use crate::project::{EndKind, Point};
+use openecraft_core::render::without_structure;
+use openecraft_core::symbols::FieldKind;
 use openecraft_import::model::{LossKind, Node, Placement};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -42,7 +45,10 @@ impl Import<'_> {
             return None;
         }
         let (sheet, pos) = (*self.sheets.get(&p.page?)?, p.pos?);
-        let definition = self.definition(&Wanted { symbol: p.symbol, scale: self.drawn_scale(p.page), role, pins: 1, joined: None, frame: None, show_tag: None });
+        let label = self.printed_height(&self.point_texts(letter, id, p), POINT_NAME, p.page).filter(|_| role == Role::Interruption);
+        let short = !p.name.is_empty() && without_structure(&p.tag) == p.name;
+        let label = label.map(|size| (if short { FieldKind::TagName } else { FieldKind::Label }, size));
+        let definition = self.definition(&Wanted { label, dashed: false, symbol: p.symbol, scale: self.drawn_scale(p.page), role, pins: 1, joined: None, frame: None, show_tag: None, fields: None });
         Some((sheet, Placement { id: format!("{letter}{id}"), definition, at: self.on_sheet(pos, p.page), ..Default::default() }))
     }
 

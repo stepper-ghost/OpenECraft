@@ -1,19 +1,21 @@
 //! The functions of the project as symbols on its sheets.
 
-use super::symbols::{Role, Wanted};
+use super::symbols::{Role, Wanted, RECTANGLE};
+use super::texts::TERMINAL_NUMBER;
 use super::{cables::CONDUCTOR, Import, TAG, TEXTS};
 use crate::eod::{Prop, Value};
+use crate::graphics::Dash;
 use crate::plc::{Channel, Signal, Source};
 use crate::project::{Function, Props};
 use crate::symbols::has_contact_image;
-use openecraft_core::symbols::{ContactKind, PlcPoint};
+use openecraft_core::symbols::{ContactKind, FieldKind, PlcPoint};
 use openecraft_import::model::{LossKind, Placement};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Class of a box that is a part of a tag and no device.
 const STRUCTURE_BOX: u16 = 0x58;
 /// Categories of functions: boxes of devices and controllers, channels, cables, coils.
-const BOXES: [i64; 2] = [301, 1303];
+pub(super) const BOXES: [i64; 2] = [301, 1303];
 const CHANNEL: i64 = 300;
 const CABLE: i64 = 400;
 const COIL: i64 = 200;
@@ -22,9 +24,11 @@ const DRAWN_ONLY: i64 = 98;
 /// User properties: note, cross reference display and the tag.
 const NOTE: u16 = 20045;
 const XREF_DISPLAY: u16 = 20021;
+const TAG_TEXT: i64 = SHOWN_TAG[0];
+const FUNCTION_TEXT: i64 = SHOWN_TAG[1];
 const SHOWN_TAG: [i64; 2] = [20010, 20011];
 
-fn contact(category: Option<i64>) -> Option<ContactKind> {
+pub(super) fn contact(category: Option<i64>) -> Option<ContactKind> {
     match category? {
         201 => Some(ContactKind::No),
         202 => Some(ContactKind::Nc),
@@ -130,7 +134,13 @@ impl<'a> Import<'a> {
             let joined = if matches!(role, Role::Box | Role::Channel(..)) { None } else { self.definitions.joined(f) };
             let pins = self.shown_pins(id, f);
             let show_tag = (!f.tag.is_empty() && !shows(id, f)).then_some(false);
-            let definition = self.definition(&Wanted { symbol: f.symbol, scale: self.drawn_scale(f.page), role, pins, joined, frame, show_tag });
+            let printed: Vec<i64> = shown_properties(&self.text_places(id, f), &|layer| self.graphics.is_hidden(layer)).filter(|s| s.1).map(|s| s.0).collect();
+            let fields = (!self.text_places(id, f).is_empty() && !f.tag.is_empty() && role != Role::Graphic).then(|| [TAG_TEXT, FUNCTION_TEXT].map(|p| printed.contains(&p) && (p != TAG_TEXT || shows(id, f))));
+            let show_tag = if fields.is_some() { Some(false) } else { show_tag };
+            let label = self.printed_height(&self.text_places(id, f), TERMINAL_NUMBER, f.page).filter(|_| role == Role::Terminal).map(|size| (FieldKind::Label, size));
+            let outline = props.iter().find_map(|q| if let Value::Object(RECTANGLE, o) = &q.value { (q.id == 0xEA65).then_some(o) } else { None });
+            let dashed = outline.is_none_or(|o| self.graphics.style(o).dash != Dash::None);
+            let definition = self.definition(&Wanted { label, dashed, symbol: f.symbol, scale: self.drawn_scale(f.page), role, pins, joined, frame, show_tag, fields });
             let movable = self.out.definitions[&definition].replacement;
             if movable {
                 self.find(LossKind::GraphicOnly, "symbol that is not in the project or has too few connection points, drawn as a box", self.place(f));
@@ -201,7 +211,7 @@ impl<'a> Import<'a> {
         let (mut texts, mut without) = (HashSet::new(), HashSet::new());
         let mut on_sheet = HashSet::new();
         for (id, f) in self.project.functions.iter().filter(|(_, f)| f.readable && f.pos.is_some()) {
-            let shown: Vec<(i64, bool)> = shown_properties(self.function_props(id), &hidden).collect();
+            let shown: Vec<(i64, bool)> = shown_properties(&self.text_places(id, f), &hidden).collect();
             if !shown.is_empty() && !shown.iter().any(|(n, printed)| *printed && SHOWN_TAG.contains(n)) {
                 without.insert(id);
             }

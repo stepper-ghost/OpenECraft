@@ -5,6 +5,7 @@ use crate::graphics::{Dash, Item, Text};
 use crate::project::SymbolRef;
 use crate::symbols::{Shape, Variant};
 use openecraft_core::symbols::{Anchor, ContactKind, PlcChannelDef, PlcPoint};
+use openecraft_core::symbols::FieldKind;
 use openecraft_import::model::{self, Definition, Function, Graphic, LossKind, Point, Values};
 use serde_json::json;
 use std::f64::consts::TAU;
@@ -17,6 +18,9 @@ const BELOW: f64 = LINE * (1.0 - 2049.0 / 2472.0);
 const ABOVE: f64 = LINE - BELOW;
 /// Width of lines without one.
 pub(super) const WIDTH: f64 = 0.25;
+
+/// Class of a rectangle.
+pub(super) const RECTANGLE: u16 = 89;
 
 /// What a symbol stands for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +52,12 @@ pub(super) struct Wanted {
     pub joined: Option<Vec<Vec<usize>>>,
     pub frame: Option<[f64; 4]>,
     pub show_tag: Option<bool>,
+    /// Whether the source shows the tag and the function text at a place of their own.
+    pub fields: Option<[bool; 2]>,
+    /// The field with the name of a terminal or an interruption and its height.
+    pub label: Option<(FieldKind, f64)>,
+    /// Whether the outline of a box is dashed.
+    pub dashed: bool,
 }
 
 /// How far the baseline of a text is above its point, in heights of the text.
@@ -135,10 +145,11 @@ impl Import<'_> {
     }
 
     /// The drawing of a variant around its insertion point, y down.
-    fn graphics_of(&self, v: Variant, scale: f64) -> Vec<Graphic> {
+    /// That of a `boxed` device has its outline at the function, not the one of the library.
+    fn graphics_of(&self, v: Variant, scale: f64, boxed: bool) -> Vec<Graphic> {
         let down = |p: (f64, f64)| (r2(p.0), r2(-p.1));
         let mut out = Vec::new();
-        for r in self.libraries.drawing(v).0 {
+        for r in self.libraries.drawing(v).0.into_iter().filter(|r| !boxed || r.class != RECTANGLE) {
             let Some(item) = r.props.as_deref().and_then(|p| self.graphics.item(r.class, p)) else { continue };
             let (shape, style) = match item.moved((0.0, 0.0), scale) {
                 Item::Shape(shape, style) => (shape, style),
@@ -196,7 +207,7 @@ impl Import<'_> {
         if let Some((v, at)) = &drawn {
             let library = self.libraries.all[v.library].name.trim_end_matches(".sdb");
             d.name = format!("{} ({library}, variant {})", self.libraries.name(*v), wanted.symbol.variant.unwrap_or_default());
-            d.graphics = self.graphics_of(*v, wanted.scale);
+            d.graphics = self.graphics_of(*v, wanted.scale, wanted.role == Role::Box);
             d.pins = at[..n].iter().map(|p| (r2(p.0 / wanted.scale), r2(p.1 / wanted.scale))).enumerate().map(pin).collect();
             let s = wanted.symbol;
             d.source = Values::from([("eplan".into(), json!({ "library": library, "symbol": [s.library, s.symbol, s.variant] }))]);
@@ -211,8 +222,15 @@ impl Import<'_> {
             if x0 == x1 || y0 == y1 {
                 d.graphics = vec![Graphic::Path { points: vec![(x0, r2(-y0)), (x1, r2(-y1))], closed: false, filled: false, dashed: false, width: WIDTH, color: None }];
             } else {
-                d.graphics.push(Graphic::Path { points: vec![(x0, -y0), (x1, -y0), (x1, -y1), (x0, -y1)], closed: true, filled: false, dashed: true, width: WIDTH, color: None });
+                d.graphics.push(Graphic::Path { points: vec![(x0, -y0), (x1, -y0), (x1, -y1), (x0, -y1)], closed: true, filled: false, dashed: wanted.dashed, width: WIDTH, color: None });
             }
+        }
+        for (kind, _) in [FieldKind::Tag, FieldKind::FunctionText].into_iter().zip(wanted.fields.unwrap_or_default()).filter(|f| f.1) {
+            // Each placement has its own place for it.
+            d.graphics.push(Graphic::Field { kind, at: (0.0, 0.0), size: r2(2.5 * CAPITALS), angle: 0.0, anchor: None });
+        }
+        if let Some((kind, size)) = wanted.label {
+            d.graphics.push(Graphic::Field { kind, at: (1.0, -1.0), size, angle: 0.0, anchor: None });
         }
         if let Role::Channel(point, signal) = wanted.role {
             d.plc_point = point;

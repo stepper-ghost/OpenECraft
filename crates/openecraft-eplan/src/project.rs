@@ -339,6 +339,7 @@ pub struct Cable {
 /// Rank and description of a part of tags.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Structure {
+    /// None is 0 in the source, which leaves out what has its usual value.
     pub rank: Option<f64>,
     pub description: String,
 }
@@ -724,7 +725,9 @@ fn decoded(data: &[u8]) -> String {
 
 /// See [`Project::text`]; `{{…}}` marks what is not translated.
 pub fn in_language(text: &str, language: Option<&str>) -> String {
-    let parts: Vec<(&str, &str)> = text.split(';').filter_map(|p| p.split_once('@')).collect();
+    // An address like `name@company.com` is no text in a language.
+    let is_language = |l: &str| l == "??_??" || matches!(l.as_bytes(), [a, b, b'_', c, d] if [a, b, c, d].iter().all(|c| c.is_ascii_alphabetic()));
+    let parts: Vec<(&str, &str)> = text.split(';').filter_map(|p| p.split_once('@')).filter(|p| is_language(p.0)).collect();
     let of = |l: &str| parts.iter().find(|p| p.0 == l).map(|p| p.1);
     let shown = language.and_then(|l| parts.iter().find(|p| p.0 == l && !p.1.trim().is_empty()).map(|p| p.1));
     let text = shown.or_else(|| of("de_DE")).or(parts.first().map(|p| p.1)).unwrap_or(text);

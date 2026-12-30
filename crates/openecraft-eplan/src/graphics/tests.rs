@@ -152,3 +152,8 @@ fn a_name_on_the_layout_of_a_panel_keeps_its_height_on_a_page_with_a_scale() {
     let heights: Vec<f64> = page.items.into_iter().filter_map(|i| if let Item::Text(t) = i.moved((0.0, 0.0), 10.0) { Some(t.height) } else { None }).collect();
     assert_eq!(heights, [0.25, 2.5, 2.5, 0.25]);
 }
+
+#[test]
+fn an_address_is_no_text_in_a_language() {
+    assert_eq!(shown("a.name@company.com", None), "a.name@company.com");
+}

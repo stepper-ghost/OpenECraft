@@ -310,3 +310,56 @@ fn boxes_for_missing_symbols_do_not_touch_others() {
     let (out, _) = openecraft_import::output::project(&source).unwrap();
     assert_eq!(openecraft_core::netlist::Netlist::build(&out, true).nets.iter().filter(|n| n.pins.iter().any(|p| p.sym == 0) && n.pins.iter().any(|p| p.sym == 1)).count(), 0);
 }
+
+#[test]
+fn a_tag_stands_where_the_source_has_it() {
+    let mut table = Table::default();
+    let texts = vec![prop(TEXTS, Value::List(vec![(20011, 0, "Pump".into())])), shown(1, 20010, None, (-10.0, 5.0)), shown(2, 20011, None, (-10.0, 1.0))];
+    table.add(Record { id: 1, class: 17, props: Some(texts) });
+    let project = Project { pages: pages(&[""]), functions: [(1, device("-M1", &["1"]))].into_iter().collect(), tables: [("Function", table)].into(), ..Default::default() };
+    let out = imported(&project);
+    let q = &out.pages[0].placements[0];
+    let tag = q.fields.iter().find(|f| f.shows == openecraft_import::model::Shows::Tag).unwrap();
+    assert_eq!(tag.at.0, -10.0);
+    assert!(tag.at.1 < -4.0 && tag.size > 0.0, "{tag:?}");
+    // The program draws the tag itself: it is no text of the sheet too.
+    assert!(out.pages[0].texts.iter().all(|t| t.text != "-M1"));
+}
+
+#[test]
+fn a_page_shows_the_codes_of_its_structure() {
+    let mut project = Project { pages: pages(&["A1"]), ..Default::default() };
+    project.info.insert("10009".into(), r"C:\Data\Gate 1.2.elk".into());
+    project.structures.insert((1100, "A1".into()), crate::project::Structure { rank: None, description: "Gate".into() });
+    let files = Files::default();
+    let (definitions, libraries) = (Definitions::read(&files, ""), Libraries::read(&files, ""));
+    let graphics = Graphics::read(&files, "", Some(&libraries), None, "");
+    let import = Import::new(&project, &definitions, &libraries, &graphics, BTreeMap::new());
+    let page = project.pages.get(1).unwrap();
+    let value = |source, property, part| import.value((source, property, part), 1, page, None);
+    let text = |t: &str| Some(t.to_string());
+    assert_eq!([1001, 1002, 1003].map(|n| value(4, n, 20132)), [text("A1"), text("Gate"), text("=A1")]);
+    // A part the page has no code of keeps its sign; what another part is, is not known.
+    assert_eq!((value(4, 1003, 20134), value(4, 1003, 20131)), (text("+"), None));
+    assert_eq!(value(14, 10000, 0), text("Gate 1.2"));
+}
+
+/// The source leaves out the rank 0.
+#[test]
+fn pages_of_a_part_without_a_rank_come_first() {
+    let mut project = Project { pages: pages(&["PC", "CC"]), ..Default::default() };
+    project.pages = project.pages.iter().map(|(id, p)| (id, Page { levels: [p.plant.clone(), String::new(), String::new(), String::new()], ..p.clone() })).collect();
+    for (id, rank) in [("PC", Some(1.0)), ("CC", None)] {
+        project.structures.insert((1100, id.into()), crate::project::Structure { rank, description: String::new() });
+    }
+    assert_eq!(imported(&project).pages.iter().map(|p| p.function.as_str()).collect::<Vec<_>>(), ["CC", "PC"]);
+}
+
+#[test]
+fn the_rows_of_a_frame_have_letters() {
+    let form = crate::graphics::Form { rows: (17.0, vec![40.0; 7]), ..Default::default() };
+    assert_eq!(super::drawing::rows(&form, 297.0), Some((0.0, vec![40.0; 7])));
+    assert_eq!([275.0, 235.0, 35.0].map(|y| super::drawing::row(&form, 297.0, y).unwrap()), ["A", "B", "G"]);
+    let single = crate::graphics::Form { rows: (17.0, vec![280.0]), ..Default::default() };
+    assert_eq!((super::drawing::rows(&single, 297.0), super::drawing::row(&single, 297.0, 100.0)), (None, None));
+}

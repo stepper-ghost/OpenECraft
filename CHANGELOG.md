@@ -5,6 +5,10 @@ its GitHub release ([docs/releasing.md](docs/releasing.md)).
 
 ## [0.1.9] - unreleased
 
+- **EPLAN projects look like their source:** tags, function texts, cross references, terminal numbers and the names of interruption points stand where the source has them, also those that come from the symbol. Boxes are solid or dashed as in the source, cross references name the column and, where the frame has rows, the row of its plot frame, contact images are at the bottom of the page, and the title block shows the structure, the sheet number and the project name. The pages are in the order of the source. Connections do not change.
+- **Main functions without their connection points:** *Main functions do not list the I/O points and connection points of their device* in the cross reference settings (`skip_points` of `set_cross_references`) keeps the list of a device box short.
+- **Short names of the neighbouring pages:** the placeholders `{page.previous.short}` and `{page.next.short}` name only the part of the structure that differs from the page (`3`, `=A2/1`).
+
 ## [0.1.8] - 2026-12-27
 
 - **File dialogs:** the dialogs that open or save a file or choose a folder belong to the window of the program and stay in front of it. Before, a click beside such a dialog could send it behind the window, and OpenECraft looked frozen (#2101).

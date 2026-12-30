@@ -237,7 +237,7 @@ impl<'a> Import<'a> {
             if value.is_empty() {
                 return (f64::NEG_INFINITY, Vec::new());
             }
-            let stated = self.project.structures.get(&(level, value.to_string())).and_then(|s| s.rank);
+            let stated = self.project.structures.get(&(level, value.to_string())).map(|s| s.rank.unwrap_or(0.0));
             (stated.unwrap_or(f64::INFINITY), natural(value))
         };
         let mut pages: Vec<(Vec<Rank>, u32, &Page)> = self.project.pages.iter().map(|(id, p)| {

@@ -127,6 +127,7 @@ pub struct Drawing {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placeholder {
     pub property: Option<i64>,
+    /// The index of the property, or the part of the structure it is about.
     pub index: i64,
     /// What has the property: 4 the page, 14 the project, 21 the frame, 53 a column.
     pub source: Option<i64>,
@@ -150,6 +151,8 @@ pub struct Form {
     pub size: Option<(f64, f64)>,
     /// Where the first column of a frame begins, and the widths of the columns.
     pub columns: (f64, Vec<f64>),
+    /// The lower edge of the lowest row of a frame, and the heights of the rows from the top.
+    pub rows: (f64, Vec<f64>),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -158,6 +161,7 @@ struct Layer {
     text: Option<(f64, i64)>,
     color: Option<i64>,
     width: Option<f64>,
+    dash: Option<i64>,
 }
 
 pub struct Graphics<'a> {
@@ -285,9 +289,9 @@ impl<'a> Graphics<'a> {
         }
     }
 
-    fn style(&self, p: &[Prop]) -> Style {
+    pub(crate) fn style(&self, p: &[Prop]) -> Style {
         let layer = p.int(0xEBFB);
-        let dash = match p.int(0xEBFC) {
+        let dash = match p.int(0xEBFC).or_else(|| self.layers.get(&layer)?.dash) {
             None | Some(0) => Dash::None,
             Some(3) => Dash::DashDotted,
             Some(_) => Dash::Dashed,
@@ -316,7 +320,7 @@ impl<'a> Graphics<'a> {
             }
             _ => symbols::shape(class, p)?,
         };
-        let filled = matches!(shape, Shape::Path(_, true)) && p.int(0xEBF4).unwrap_or_default() & 64 != 0;
+        let filled = matches!(shape, Shape::Path(_, true)) && (p.int(0xEBF4).unwrap_or_default() & 64 != 0 || class == 34 && p.int(symbols::FILLED) == Some(1));
         Some(Item::Shape(shape, Style { filled: filled && class != 32, ..self.style(p) }))
     }
 
@@ -476,7 +480,9 @@ impl<'a> Graphics<'a> {
         let stated = object(p, 0xEA65).and_then(|o| point(o, 0xF0D4)).filter(|s| s.0 > 0.0 && s.1 > 0.0);
         let largest = edges.into_iter().filter(|e| e.0 > 50.0 && e.1 > 50.0).fold(None, |best: Option<(f64, f64)>, e| best.filter(|b| b.0 * b.1 >= e.0 * e.1).or(Some(e)));
         form.size = stated.or(largest);
-        let widths = p.iter().find_map(|q| if let Value::Numbers(21509, l) = &q.value { Some(l.clone()) } else { None }).filter(|l| !l.is_empty());
+        let list = |kind: u32| p.iter().find_map(|q| if let Value::Numbers(k, l) = &q.value { Some(l.clone()).filter(|_| *k == kind) } else { None }).filter(|l| !l.is_empty());
+        let widths = list(21509);
+        form.rows = (point(p, 0xEB67).map_or(0.0, |o| o.1), list(15366).unwrap_or_default());
         let single = || p.iter().filter(|q| q.id == 0xEB65).filter_map(|q| if let Value::Float(w) = q.value { Some(w) } else { None }).collect();
         form.columns = (point(p, 0xEB67).map_or(0.0, |o| o.0), widths.unwrap_or_else(single));
         Some(form)
@@ -495,7 +501,7 @@ impl<'a> Graphics<'a> {
         let format = object(p, 0xEC59).unwrap_or_default();
         Placeholder {
             property: p.int(0xED63),
-            index: p.int(0xED64).unwrap_or_default(),
+            index: p.int(0xED64).or(p.int(0xED65)).unwrap_or_default(),
             source: p.int(0xEE17),
             pos: point(p, 0xEC55).unwrap_or_default(),
             height,
@@ -540,6 +546,7 @@ fn layers(table: &Table) -> HashMap<Option<i64>, Layer> {
         let format = object(p, 0xEFF8).unwrap_or(p);
         layer.text = Some((format.float(0xEE21).filter(|h| *h != 0.0).unwrap_or(TEXT.0), format.int(0xEE26).filter(|a| *a != 0).unwrap_or(TEXT.1)));
         layer.color = p.int(0xEFF4);
+        layer.dash = p.int(0xEFF3);
         layer.width = p.float(0xEFF5).or(layer.width);
     }
     out

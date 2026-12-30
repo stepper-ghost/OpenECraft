@@ -51,6 +51,8 @@ const KINDS: [(u16, Kind); 35] = [
 const FIRST: [&str; 4] = ["special.sdb", "iec_symbol.sdb", "iec_single_symbol.sdb", "graphics.sdb"];
 /// Classes of the objects a drawing belongs to.
 const SYMBOL: u16 = 20;
+/// Mark of a filled polygon.
+pub(crate) const FILLED: u16 = 0xECCF;
 const VARIANT: u16 = 45;
 const POINT: u16 = 48;
 /// Direction of a connection point without one: down.
@@ -167,7 +169,7 @@ impl<'a> Libraries<'a> {
         has_contact_image(&self.props(v))
     }
 
-    fn props(&self, v: Variant) -> Vec<Prop> {
+    pub(crate) fn props(&self, v: Variant) -> Vec<Prop> {
         self.all[v.library].variants.get(&v.id).and_then(|s| self.reader.props("Variant.eod", s)).unwrap_or_default()
     }
 
@@ -297,7 +299,9 @@ pub fn shape(class: u16, p: &[Prop]) -> Option<Shape> {
         32 => arc(p),
         34 | 44 => {
             let points = p.iter().filter(|q| q.id == 0xECCD).filter_map(|q| if let Value::Point(x, y) = q.value { Some((x, y)) } else { None });
-            path(points.collect(), class == 44)
+            // A filled one is closed.
+            let closed = p.int(FILLED) == Some(1);
+            path(points.collect(), class == 44).map(|s| if let Shape::Path(points, false) = s { let closed = closed && points.len() > 2; Shape::Path(points, closed) } else { s })
         }
         89 | 128 => {
             let (a, b) = (point(p, 0xF0D3)?, point(p, 0xF0D4)?);
