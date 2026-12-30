@@ -1,5 +1,5 @@
 use super::*;
-use openecraft_import::model::{Definition, Page, Pin, Placement, Wire};
+use openecraft_import::model::{Connection, Definition, Page, Pin, Placement, Wire};
 
 /// Devices of two points above each other at these places, and wires.
 fn plan(devices: &[(&str, f64, f64)], wires: &[&[Point]], scale: f64, offset: Point) -> Source {
@@ -72,7 +72,31 @@ fn another_drawing_is_not_compared() {
     got.pages.push(Page { name: "2".into(), ..Page::default() });
     let r = compare(&solution, &got).unwrap();
     assert!(r.pages[0].count.is_some() && r.pages[1].count.is_none());
-    assert!(compare(&solution, &plan(&DEVICES, &RAIL, 1.0, (0.0, 0.0))).is_err());
+    // A print without a line of the solution.
+    assert!(compare(&solution, &plan(&DEVICES, &[], 1.0, (0.0, 0.0))).is_err());
+}
+
+#[test]
+fn a_print_may_have_another_order_and_leave_pages_out() {
+    let more: &[Point] = &[(75.0, 100.0), (150.0, 100.0)];
+    let (first, second) = (plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0)), plan(&DEVICES[..3], &wires(&[more]), 1.0, (0.0, 0.0)));
+    let (mut solution, mut got) = (first.clone(), second.clone());
+    solution.pages.extend(second.pages.clone());
+    got.pages.extend(first.pages.clone());
+    let count = |s: &Source, g: &Source| compare(s, g).unwrap().pages.iter().map(|p| p.count).collect::<Vec<_>>();
+    assert_eq!(count(&solution, &got), [Some(Count { right: 3, missing: 0, wrong: 0 }), Some(Count { right: 2, missing: 0, wrong: 0 })]);
+    assert_eq!(count(&solution, &first), [Some(Count { right: 3, missing: 0, wrong: 0 }), None]);
+}
+
+#[test]
+fn a_table_of_connections_is_laid_on_the_print_by_its_points() {
+    let mut solution = plan(&DEVICES, &[], 1.0, (0.0, 0.0));
+    let end = |id: usize, pin: usize| (format!("d{id}"), pin);
+    solution.connections = [(end(0, 0), end(1, 0)), (end(1, 0), end(2, 0)), (end(0, 1), end(3, 0))].into_iter().map(|(a, b)| Connection { a, b, ..Connection::default() }).collect();
+    let open: [&[Point]; 2] = [&[(60.0, 50.0), (60.0, 80.0)], &[(110.0, 50.0), (110.0, 80.0)]];
+    let r = compare(&solution, &plan(&DEVICES, &wires(&[BELOW, open[0], open[1]]), 0.7, (3.0, -2.0))).unwrap();
+    assert!((r.fit.scale - 0.7).abs() < 0.002, "{:?}", r.fit);
+    assert_eq!((r.sheets, r.found), (Count { right: 3, missing: 0, wrong: 0 }, 8));
 }
 
 #[test]

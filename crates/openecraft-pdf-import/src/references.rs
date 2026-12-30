@@ -5,7 +5,7 @@
 //! directions. Links of the file must not say otherwise. All other ends stay without a name.
 
 use crate::kinds::Kind;
-use crate::labels::before_row;
+use crate::labels::{before_row, is_voltage};
 use crate::page::{holds, Document, Link, Page, Point, Text};
 use crate::symbols::{Drawing, Interruption};
 use crate::wires::Union;
@@ -18,6 +18,8 @@ const DEEP_HEAD: f64 = 25.0;
 const NUMBER_RIGHT: f64 = 25.0;
 const NUMBER_ROW: f64 = 1.5;
 const COLUMNS: usize = 4;
+/// How far the value of a cell with a sign of the structure stands from it.
+const CELL_VALUE: f64 = 5.0;
 /// How much nearer to another mark a place on the line between two fields may be.
 const FIELD_EDGE: f64 = 1.0;
 /// Numbers of sheets at one place of the title blocks: how close they are, their longest, and how many pairs of
@@ -68,6 +70,15 @@ fn all_digits(s: &str) -> bool {
     !s.is_empty() && digits(s).1.is_empty()
 }
 
+/// `12`, and with sheets put in later: `1.2`, `3.a`, `3a`.
+fn sheet_number(s: &str) -> bool {
+    let mut parts = s.split('.');
+    let first = parts.next().unwrap_or_default();
+    let (n, letter) = digits(first);
+    let one = |s: &str| s.len() == 1 && s.as_bytes()[0].is_ascii_lowercase();
+    !n.is_empty() && (letter.is_empty() || one(letter)) && parts.all(|p| all_digits(p) || one(p))
+}
+
 /// `=S1.1&EFS/1 Drive` → `=S1.1`, `1`
 fn structured(title: &str) -> Option<(String, String)> {
     if !title.starts_with(['=', '+']) {
@@ -94,6 +105,30 @@ fn in_title_block(page: &Page) -> Option<String> {
     })
 }
 
+/// The structure and the number of a title block with a cell for each part of the structure, `=` above `+`. The number of
+/// the sheet stands alone in a row below them, that of all sheets beside another one.
+fn structure_block(page: &Page) -> Option<(String, String)> {
+    let low: Vec<&Text> = page.texts.iter().filter(|t| t.at[1] >= page.height - TITLE).collect();
+    let row = |t: &Text, u: &Text| (t.at[1] - u.at[1]).abs() <= NUMBER_ROW / 2.0;
+    let part = |sign: char| -> Option<(&Text, String)> {
+        let mut found = low.iter().filter(|t| t.text.trim().starts_with(sign) && !t.text.contains(['/', '&']) && !t.text.trim()[1..].contains(['=', '+', ' ']));
+        let (t, None) = (found.next()?, found.next()) else { return None };
+        if t.text.trim().len() > 1 {
+            return Some((t, t.text.trim().to_string()));
+        }
+        let beside = low.iter().filter(|u| row(t, u) && (0.1..=CELL_VALUE).contains(&(u.at[0] - t.at[0]))).min_by(|a, b| a.at[0].total_cmp(&b.at[0]));
+        Some((t, beside.map_or(String::new(), |u| format!("{sign}{}", u.text.trim()))))
+    };
+    let ((above, function), (below, place)) = (part('=')?, part('+')?);
+    if below.at[1] <= above.at[1] || (below.at[0] - above.at[0]).abs() > NUMBER_ROW {
+        return None;
+    }
+    let numbers: Vec<&&Text> = low.iter().filter(|t| t.at[0] > above.at[0] && t.at[1] > above.at[1] + NUMBER_ROW / 2.0 && t.text.trim().split([' ', '/']).any(sheet_number)).collect();
+    let mut alone = numbers.iter().filter(|t| sheet_number(t.text.trim()) && numbers.iter().filter(|u| row(t, u)).count() == 1);
+    let (t, None) = (alone.next()?, alone.next()) else { return None };
+    Some((function + &place, number(&t.text)))
+}
+
 /// The sheets by their bookmarks, else by the title block.
 fn sheets(doc: &Document) -> HashMap<usize, Sheet> {
     let mut out: HashMap<usize, Sheet> = HashMap::new();
@@ -117,7 +152,12 @@ fn sheets(doc: &Document) -> HashMap<usize, Sheet> {
         }
     }
     for (p, page) in doc.pages.iter().enumerate() {
-        if let (false, Some(number)) = (out.contains_key(&p), in_title_block(page)) {
+        if out.contains_key(&p) {
+            continue;
+        }
+        if let Some((structure, number)) = structure_block(page) {
+            out.insert(p, Sheet { folder: None, structure, number });
+        } else if let Some(number) = in_title_block(page) {
             out.insert(p, Sheet { folder: None, structure: String::new(), number });
         }
     }
@@ -138,8 +178,8 @@ fn target(reference: &str, own: &str) -> Option<Place> {
     let (s, row) = before_row(reference).unwrap_or((reference.trim(), ""));
     let (structure, rest) = if s.starts_with(['=', '+']) { s.split_at(s.find(|c: char| c == '/' || c.is_whitespace())?) } else { ("", s) };
     let rest = rest.trim_start();
-    let (sheet, column) = rest.strip_prefix('/').unwrap_or(rest).trim_start().split_once('.')?;
-    if !all_digits(sheet) || !all_digits(column) {
+    let (sheet, column) = rest.strip_prefix('/').unwrap_or(rest).trim_start().rsplit_once('.')?;
+    if !sheet_number(sheet) || !all_digits(column) {
         return None;
     }
     let structure = match structure {
@@ -205,7 +245,7 @@ fn full(structure: &str, name: &str) -> String {
         name.to_string()
     } else if name.starts_with('-') {
         format!("{structure}{name}")
-    } else if name.starts_with('+') && structure.starts_with('=') {
+    } else if name.starts_with('+') && !is_voltage(name) && structure.starts_with('=') {
         format!("{}{name}", structure.split('+').next().unwrap_or(structure))
     } else {
         name.to_string()

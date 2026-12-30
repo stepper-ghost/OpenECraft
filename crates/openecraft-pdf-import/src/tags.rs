@@ -55,6 +55,10 @@ const PLACE_CORNER: f64 = 5.0;
 /// The text of a group of connections: on the line of the name, and how far before it.
 const GROUP_ROW: f64 = 0.3;
 const GROUP_BEFORE: f64 = 40.0;
+/// The box of a device: its shortest side, how far its tag is from the corner and between two dashes.
+const DEVICE_SIDE: f64 = 8.0;
+const DEVICE_TAG: f64 = 4.0;
+const DASH_GAP: f64 = 1.6;
 /// Ends of the lines of a box meet.
 const BOX_TOUCH: f64 = 0.2;
 /// Shortest edge of a plug box, and how far before each other its edges may end at bevelled corners.
@@ -328,7 +332,21 @@ pub fn blocks(page: &Page, unsigned: bool) -> Vec<Block> {
         }
         out.push(Block { text, frame, terminal: false });
     }
+    // `K1` as large as the tags names the device `-K1` of the sheet. Without one it is not clear, and no other tag is
+    // that of the symbol beside it.
+    let sizes: Vec<f64> = texts.iter().filter(|t| whole_tag(t.text.trim())).map(|t| t.size).collect();
+    let coils = ["A1", "A2"].iter().all(|s| texts.iter().any(|t| t.text.trim() == *s));
+    for t in texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK && without_sign(t.text.trim(), coils) && sizes.iter().any(|s| (s - t.size).abs() < 0.1)) {
+        let tag = format!("-{}", t.text.trim());
+        let known = out.iter().any(|b| b.text == tag);
+        out.push(Block { text: if known { tag } else { String::new() }, frame: t.bounds(), terminal: false });
+    }
     out
+}
+
+/// `K1`, a letter that stands for devices and hardly for connections; `A2` only where no `A1` and `A2` of coils are.
+fn without_sign(s: &str, coils: bool) -> bool {
+    s.strip_prefix('A').filter(|_| !coils).or_else(|| s.strip_prefix(['B', 'D', 'F', 'G', 'H', 'K', 'M', 'P', 'Q', 'R', 'S', 'T', 'Y'])).is_some_and(|n| (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The tags of cables: at the end of a single line across conductors that is joined with nothing. They name no
@@ -369,6 +387,50 @@ fn cable_tags(page: &Page, w: &Wiring, blocks: &[Block]) -> BTreeSet<usize> {
         }
         if crosses(a, b, wire) && free(i, a) && free(i, b) {
             out.extend(near);
+        }
+    }
+    out
+}
+
+/// The box of a device, drawn through or dashed, whose tag stands at the upper end of its left side.
+#[derive(Clone, Debug)]
+pub struct DeviceBox {
+    pub tag: Rect,
+    pub frame: Rect,
+}
+
+/// The boxes of devices with no other device in them: what is drawn inside is a part of the device.
+pub fn device_boxes(page: &Page, blocks: &[Block]) -> Vec<DeviceBox> {
+    let devices: Vec<&Block> = blocks.iter().filter(|b| !b.terminal && !is_connector(&b.text)).collect();
+    if devices.is_empty() {
+        return Vec::new();
+    }
+    let sides = edges(page, 0.0, |_, _| false).map(|mut all| {
+        all.sort_by(|a, b| ((a[2] / BOX_TOUCH).round(), a[0]).partial_cmp(&((b[2] / BOX_TOUCH).round(), b[0])).unwrap_or(std::cmp::Ordering::Equal));
+        let mut out: Vec<[f64; 3]> = Vec::new();
+        for l in all {
+            match out.last_mut().filter(|o| (o[2] - l[2]).abs() <= BOX_TOUCH && l[0] - o[1] <= DASH_GAP) {
+                Some(o) => o[1] = o[1].max(l[1]),
+                None => out.push(l),
+            }
+        }
+        out.retain(|l| l[1] - l[0] >= DEVICE_SIDE);
+        out
+    });
+    let [rows, columns] = &sides;
+    let same = |a: f64, b: f64| (a - b).abs() <= DASH_GAP;
+    let mut out = Vec::new();
+    for b in devices.iter().filter(|b| !b.text.is_empty()) {
+        let r = b.frame;
+        let left = columns.iter().filter(|c| (-0.5..=DEVICE_TAG).contains(&(c[2] - r[2])) && c[0] - 0.5 <= r[3] && r[1] - c[0] <= DEVICE_TAG).min_by(|a, b| a[2].total_cmp(&b[2]));
+        let Some(left) = left else { continue };
+        let across = |y: f64| rows.iter().filter(move |l| same(l[2], y) && same(l[0], left[2])).map(|l| l[1]).collect::<Vec<_>>();
+        let (top, bottom) = (across(left[0]), across(left[1]));
+        let right = top.iter().filter(|x| bottom.iter().any(|b| same(**x, *b)) && columns.iter().any(|c| same(c[2], **x) && c[0] <= left[0] + DASH_GAP && c[1] >= left[1] - DASH_GAP));
+        let Some(right) = right.max_by(|a, b| a.total_cmp(b)) else { continue };
+        let frame = [left[2], left[0], *right, left[1]];
+        if !devices.iter().any(|o| holds(frame, middle(o.frame), 0.0)) {
+            out.push(DeviceBox { tag: r, frame });
         }
     }
     out
@@ -454,6 +516,9 @@ impl Sheet {
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let &(d, k, side) = near.first()?;
         let b = &self.blocks[k];
+        if b.text.is_empty() {
+            return None;
+        }
         if near.get(1).is_some_and(|n| n.0 - d < UNCLEAR && self.blocks[n.1].text != b.text) {
             return None;
         }
@@ -670,14 +735,17 @@ pub fn read(page: &Page, d: &Drawing, unsigned: bool) -> BTreeMap<usize, Tagged>
             out.insert(g, t);
         }
     }
-    // A tag above a symbol is not that of the one above it too.
-    let above: Vec<Rect> = out.values().filter_map(|t| t.block).filter(|b| b.1 == Side::Above).map(|b| b.0).collect();
-    out.retain(|_, t| !t.block.is_some_and(|b| b.1 == Side::Below && above.contains(&b.0)));
+    // A tag above a symbol or at its left is not that of the one above it too.
+    let others: Vec<Rect> = out.values().filter_map(|t| t.block).filter(|b| b.1 != Side::Below).map(|b| b.0).collect();
+    out.retain(|_, t| !t.block.is_some_and(|b| b.1 == Side::Below && others.contains(&b.0)));
     for g in hidden(d, &out) {
         out.remove(&g);
     }
+    let all_poles = poles(d, &groups, &out);
+    out.extend(all_poles);
     let plugs = plug_boxes(page, &d.wiring);
-    let in_plug = plug_pins(&sheet, d, &groups, &plugs, &mut out);
+    let mut in_plug = plug_pins(&sheet, d, &groups, &plugs, &mut out);
+    parts_of_boxes(page, &sheet, d, &groups, &mut out, &mut in_plug);
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
@@ -708,7 +776,7 @@ pub fn read(page: &Page, d: &Drawing, unsigned: bool) -> BTreeMap<usize, Tagged>
         let group = &d.groups[g];
         let at = group.pins[i].at;
         let mut within_plug = plugs.iter().filter(|p| holds(p.frame, at, 0.3) && within(p.frame, group.frame, 1.0));
-        let plug = in_plug.get(&g).cloned().or_else(|| within_plug.next().filter(|_| within_plug.next().is_none()).map(|p| p.plug.clone()));
+        let plug = in_plug.get(&g).filter(|p| !p.is_empty()).cloned().or_else(|| within_plug.next().filter(|_| within_plug.next().is_none()).map(|p| p.plug.clone()));
         if let Some(front) = plug.or_else(|| group_text(page, &name, at)) {
             name = format!("{front}:{name}");
         }
@@ -770,6 +838,40 @@ fn hidden(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<usize> {
         }
     }
     out
+}
+
+/// A symbol without a tag that several symbols of one tag rest on, as the release of a motor protection switch below its
+/// poles.
+fn poles(d: &Drawing, groups: &[usize], out: &BTreeMap<usize, Tagged>) -> Vec<(usize, Tagged)> {
+    let free = groups.iter().filter(|g| !out.contains_key(g));
+    free.filter_map(|g| {
+        let r = d.groups[*g].frame;
+        let on: Vec<&Tagged> = out.iter().filter(|(o, _)| between(d.groups[**o].frame, r) <= 0.05).map(|o| o.1).collect();
+        (on.len() >= 2 && on.iter().all(|t| t.tag == on[0].tag)).then(|| (*g, on[0].clone()))
+    }).collect()
+}
+
+/// What is drawn in the box of a device gets its tag. A connector written smaller than that tag is the plug of the
+/// connection beside it, one as large has a tag of its own.
+fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) {
+    if sheet.unsigned {
+        return;
+    }
+    let high = |r: Rect| r[3] - r[1];
+    for b in device_boxes(page, &sheet.blocks) {
+        let Some(tag) = sheet.tag(b.frame, false).filter(|t| t.block.is_some_and(|o| o.0 == b.tag)) else { continue };
+        for &g in groups.iter().filter(|g| within(d.groups[**g].frame, b.frame, 0.3)) {
+            if in_plug.contains_key(&g) {
+                continue;
+            }
+            let plug = out.get(&g).filter(|t| is_connector(&t.tag)).and_then(|t| Some((t.block?.0, t.tag.rsplit_once('-')?.1.to_string()))).filter(|p| holds(b.frame, middle(p.0), 0.0));
+            if plug.as_ref().is_some_and(|p| high(p.0) > 0.9 * high(b.tag)) {
+                continue;
+            }
+            out.insert(g, tag.clone());
+            in_plug.insert(g, plug.map_or(String::new(), |p| p.1));
+        }
+    }
 }
 
 /// The pins drawn as symbols of their own in the box of a plug get the tag of the device around it. With the tag of

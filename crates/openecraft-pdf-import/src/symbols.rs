@@ -28,6 +28,9 @@ const SEARCH: f64 = 1.5;
 const ARROW: std::ops::RangeInclusive<f64> = 0.4..=2.5;
 /// How far the arms of an arrow made of two paths are from being mirror images.
 const ARM_SKEW: f64 = 0.1;
+/// How far the ends of a line may be off its axis, and in parts of its length.
+const OFF_AXIS: f64 = 0.4;
+const OFF_AXIS_SHARE: f64 = 0.015;
 /// The sides of a box made of four paths are at most this many apart in the drawing order.
 const BOX_ORDER: usize = 5;
 const TRIANGLE: f64 = 4.0;
@@ -38,8 +41,11 @@ const MIDDLE: f64 = 0.15;
 /// The open blade of a contact: how far its tip is from the leg across, and along it.
 const BLADE: f64 = 5.0;
 const BLADE_TIP: f64 = 1.0;
+/// The slant of a joint of conductors on each axis, and how close its lines stand in the order of the paths.
+const NODE: std::ops::RangeInclusive<f64> = 0.9..=2.05;
+const NODE_ORDER: usize = 4;
 /// Lines from a symbol to its connections, with room for rounding.
-const LEG: std::ops::RangeInclusive<f64> = 1.499..=5.002;
+const LEG: std::ops::RangeInclusive<f64> = 1.35..=5.002;
 /// Part of the sheet a box may take to be a device.
 const BOX_AREA: f64 = 0.1;
 const INNER_SIZE: f64 = 5.0;
@@ -238,6 +244,76 @@ pub fn join_fills(page: &mut Page) {
     }
 }
 
+/// A long line that is off its axis by a trace, as conductors drawn without a grid are, becomes two on it with a step
+/// in the middle. Its ends stay where they are.
+pub fn square_up(page: &mut Page) {
+    for p in page.paths.iter_mut().filter(|p| p.fill.is_none() && p.stroke.is_some()) {
+        let Some((a, b)) = only_line(p) else { continue };
+        let d = [(b[0] - a[0]).abs(), (b[1] - a[1]).abs()];
+        let (off, k) = if d[0] < d[1] { (d[0], 0) } else { (d[1], 1) };
+        if off <= SKEW || off > OFF_AXIS || off > OFF_AXIS_SHARE * d[1 - k] {
+            continue;
+        }
+        let half = (a[1 - k] + b[1 - k]) / 2.0;
+        let on = |p: Point| if k == 0 { [p[0], half] } else { [half, p[1]] };
+        p.segments = vec![Segment::Line(a, on(a)), Segment::Line(on(a), on(b)), Segment::Line(on(b), b)];
+    }
+}
+
+/// Makes square what stands for a joint of conductors: a slant of 45° from the end of one to the side of another becomes
+/// the lines over their corner. A printer writes it and the ends of the conductors as paths of their own, on top of
+/// the conductors themselves; what lies on another line goes.
+pub fn join_nodes(page: &mut Page) {
+    let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty())).filter_map(|(k, p)| Some((k, only_line(p)?))).collect();
+    let is_upright = |(a, b): Stretch| (a[0] - b[0]).abs() <= SKEW || (a[1] - b[1]).abs() <= SKEW;
+    let short = |l: Stretch| (NODE.start() - SKEW..=NODE.end() + SKEW).contains(&dist(l.0, l.1));
+    let mut gone: HashSet<usize> = HashSet::new();
+    let covered = |a: Point, b: Point, of: usize, gone: &HashSet<usize>| lines.iter().any(|&(k, (c, d))| k != of && !gone.contains(&k) && page.paths[k].stroke == page.paths[of].stroke && is_upright((c, d)) && from_line(a, c, d) <= SKEW && from_line(b, c, d) <= SKEW);
+    let mut made: Vec<(usize, Vec<Segment>)> = Vec::new();
+    let mut nodes: Vec<(usize, Point)> = Vec::new();
+    for &(k, (a, b)) in &lines {
+        let d = [(a[0] - b[0]).abs(), (a[1] - b[1]).abs()];
+        if (d[0] - d[1]).abs() > 2.0 * SKEW || !NODE.contains(&d[0]) {
+            continue;
+        }
+        // Lines the slant goes on from: a level one at one end, a plumb one at the other, both towards one corner.
+        let touches = |p: Point, corner: Point| lines.iter().any(|&(i, (c, e))| i != k && is_upright((c, e)) && page.paths[i].stroke == page.paths[k].stroke && dist(c, e) > NODE.end() + SKEW && from_line(p, c, e) <= SKEW && from_line([2.0 * p[0] - corner[0], 2.0 * p[1] - corner[1]], c, e) <= SKEW);
+        let corners: Vec<Point> = [[b[0], a[1]], [a[0], b[1]]].into_iter().filter(|c| touches(a, *c) && touches(b, *c)).collect();
+        let [corner] = corners[..] else { continue };
+        nodes.push((k, corner));
+    }
+    for &(k, corner) in &nodes {
+        let Some((a, b)) = only_line(&page.paths[k]) else { continue };
+        let near = |i: usize| page.paths[i].z.abs_diff(page.paths[k].z) <= NODE_ORDER;
+        for &(i, l) in &lines {
+            if near(i) && is_upright(l) && short(l) && dist(l.0, corner).min(dist(l.1, corner)) <= SKEW && covered(l.0, l.1, i, &gone) {
+                gone.insert(i);
+            }
+        }
+        let parts: Vec<Segment> = [(a, corner), (b, corner)].into_iter().filter(|(p, q)| !covered(*p, *q, k, &gone)).map(|(p, q)| Segment::Line(p, q)).collect();
+        made.push((k, parts));
+    }
+    // The corner of two conductors: both short lines lie on them.
+    for w in lines.windows(2) {
+        let [(i, l), (j, m)] = [w[0], w[1]];
+        let meet = [l.0, l.1].into_iter().any(|p| dist(p, m.0).min(dist(p, m.1)) <= SKEW);
+        if page.paths[j].z.abs_diff(page.paths[i].z) == 1 && is_upright(l) && is_upright(m) && short(l) && short(m) && meet && covered(l.0, l.1, i, &gone) && covered(m.0, m.1, j, &gone) {
+            gone.extend([i, j]);
+        }
+    }
+    for (k, parts) in made {
+        if parts.is_empty() {
+            continue;
+        }
+        page.paths[k].segments = parts;
+    }
+    let mut k = 0;
+    page.paths.retain(|_| {
+        k += 1;
+        !gone.contains(&(k - 1))
+    });
+}
+
 /// Makes one path of the four sides of a box drawn one after the other as paths of their own.
 pub fn join_boxes(page: &mut Page) {
     let corner = |a: Point, b: Point| dist(a, b) <= SKEW;
@@ -360,6 +436,10 @@ fn meets(p: Point, dir: Dir, graphics: &[Stretch]) -> bool {
     })
 }
 
+fn meet(a: Rect, b: Rect) -> bool {
+    a[0] - TOUCH <= b[2] && b[0] - TOUCH <= a[2] && a[1] - TOUCH <= b[3] && b[1] - TOUCH <= a[3]
+}
+
 fn size(r: Rect) -> f64 {
     (r[2] - r[0]).max(r[3] - r[1])
 }
@@ -442,7 +522,53 @@ impl Sheet<'_> {
         for (k, id) in ids.iter().enumerate() {
             out.entry(same.find(k)).or_default().push(*id);
         }
-        self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect())
+        self.interleaved(self.with_bars(self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect())))
+    }
+
+    /// Parts of one symbol: they touch and were drawn by turns.
+    fn interleaved(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let span = |g: &[usize]| (g.iter().map(|i| self.z(*i)).min().unwrap_or(0), g.iter().map(|i| self.z(*i)).max().unwrap_or(0));
+        // By their first path, so that only those that begin before the end of one are looked at.
+        groups.sort_by_key(|g| span(g).0);
+        let mut parts: Vec<_> = groups.iter().enumerate().filter(|g| g.1.len() > 1).map(|(k, g)| (k, span(g), self.frame(g), self.graphics(g))).collect();
+        let mut a = 0;
+        while a < parts.len() {
+            let (own, from, end) = (parts[a].0, parts[a].2, parts[a].1 .1);
+            let more = (a + 1..parts.len()).take_while(|b| parts[*b].1 .0 < end).find(|b| {
+                let (_, _, r, graphics) = &parts[*b];
+                meet(from, *r) && size(union(from, *r)) <= SYMBOL_SIZE && touching(&parts[a].3, graphics, SKEW)
+            });
+            let Some(b) = more else {
+                a += 1;
+                continue;
+            };
+            let (other, (_, last), r, graphics) = parts.remove(b);
+            let taken = std::mem::take(&mut groups[other]);
+            groups[own].extend(taken);
+            parts[a].1 .1 = end.max(last);
+            parts[a].2 = union(from, r);
+            parts[a].3.extend(graphics);
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
+    }
+
+    /// The bar a contact rests on: a short upright line drawn next to its blade, which passes through it.
+    fn with_bars(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let line = |i: usize| only_line(&self.page.paths[i]);
+        let slanted = |(a, b): Stretch| (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW;
+        for g in 0..groups.len() {
+            let [bar] = groups[g][..] else { continue };
+            let Some((a, b)) = line(bar).filter(|l| !slanted(*l) && dist(l.0, l.1) <= BLADE) else { continue };
+            let near = |i: usize| self.z(i).abs_diff(self.z(bar)) <= BOX_ORDER;
+            let through = |i: usize| near(i) && line(i).is_some_and(|(c, d)| slanted((c, d)) && dist(c, d) <= BLADE && between(a, b, c, d) <= SKEW && [a, b].iter().all(|p| from_line(*p, c, d) > TOUCH) && [c, d].iter().all(|p| from_line(*p, a, b) > TOUCH));
+            if let Some(t) = (0..groups.len()).find(|t| *t != g && groups[*t].iter().any(|i| through(*i))) {
+                groups[g].clear();
+                groups[t].push(bar);
+            }
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
     }
 
     /// The line through the body of a fuse touches it with no end: drawn with the body and hardly longer, it is a part
@@ -453,9 +579,12 @@ impl Sheet<'_> {
             let k = usize::from((a[0] - b[0]).abs() <= SKEW);
             let (from, to) = (a[k].min(b[k]), a[k].max(b[k]));
             let ahead = [r[k] - from, to - r[k + 2]];
+            if size(r) > NEIGHBOUR_SIZE || !ahead.iter().all(|d| (0.0..=*LEG.end()).contains(d)) || !g.iter().any(|i| self.z(*i).abs_diff(self.z(id)) <= BOX_ORDER) {
+                return false;
+            }
             let graphics = self.graphics(g);
             let crossed = |at: f64| graphics.iter().any(|s| (s.0[k] - at).abs() <= SKEW && (s.1[k] - at).abs() <= SKEW && between(a, b, s.0, s.1) == 0.0);
-            size(r) <= NEIGHBOUR_SIZE && ahead.iter().all(|d| (0.0..=*LEG.end()).contains(d)) && g.iter().any(|i| self.z(*i).abs_diff(self.z(id)) <= BOX_ORDER) && crossed(r[k]) && crossed(r[k + 2])
+            crossed(r[k]) && crossed(r[k + 2])
         };
         for n in 0..groups.len() {
             let [id] = groups[n][..] else { continue };
@@ -479,6 +608,7 @@ impl Sheet<'_> {
             return vec![ids];
         }
         let graphics: Vec<Vec<Stretch>> = ids.iter().map(|i| all_stretches(path(*i))).collect();
+        let pairs: Vec<(usize, usize)> = (0..ids.len()).flat_map(|i| (i + 1..ids.len()).map(move |j| (i, j))).filter(|(i, j)| touching(&graphics[*i], &graphics[*j], PATHS_TOUCH)).collect();
         let mut free = HashSet::new();
         for (id, (a, b)) in long {
             let others: Vec<usize> = (0..ids.len()).filter(|k| ids[*k] != id).collect();
@@ -489,12 +619,8 @@ impl Sheet<'_> {
                 continue;
             }
             let mut same = Union::new(ids.len());
-            for (n, &i) in others.iter().enumerate() {
-                for &j in &others[n + 1..] {
-                    if touching(&graphics[i], &graphics[j], PATHS_TOUCH) {
-                        same.join(i, j);
-                    }
-                }
+            for &(i, j) in pairs.iter().filter(|(i, j)| ids[*i] != id && ids[*j] != id) {
+                same.join(i, j);
             }
             let at = |p: Point| others.iter().copied().filter(|k| near(*k, p)).collect::<Vec<_>>();
             let (at_a, at_b) = (at(a), at(b));
@@ -508,12 +634,8 @@ impl Sheet<'_> {
         }
         let rest: Vec<usize> = (0..ids.len()).filter(|k| !free.contains(&ids[*k])).collect();
         let mut same = Union::new(ids.len());
-        for (n, &i) in rest.iter().enumerate() {
-            for &j in &rest[n + 1..] {
-                if touching(&graphics[i], &graphics[j], PATHS_TOUCH) {
-                    same.join(i, j);
-                }
-            }
+        for (i, j) in pairs.into_iter().filter(|(i, j)| !free.contains(&ids[*i]) && !free.contains(&ids[*j])) {
+            same.join(i, j);
         }
         let mut out: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for k in rest {
@@ -990,7 +1112,7 @@ fn over_gaps(w: &Wiring, ends: &[End], reach: &[Reach], groups: &mut [Group]) {
     }
 }
 
-/// An end at two symbols, one a pin in a plug box within the other, belongs to the inner one alone:
+/// An end at two symbols, one a pin in a plug box or a device within the other, belongs to the inner one alone:
 /// otherwise the device and the pin would be connected.
 fn inner_first(groups: &mut [Group], plugs: &[Rect]) {
     let key = |p: &Pin| ((p.at[0] * 100.0).round() as i64, (p.at[1] * 100.0).round() as i64, p.wire);
@@ -1008,6 +1130,17 @@ fn inner_first(groups: &mut [Group], plugs: &[Rect]) {
     }
     for (g, group) in groups.iter_mut().enumerate() {
         group.pins.retain(|p| p.dir.is_none() || !gone.contains(&(g, key(p))));
+    }
+}
+
+/// A conductor that leads over the edge of a box to a part in it is not connected with the edge.
+fn not_at_the_edge(groups: &mut [Group], boxes: &[Rect], w: &Wiring) {
+    let net = |p: &Pin| p.wire.map(|k| w.net_of[k]);
+    for b in boxes {
+        let inner: Vec<(Point, usize)> = groups.iter().filter(|g| within(g.frame, *b, 0.3) && area(g.frame) < area(*b) / 2.0).flat_map(|g| &g.pins).filter_map(|p| Some((p.at, net(p)?))).collect();
+        for g in groups.iter_mut().filter(|g| within(*b, g.frame, 0.3) && within(g.frame, *b, 0.3)) {
+            g.pins.retain(|p| !inner.iter().any(|(at, n)| net(p) == Some(*n) && dist(p.at, *at) <= *LEG.end()));
+        }
     }
 }
 
@@ -1060,8 +1193,10 @@ pub fn recognise(page: &Page) -> Drawing {
         groups.push(Group { frame: frame.map(r3), paths: s.paths.clone(), pins, mark: false });
     }
     over_gaps(&w, &ends, &reach, &mut groups);
-    let plugs: Vec<Rect> = crate::tags::plug_boxes(page, &w).into_iter().map(|p| p.frame).collect();
+    let mut plugs: Vec<Rect> = crate::tags::plug_boxes(page, &w).into_iter().map(|p| p.frame).collect();
+    plugs.extend(crate::tags::device_boxes(page, &crate::tags::blocks(page, false)).into_iter().map(|b| b.frame));
     inner_first(&mut groups, &plugs);
+    not_at_the_edge(&mut groups, &plugs, &w);
     let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings };
     take_over(&mut out, page, &dashes);
     out
@@ -1116,8 +1251,13 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
     let cell = |v: f64| (v / 2.0).floor() as i64;
     let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
     for (k, m) in marks.iter().enumerate() {
+        let d = [m.b[0] - m.a[0], m.b[1] - m.a[1]];
         for x in cell(m.a[0].min(m.b[0])) - 1..=cell(m.a[0].max(m.b[0])) + 1 {
-            for y in cell(m.a[1].min(m.b[1])) - 1..=cell(m.a[1].max(m.b[1])) + 1 {
+            // Only as high as the line is within this column and those beside it.
+            let at = |x: i64| if d[0] == 0.0 { 0.0 } else { ((x as f64 * 2.0 - m.a[0]) / d[0]).clamp(0.0, 1.0) };
+            let (t0, t1) = if d[0].abs() < 2.0 { (0.0, 1.0) } else { (at(x - 1), at(x + 2)) };
+            let (y0, y1) = (m.a[1] + t0 * d[1], m.a[1] + t1 * d[1]);
+            for y in cell(y0.min(y1)) - 1..=cell(y0.max(y1)) + 1 {
                 cells.entry((x, y)).or_default().push(k);
             }
         }

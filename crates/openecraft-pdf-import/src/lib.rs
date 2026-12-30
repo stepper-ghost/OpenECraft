@@ -5,6 +5,7 @@ pub mod content;
 pub mod document;
 pub mod font;
 pub mod forms;
+mod functions;
 pub mod graphics;
 pub mod kinds;
 pub mod labels;

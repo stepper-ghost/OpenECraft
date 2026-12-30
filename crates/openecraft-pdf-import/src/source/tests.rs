@@ -1,5 +1,6 @@
 use crate::*;
 use openecraft_core::netlist::Netlist;
+use openecraft_core::symbols::ContactKind;
 use openecraft_import::model::Function;
 
 const MM: f64 = 72.0 / 25.4;
@@ -190,12 +191,49 @@ fn a_printed_circuit_is_one_again() {
     let mut tags: Vec<&str> = page.placements.iter().map(|p| p.tag.as_str()).collect();
     tags.sort();
     assert_eq!(tags, ["-F1", "-F2", "-F3", "-H1", "-K1", "-K2"]);
-    // Six devices of one look have one symbol.
-    assert_eq!(src.definitions.len(), 1);
+    // Six devices of one look have one symbol for each kind.
+    assert_eq!(src.definitions.values().map(|d| d.function).collect::<Vec<_>>(), [Function::Main, Function::Coil]);
     assert_eq!(nets(&src), [vec!["-F1:1", "-F2:1", "-F3:1"], vec!["-F1:2", "-K1:A1"], vec!["-F2:2", "-K2:A1"], vec!["-F3:2", "-H1:A1"], vec!["-H1:A2", "-K1:A2", "-K2:A2"]]);
     // What became a wire or symbol is not drawn a second time.
     assert_eq!(page.shapes.len(), COLUMNS as usize);
     assert!(page.texts.iter().any(|t| t.text == "-F1"));
+}
+
+#[test]
+fn a_contact_belongs_to_the_coil_of_its_tag() {
+    let contact = |tag: &str| {
+        let mut s = circuit();
+        s.line((230.0, 60.0), (230.0, 61.8)).line((230.0, 65.3), (230.0, 67.1)).line((230.0, 65.3), (227.6, 61.2)).line((200.0, 40.0), (230.0, 40.0)).line((230.0, 40.0), (230.0, 60.0)).line((230.0, 67.1), (230.0, 160.0)).line((200.0, 160.0), (230.0, 160.0));
+        s.text((214.0, 65.0), tag).text((230.5, 60.5), "13").text((230.5, 69.0), "14");
+        let src = read(&file(&[s], None), "").unwrap();
+        let p = src.pages[0].placements.iter().find(|p| p.at.0 > 220.0).unwrap();
+        (p.tag.clone(), src.definitions[&p.definition].function)
+    };
+    assert_eq!(contact("-K1"), ("-K1".into(), Function::Contact(ContactKind::No)));
+    assert_eq!(contact("-S1"), ("-S1".into(), Function::Main));
+}
+
+#[test]
+fn what_is_drawn_in_the_box_of_a_device_is_a_part_of_it() {
+    let mut s = circuit();
+    s.sides((220.0, 90.0), (60.0, 30.0)).text((214.0, 93.0), "-T1");
+    for (x, name) in [(235.0, "L1"), (255.0, "N")] {
+        s.line((x, 40.0), (x, 90.0)).line((x, 90.0), (x, 94.3)).circle((x, 95.0), 0.7, "S").text((x + 1.5, 95.8), name);
+    }
+    s.line((200.0, 40.0), (255.0, 40.0));
+    let src = read(&file(&[s], None), "").unwrap();
+    let net = nets(&src).into_iter().find(|n| n.contains(&"-T1:L1".to_string())).unwrap();
+    assert_eq!(net, ["-F1:1", "-F2:1", "-F3:1", "-T1:L1", "-T1:N"]);
+}
+
+#[test]
+fn references_alone_show_a_circuit() {
+    let mut s = sheet(false);
+    s.numbered(1);
+    assert!(read(&file(&[s], None), "").unwrap().pages[0].wires.is_empty());
+    let mut s = sheet(false);
+    s.numbered(1).line((200.0, 40.0), (395.0, 40.0)).line((200.0, 160.0), (395.0, 160.0)).goes_on((395.0, 40.0), "+24", "2.0/A").goes_on((395.0, 160.0), "0V", "2.0/E");
+    assert!(!read(&file(&[s], None), "").unwrap().pages[0].wires.is_empty());
 }
 
 #[test]
@@ -251,7 +289,7 @@ fn no_file_makes_it_fail() {
         let _ = read(&changed, "");
     }
     assert_eq!(read(&good, "").unwrap().pages[0].placements.iter().filter(|p| p.definition != "pdf.interruption").count(), 6);
-    assert!(read(&good, "").unwrap().definitions.values().all(|d| d.function == Function::Main));
+    assert!(read(&good, "").unwrap().definitions.values().all(|d| matches!(d.function, Function::Main | Function::Coil)));
 }
 
 #[test]

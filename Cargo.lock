@@ -4750,6 +4750,7 @@ version = "0.1.8"
 dependencies = [
  "base64",
  "openecraft-core",
+ "openecraft-eplan",
  "openecraft-i18n",
  "openecraft-import",
  "openecraft-scan",

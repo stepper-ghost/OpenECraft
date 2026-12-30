@@ -15,6 +15,7 @@ png = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+openecraft-eplan = { path = "../openecraft-eplan" }
 openecraft-see = { path = "../openecraft-see" }
 
 [[example]]

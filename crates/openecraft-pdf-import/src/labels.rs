@@ -79,9 +79,14 @@ fn is_reference(s: &str) -> bool {
     head.is_empty() || is_structure(head)
 }
 
-/// `=K1` or `+S1`.
+/// `=K1` or `+S1`, not the voltage `+24VDC`.
 fn is_structure(s: &str) -> bool {
-    s.starts_with(['=', '+']) && !s.contains(|c: char| c.is_whitespace() || c == '/')
+    s.starts_with(['=', '+']) && !s.contains(|c: char| c.is_whitespace() || c == '/') && !is_voltage(s)
+}
+
+/// `+24VDC`, `+24`.
+pub fn is_voltage(s: &str) -> bool {
+    s.strip_prefix('+').is_some_and(|s| s.starts_with(|c: char| c.is_ascii_digit()) && (digits(s) || s.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('V')))
 }
 
 /// The name of a signal: `-L0:D`, `=K1-L0:D`.
@@ -127,19 +132,33 @@ fn level(angle: f64) -> bool {
 pub fn lines(texts: &[Text]) -> Vec<Line> {
     let pieces: Vec<Line> = texts.iter().enumerate().map(|(k, t)| Line { text: t.text.clone(), at: t.at, width: t.width, angle: t.angle, size: t.size, ids: vec![k] }).collect();
     let (mut row, turned): (Vec<Line>, Vec<Line>) = pieces.into_iter().partition(|t| level(t.angle));
-    row.sort_by(|a, b| round_to(a.at[1], 1).total_cmp(&round_to(b.at[1], 1)).then(a.at[0].total_cmp(&b.at[0])));
-    let mut out = turned_lines(turned);
-    let first = out.len();
+    // A name and its reference in a smaller type stand a little off each other's baseline.
+    row.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
+    let high = |y: f64| y.floor() as i64;
+    let mut level: Vec<Line> = Vec::new();
+    let mut at: HashMap<i64, Vec<usize>> = HashMap::new();
     for t in row {
-        match out[first..].last_mut() {
-            Some(l) if (t.at[1] - l.at[1]).abs() <= 0.3 && (-0.2..=PIECE_GAP).contains(&(t.at[0] - l.at[0] - l.width)) => {
+        let near = (high(t.at[1]) - 1..=high(t.at[1]) + 1).filter_map(|y| at.get(&y)).flatten().copied();
+        let before = near.filter(|k| {
+            let l = &level[*k];
+            (t.at[1] - l.at[1]).abs() <= 0.3 && (-0.2..=PIECE_GAP).contains(&(t.at[0] - l.at[0] - l.width))
+        });
+        match before.min_by(|a, b| (t.at[1] - level[*a].at[1]).abs().total_cmp(&(t.at[1] - level[*b].at[1]).abs())) {
+            Some(k) => {
+                let l = &mut level[k];
                 l.text = format!("{} {}", l.text, t.text);
                 l.width = t.at[0] + t.width - l.at[0];
                 l.ids.extend(t.ids);
             }
-            _ => out.push(t),
+            None => {
+                at.entry(high(t.at[1])).or_default().push(level.len());
+                level.push(t);
+            }
         }
     }
+    level.sort_by(|a, b| round_to(a.at[1], 1).total_cmp(&round_to(b.at[1], 1)).then(a.at[0].total_cmp(&b.at[0])));
+    let mut out = turned_lines(turned);
+    out.extend(level);
     out
 }
 

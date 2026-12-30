@@ -1,6 +1,7 @@
 //! Puts together the project a PDF file shows: its drawing, and wires, symbols, designations and
 //! cross-references recognised in it instead of their lines.
 
+use crate::functions::Devices;
 use crate::kinds::{self, Kind};
 use crate::page::{dist, round_to, Document, NoteKind, Page, Point, Segment};
 use crate::plan::{place, plan, point, Place, Plan};
@@ -135,6 +136,7 @@ fn clear_conflicts(sheets: &mut [Option<Sheet>], report: &mut Report) {
 
 #[derive(Default)]
 struct Symbols {
+    devices: Devices,
     definitions: BTreeMap<String, Definition>,
     keys: HashMap<String, String>,
     tags: HashSet<String>,
@@ -144,14 +146,23 @@ impl Symbols {
     /// The key of a definition: symbols that look the same share one.
     fn key(&mut self, d: Definition) -> String {
         let pins: Vec<Place> = d.pins.iter().map(|p| place([p.at.0, p.at.1])).collect();
-        let look = format!("{pins:?} {:?} {}", d.bridges, looks(&d.graphics));
+        let look = format!("{:?} {pins:?} {:?} {}", d.function, d.bridges, looks(&d.graphics));
         if let Some(k) = self.keys.get(&look) {
             return k.clone();
         }
         let key = format!("pdf.symbol_{}", self.keys.len() + 1);
-        self.definitions.insert(key.clone(), Definition { key: key.clone(), name: format!("PDF {}", self.keys.len() + 1), ..d });
+        self.definitions.insert(key.clone(), Definition { key: key.clone(), name: format!("PDF {}{}", kind(d.function), self.keys.len() + 1), ..d });
         self.keys.insert(look, key.clone());
         key
+    }
+}
+
+fn kind(f: Function) -> &'static str {
+    match f {
+        Function::Coil => "coil ",
+        Function::Contact(_) => "contact ",
+        Function::Terminal => "terminal ",
+        _ => "",
     }
 }
 
@@ -188,11 +199,14 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
             Pin { at: ((at.0 - from.0) as f64 / 100.0, (at.1 - from.1) as f64 / 100.0), ..Pin::default() }
         }).collect();
         held.extend(group.pins.iter().map(|p| point(place(p.at))));
-        let bridges = if terminals::is_terminal(page, group, &t.tag) { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
+        let terminal = terminals::is_terminal(page, group, &t.tag);
+        let bridges = if terminal { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
+        let function = if terminal && !t.tag.is_empty() { Function::Terminal } else { symbols.devices.function(page, group, t) };
+        let contact = matches!(function, Function::Contact(_));
         let label = if t.tag.is_empty() { String::new() } else { t.number.clone() };
         unnumbered += usize::from(t.labelled || !bridges.is_empty() && label.is_empty());
         let paths: Vec<_> = group.paths.iter().map(|k| &page.paths[*k]).collect();
-        let definition = Definition { function: Function::Main, graphics: graphics::symbol(&paths, point(from)), pins, bridges, show_tag: Some(false), shows_label: true, ..Definition::default() };
+        let definition = Definition { function, graphics: graphics::symbol(&paths, point(from)), pins, bridges, show_tag: Some(false), shows_label: true, ..Definition::default() };
         untagged += usize::from(t.tag.is_empty());
         unclear += t.unclear.len();
         second += t.second.len();
@@ -200,7 +214,7 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
             id: format!("pdf-{number}-{g}"),
             definition: symbols.key(definition),
             at: (point(from)[0], point(from)[1]),
-            auxiliary: !t.tag.is_empty() && !symbols.tags.insert(t.tag.clone()),
+            auxiliary: !t.tag.is_empty() && !contact && function != Function::Terminal && !symbols.tags.insert(t.tag.clone()),
             tag: t.tag.clone(),
             label,
             pin_names: t.names.clone(),
@@ -286,6 +300,11 @@ pub fn source(doc: &Document, name: &str) -> Source {
         }
     }
     let mut symbols = Symbols::default();
+    for (s, (g, t)) in sheets.iter().flatten().flat_map(|s| s.tags.iter().map(move |t| (s, t))) {
+        if s.plan.symbols[*g] {
+            symbols.devices.add(t);
+        }
+    }
     for (k, page) in doc.pages.iter().enumerate() {
         let title = &titles[k];
         let frame = format!("PDF {} × {} mm", round_to(page.width, 1), round_to(page.height, 1));

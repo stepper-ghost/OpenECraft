@@ -302,6 +302,8 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         let page = Page { width: round_to(*w, 4), height: round_to(*h, 4), label, links: r.links(n, base, &named), ..Page::default() };
         let (mut page, notes) = Reader::read(&mut shared, page, &content, &n.resources, *base);
         crate::symbols::join_fills(&mut page);
+        crate::symbols::join_nodes(&mut page);
+        crate::symbols::square_up(&mut page);
         crate::symbols::join_arrows(&mut page);
         crate::symbols::join_boxes(&mut page);
         doc.pages.push(page);
