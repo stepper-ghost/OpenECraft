@@ -499,25 +499,25 @@ fn meeting(s: &Piece, t: &Piece) -> Option<Point> {
     (h.from - TOUCH <= v.at && v.at <= h.to + TOUCH && v.from - TOUCH <= h.at && h.at <= v.to + TOUCH).then_some([v.at, h.at])
 }
 
-/// Groups of things joined with each other.
-pub struct Union(Vec<usize>);
+/// Groups of the things `0..n` joined with each other. The first of a group stands for it.
+pub struct Union(openecraft_import::union::Union<usize>);
 
 impl Union {
     pub fn new(n: usize) -> Union {
-        Union((0..n).collect())
+        let mut out = openecraft_import::union::Union::default();
+        // Entered in this order, the set of each thing has its own number.
+        (0..n).for_each(|k| assert_eq!(out.root(k), k));
+        Union(out)
     }
 
-    pub fn find(&mut self, mut k: usize) -> usize {
-        while self.0[k] != k {
-            self.0[k] = self.0[self.0[k]];
-            k = self.0[k];
-        }
-        k
+    pub fn find(&mut self, k: usize) -> usize {
+        self.0.root(k)
     }
 
+    /// The later group goes into the earlier one, so that its first thing stays.
     pub fn join(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
-        self.0[a.max(b)] = a.min(b);
+        self.0.join(a.max(b), a.min(b));
     }
 }
 
