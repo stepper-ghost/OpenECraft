@@ -90,6 +90,8 @@ pub struct Drawing {
     pub wiring: Wiring,
     pub interruptions: Vec<Interruption>,
     pub findings: Vec<Finding>,
+    /// Recognised wires that are not taken over, as the page shows no circuit.
+    pub dropped: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1206,7 +1208,7 @@ pub fn recognise(page: &Page) -> Drawing {
     plugs.extend(crate::tags::device_boxes(page, &crate::tags::blocks(page, crate::tags::Style::Signed)).into_iter().map(|b| b.frame));
     inner_first(&mut groups, &plugs);
     not_at_the_edge(&mut groups, &plugs, &w);
-    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings };
+    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0 };
     take_over(&mut out, page, &dashes);
     out
 }

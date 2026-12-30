@@ -4834,6 +4834,7 @@ wire that goes on on another sheet without a proved other end, not connected	Lei
 wire that goes on on another sheet, drawn only	Leitung, die auf einem anderen Blatt weitergeht, nur gezeichnet	fil se poursuivant sur une autre feuille, seulement dessiné	hilo que sigue en otra hoja, solo dibujado
 wire with several texts that may be its number, left without one	Leitung mit mehreren Texten, die ihre Nummer sein können, ohne Nummer gelassen	fil avec plusieurs textes pouvant être son numéro, laissé sans numéro	hilo con varios textos que pueden ser su número, dejado sin número
 wire {} on page {}	Leitung {} auf Seite {}	fil {} sur la page {}	hilo {} en la página {}
+wires drawn only, as their page shows no circuit, by page	Leitungen, nur gezeichnet, da ihre Seite keinen Stromlaufplan zeigt, je Seite	fils seulement dessinés, car leur page ne montre aucun circuit, par page	hilos solo dibujados, ya que su página no muestra ningún circuito, por página
 wires of several nets drawn as one: their connections are those of the list	Leitungen mehrerer Netze als eine gezeichnet: Ihre Verbindungen sind die der Liste	fils de plusieurs réseaux dessinés comme un seul : leurs connexions sont celles de la liste	hilos de varias redes dibujados como uno: sus conexiones son las de la lista
 working	Arbeit	travail	trabajo
 yellow	gelb	jaune	amarillo

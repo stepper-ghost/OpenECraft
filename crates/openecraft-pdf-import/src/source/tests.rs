@@ -259,6 +259,24 @@ fn a_page_without_a_circuit_is_a_drawing() {
 }
 
 #[test]
+fn the_wires_of_pages_without_a_circuit_are_counted_by_page() {
+    // Lines of the width of conductors that meet, but neither cross nor lead to another sheet.
+    let mut s = Sheet::default();
+    s.line((20.0, 20.0), (200.0, 20.0)).line((60.0, 20.0), (60.0, 80.0)).line((120.0, 20.0), (120.0, 80.0));
+    s.rect((55.0, 80.0), (10.0, 5.0)).rect((115.0, 80.0), (10.0, 5.0));
+    let mut other = Sheet::default();
+    other.text((20.0, 20.0), "Contents");
+    let doc = document::read(&file(&[circuit(), s, other], None)).unwrap();
+    let mut drawings: Vec<_> = doc.pages.iter().map(|p| Some(symbols::recognise(p))).collect();
+    let found = drawings[1].as_ref().unwrap().wiring.nets.iter().filter(|n| n.real).map(|n| n.wires.len()).sum::<usize>();
+    assert!(found > 0);
+    assert_eq!(kinds::decide(&doc, &mut drawings)[1], kinds::Kind::Other);
+    let src = source::source(&doc, "");
+    let told: Vec<_> = src.losses.iter().filter(|l| l.text.starts_with("wires drawn only")).map(|l| (l.text.as_str(), l.count)).collect();
+    assert_eq!(told, [(format!("wires drawn only, as their page shows no circuit, by page: 2 ({found})").as_str(), found)]);
+}
+
+#[test]
 fn what_all_pages_show_is_their_frame() {
     let sheets: Vec<Sheet> = (1..=3).map(|k| {
         let mut s = circuit();

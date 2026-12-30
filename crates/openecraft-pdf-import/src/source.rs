@@ -22,6 +22,7 @@ const END: f64 = 0.15;
 const ON_WIRE: f64 = 0.05;
 /// A title block the pages draw themselves.
 const NO_TITLE_BLOCK: &str = "PDF";
+const DROPPED: &str = "wires drawn only, as their page shows no circuit, by page";
 
 struct Report {
     names: Vec<String>,
@@ -272,6 +273,13 @@ fn findings(number: usize, s: &Sheet, kind: Kind, report: &mut Report) {
     report.add(LossKind::Ambiguous, "page that may be a circuit, its wires are drawn only", usize::from(kind == Kind::Unclear), number);
 }
 
+/// The wires given up on pages without a circuit: one sentence that names each page with their number.
+fn dropped(sheets: &[Option<Sheet>], names: &[String]) -> Option<Loss> {
+    let all: Vec<(&String, usize)> = names.iter().zip(sheets).filter_map(|(n, s)| Some((n, s.as_ref()?.drawing.dropped))).filter(|p| p.1 > 0).collect();
+    let pages: Vec<String> = all.iter().map(|(n, count)| format!("{n} ({count})")).collect();
+    (!all.is_empty()).then(|| Loss { kind: LossKind::GraphicOnly, text: format!("{DROPPED}: {}", pages.join(", ")), count: all.iter().map(|p| p.1).sum(), place: String::new() })
+}
+
 /// The project a PDF file shows. `name`: that of the project.
 pub fn source(doc: &Document, name: &str) -> Source {
     let titles = titles::read(doc);
@@ -373,6 +381,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
         src.losses.push(Loss { kind, text: n.text.clone(), count: n.count, place: n.page.map(|p| report.names[p].clone()).unwrap_or_default() });
     }
     src.losses.extend(report.losses);
+    src.losses.extend(dropped(&sheets, &report.names));
     if !doc.attachments.is_empty() {
         src.losses.push(Loss { kind: LossKind::Missing, text: "attached file".into(), count: doc.attachments.len(), place: String::new() });
     }

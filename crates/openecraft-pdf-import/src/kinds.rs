@@ -176,6 +176,9 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         } else {
             Kind::Other
         };
+        if kind == Kind::Other {
+            d.dropped = s.wires;
+        }
         let w = &mut d.wiring;
         for n in 0..w.nets.len() {
             if w.nets[n].real && (kind != Kind::Circuit || form[p].contains(&n)) {
