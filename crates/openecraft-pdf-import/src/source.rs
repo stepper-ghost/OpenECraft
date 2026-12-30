@@ -279,7 +279,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
     let mut drawings: Vec<Option<Drawing>> = doc.pages.iter().map(|p| (!p.scan).then(|| symbols::recognise(p))).collect();
     let kinds = kinds::decide(doc, &mut drawings);
     let joined = references::join(doc, &drawings, &kinds);
-    let unsigned = tags::unsigned(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
+    let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
     let mut sheets: Vec<Option<Sheet>> = drawings.into_iter().zip(&doc.pages).zip(&kinds).map(|((d, page), kind)| {
         let mut drawing = d?;
         if *kind != Kind::Circuit {
@@ -287,7 +287,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
             drawing.interruptions.clear();
         }
         let plan = plan(&mut drawing, *kind == Kind::Circuit);
-        let tags = if *kind == Kind::Circuit { tags::read(page, &drawing, unsigned) } else { tags::read_marks(page, &drawing) };
+        let tags = if *kind == Kind::Circuit { tags::read(page, &drawing, style) } else { tags::read_marks(page, &drawing) };
         Some(Sheet { drawing, plan, tags })
     }).collect();
     clear_conflicts(&mut sheets, &mut report);

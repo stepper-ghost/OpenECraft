@@ -8,6 +8,8 @@ use crate::wires::Union;
 
 /// Largest radius of a terminal, and how exact its parts are.
 const RADIUS: f64 = 1.0;
+/// Half the side of a terminal drawn as a square.
+const SQUARE: f64 = 1.5;
 const EDGE: f64 = 0.1;
 const AXIS: f64 = 0.01;
 const RING: f64 = 0.05;
@@ -36,6 +38,18 @@ fn ring(segments: &[Segment]) -> Option<(Point, f64)> {
     (r > 0.0 && ends.iter().all(|p| (dist(*p, c) - r).abs() <= RING)).then_some((c, r))
 }
 
+/// The middle and half the side of a small square; conductors end in the middle of its sides.
+fn square(segments: &[Segment]) -> Option<Circle> {
+    let b = segments.iter().map(Segment::bounds).reduce(union)?;
+    let (w, h) = (b[2] - b[0], b[3] - b[1]);
+    let sides = match segments {
+        [Segment::Rect(..)] => true,
+        [a, .., d] => segments.len() == 4 && segments.iter().all(|s| matches!(s, Segment::Line(a, b) if axis(&(*a, *b)).is_some() && dist(*a, *b) > EDGE)) && a.ends()?.0 == d.ends()?.1,
+        _ => false,
+    };
+    (sides && w > 0.0 && w <= 2.0 * SQUARE && (w - h).abs() <= EDGE).then_some(([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], w / 2.0))
+}
+
 /// The axis along which a line runs: 0 level, 1 upright.
 fn axis(l: &Line) -> Option<usize> {
     (0..2).find(|k| (l.0[1 - k] - l.1[1 - k]).abs() <= AXIS)
@@ -51,7 +65,8 @@ fn covered(l: &Line, by: &Line) -> bool {
 /// their edges, all of it joined, with the connections at the circles or the lines. With two
 /// connections it may be where a device is connected; then only a tag of a terminal or plug says so.
 pub fn is_terminal(page: &Page, g: &Group, tag: &str) -> bool {
-    g.pins.len() >= 2 && (g.pins.len() > 2 || is_connector(tag)) && is_circle(page, g)
+    let boxed = || g.paths.iter().any(|i| square(&page.paths[*i].segments).is_some());
+    g.pins.len() >= 2 && (is_connector(tag) || g.pins.len() > 2 && !boxed()) && is_circle(page, g)
 }
 
 /// It is drawn as a terminal, which a connection of a device may be too.
@@ -76,7 +91,7 @@ pub fn circle(page: &Page, g: &Group) -> Option<Point> {
 fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
     let (mut circles, mut lines) = (Vec::new(), Vec::new());
     for p in g.paths.iter().map(|i| &page.paths[*i]) {
-        if let Some(r) = ring(&p.segments) {
+        if let Some(r) = ring(&p.segments).or_else(|| square(&p.segments)) {
             circles.push(r);
             continue;
         }
@@ -88,7 +103,10 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
             }
         }
     }
-    let first = circles.first().map(|c| c.1).filter(|r| *r <= RADIUS)?;
+    let first = circles.first().map(|c| c.1).filter(|r| *r <= SQUARE)?;
+    if first > RADIUS && g.paths.iter().all(|i| square(&page.paths[*i].segments).is_none()) {
+        return None;
+    }
     let extent = circles.iter().fold((first, first), |e, c| (e.0.min(c.1), e.1.max(c.1)));
     if extent.1 - extent.0 > RING {
         return None;

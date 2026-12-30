@@ -28,6 +28,8 @@ const SCALES: (f64, f64) = (0.3, 1.5);
 const SHIFT: f64 = 150.0;
 const SHIFTS: usize = 4;
 const POINTS: usize = 5;
+/// How many of the closest fits are refined.
+const REFINED: usize = 40;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Count {
@@ -319,7 +321,7 @@ fn fit_points(points: &[Point], ends: &[Point]) -> Option<(usize, Fit)> {
         all.into_iter().map(|v| v as f64 * OFFSET_STEP).collect()
     };
     let axes = [true, false].map(|level| (values(points, level), values(ends, level)));
-    let mut best: Option<(usize, Fit)> = None;
+    let mut tried: Vec<(usize, Fit)> = Vec::new();
     for k in (SCALES.0 / SCALE_STEP) as i64..=(SCALES.1 / SCALE_STEP) as i64 {
         let scale = k as f64 * SCALE_STEP;
         let [x, y] = [0, 1].map(|n| {
@@ -337,12 +339,18 @@ fn fit_points(points: &[Point], ends: &[Point]) -> Option<(usize, Fit)> {
         for offset in x.iter().flat_map(|x| y.iter().map(move |y| (*x, *y))) {
             let fit = Fit { scale, offset };
             let n = points.iter().filter(|p| near(fit.at(**p)).any(|c| cells.contains(&c))).count();
-            if best.is_none_or(|b| n > b.0) {
-                best = Some((n, fit));
-            }
+            tried.push((n, fit));
         }
     }
-    let (n, mut fit) = best?;
+    tried.sort_by_key(|t| std::cmp::Reverse(t.0));
+    tried.truncate(REFINED);
+    // The steps are coarse for a large sheet: of the closest ones the one that meets most points exactly.
+    let exact = |fit: &Fit| points.iter().filter(|p| ends.iter().any(|e| dist(*e, fit.at(**p)) <= SAME / 3.0)).count();
+    let refined = tried.into_iter().filter_map(|(n, fit)| Some((n, refine(points, ends, fit)?)));
+    refined.map(|(n, fit)| (exact(&fit), n, fit)).reduce(|a, b| if b.0 > a.0 { b } else { a }).map(|(_, n, fit)| (n, fit))
+}
+
+fn refine(points: &[Point], ends: &[Point], mut fit: Fit) -> Option<Fit> {
     for _ in 0..3 {
         let on: Vec<(Point, Point)> = points.iter().filter_map(|p| {
             let e = ends.iter().min_by(|a, b| dist(**a, fit.at(*p)).total_cmp(&dist(**b, fit.at(*p))))?;
@@ -350,7 +358,7 @@ fn fit_points(points: &[Point], ends: &[Point]) -> Option<(usize, Fit)> {
         }).collect();
         fit = through(&on, fit.scale)?;
     }
-    Some((n, fit))
+    Some(fit)
 }
 
 fn from_line(p: Point, (a, b): Line) -> f64 {

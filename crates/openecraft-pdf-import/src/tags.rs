@@ -45,6 +45,8 @@ const ABOVE: f64 = 60.0;
 const BELOW: f64 = 30.0;
 /// Different tags without a sign that show it is the way of the plan.
 const UNSIGNED: usize = 3;
+const BARE: usize = 5;
+const BARE_SHARE: usize = 3;
 /// Two tags are equally close.
 const UNCLEAR: f64 = 2.0;
 /// How far a tag reaches into the symbol.
@@ -213,21 +215,46 @@ fn numbered(s: &str) -> bool {
     (1..=3).contains(&sheet) && (1..=3).contains(&class.len()) && digits(end) && row.map_or(!matches!(class, "L" | "T"), in_row)
 }
 
-/// The pages name devices without a sign: such tags stand on them and none with a sign.
-pub fn unsigned<'a>(pages: impl Iterator<Item = &'a Page>) -> bool {
-    let mut found = BTreeSet::new();
+/// How a plan writes the tags of its devices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// `-K1`
+    Signed,
+    /// `2Q1/B`, without a sign and with the number of the sheet.
+    BySheet,
+    /// `Q101` for most devices, with a sign for a few at most.
+    Bare,
+}
+
+/// The style of the pages. Without a sign it takes several tags of one kind, and hardly any other.
+pub fn style<'a>(pages: impl Iterator<Item = &'a Page>) -> Style {
+    let mut found: [BTreeSet<&str>; 3] = Default::default();
     for page in pages {
         for t in page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK) {
             let s = t.text.trim();
-            if whole_tag(s) {
-                return false;
-            }
-            if numbered(s) {
-                found.insert(s);
+            let kinds = [whole_tag(s) && !is_connector(s), numbered(s), bare_tag(s) && !is_connector(s)];
+            for k in (0..3).filter(|k| kinds[*k]) {
+                found[k].insert(s);
             }
         }
     }
-    found.len() >= UNSIGNED
+    let [signed, by_sheet, bare] = found.map(|f| f.len());
+    if signed == 0 && by_sheet >= UNSIGNED {
+        Style::BySheet
+    } else if bare >= BARE && bare >= BARE_SHARE * signed {
+        Style::Bare
+    } else {
+        Style::Signed
+    }
+}
+
+/// `Q101`, `KM201A`, `X10`, `LSL101`: the letter of a class of devices that hardly a connection begins with, or several.
+fn bare_tag(s: &str) -> bool {
+    let rest = s.trim_start_matches(|c: char| c.is_ascii_uppercase());
+    let end = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    let letters = s.len() - rest.len();
+    let class = s.starts_with(['B', 'F', 'G', 'H', 'K', 'M', 'P', 'Q', 'S', 'T', 'X']) || letters >= 3;
+    class && (1..=4).contains(&letters) && (1..=4).contains(&(rest.len() - end.len())) && (end.is_empty() || end.len() == 1 && end.as_bytes()[0].is_ascii_uppercase())
 }
 
 /// The name of a connection: `13`, `A1`, `1.2`, `PE`.
@@ -270,11 +297,11 @@ fn squarely(t: &Text) -> bool {
     !(0.5..=89.5).contains(&m)
 }
 
-fn from_frame(p: Point, r: Rect) -> f64 {
+pub fn from_frame(p: Point, r: Rect) -> f64 {
     (r[0] - p[0]).max(0.0).max(p[0] - r[2]).hypot((r[1] - p[1]).max(0.0).max(p[1] - r[3]))
 }
 
-fn between(a: Rect, b: Rect) -> f64 {
+pub fn between(a: Rect, b: Rect) -> f64 {
     (a[0] - b[2]).max(0.0).max(b[0] - a[2]).hypot((a[1] - b[3]).max(0.0).max(b[1] - a[3]))
 }
 
@@ -299,9 +326,9 @@ pub fn sheet_function(page: &Page) -> String {
     of_sheet(page, '=')
 }
 
-/// The tags on a page, `unsigned` where the plan writes them without a sign.
-pub fn blocks(page: &Page, unsigned: bool) -> Vec<Block> {
-    if unsigned {
+/// The tags on a page. One without a sign gets it where the plan has both.
+pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
+    if style == Style::BySheet {
         let texts = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds()));
         return texts.filter(|(s, _)| numbered(s) || is_connector(s) && s.ends_with(|c: char| c.is_ascii_digit())).map(|(s, frame)| Block { text: s.into(), frame, terminal: !numbered(s) }).collect();
     }
@@ -331,6 +358,11 @@ pub fn blocks(page: &Page, unsigned: bool) -> Vec<Block> {
             lowest = o;
         }
         out.push(Block { text, frame, terminal: false });
+    }
+    if style == Style::Bare {
+        let bare = texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK && bare_tag(t.text.trim()));
+        out.extend(bare.map(|t| Block { text: format!("-{}", t.text.trim()), frame: t.bounds(), terminal: false }));
+        return out;
     }
     // `K1` as large as the tags names the device `-K1` of the sheet. Without one it is not clear, and no other tag is
     // that of the symbol beside it.
@@ -500,6 +532,12 @@ struct Sheet {
 }
 
 impl Sheet {
+    /// A tag with the place and the function of the sheet.
+    fn whole(&self, tag: &str) -> String {
+        let tag = if tag.contains('+') { tag.to_string() } else { with_place(tag, &self.place) };
+        if tag.starts_with('=') { tag } else { format!("{}{tag}", self.function) }
+    }
+
     /// The tag of a symbol from the nearest block. The place is that of the tag, else that of the box around it, else
     /// that of the sheet.
     fn tag(&self, g: Rect, terminal: bool) -> Option<Tagged> {
@@ -718,19 +756,24 @@ fn group_text(page: &Page, name: &str, p: Point) -> Option<String> {
 }
 
 /// What the texts say about the symbols with connections, by their index.
-pub fn read(page: &Page, d: &Drawing, unsigned: bool) -> BTreeMap<usize, Tagged> {
+pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     let groups: Vec<usize> = (0..d.groups.len()).filter(|g| !d.groups[*g].pins.is_empty()).collect();
     let mut out = BTreeMap::new();
     if groups.is_empty() {
         return out;
     }
-    let mut blocks = blocks(page, unsigned);
+    let mut blocks = blocks(page, style);
     let cables = cable_tags(page, &d.wiring, &blocks);
     let cables: Vec<Block> = cables.into_iter().map(|k| blocks[k].clone()).collect();
     blocks.retain(|b| !cables.contains(b));
     let boxes = place_boxes(page, &blocks);
-    let sheet = Sheet { unsigned, function: of_sheet(page, '='), place: of_sheet(page, '+'), boxes, blocks };
-    for &g in &groups {
+    let sheet = Sheet { unsigned: style == Style::BySheet, function: of_sheet(page, '='), place: of_sheet(page, '+'), boxes, blocks };
+    let bare = if style == Style::Bare { crate::bare::assign(page, d, &groups, &sheet.blocks) } else { BTreeMap::new() };
+    for (g, k) in bare {
+        let b = &sheet.blocks[k];
+        out.insert(g, Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Left)), ..Tagged::default() });
+    }
+    for &g in groups.iter().filter(|_| style != Style::Bare) {
         if let Some(t) = sheet.tag(d.groups[g].frame, terminals::is_circle(page, &d.groups[g])) {
             out.insert(g, t);
         }
@@ -738,7 +781,7 @@ pub fn read(page: &Page, d: &Drawing, unsigned: bool) -> BTreeMap<usize, Tagged>
     // A tag above a symbol or at its left is not that of the one above it too.
     let others: Vec<Rect> = out.values().filter_map(|t| t.block).filter(|b| b.1 != Side::Below).map(|b| b.0).collect();
     out.retain(|_, t| !t.block.is_some_and(|b| b.1 == Side::Below && others.contains(&b.0)));
-    for g in hidden(d, &out) {
+    for g in if style == Style::Bare { Vec::new() } else { hidden(d, &out) } {
         out.remove(&g);
     }
     let all_poles = poles(d, &groups, &out);
@@ -916,7 +959,7 @@ pub fn read_marks(page: &Page, d: &Drawing) -> BTreeMap<usize, Tagged> {
     if marks.is_empty() {
         return out;
     }
-    let (blocks, function) = (blocks(page, false), of_sheet(page, '='));
+    let (blocks, function) = (blocks(page, Style::Signed), of_sheet(page, '='));
     for &(g, p) in &marks {
         let above: Vec<&Block> = blocks.iter().filter(|b| b.frame[3] <= p[1]).collect();
         let row = above.iter().map(|b| b.frame[3]).fold(f64::MIN, f64::max);

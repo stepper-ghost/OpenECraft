@@ -38,11 +38,17 @@ fn a_slant_at_a_joint_becomes_its_corner() {
 }
 
 #[test]
-fn only_a_long_line_a_trace_off_its_axis_is_made_square() {
-    let of = |b: Point| {
-        let mut page = Page { paths: vec![line(0, [10.0, 10.0], b)], ..Page::default() };
-        square_up(&mut page);
-        page.paths[0].segments.len()
-    };
-    assert_eq!([of([10.2, 40.0]), of([10.0, 40.0]), of([10.2, 14.0]), of([12.0, 40.0])], [3, 1, 1, 1]);
+fn a_conductor_that_goes_on_from_the_leg_of_a_contact_is_no_part_of_it() {
+    let contact = Path { segments: vec![Segment::Line([50.0, 55.0], [47.5, 50.0]), Segment::Line([50.0, 55.0], [50.0, 58.0]), Segment::Line([50.0, 50.5], [50.0, 48.0])], ..line(0, [0.0; 2], [0.0; 2]) };
+    assert!(goes_on(&contact, &line(1, [50.0, 48.0], [50.0, 44.0])));
+    assert!(!goes_on(&contact, &line(1, [50.0, 48.0], [56.0, 48.0])));
+    assert!(!goes_on(&contact, &line(1, [47.5, 50.0], [47.5, 44.0])));
+}
+
+#[test]
+fn a_conductor_ends_at_the_slanted_line_of_a_motor() {
+    let motor = Path { segments: vec![Segment::Circle { c: [50.0, 50.0], r: 5.0 }, Segment::Line([46.5, 46.5], [44.0, 44.0])], ..line(0, [0.0; 2], [0.0; 2]) };
+    assert!(meets_slant([44.0, 44.0], Dir::Up, &motor));
+    assert!(!meets_slant([44.0, 44.0], Dir::Down, &motor));
+    assert!(!meets_slant([46.5, 46.5], Dir::Up, &motor));
 }

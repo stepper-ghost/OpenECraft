@@ -1,17 +1,19 @@
 //! Tells the pages with circuits from lists, terminal diagrams and layouts: only circuits have wires.
 //!
 //! One page alone often does not say it, three straight wires look like a table. So the whole document
-//! decides: wires cross on the sheets of a circuit or go on at another place and hardly ever on others,
-//! and a section of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form.
+//! decides: wires cross or meet in dots on the sheets of a circuit or go on at another place and hardly ever
+//! on others, and a section of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form.
 
 use crate::page::Document;
 use crate::symbols::Drawing;
 use crate::wires::{Doubt, NodeKind, Wiring};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-/// Crossings or lines that go on at another place that show a circuit, and tables that show none.
+/// Crossings, lines that go on at another place or dots where conductors meet that show a circuit, and tables that show
+/// none.
 const CROSSINGS: usize = 2;
 const REFERENCES: usize = 2;
+const DOTS: usize = 3;
 const TABLES: usize = 20;
 /// Pages of a section with crossings: their least number and share.
 const SECTION: usize = 2;
@@ -134,7 +136,7 @@ impl Signs {
     }
 
     fn circuit(&self) -> bool {
-        (self.crossings >= CROSSINGS || self.references >= REFERENCES) && self.tables < TABLES && self.wires > 0
+        (self.crossings >= CROSSINGS || self.references >= REFERENCES || self.dots >= DOTS) && self.tables < TABLES && self.wires > 0
     }
 }
 

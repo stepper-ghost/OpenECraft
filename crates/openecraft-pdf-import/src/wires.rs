@@ -22,6 +22,8 @@ const BEVEL: f64 = 2.0;
 /// Conductors drawn as single dashes: how many at least, the widest gap and how much their lengths differ.
 const DASHES: usize = 3;
 const DASH_GAP: f64 = 1.5;
+const DASH: f64 = 4.0;
+const DASH_EQUAL: f64 = 0.3;
 const DASH_SPREAD: f64 = 0.4;
 const CELL: f64 = 10.0;
 
@@ -400,13 +402,15 @@ fn dashed(pieces: Vec<Piece>, curved: &HashSet<(i64, i64)>) -> Vec<Piece> {
     for key in order {
         let mut row = rows.remove(&key).unwrap_or_default();
         row.sort_by(|a, b| a.from.total_cmp(&b.from));
+        // Between the parts of a symbol that a dashed line joins there may be two at a time.
+        let equal = row.len() > DASHES && row.iter().all(|p| p.length() <= DASH && (p.length() - row[0].length()).abs() <= DASH_EQUAL);
         let mut chain: Vec<Piece> = Vec::new();
         let mut finish = |chain: Vec<Piece>| {
             let median = |mut v: Vec<f64>| {
                 v.sort_by(f64::total_cmp);
                 v[v.len() / 2]
             };
-            if chain.len() >= DASHES {
+            if chain.len() >= DASHES || equal && chain.len() >= 2 {
                 let length = median(chain.iter().map(Piece::length).collect());
                 if chain[1..chain.len() - 1].iter().all(|p| (p.length() - length).abs() <= DASH_SPREAD * length) {
                     let gap = median(chain.windows(2).map(|w| w[1].from - w[0].to).collect());
