@@ -1331,6 +1331,7 @@ Neutral (N)	Nullavezető (N)
 Neutral and protective conductors identified	Nulla- és védővezetők jelölve
 Neutral conductors must be light blue (IEC 60204-1, 13.2.3)	A nullavezetőknek világoskéknek kell lenniük (IEC 60204-1, 13.2.3)
 New own item of the visual inspection	A szemrevételezés új saját pontja
+Next page, with the part of its structure that differs only	Következő oldal, csak szerkezetének eltérő részével
 No blind is \"{}\": {}	Nincs ilyen árnyékoló: \"{}\": {}
 No client number is left for this working copy	Ennek a munkapéldánynak nem maradt szabad kliensszám
 No connection between {} and {}	Nincs kapcsolat {} és {} között
@@ -1721,6 +1722,7 @@ Pressure switch	Nyomáskapcsoló
 Pressure switch NC	Nyomáskapcsoló, nyitóérintkező
 Pressure switch NO	Nyomáskapcsoló, záróérintkező
 Pressure switch NO (NFPA)	Nyomáskapcsoló, záróérintkező (NFPA)
+Previous page, with the part of its structure that differs only	Előző oldal, csak szerkezetének eltérő részével
 Primary voltage	Primer feszültség
 Printed circuit board {}	Nyomtatott áramköri lap {}
 Process component	Folyamatkomponens

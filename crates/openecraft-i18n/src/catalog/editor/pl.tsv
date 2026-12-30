@@ -1643,6 +1643,7 @@ Macros not read ({})	Nieodczytane makra ({})
 Macros placed on the pages (not printed)	Makra umieszczone na stronach (niedrukowane)
 Macro…	Makro…
 Main earthing busbar	Główna szyna uziemiająca
+Main functions do not list the I/O points and connection points of their device	Funkcje główne nie wymieniają punktów we/wy ani punktów przyłączeniowych swojego urządzenia
 Main part of the device	Główny artykuł urządzenia
 Main working window	Główne okno robocze
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	Twórz własne raporty z formatów: obiekty, filtr, grupy, sortowania i kolumny, z podglądem

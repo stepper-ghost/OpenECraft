@@ -1594,6 +1594,7 @@ Macros not read ({})	읽지 못한 매크로 ({})
 Macros placed on the pages (not printed)	페이지에 배치된 매크로(인쇄되지 않음)
 Macro…	매크로…
 Main earthing busbar	주 접지 부스바
+Main functions do not list the I/O points and connection points of their device	주 기능은 해당 장치의 I/O 점과 연결점을 나열하지 않음
 Main part of the device	장치의 주 부품
 Main working window	주 작업 창
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	형식에서 나만의 보고서 만들기: 객체, 필터, 그룹, 정렬, 열, 미리 보기 포함

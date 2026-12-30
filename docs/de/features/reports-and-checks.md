@@ -182,7 +182,9 @@ erste Gruppe kommt und wenn die letzte entfällt; nur ihre Beschreibung wird jed
 ## Formulare
 
 Schriftfelder sind Listen aus Linien, Rechtecken, Texten mit Platzhaltern
-(`{project}`, `{page}`, `{sheet}`, `{page.previous}` / `{page.next}`, `{rev.date}`,
+(`{project}`, `{page}`, `{sheet}`, `{page.previous}` / `{page.next}`,
+`{page.previous.short}` / `{page.next.short}` nur mit dem Teil der Struktur, der von der
+Seite abweicht, `{rev.date}`,
 Revisionstabellen mit `{rev.1.name}`, `{rev.2.name}` …, Benutzereigenschaften
 `{prop:Name}` …)
 und Bildern, im Schriftfeldeditor bearbeitet und als Dateien weitergegeben; eines je

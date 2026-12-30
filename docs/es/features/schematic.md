@@ -287,7 +287,10 @@ ya muestra una función del mismo dispositivo justo al lado; una función sin va
 propio toma el de su dispositivo (las propiedades `function.xref_display` y
 `device.xref_display`, que también toman un valor de la definición de función o del
 proyecto). *Nunca* omite también la imagen de contactos de una función principal y la
-referencia cruzada de un punto de interrupción. Comandos: `set_cross_references --first_only`,
+referencia cruzada de un punto de interrupción. *Las funciones principales no enumeran
+los puntos de E/S ni los puntos de conexión de su dispositivo* limita la lista de una
+caja de dispositivo o tarjeta PLC a sus contactos y otras cajas; los puntos siguen
+nombrando la caja. Comandos: `set_cross_references --first_only --skip_points`,
 `set_properties`.
 
 Las bobinas y los relés térmicos dibujan su imagen de contactos debajo del símbolo, a la

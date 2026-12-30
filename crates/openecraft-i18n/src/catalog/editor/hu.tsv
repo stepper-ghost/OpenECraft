@@ -1645,6 +1645,7 @@ Macros not read ({})	Be nem olvasott makrók ({})
 Macros placed on the pages (not printed)	Az oldalakon elhelyezett makrók (nem nyomtatódnak)
 Macro…	Makró…
 Main earthing busbar	Fő földelősín
+Main functions do not list the I/O points and connection points of their device	A főfunkciók nem sorolják fel eszközük I/O-pontjait és csatlakozási pontjait
 Main part of the device	Az eszköz fő alkatrésze
 Main working window	Fő munkaablak
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	Saját kimutatások készítése formátumokból: az objektumok, szűrő, csoportok, rendezések és oszlopok, előnézettel

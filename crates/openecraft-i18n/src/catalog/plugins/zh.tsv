@@ -734,6 +734,7 @@ Machine of the sheet metal faces	钣金面的机器
 Machine {} is in use	机器 {} 正在使用中
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	库中的宏（默认：库中仅有的宏）或项目的宏；项目标准中有该名称的宏时优先使用
 Macro that generates its schematic	生成其原理图的宏
+Main functions do not list the I/O points and connection points of their device (default false)	主功能不列出其设备的 I/O 点和连接点（默认 false）
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	维护系数：灯具老化和表面脏污后剩余的光线占比，大于 0 至 1（默认 0.8）
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	将一个功能设为其设备的主功能：该设备的其他主功能符号变为辅助功能
 Makes pages or page items content of a project option	将页或页元素设为项目选项的内容

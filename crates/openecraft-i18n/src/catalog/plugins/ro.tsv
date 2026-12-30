@@ -745,6 +745,7 @@ Machine of the sheet metal faces	Mașina pentru fețele din tablă
 Machine {} is in use	Mașina {} este în uz
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Macro-ul bibliotecii (implicit: singurul ei macro) sau al proiectului; cel pe care standardele proiectului îl au sub acest nume are prioritate
 Macro that generates its schematic	Macro care generează schema sa
+Main functions do not list the I/O points and connection points of their device (default false)	Funcțiile principale nu listează punctele I/O și punctele de conexiune ale dispozitivului lor (implicit false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Factor de mentenanță: ponderea luminii care rămâne cu lămpi îmbătrânite și suprafețe murdare, peste 0 până la 1 (implicit 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Face dintr-o funcție funcția principală a dispozitivului ei: celelalte simboluri de funcție principală ale acestuia devin auxiliare
 Makes pages or page items content of a project option	Face din pagini sau elemente de pagină conținutul unei opțiuni de proiect

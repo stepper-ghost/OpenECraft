@@ -1863,6 +1863,7 @@ Neutral conductors must be light blue (IEC 60204-1, 13.2.3)	Nollajohtimien on ol
 New layers: {}	Uudet tasot: {}
 New own item of the visual inspection	Uusi oma silmämääräisen tarkastuksen kohta
 Next page number in section	Osion seuraava sivunumero
+Next page, with the part of its structure that differs only	Seuraava sivu, vain rakenteen poikkeava osa
 No blind is \"{}\": {}	Ei ole kaihdinta \"{}\": {}
 No channels	Ei kanavia
 No client number is left for this working copy	Tälle työkopiolle ei ole jäljellä asiakasnumeroa
@@ -2490,6 +2491,7 @@ Pressure switch NC (NFPA)	Painekytkin, avautuva (NFPA)
 Pressure switch NO	Painekytkin sulkeutuva
 Pressure switch NO (NFPA)	Painekytkin, sulkeutuva (NFPA)
 Previous page number in section	Osion edellinen sivunumero
+Previous page, with the part of its structure that differs only	Edellinen sivu, vain rakenteen poikkeava osa
 Primary voltage	Ensiöjännite
 Printed circuit board {}	Piirilevy {}
 Process component	Prosessikomponentti

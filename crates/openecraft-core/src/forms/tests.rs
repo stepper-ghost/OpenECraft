@@ -293,7 +293,16 @@ fn neighbour_pages_and_revision_tables() {
     assert_eq!(fill("{page.previous}|{page.next}", &prj, 0), format!("|{}", full(1)));
     assert_eq!(fill("{page.previous}", &prj, 1), full(0));
     let last = prj.pages.len() - 1;
-    assert_eq!(fill("{page.next}", &prj, last), "");
+    assert_eq!(fill("{page.next}{page.next.short}", &prj, last), "");
+    // Seen from a page only the part of the structure that differs is named, also when the other page has none.
+    let mut two = prj.clone();
+    (two.pages[0].function, two.pages[1].function) = (String::new(), "A1".into());
+    (two.pages[0].location, two.pages[1].location) = ("C1".into(), "C1".into());
+    (two.pages[0].name, two.pages[1].name) = ("1".into(), "2".into());
+    two.pages[0].designation = two.pages[1].designation.clone();
+    assert_eq!((fill("{page.next.short}", &two, 0), fill("{page.previous.short}", &two, 1)), ("=A1/2".into(), "=/1".into()));
+    two.pages[0].function = "A1".into();
+    assert_eq!(fill("{page.next.short}", &two, 0), "2");
 
     let rev = |name: &str, state| Revision { name: name.into(), date: format!("2026-0{}", name.len()), author: format!("by {name}"), description: format!("about {name}"), state, ..Default::default() };
     prj.revisions = vec![rev("A", State::Released), rev("BB", State::Released), rev("C", State::Draft)];

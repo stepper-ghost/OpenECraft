@@ -1336,6 +1336,7 @@ Neutral (N)	Nötr (N)
 Neutral and protective conductors identified	Nötr ve koruma iletkenleri işaretli
 Neutral conductors must be light blue (IEC 60204-1, 13.2.3)	Nötr iletkenler açık mavi olmalıdır (IEC 60204-1, 13.2.3)
 New own item of the visual inspection	Gözle muayenenin yeni kendi maddesi
+Next page, with the part of its structure that differs only	Sonraki sayfa, yapısının yalnızca farklı olan kısmıyla
 No blind is \"{}\": {}	Hiçbir güneşlik \"{}\" değildir: {}
 No client number is left for this working copy	Bu çalışma kopyası için istemci numarası kalmadı
 No connection between {} and {}	{} ile {} arasında bağlantı yok
@@ -1729,6 +1730,7 @@ Pressure switch	Basınç şalteri
 Pressure switch NC	Basınç şalteri NK
 Pressure switch NO	Basınç şalteri NA
 Pressure switch NO (NFPA)	Basınç şalteri NA (NFPA)
+Previous page, with the part of its structure that differs only	Önceki sayfa, yapısının yalnızca farklı olan kısmıyla
 Primary voltage	Primer gerilim
 Printed circuit board {}	Baskılı devre kartı {}
 Process component	Proses bileşeni

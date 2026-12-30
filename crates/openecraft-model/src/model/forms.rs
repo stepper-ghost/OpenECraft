@@ -922,7 +922,7 @@ pub struct ViewInput {
 }
 
 /// Placeholders offered in the title block editor: (placeholder, meaning).
-pub const PLACEHOLDERS: [(&str, &str); 48] = [
+pub const PLACEHOLDERS: [(&str, &str); 50] = [
     ("{project}", tr_const!("Project name")),
     ("{project.description}", tr_const!("Project description")),
     ("{project.description.line}", tr_const!("Project description on one line")),
@@ -956,6 +956,8 @@ pub const PLACEHOLDERS: [(&str, &str); 48] = [
     ("{sheets}", tr_const!("Number of sheets")),
     ("{page.previous}", tr_const!("Previous page")),
     ("{page.next}", tr_const!("Next page")),
+    ("{page.previous.short}", tr_const!("Previous page, with the part of its structure that differs only")),
+    ("{page.next.short}", tr_const!("Next page, with the part of its structure that differs only")),
     ("{rev.name}", tr_const!("Last revision")),
     ("{rev.date}", tr_const!("Date of the last revision")),
     ("{rev.author}", tr_const!("Author of the last revision")),

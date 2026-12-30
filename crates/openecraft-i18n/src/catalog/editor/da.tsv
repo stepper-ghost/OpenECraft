@@ -1642,6 +1642,7 @@ Macros not read ({})	Ikke læste makroer ({})
 Macros placed on the pages (not printed)	Makroer placeret på siderne (udskrives ikke)
 Macro…	Makro…
 Main earthing busbar	Hovedjordskinne
+Main functions do not list the I/O points and connection points of their device	Hovedfunktioner viser ikke I/O-punkterne og tilslutningspunkterne for deres enhed
 Main part of the device	Enhedens hovedartikel
 Main working window	Hovedarbejdsvindue
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	Opret egne rapporter ud fra formater: objekterne, filter, grupper, sorteringer og kolonner, med forhåndsvisning

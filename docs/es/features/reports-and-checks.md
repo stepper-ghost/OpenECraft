@@ -180,7 +180,9 @@ llega el primer grupo y cuando desaparece el último; solo su descripción se es
 ## Formularios
 
 Los cajetines son listas de líneas, rectángulos, textos con marcadores de posición
-(`{project}`, `{page}`, `{sheet}`, `{page.previous}` / `{page.next}`, `{rev.date}`,
+(`{project}`, `{page}`, `{sheet}`, `{page.previous}` / `{page.next}`,
+`{page.previous.short}` / `{page.next.short}` solo con la parte de la estructura que
+difiere de la página, `{rev.date}`,
 tablas de revisiones con `{rev.1.name}`, `{rev.2.name}` …, propiedades de usuario
 `{prop:Name}` …) e imágenes, editados en el editor de cajetines y compartidos como
 archivos; uno por proyecto con una sustitución por página (integrados: Standard,

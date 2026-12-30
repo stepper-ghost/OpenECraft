@@ -746,6 +746,7 @@ Machine of the sheet metal faces	Máquina das faces de chapa
 Machine {} is in use	A máquina {} está em uso
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Macro da biblioteca (padrão: sua única macro) ou do projeto; a que as normas do projeto têm com este nome vem primeiro
 Macro that generates its schematic	Macro que gera seu esquema elétrico
+Main functions do not list the I/O points and connection points of their device (default false)	As funções principais não listam os pontos de E/S nem os pontos de conexão do seu dispositivo (padrão false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Fator de manutenção: a parcela da luz que resta com lâmpadas envelhecidas e superfícies sujas, acima de 0 até 1 (padrão 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Torna uma função a função principal do seu dispositivo: os outros símbolos de função principal dele passam a ser auxiliares
 Makes pages or page items content of a project option	Torna páginas ou itens de página conteúdo de uma opção de projeto

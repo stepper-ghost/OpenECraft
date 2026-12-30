@@ -746,6 +746,7 @@ Machine of the sheet metal faces	Machine van de plaatvlakken
 Machine {} is in use	Machine {} is in gebruik
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Macro van de bibliotheek (standaard: de enige macro) of van het project; een macro die de normen van het project onder deze naam hebben, gaat voor
 Macro that generates its schematic	Macro die het schema ervan genereert
+Main functions do not list the I/O points and connection points of their device (default false)	Hoofdfuncties vermelden de I/O-punten en aansluitpunten van hun apparaat niet (standaard false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Onderhoudsfactor: het aandeel van het licht dat overblijft bij verouderde lampen en vuile oppervlakken, boven 0 tot 1 (standaard 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Maakt een functie de hoofdfunctie van haar apparaat: de andere symbolen van een hoofdfunctie van het apparaat worden hulpfuncties
 Makes pages or page items content of a project option	Maakt pagina's of pagina-elementen tot inhoud van een projectoptie

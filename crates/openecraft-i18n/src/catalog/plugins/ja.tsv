@@ -734,6 +734,7 @@ Machine of the sheet metal faces	板金面の機械
 Machine {} is in use	機械 {} は使用中です
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	ライブラリのマクロ (既定: ライブラリ内の 1 つだけのマクロ) またはプロジェクトのマクロ。プロジェクトの規格にこの名前のマクロがあれば、それが優先されます
 Macro that generates its schematic	回路図を生成するマクロ
+Main functions do not list the I/O points and connection points of their device (default false)	主機能は機器の I/O 点と接続点を一覧に含めない（既定 false）
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	保守率: ランプの劣化と表面の汚れの後に残る光の割合、0より大きく1まで(初期値 0.8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	機能をそのデバイスの主機能にします。デバイスの他の主機能のシンボルは補助機能になります
 Makes pages or page items content of a project option	ページまたはページアイテムをプロジェクトオプションの内容にします

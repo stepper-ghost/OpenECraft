@@ -1642,6 +1642,7 @@ Macros not read ({})	Ej lästa makron ({})
 Macros placed on the pages (not printed)	Makron som placerats på sidorna (skrivs inte ut)
 Macro…	Makro…
 Main earthing busbar	Huvudjordningsskena
+Main functions do not list the I/O points and connection points of their device	Huvudfunktioner listar inte I/O-punkterna och anslutningspunkterna för sin apparat
 Main part of the device	Enhetens huvudartikel
 Main working window	Huvudarbetsfönster
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	Skapa egna rapporter av format: objekten, filter, grupper, sorteringar och kolumner, med förhandsgranskning

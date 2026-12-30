@@ -93,7 +93,7 @@ mod report_graphics;
 pub mod revision_marks;
 pub mod switched_off;
 
-pub use interruption::{interruption_places, interruption_text_bounds, interruption_text_style, interruption_xref, is_vertical_point, side_places, turned_places, IntrText};
+pub use interruption::{name_width, without_structure, interruption_places, interruption_text_bounds, interruption_text_style, interruption_xref, is_vertical_point, side_places, turned_places, IntrText};
 pub use pin_labels::{pin_label_places, pin_label_stacks, stack_head, PinLabelPlace};
 
 pub use crate::draw::SYMBOL_W;
@@ -1599,9 +1599,10 @@ fn draw_placed_references(d: &mut dyn Draw, prj: &Project, idx: &Index, page_i: 
     let size = pp.size * s.text_factor(&prj.pages[page_i]);
     for (i, r) in references::shown(prj, idx, page_i, def, s).iter().enumerate() {
         let shown = if pp.name && i == 0 { format!("{}: {}", tr("Cross references"), r.text) } else { r.text.clone() };
-        let q = s.pos + pp.offset + p(0., i as f32 * size * 1.35);
-        d.text(q, &shown, size, pp.anchor, VAnchor::Middle, Ink::CrossRef);
-        if let Some(page) = r.page {
+        let angle = pp.format.angle;
+        let q = s.pos + pp.offset + text::rotate(p(0., i as f32 * size * 1.35), angle);
+        d.styled_text(q, &shown, &TextStyle { angle, ..TextStyle::plain(size, pp.anchor, VAnchor::Middle) }, if r.text == "?" { Ink::Error } else { Ink::CrossRef });
+        if let (Some(page), 0.0) = (r.page, angle) {
             d.link_symbol(r.sym_id);
             link_text(d, q, &shown, size, pp.anchor, page);
         }

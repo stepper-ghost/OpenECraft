@@ -15,19 +15,32 @@ pub enum IntrText {
     Xref,
 }
 
-/// Size of the name: that of the symbol's label field.
+/// Size of the name: that of the symbol's label field, or of the field of the short name.
 pub fn label_size(def: &SymbolDef) -> f32 {
     def.prims.iter().find_map(|q| match q {
-        Prim::Field { kind: FieldKind::Label, size, .. } => Some(*size),
+        Prim::Field { kind: FieldKind::Label | FieldKind::TagName, size, .. } => Some(*size),
         _ => None,
     })
     .unwrap_or(2.5)
 }
 
+/// The name as the symbol shows it: whole, or with a field for the name of the tag in place of the label field without
+/// the structure in front (`L1` of `=A1+C1-L1`).
+pub fn shown_name<'a>(def: &SymbolDef, s: &'a SymbolInst) -> &'a str {
+    let has = |wanted: FieldKind| def.prims.iter().any(|q| matches!(q, Prim::Field { kind, .. } if *kind == wanted));
+    if has(FieldKind::TagName) && !has(FieldKind::Label) { without_structure(&s.label) } else { &s.label }
+}
+
+/// A name without the structure in front.
+pub fn without_structure(name: &str) -> &str {
+    let after = name.starts_with(['=', '+', '&', '#']).then(|| name.split_once('-')).flatten();
+    after.map(|a| a.1).filter(|n| !n.is_empty()).unwrap_or(name)
+}
+
 /// Width of a name or cross reference as drawn (at its em size, Arial in the exports): the
 /// shared estimate is too narrow for names of capitals and digits such as `L1_OUT`, and
 /// the cross reference follows right after the name.
-fn name_width(text: &str, size: f32) -> f32 {
+pub fn name_width(text: &str, size: f32) -> f32 {
     let em: f32 = text
         .chars()
         .map(|c| match c {
@@ -68,7 +81,7 @@ pub fn turned_places(def: &SymbolDef, s: &SymbolInst, angle: f32) -> Option<(Tex
     }
     let (pin, dir) = arrow(def, s);
     let size = label_size(def);
-    Some(turned_pair(s, pin, dir, size, name_width(&s.label, size), angle))
+    Some(turned_pair(s, pin, dir, size, name_width(shown_name(def, s), size), angle))
 }
 
 fn turned_pair(s: &SymbolInst, pin: P, dir: P, size: f32, w: f32, angle: f32) -> (TextPlace, TextPlace) {
@@ -89,7 +102,7 @@ pub fn side_places(def: &SymbolDef, s: &SymbolInst, side: TextSide) -> (TextPlac
     let b = def.world_bounds(s.pos, s.rot, s.mirror);
     let c = b.center();
     let size = label_size(def);
-    let w = name_width(&s.label, size);
+    let w = name_width(shown_name(def, s), size);
     let place = |q: P, anchor: Anchor| TextPlace { offset: q - s.pos, anchor, angle: 0.0 };
     let (pin, dir) = arrow(def, s);
     let side = match side {
@@ -165,7 +178,7 @@ pub(super) fn draw_label(d: &mut dyn Draw, def: &SymbolDef, s: &SymbolInst, ink:
     let (label, _) = interruption_places(def, s);
     let ink = if ink == Ink::Line { Ink::Text } else { ink };
     d.field(Some("LABEL"));
-    put_text(d, s.pos + label.offset, &s.label, label_size(def), label, ink);
+    put_text(d, s.pos + label.offset, shown_name(def, s), label_size(def), label, ink);
     d.field(None);
 }
 
@@ -234,7 +247,7 @@ pub fn interruption_text_bounds(prj: &Project, idx: &Index, page_i: usize, def: 
     let (label, xref) = interruption_places(def, s);
     let mut v = Vec::new();
     if !s.label.is_empty() {
-        v.push((IntrText::Label, place_area(s.pos + label.offset, &s.label, label_size(def), label)));
+        v.push((IntrText::Label, place_area(s.pos + label.offset, shown_name(def, s), label_size(def), label)));
     }
     if let Some((txt, _, _)) = interruption_xref(prj, idx, page_i, def, s) {
         v.push((IntrText::Xref, place_area(s.pos + xref.offset, &txt, SMALL_SIZE, xref)));

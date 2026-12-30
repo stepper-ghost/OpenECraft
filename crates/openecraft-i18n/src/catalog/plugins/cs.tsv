@@ -746,6 +746,7 @@ Machine of the sheet metal faces	Stroj pro plechové plochy
 Machine {} is in use	Stroj {} se používá
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Makro knihovny (výchozí: její jediné makro) nebo projektu; makro, které mají pod tímto názvem normy projektu, má přednost
 Macro that generates its schematic	Makro, které generuje jeho schéma
+Main functions do not list the I/O points and connection points of their device (default false)	Hlavní funkce neuvádějí I/O body a připojovací body svého zařízení (výchozí false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Udržovací činitel: podíl světla, který zbývá při zestárlých zdrojích a znečištěných plochách, nad 0 až po 1 (výchozí 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Učiní funkci hlavní funkcí jejího přístroje: jeho ostatní symboly hlavní funkce se stanou pomocnými
 Makes pages or page items content of a project option	Udělá ze stránek nebo prvků stránek obsah projektové volby

@@ -2421,6 +2421,7 @@ Macros placed on the pages (not printed)	Sivuille sijoitetut makrot (ei tulostet
 Macro…	Makro…
 Made the pull request #{}	Luotiin pull request #{}
 Main earthing busbar	Päämaadoituskisko
+Main functions do not list the I/O points and connection points of their device	Päätoiminnot eivät luettele laitteensa I/O-pisteitä ja liitäntäpisteitä
 Main part of the device	Laitteen pääosa
 Main working window	Päätyöikkuna
 Make an empty repository at GitHub or another server first, and enter its address here. Nothing is sent yet	Luo ensin tyhjä tietovarasto GitHubiin tai muulle palvelimelle ja syötä sen osoite tähän. Mitään ei lähetetä vielä

@@ -1657,6 +1657,7 @@ Macros not read ({})	Okunamayan makrolar ({})
 Macros placed on the pages (not printed)	Sayfalara yerleştirilen makrolar (yazdırılmaz)
 Macro…	Makro…
 Main earthing busbar	Ana topraklama barası
+Main functions do not list the I/O points and connection points of their device	Ana fonksiyonlar cihazlarının G/Ç noktalarını ve bağlantı noktalarını listelemez
 Main part of the device	Cihazın ana parçası
 Main working window	Ana çalışma penceresi
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	Formatlardan kendi raporlarınızı oluşturun: nesneler, filtre, gruplar, sıralamalar ve sütunlar, önizlemeyle

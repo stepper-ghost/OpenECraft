@@ -1334,6 +1334,7 @@ Neutral (N)	Neutro (N)
 Neutral and protective conductors identified	Conduttori di neutro e di protezione identificati
 Neutral conductors must be light blue (IEC 60204-1, 13.2.3)	I conduttori di neutro devono essere blu chiaro (IEC 60204-1, 13.2.3)
 New own item of the visual inspection	Nuova voce propria dell'esame a vista
+Next page, with the part of its structure that differs only	Pagina successiva, solo con la parte diversa della sua struttura
 No blind is \"{}\": {}	Nessuna schermatura solare è \"{}\": {}
 No client number is left for this working copy	Non resta alcun numero client per questa copia di lavoro
 No connection between {} and {}	Nessuna connessione tra {} e {}
@@ -1726,6 +1727,7 @@ Pressure switch	Pressostato
 Pressure switch NC	Pressostato NC
 Pressure switch NO	Pressostato NA
 Pressure switch NO (NFPA)	Pressostato NA (NFPA)
+Previous page, with the part of its structure that differs only	Pagina precedente, solo con la parte diversa della sua struttura
 Primary voltage	Tensione primaria
 Printed circuit board {}	Circuito stampato {}
 Process component	Componente di processo

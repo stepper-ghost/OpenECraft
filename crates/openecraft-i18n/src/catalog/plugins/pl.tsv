@@ -747,6 +747,7 @@ Machine of the sheet metal faces	Maszyna dla powierzchni blaszanych
 Machine {} is in use	Maszyna {} jest w użyciu
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Makro z biblioteki (domyślnie: jej jedyne makro) lub projektu; makro o tej nazwie z norm projektu ma pierwszeństwo
 Macro that generates its schematic	Makro, które generuje jego schemat
+Main functions do not list the I/O points and connection points of their device (default false)	Funkcje główne nie wymieniają punktów we/wy ani punktów przyłączeniowych swojego urządzenia (domyślnie false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Współczynnik utrzymania: udział światła, który pozostaje przy zestarzałych lampach i zabrudzonych powierzchniach, powyżej 0 do 1 (domyślnie 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Ustawia funkcję jako funkcję główną jej urządzenia: pozostałe jego symbole funkcji głównej stają się pomocnicze
 Makes pages or page items content of a project option	Dodaje strony lub elementy stron do zawartości opcji projektu

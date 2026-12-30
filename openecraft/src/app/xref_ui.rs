@@ -34,6 +34,7 @@ impl App {
                 ui.label(RichText::new(tr_fmt!("Example: {}", sample)).monospace());
                 ui.checkbox(&mut x.first_only, tr("Show only the first cross reference to each representation type"))
                     .on_hover_text(tr("The first main function and device box, not a list of all; the auxiliary contacts of a main function are always listed"));
+                ui.checkbox(&mut x.skip_points, tr("Main functions do not list the I/O points and connection points of their device"));
             });
             openecraft_ui::ui_kit::card(ui, |ui| {
                 openecraft_ui::ui_kit::card_header(ui, tr("Structure of the target page"));

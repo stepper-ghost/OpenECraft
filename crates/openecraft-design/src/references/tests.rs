@@ -573,3 +573,15 @@ fn thousands_of_mated_pins_are_found_at_once() {
     assert_eq!(found, 5000);
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(2)));
 }
+
+#[test]
+fn a_main_function_leaves_out_the_points_of_its_device_when_set() {
+    let mut prj = plc_card();
+    let refs = |prj: &Project, page: usize| {
+        let s = &prj.pages[page].symbols[0];
+        of_symbol(prj, &Index::build(prj), page, &prj.symbol(&s.sym).unwrap(), s).len()
+    };
+    assert_eq!((refs(&prj, 0), refs(&prj, 1)), (2, 1));
+    prj.xref.skip_points = true;
+    assert_eq!((refs(&prj, 0), refs(&prj, 1)), (0, 1), "the points still refer to the card");
+}

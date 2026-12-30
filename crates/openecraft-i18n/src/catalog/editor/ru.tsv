@@ -1641,6 +1641,7 @@ Macros not read ({})	Непрочитанные макросы ({})
 Macros placed on the pages (not printed)	Макросы, размещённые на листах (не печатаются)
 Macro…	Макрос…
 Main earthing busbar	Главная заземляющая шина
+Main functions do not list the I/O points and connection points of their device	Главные функции не перечисляют точки ввода-вывода и точки подключения своего устройства
 Main part of the device	Основное изделие устройства
 Main working window	Главное рабочее окно
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	Создавайте собственные отчёты из форматов: объекты, фильтр, группы, сортировки и столбцы, с предпросмотром

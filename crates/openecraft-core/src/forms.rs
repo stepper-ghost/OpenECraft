@@ -445,6 +445,8 @@ pub fn placeholder(prj: &Project, page_i: usize, name: &str) -> Option<String> {
         "sheets" => prj.pages.len().to_string(),
         "page.previous" => page_i.checked_sub(1).map(|i| crate::structure::page_full_name(&prj.pages[i])).unwrap_or_default(),
         "page.next" => prj.pages.get(page_i + 1).map(crate::structure::page_full_name).unwrap_or_default(),
+        "page.previous.short" => page_i.checked_sub(1).map(|i| crate::structure::page_name_seen_from(&prj.pages[i], page)).unwrap_or_default(),
+        "page.next.short" => prj.pages.get(page_i + 1).map(|p| crate::structure::page_name_seen_from(p, page)).unwrap_or_default(),
         "rev.name" => rev.map(|r| r.name.clone()).unwrap_or_default(),
         "rev.date" => rev.map(|r| r.date.clone()).unwrap_or_default(),
         "rev.author" => rev.map(|r| r.author.clone()).unwrap_or_default(),

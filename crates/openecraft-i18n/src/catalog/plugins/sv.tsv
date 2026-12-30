@@ -746,6 +746,7 @@ Machine of the sheet metal faces	Maskin för plåtytorna
 Machine {} is in use	Maskinen {} används
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Bibliotekets makro (standard: dess enda makro) eller projektets; ett makro som projektets standarder har under detta namn går först
 Macro that generates its schematic	Makro som genererar dess kretsschema
+Main functions do not list the I/O points and connection points of their device (default false)	Huvudfunktioner listar inte I/O-punkterna och anslutningspunkterna för sin apparat (standard false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Underhållsfaktor: den andel av ljuset som återstår med åldrade lampor och smutsiga ytor, över 0 upp till 1 (standard 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Gör en funktion till huvudfunktion för sin apparat: apparatens andra symboler för en huvudfunktion blir hjälpfunktioner
 Makes pages or page items content of a project option	Gör sidor eller sidobjekt till innehåll i ett projektalternativ

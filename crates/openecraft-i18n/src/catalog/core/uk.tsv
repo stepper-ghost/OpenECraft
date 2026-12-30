@@ -1331,6 +1331,7 @@ Neutral (N)	Нейтральний провідник (N)
 Neutral and protective conductors identified	Нульові та захисні провідники позначені
 Neutral conductors must be light blue (IEC 60204-1, 13.2.3)	Нейтральні провідники мають бути блакитними (IEC 60204-1, 13.2.3)
 New own item of the visual inspection	Новий власний пункт огляду
+Next page, with the part of its structure that differs only	Наступна сторінка, лише з відмінною частиною її структури
 No blind is \"{}\": {}	Немає сонцезахисту \"{}\": {}
 No client number is left for this working copy	Для цієї робочої копії не залишилося вільного номера клієнта
 No connection between {} and {}	Немає з'єднання між {} і {}
@@ -1721,6 +1722,7 @@ Pressure switch	Реле тиску
 Pressure switch NC	Реле тиску, розмикальне
 Pressure switch NO	Реле тиску, замикальне
 Pressure switch NO (NFPA)	Реле тиску, замикальне (NFPA)
+Previous page, with the part of its structure that differs only	Попередня сторінка, лише з відмінною частиною її структури
 Primary voltage	Первинна напруга
 Printed circuit board {}	Друкована плата {}
 Process component	Компонент процесу

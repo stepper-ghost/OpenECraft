@@ -1593,6 +1593,7 @@ Macros not read ({})	未读取的宏 ({})
 Macros placed on the pages (not printed)	页上放置的宏（不打印）
 Macro…	宏…
 Main earthing busbar	总接地母线
+Main functions do not list the I/O points and connection points of their device	主功能不列出其设备的 I/O 点和连接点
 Main part of the device	设备的主部件
 Main working window	主工作窗口
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	用格式创建自己的报表：对象、筛选、组、排序和列，并可预览

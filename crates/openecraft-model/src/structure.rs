@@ -578,6 +578,18 @@ pub fn page_full_name(page: &Page) -> String {
     }
 }
 
+/// The name of `page` as seen from the page `from`: with the signs and codes of the aspects that differ only, e.g. `3`
+/// on a page of the same structure, `=A2&/1` where the other has another plant and no document kind.
+pub fn page_name_seen_from(page: &Page, from: &Page) -> String {
+    let (own, other) = (Dt::of_page(page), Dt::of_page(from));
+    let mut out: String = Aspect::ALL.into_iter().filter(|&a| own.get(a) != other.get(a)).map(|a| format!("{}{}", a.prefix(), own.get(a))).collect();
+    for kind in PAGE_ASPECTS.iter().filter(|k| k.of(page) != k.of(from)) {
+        out += kind.prefix;
+        out += kind.of(page);
+    }
+    if out.is_empty() { page.name.clone() } else { format!("{out}/{}", page.name) }
+}
+
 /// The page a name or full name (`=A1+CAB1/3`) names: `Ok(None)` if no page has it.
 /// Pages of different structures may share a name (`=A1/1`, `=A2/1`): a name several
 /// pages have is refused with their full names instead of taking the first of them,

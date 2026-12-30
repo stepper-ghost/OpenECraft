@@ -1642,6 +1642,7 @@ Macros not read ({})	Nenačtená makra ({})
 Macros placed on the pages (not printed)	Makra umístěná na stránkách (netisknou se)
 Macro…	Makro…
 Main earthing busbar	Hlavní uzemňovací přípojnice
+Main functions do not list the I/O points and connection points of their device	Hlavní funkce neuvádějí I/O body a připojovací body svého zařízení
 Main part of the device	Hlavní artikl zařízení
 Main working window	Hlavní pracovní okno
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	Vytvářejte vlastní výkazy z formátů: objekty, filtr, skupiny, řazení a sloupce, s náhledem

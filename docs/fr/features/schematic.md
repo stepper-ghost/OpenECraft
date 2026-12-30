@@ -289,7 +289,10 @@ juste à côté ; une fonction sans valeur propre prend celle de son appareil (l
 propriétés `function.xref_display` et `device.xref_display`, qui prennent aussi une
 valeur de la définition de fonction ou du projet). *Jamais* omet aussi l'image de
 contacts d'une fonction principale et le renvoi d'un point d'interruption.
-Commandes : `set_cross_references --first_only`, `set_properties`.
+*Les fonctions principales ne listent pas les points d'E/S et de connexion de leur
+appareil* limite la liste d'une boîte d'appareil ou d'une carte API à ses contacts et
+autres boîtes ; les points nomment toujours la boîte.
+Commandes : `set_cross_references --first_only --skip_points`, `set_properties`.
 
 Les bobines et les relais thermiques dessinent leur image de contacts sous le symbole, à
 droite de ses points de connexion, de sorte qu'elle laisse libres les conducteurs de tous

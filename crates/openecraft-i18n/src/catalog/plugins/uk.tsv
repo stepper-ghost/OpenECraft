@@ -745,6 +745,7 @@ Machine of the sheet metal faces	Верстат для граней з лист�
 Machine {} is in use	Верстат {} використовується
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Макрос бібліотеки (за замовчуванням: її єдиний макрос) або проєкту; макрос із цією назвою зі стандартів проєкту має перевагу
 Macro that generates its schematic	Макрос, що генерує його схему
+Main functions do not list the I/O points and connection points of their device (default false)	Головні функції не перелічують точки вводу/виводу та точки підключення свого пристрою (типово false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Коефіцієнт обслуговування: частка світла, що залишається зі старішими лампами та забрудненими поверхнями, понад 0 до 1 (типово 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Робить функцію головною функцією її пристрою: інші його символи головної функції стають допоміжними
 Makes pages or page items content of a project option	Робить сторінки або елементи сторінок вмістом опції проєкту

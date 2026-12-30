@@ -1262,6 +1262,7 @@ Neutral (N)	중성선(N)
 Neutral and protective conductors identified	중성선과 보호 도체 표시됨
 Neutral conductors must be light blue (IEC 60204-1, 13.2.3)	중성선은 하늘색이어야 합니다(IEC 60204-1, 13.2.3)
 New own item of the visual inspection	외관 검사의 새 자체 항목
+Next page, with the part of its structure that differs only	다음 페이지, 구조에서 다른 부분만 포함
 No blind is \"{}\": {}	\"{}\"은(는) 블라인드가 아닙니다: {}
 No connection between {} and {}	{}와 {} 사이에 연결이 없습니다
 No devices to add to the single-line diagram	단선도에 추가할 장치가 없습니다
@@ -1638,6 +1639,7 @@ Pressure switch	압력 스위치
 Pressure switch NC	압력 스위치 b접점
 Pressure switch NO	압력 스위치 a접점
 Pressure switch NO (NFPA)	압력 스위치 a접점(NFPA)
+Previous page, with the part of its structure that differs only	이전 페이지, 구조에서 다른 부분만 포함
 Primary voltage	1차 전압
 Process component	프로세스 구성 요소
 Process connection	프로세스 연결부

@@ -180,6 +180,8 @@ description est écrite à nouveau chaque fois.
 
 Les cartouches sont des listes de lignes, de rectangles, de textes avec des espaces
 réservés (`{project}`, `{page}`, `{sheet}`, `{page.previous}` / `{page.next}`,
+`{page.previous.short}` / `{page.next.short}` avec seulement la partie de la structure
+qui diffère de la page,
 `{rev.date}`, tableaux de révisions avec `{rev.1.name}`, `{rev.2.name}` …, propriétés
 utilisateur `{prop:Name}` …) et d'images, modifiées dans l'éditeur de cartouches et
 partagées sous forme de fichiers ; un par projet avec un remplacement par page

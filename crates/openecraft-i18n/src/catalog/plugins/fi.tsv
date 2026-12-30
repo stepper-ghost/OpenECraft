@@ -1417,6 +1417,7 @@ Macro of the library (default: its only macro) or of the project; one the standa
 Macro that generates its schematic	Makro, joka luo sen piirikaavion
 Macro {} has no pre-planning representation	Makrolla {} ei ole esisuunnitteluesitystä
 Macro {} has no value set {}	Makrolla {} ei ole arvojoukkoa {}
+Main functions do not list the I/O points and connection points of their device (default false)	Päätoiminnot eivät luettele laitteensa I/O-pisteitä ja liitäntäpisteitä (oletus false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Huoltokerroin: valon osuus, joka jää ikääntyneillä lampuilla ja likaisilla pinnoilla, yli 0 – 1 (oletus 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Tekee toiminnosta laitteensa päätoiminnon: laitteen muista päätoiminnon symboleista tulee aputoimintoja
 Makes a harness without wires (assign_harness puts connections into it)	Luo johtosarjan ilman johtoja (assign_harness liittää siihen kytkennät)

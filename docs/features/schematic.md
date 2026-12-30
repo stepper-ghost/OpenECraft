@@ -253,8 +253,10 @@ those that a function of the same device right beside it shows already; a functi
 without a value of its own takes its device's (the properties
 `function.xref_display` and `device.xref_display`, which also take a value of the
 function definition or the project). *Never* also leaves out the contact image of a main
-function and the cross reference of an interruption point. Commands:
-`set_cross_references --first_only`, `set_properties`.
+function and the cross reference of an interruption point. *Main functions do not list
+the I/O points and connection points of their device* keeps the list of a device box or
+PLC card to its contacts and other boxes; the points still name the box. Commands:
+`set_cross_references --first_only --skip_points`, `set_properties`.
 
 Coils and thermal overload relays draw their contact image below the symbol, right of
 its connection points, so that it stays clear of the conductors of all poles. *Contact

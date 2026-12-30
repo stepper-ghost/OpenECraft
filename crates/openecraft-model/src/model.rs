@@ -3109,6 +3109,10 @@ pub struct CrossRefs {
     /// representation type (the first main function, device box), not all.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub first_only: bool,
+    /// A main function does not list the I/O points and the other connection points of its device (functions that are
+    /// no contact and no box).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skip_points: bool,
 }
 
 impl Default for CrossRefs {
@@ -3127,6 +3131,7 @@ impl Default for CrossRefs {
             contact_image_place: ContactImagePlace::Symbol,
             contact_image_form: ContactImageForm::Mirror,
             first_only: false,
+            skip_points: false,
         }
     }
 }

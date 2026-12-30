@@ -562,3 +562,19 @@ fn a_point_with_hundreds_of_counterparts_is_drawn_as_one_by_one() {
     let (txt, ..) = interruption_xref(&prj, &idx, 225, &def, &prj.pages[225].symbols[0]).unwrap();
     assert!(txt.contains("/200.") && txt.contains("/S.5.") && !txt.contains("/S.200."), "{txt}");
 }
+
+#[test]
+fn names_without_their_structure() {
+    let names = ["=A1+C1-L1", "L1", "-L1", "=A1", "+24V", "=A1-"].map(without_structure);
+    assert_eq!(names, ["L1", "L1", "-L1", "=A1", "+24V", "=A1-"]);
+    let prj = Project::default();
+    let mut def = prj.symbol("intr").unwrap().into_owned();
+    let s = SymbolInst { label: "=A1-L1".into(), ..point(0, false) };
+    assert_eq!(shown_name(&def, &s), "=A1-L1");
+    for q in &mut def.prims {
+        if let Prim::Field { kind, .. } = q {
+            if *kind == FieldKind::Label { *kind = FieldKind::TagName; }
+        }
+    }
+    assert_eq!(shown_name(&def, &s), "L1");
+}

@@ -1596,6 +1596,7 @@ Macros not read ({})	読み込めなかったマクロ ({})
 Macros placed on the pages (not printed)	ページに配置されたマクロ (印刷されません)
 Macro…	マクロ…
 Main earthing busbar	主接地ブスバー
+Main functions do not list the I/O points and connection points of their device	主機能は機器の I/O 点と接続点を一覧に含めない
 Main part of the device	機器の主部品
 Main working window	メイン作業ウィンドウ
 Make reports of your own from formats: the objects, filter, groups, sorts and columns, with a preview	書式から独自のレポートを作成: オブジェクト、フィルター、グループ、並べ替え、列、プレビュー付き

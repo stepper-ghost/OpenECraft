@@ -745,6 +745,7 @@ Machine of the sheet metal faces	Станок для листовых повер
 Machine {} is in use	Станок {} используется
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	Макрос библиотеки (по умолчанию: её единственный макрос) или проекта; макрос с этим именем из стандартов проекта имеет приоритет
 Macro that generates its schematic	Макрос, создающий его схему
+Main functions do not list the I/O points and connection points of their device (default false)	Главные функции не перечисляют точки ввода-вывода и точки подключения своего устройства (по умолчанию false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Коэффициент эксплуатации: доля света, остающаяся при состарившихся лампах и загрязнённых поверхностях, больше 0 до 1 (по умолчанию 0.8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Делает функцию главной функцией её устройства: другие его символы главной функции становятся вспомогательными
 Makes pages or page items content of a project option	Делает листы или элементы листов содержимым опции проекта

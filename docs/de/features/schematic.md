@@ -286,8 +286,10 @@ Geräts direkt daneben schon zeigt; eine Funktion ohne eigenen Wert übernimmt d
 Geräts (die Eigenschaften `function.xref_display` und
 `device.xref_display`, die auch einen Wert der Funktionsdefinition oder des Projekts
 übernehmen). *Nie* lässt auch den Kontaktspiegel einer Hauptfunktion und den
-Querverweis eines Unterbrechungspunkts weg. Befehle: `set_cross_references --first_only`,
-`set_properties`.
+Querverweis eines Unterbrechungspunkts weg. *Hauptfunktionen listen die E/A-Punkte und
+Anschlusspunkte ihres Geräts nicht auf* beschränkt die Liste einer Gerätebox oder
+SPS-Karte auf ihre Kontakte und weiteren Boxen; die Punkte nennen die Box weiterhin.
+Befehle: `set_cross_references --first_only --skip_points`, `set_properties`.
 
 Spulen und Motorschutzrelais zeichnen ihren Kontaktspiegel unter dem Symbol, rechts
 seiner Anschlusspunkte, so dass er die Leiter aller Pole frei lässt. *Kontaktspiegel von

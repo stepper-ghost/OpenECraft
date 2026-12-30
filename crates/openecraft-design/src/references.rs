@@ -361,11 +361,11 @@ fn references(prj: &Project, idx: &Index, page_i: usize, def: &SymbolDef, symbol
         Func::Main { .. } => {
             if let Some(device) = device {
                 for loc in &main_auxs(prj, &symbol.tag, device) {
-                    if contacts || !image_shows(prj, loc) {
+                    if (contacts || !image_shows(prj, loc)) && !(prj.xref.skip_points && is_point(prj, loc)) {
                         add(loc);
                     }
                 }
-                for loc in &device.plc_points { add(loc); }
+                for loc in device.plc_points.iter().filter(|_| !prj.xref.skip_points) { add(loc); }
                 for loc in per_type(prj, device.boxes.iter().filter(|l| l.page != page_i)) { add(loc); }
             }
         }
@@ -386,6 +386,11 @@ fn references(prj: &Project, idx: &Index, page_i: usize, def: &SymbolDef, symbol
         refs.extend(placed.into_iter().map(|loc| Reference { text: loc.reference_from(prj, page_i), page: Some(loc.page), sym_id: loc.sym_id }));
     }
     refs
+}
+
+/// Is the auxiliary function at `loc` a mere connection point of its device, no contact?
+fn is_point(prj: &Project, loc: &Loc) -> bool {
+    point_symbol(prj, loc).is_some_and(|s| prj.symbol(&s.sym).is_some_and(|def| def.func == Func::Auxiliary))
 }
 
 /// The pins a plug pin mates with in the counterpart plug of another tag (E-08-100): the tag of the counterpart and the

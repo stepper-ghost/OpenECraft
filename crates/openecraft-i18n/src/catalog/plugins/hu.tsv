@@ -745,6 +745,7 @@ Machine of the sheet metal faces	A lemezfelületek gépe
 Machine {} is in use	A(z) {} gép használatban van
 Macro of the library (default: its only macro) or of the project; one the standards of the project have under this name comes first	A könyvtár makrója (alapértelmezés: egyetlen makrója) vagy a projekté; a projekt szabványaiban ilyen néven szereplő makró az első
 Macro that generates its schematic	A kapcsolási rajzát generáló makró
+Main functions do not list the I/O points and connection points of their device (default false)	A főfunkciók nem sorolják fel eszközük I/O-pontjait és csatlakozási pontjait (alapértelmezés false)
 Maintenance factor: the share of the light that is left with aged lamps and dirty surfaces, above 0 up to 1 (default 0.8)	Karbantartási tényező: a fény azon hányada, amely elöregedett lámpákkal és szennyezett felületekkel megmarad, 0 fölött 1-ig (alapérték 0,8)
 Makes a function the main function of its device: its other symbols of a main function become auxiliary	Egy funkciót a készüléke főfunkciójává tesz: a készülék többi főfunkció-szimbóluma segédfunkcióvá válik
 Makes pages or page items content of a project option	Oldalakat vagy oldalelemeket egy projektopció tartalmává tesz

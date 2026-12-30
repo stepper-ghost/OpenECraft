@@ -160,7 +160,9 @@ goes; only its description is written again each time.
 ## Forms
 
 Title blocks are lists of lines, rectangles, texts with placeholders
-(`{project}`, `{page}`, `{sheet}`, `{page.previous}` / `{page.next}`, `{rev.date}`,
+(`{project}`, `{page}`, `{sheet}`, `{page.previous}` / `{page.next}`,
+`{page.previous.short}` / `{page.next.short}` with only the part of the structure that
+differs from the page, `{rev.date}`,
 revision tables with `{rev.1.name}`, `{rev.2.name}` …, user properties `{prop:Name}` …)
 and images, edited in the title block editor and shared as files; one per project with an
 override per page (built-in: Standard, Compact, None). Texts can be bold, italic and
