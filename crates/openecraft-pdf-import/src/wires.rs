@@ -25,6 +25,11 @@ const DASH_GAP: f64 = 1.5;
 const DASH: f64 = 4.0;
 const DASH_EQUAL: f64 = 0.3;
 const DASH_SPREAD: f64 = 0.4;
+/// The gaps between dashes: how much they differ, and their least part of a dash.
+const GAP_EQUAL: f64 = 0.3;
+const GAP_LEAST: f64 = 0.15;
+/// Longest solid part a dashed line begins with.
+const SOLID: f64 = 6.0;
 const CELL: f64 = 10.0;
 
 pub fn r3(v: f64) -> f64 {
@@ -374,20 +379,67 @@ pub fn widths(paths: &Paths) -> BTreeSet<Width> {
     conductor_widths(&merged(candidates(paths).0))
 }
 
-/// The places where curves of the drawing lie, by the cells of their edges.
-fn curved(paths: &Paths) -> HashSet<(i64, i64)> {
-    let round = |s: &&Segment| matches!(s, Segment::Circle { .. } | Segment::Arc { .. } | Segment::Bezier(_));
-    paths.iter().flat_map(|(_, p)| &p.segments).filter(round).flat_map(|s| {
-        let b = s.bounds();
-        let m = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
-        [[b[0], m[1]], [b[2], m[1]], [m[0], b[1]], [m[0], b[3]]].map(cell)
-    }).collect()
+/// What may stand between two pieces in a row, by its cells.
+struct Marks {
+    /// The edges of curves.
+    round: HashSet<(i64, i64)>,
+    /// The ends of slanted lines.
+    slanted: HashSet<(i64, i64)>,
 }
 
-/// Conductors drawn as single dashes, each a path of its own, as one piece. A gap with the circle of
-/// a terminal or the arc of a plug in it is none.
-fn dashed(pieces: Vec<Piece>, curved: &HashSet<(i64, i64)>) -> Vec<Piece> {
-    let filled = |a: &Piece, b: &Piece| [a.b(), b.a()].into_iter().any(|p| around(cell(p)).any(|c| curved.contains(&c)));
+impl Marks {
+    fn of(paths: &Paths) -> Marks {
+        let mut out = Marks { round: HashSet::new(), slanted: HashSet::new() };
+        for s in paths.iter().flat_map(|(_, p)| &p.segments) {
+            match s {
+                Segment::Circle { .. } | Segment::Arc { .. } | Segment::Bezier(_) => {
+                    let b = s.bounds();
+                    let m = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+                    out.round.extend([[b[0], m[1]], [b[2], m[1]], [m[0], b[1]], [m[0], b[3]]].map(cell));
+                }
+                Segment::Line(a, b) if (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW => out.slanted.extend([cell(*a), cell(*b)]),
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+/// The part of a row of pieces that is a dashed line for sure: short pieces as long as each other with equal gaps.
+/// One end may be a short solid part; other longer pieces at the ends are lines of their own.
+fn sure_dashes(chain: &[Piece], least: usize) -> Option<std::ops::Range<usize>> {
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let inner = if chain.len() > 2 { &chain[1..chain.len() - 1] } else { chain };
+    let length = median(inner.iter().map(Piece::length).collect());
+    let longer = |p: &Piece| p.length() > (1.0 + DASH_SPREAD) * length + TOUCH;
+    let (first, last) = (&chain[0], &chain[chain.len() - 1]);
+    let one = longer(first) != longer(last);
+    let own = |p: &Piece| usize::from(longer(p) && !(one && p.length() <= SOLID));
+    let part = own(first)..chain.len() - own(last);
+    if length > DASH || part.len() < least || inner.iter().any(|p| (p.length() - length).abs() > DASH_SPREAD * length) {
+        return None;
+    }
+    let gaps: Vec<f64> = chain[part.clone()].windows(2).map(|w| w[1].from - w[0].to).collect();
+    let gap = median(gaps.clone());
+    // The pattern may begin or end with a shorter gap.
+    let equal = |(k, g): (usize, &f64)| (if k == 0 || k == gaps.len() - 1 { g - gap } else { (g - gap).abs() }) <= GAP_EQUAL.max(DASH_SPREAD * gap);
+    (gap >= GAP_LEAST * length && gaps.iter().enumerate().all(equal)).then_some(part)
+}
+
+/// Conductors drawn as single dashes, each a path of its own, as one piece. Where something stands in a gap it is
+/// none. Pieces that are no dashes for sure stay apart, with their gaps in `open`.
+fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> Vec<Piece> {
+    let grid = Grid::new(&pieces);
+    let all = pieces.clone();
+    let filled = |a: &Piece, b: &Piece| {
+        let ends = [a.b(), b.a()];
+        // The two sides of a box, as of a terminal, or of another symbol.
+        let side = |p: Point| around(cell(p)).any(|c| marks.slanted.contains(&c)) || grid.at(p).iter().map(|k| &all[*k]).any(|q| q.level != a.level && q.holds(p));
+        ends.into_iter().any(|p| around(cell(p)).any(|c| marks.round.contains(&c))) || b.from - a.to > 2.0 * TOUCH && ends.into_iter().all(side)
+    };
     let mut order = Vec::new();
     let mut rows: HashMap<_, Vec<Piece>> = HashMap::new();
     for p in pieces {
@@ -404,30 +456,28 @@ fn dashed(pieces: Vec<Piece>, curved: &HashSet<(i64, i64)>) -> Vec<Piece> {
         row.sort_by(|a, b| a.from.total_cmp(&b.from));
         // Between the parts of a symbol that a dashed line joins there may be two at a time.
         let equal = row.len() > DASHES && row.iter().all(|p| p.length() <= DASH && (p.length() - row[0].length()).abs() <= DASH_EQUAL);
+        let least = if equal { 2 } else { DASHES };
         let mut chain: Vec<Piece> = Vec::new();
         let mut finish = |chain: Vec<Piece>| {
-            let median = |mut v: Vec<f64>| {
-                v.sort_by(f64::total_cmp);
-                v[v.len() / 2]
-            };
-            if chain.len() >= DASHES || equal && chain.len() >= 2 {
-                let length = median(chain.iter().map(Piece::length).collect());
-                if chain[1..chain.len() - 1].iter().all(|p| (p.length() - length).abs() <= DASH_SPREAD * length) {
-                    let gap = median(chain.windows(2).map(|w| w[1].from - w[0].to).collect());
-                    let mut whole = chain[0].clone();
-                    whole.to = chain[chain.len() - 1].to;
-                    if whole.dash.is_empty() {
-                        whole.dash = vec![round_to(length, 2), round_to(gap, 2)];
-                    }
-                    whole.paths = chain.iter().flat_map(|p| p.paths.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
-                    out.push(whole);
-                    return;
-                }
+            let part = if chain.len() < least { 0..0 } else { sure_dashes(&chain, least).unwrap_or(0..0) };
+            if chain.len() >= least {
+                let gaps = chain.windows(2).enumerate().filter(|(k, _)| !(part.contains(k) && part.contains(&(k + 1))));
+                open.extend(gaps.map(|(_, w)| (w[0].point((w[0].to + w[1].from) / 2.0), w[0].width)));
             }
-            out.extend(chain);
+            if !part.is_empty() {
+                let dashes = &chain[part.clone()];
+                let mut whole = dashes[0].clone();
+                whole.to = dashes[dashes.len() - 1].to;
+                if whole.dash.is_empty() {
+                    whole.dash = vec![round_to(dashes[dashes.len() / 2].length(), 2), round_to(dashes[1].from - dashes[0].to, 2)];
+                }
+                whole.paths = dashes.iter().flat_map(|p| p.paths.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
+                out.push(whole);
+            }
+            out.extend(chain.into_iter().enumerate().filter(|(k, _)| !part.contains(k)).map(|p| p.1));
         };
         for p in row {
-            if chain.last().is_some_and(|l| !(p.from - l.to > 0.0 && p.from - l.to <= DASH_GAP + 0.005) || filled(l, &p)) {
+            if chain.last().is_some_and(|l| !(p.from - l.to > 0.0 && p.from - l.to <= DASH_GAP + 0.005) || p.color != l.color || filled(l, &p)) {
                 finish(std::mem::take(&mut chain));
             }
             chain.push(p);
@@ -755,8 +805,13 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         raw.retain(|p| !(bends(p.a(), p.b()) && bends(p.b(), p.a())));
     }
     let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| widths.contains(&p.width) && p.dash.len() < 4).cloned().collect() };
-    let round = curved(all);
-    let lines = dashed(merged(raw.clone()), &round);
+    let (marks, mut open) = (Marks::of(all), Vec::new());
+    let lines = dashed(merged(raw.clone()), &marks, &mut open);
+    // A line drawn a trace beside the others may fill the gap.
+    let filled = |at: Point| lines.iter().any(|l| crate::labels::from_line(at, l.a(), l.b()) <= SKEW);
+    for (at, _) in open.iter().filter(|o| widths.contains(&o.1) && !filled(o.0)) {
+        out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: "Pieces of lines in a row may be a dashed conductor; they are not connected".to_string() });
+    }
     let mut st = plain(&lines);
     // The ends as drawn: where ends from both directions meet at a crossing, it is not clear.
     let mut drawn: HashMap<(i64, i64), [bool; 2]> = HashMap::new();
@@ -777,7 +832,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
         let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
-        let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).collect()), &round);
+        let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole)
     };
     for paths in grids {
@@ -996,3 +1051,6 @@ fn numbers(texts: &[Text], st: &[Piece], out: &mut Wiring) {
 pub fn extent(n: &Net, wires: &[Wire]) -> crate::page::Rect {
     crate::page::bounds(n.wires.iter().flat_map(|k| [wires[*k].a, wires[*k].b])).unwrap_or_default().map(|v| round_to(v, 2))
 }
+
+#[cfg(test)]
+mod tests;
