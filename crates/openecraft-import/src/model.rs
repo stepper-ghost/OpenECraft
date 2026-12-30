@@ -87,6 +87,29 @@ pub struct Definition {
     pub plc_channels: Vec<PlcChannelDef>,
 }
 
+/// What a [`Field`] of a placement shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Shows {
+    #[default]
+    Tag,
+    FunctionText,
+    CrossReferences,
+}
+
+/// A text the project keeps up to date, at a place of its own. The definition of the placement has a graphic for the tag
+/// and the function text.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Field {
+    pub shows: Shows,
+    /// From the placement to the baseline of the first line.
+    pub at: Point,
+    pub size: f64,
+    /// Degrees.
+    pub angle: f64,
+    pub anchor: Option<Anchor>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Placement {
@@ -120,6 +143,8 @@ pub struct Placement {
     /// Texts moved by hand: `tag`, `mirror` (the contact image), `label` or `xref`, with the offset, the anchor and the angle.
     /// That of the label is on its baseline, the others are as the project has them.
     pub text_places: BTreeMap<String, (f64, f64, Option<Anchor>, f64)>,
+    /// Texts the project writes from the device, where the source has them.
+    pub fields: Vec<Field>,
     pub level: Option<u8>,
     /// The level and the base terminal of a terminal with a number of its own on an upper level.
     pub block: Option<(u8, String)>,
@@ -296,6 +321,8 @@ pub struct Frame {
     pub images: Vec<Image>,
     /// Left edge, widths and first number of the columns.
     pub columns: Option<(f64, Vec<f64>, u32)>,
+    /// Upper edge and heights of the rows, which are named A, B, C …
+    pub rows: Option<(f64, Vec<f64>)>,
     pub grid: Option<Grid>,
     /// Fields of the frame by their name in the project, in place of those from `grid` and `columns`.
     pub fields: Values,

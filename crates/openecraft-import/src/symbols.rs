@@ -18,7 +18,7 @@ pub fn point(at: Point) -> P {
 }
 
 /// Where the project has a text whose first line stands on `at`: it draws the baseline somewhat below the place of a text.
-pub(crate) fn above(at: Point, size: f64, angle: f64) -> Point {
+pub fn above(at: Point, size: f64, angle: f64) -> Point {
     let up = f64::from(baseline(VAnchor::Middle)) * size;
     let (sin, cos) = angle.to_radians().sin_cos();
     (at.0 - up * sin, at.1 - up * cos)
@@ -36,7 +36,7 @@ pub fn symbol(d: &Definition, library: &str) -> UserSymbol {
         prims.extend(outline(d));
     }
     let labelled = matches!(d.function, Function::Terminal | Function::Interruption | Function::Plc);
-    if labelled && !d.shows_label && d.plc_channels.is_empty() && !d.graphics.iter().any(|g| matches!(g, Graphic::Field { kind: FieldKind::Label, .. })) {
+    if labelled && !d.shows_label && d.plc_channels.is_empty() && !d.graphics.iter().any(|g| matches!(g, Graphic::Field { kind: FieldKind::Label | FieldKind::TagName, .. })) {
         prims.push(Prim::Field { kind: FieldKind::Label, pos: p(1.0, -1.0), size: 1.8, anchor: Anchor::Left, angle: None });
     }
     let mut source = d.source.clone();

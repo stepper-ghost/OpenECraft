@@ -2,11 +2,11 @@
 
 use super::path::clean;
 use super::{at, has_tag, hundredths, middle, mm, place, At, Writer};
-use crate::model::{Definition, Function, Graphic, LineEnd, Page as Sheet, Placement, Shape as Form, Text, Values, Wire as Line};
+use crate::model::{Definition, Function, Graphic, LineEnd, Page as Sheet, Placement, Shape as Form, Shows, Text, Values, Wire as Line};
 use crate::symbols;
 use openecraft_core::document::Document;
 use openecraft_core::model::report_blocks::ReportPart;
-use openecraft_core::model::{ConnDef, ImageItem, Junction, Page, PageKind, Shape, ShapeKind, SymbolInst, TextItem, TextPlace, VAnchor, Wire};
+use openecraft_core::model::{TextSettings, PlacedProp, ConnDef, ImageItem, Junction, Page, PageKind, Shape, ShapeKind, SymbolInst, TextItem, TextPlace, VAnchor, Wire};
 use openecraft_core::symbols::{Anchor, FieldKind};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
@@ -218,7 +218,7 @@ impl<'a> Writer<'a> {
         }
         for (what, &(dx, dy, anchor, angle)) in &q.text_places {
             let label = d.graphics.iter().find_map(|g| match g {
-                Graphic::Field { kind: FieldKind::Label, size, .. } if what == "label" => Some(*size),
+                Graphic::Field { kind: FieldKind::Label | FieldKind::TagName, size, .. } if what == "label" => Some(*size),
                 _ => None,
             });
             let offset = place(at(label.map_or((dx, dy), |size| symbols::above((dx, dy), size, angle))));
@@ -230,6 +230,21 @@ impl<'a> Writer<'a> {
                 "xref" => s.xref_place = Some(moved),
                 _ => {}
             }
+        }
+        for f in &q.fields {
+            let (offset, height, anchor) = (place(at(symbols::above(f.at, f.size, f.angle))), size(f.size), f.anchor.unwrap_or(Anchor::Left));
+            let key = match f.shows {
+                Shows::Tag => "TAG",
+                Shows::FunctionText => "FUNCTION_TEXT",
+                Shows::CrossReferences => {
+                    let mut references = PlacedProp { key: openecraft_core::properties::CROSS_REFERENCES.into(), offset, size: height, anchor, ..Default::default() };
+                    references.format.angle = size(f.angle);
+                    s.props.push(references);
+                    continue;
+                }
+            };
+            let set = TextSettings { offset: Some(offset), size: Some(height), anchor: Some(anchor), angle: Some(size(f.angle)), ..Default::default() };
+            s.user_defined.texts.insert(key.into(), set);
         }
         s
     }

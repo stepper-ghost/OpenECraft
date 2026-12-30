@@ -37,6 +37,11 @@ impl Writer<'_> {
             for (k, v) in fields.as_object().into_iter().flatten() {
                 frame[k] = v.clone();
             }
+            if let Some((top, heights)) = f.rows.as_ref().filter(|r| r.1.len() > 1 && f.fields.is_empty() && f.grid.is_none()) {
+                let mut y = *top;
+                frame["row_areas"] = heights.iter().map(|&h| { let area = [round(y), round(h)]; y += h; json!(area) }).collect();
+                frame["rows"] = heights.len().into();
+            }
             let mut frame: PlotFrame = serde_json::from_value(frame).map_err(|e| format!("{name}: {e}"))?;
             frame.artwork = artwork;
             Ok(frame)
@@ -119,16 +124,22 @@ fn grid(f: &Frame, width: f64, height: f64) -> Option<Value> {
     }))
 }
 
-/// The columns, so that cross references name those of the source: only of one width, as the program divides a sheet.
+/// The columns, so that cross references name those of the source: even ones, or the area of each.
 fn columns(f: &Frame, width: f64) -> Value {
     let one = json!({ "margin": 0.0, "columns": 1, "column_labels": "Numbers" });
     let Some((left, widths, first)) = &f.columns else { return one };
     let right = width - left - widths.iter().sum::<f64>();
     let (least, most) = widths.iter().fold((f64::MAX, 0.0_f64), |(a, b), &w| (a.min(w), b.max(w)));
-    if widths.is_empty() || least <= 0.0 || most - least > 0.05 || *left < 0.0 || right < -0.05 {
+    if widths.is_empty() || least <= 0.0 || *left < 0.0 || right < -0.05 {
         return one;
     }
-    json!({ "margin": mm(hundredths(((left + right) / 2.0).max(0.0))) as f32, "columns": widths.len(), "column_labels": if *first == 0 { "ZeroBasedNumbers" } else { "Numbers" } })
+    let labels = if *first == 0 { "ZeroBasedNumbers" } else { "Numbers" };
+    if most - least > 0.05 || (left - right).abs() > 0.1 {
+        let mut x = *left;
+        let areas: Vec<[f32; 2]> = widths.iter().map(|&w| { let area = [round(x), round(w)]; x += w; area }).collect();
+        return json!({ "margin": 0.0, "columns": widths.len(), "column_areas": areas, "column_labels": labels });
+    }
+    json!({ "margin": mm(hundredths(((left + right) / 2.0).max(0.0))) as f32, "columns": widths.len(), "column_labels": labels })
 }
 
 /// The property a value of the source is kept as with the project.

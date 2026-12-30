@@ -158,3 +158,30 @@ fn a_page_without_a_frame_gets_a_sheet_its_drawing_fits_on() {
 fn the_sizes_of_texts_are_heights_of_the_capitals() {
     assert!(openecraft_core::text_sizes::is_iso(&project(&source()).unwrap().0));
 }
+
+#[test]
+fn a_frame_keeps_uneven_columns_and_rows() {
+    let mut src = source();
+    let frame = crate::model::Frame { width: 420.0, height: 297.0, columns: Some((4.0, vec![48.0, 40.0, 328.0], 0)), rows: Some((0.0, vec![100.0, 180.0])), ..Default::default() };
+    src.frames.insert("F".into(), frame);
+    src.pages[0].frame = "F".into();
+    let (prj, _) = project(&src).unwrap();
+    let f = prj.forms.frames.iter().find(|f| f.name == "F").unwrap();
+    assert_eq!((f.column_areas.clone(), f.row_areas.clone()), (vec![[4.0, 48.0], [52.0, 40.0], [92.0, 328.0]], vec![[0.0, 100.0], [100.0, 180.0]]));
+    assert_eq!((f.column_index(openecraft_core::geom::p(60.0, 10.0)), f.row_index(openecraft_core::geom::p(60.0, 150.0))), (1, 1));
+}
+
+#[test]
+fn texts_of_a_symbol_go_where_the_source_has_them() {
+    use crate::model::{Field, Shows};
+    let mut src = source();
+    let field = |shows, y| Field { shows, at: (-8.0, y), size: 2.5, angle: 90.0, anchor: Default::default() };
+    src.pages[0].placements = vec![Placement { fields: vec![field(Shows::Tag, -3.0), field(Shows::CrossReferences, 1.0)], ..device("K1", 50.0, 50.0) }];
+    let (prj, _) = project(&src).unwrap();
+    let s = &prj.pages[0].symbols[0];
+    let tag = &s.user_defined.texts["TAG"];
+    assert_eq!((tag.size, tag.angle), (Some(2.5), Some(90.0)));
+    let references = s.props.iter().find(|q| q.key == "function.cross_references").unwrap();
+    // These are placed by the middle of their line, which is left of the baseline when turned.
+    assert_eq!((references.offset.x, references.format.angle), (-8.97, 90.0));
+}
