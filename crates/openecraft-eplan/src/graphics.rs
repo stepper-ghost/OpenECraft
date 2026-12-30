@@ -480,7 +480,7 @@ impl<'a> Graphics<'a> {
         let stated = object(p, 0xEA65).and_then(|o| point(o, 0xF0D4)).filter(|s| s.0 > 0.0 && s.1 > 0.0);
         let largest = edges.into_iter().filter(|e| e.0 > 50.0 && e.1 > 50.0).fold(None, |best: Option<(f64, f64)>, e| best.filter(|b| b.0 * b.1 >= e.0 * e.1).or(Some(e)));
         form.size = stated.or(largest);
-        let list = |kind: u32| p.iter().find_map(|q| if let Value::Numbers(k, l) = &q.value { Some(l.clone()).filter(|_| *k == kind) } else { None }).filter(|l| !l.is_empty());
+        let list = |kind: u32| p.iter().find_map(|q| match &q.value { Value::Numbers(k, l) if *k == kind => Some(l.clone()), _ => None }).filter(|l| !l.is_empty());
         let widths = list(21509);
         form.rows = (point(p, 0xEB67).map_or(0.0, |o| o.1), list(15366).unwrap_or_default());
         let single = || p.iter().filter(|q| q.id == 0xEB65).filter_map(|q| if let Value::Float(w) = q.value { Some(w) } else { None }).collect();
