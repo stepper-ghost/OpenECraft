@@ -279,3 +279,65 @@ fn points_nothing_is_connected_with_need_no_line() {
     let r = compare(&solution, &plan(&DEVICES, &wires(&[]), 1.0, (0.0, 0.0)));
     assert!(r.is_err() || r.is_ok_and(|r| r.pages[0].count.is_none()));
 }
+
+/// Sixteen devices in rows that are 5 mm apart, their conductors as the print has them.
+fn rows() -> (Vec<(&'static str, f64, f64)>, Vec<Vec<Point>>) {
+    let devices: Vec<(&str, f64, f64)> = (0..16).map(|k| ("", 20.0 + 13.0 * f64::from(k % 4) + 3.0 * f64::from(k / 4), 20.0 + 31.0 * f64::from(k / 4) + 5.0 * f64::from(k % 3))).collect();
+    // Each lower point with the upper one of a device in the next row, no two in one line, and open ends above and below.
+    let mut wires: Vec<Vec<Point>> = (0..12).map(|k| {
+        let ((_, x, y), (_, u, v)) = (devices[k], devices[if k % 4 < 3 { k + 5 } else { k + 1 }]);
+        let level = v - 4.0 - 1.5 * (k % 4) as f64;
+        vec![(x, y + 10.0), (x, level), (u, level), (u, v)]
+    }).collect();
+    wires.extend(devices[..4].iter().map(|d| vec![(d.1, d.2), (d.1, d.2 - 12.0)]));
+    wires.extend(devices[12..].iter().map(|d| vec![(d.1, d.2 + 10.0), (d.1, d.2 + 22.0)]));
+    (devices, wires)
+}
+
+fn plan_of(devices: &[(&str, f64, f64)], wires: &[Vec<Point>], scale: f64, offset: Point) -> Source {
+    plan(devices, &wires.iter().map(|w| &w[..]).collect::<Vec<_>>(), scale, offset)
+}
+
+#[test]
+fn a_fit_a_step_beside_goes_to_the_place_of_the_connection_points() {
+    let (devices, wires) = rows();
+    let points: Vec<Point> = devices.iter().flat_map(|d| [(d.1, d.2), (d.1, d.2 + 10.0)]).collect();
+    let print: Vec<Line> = wires.iter().flat_map(|w| w.windows(2).map(|w| (w[0], w[1]))).collect();
+    let ends = Places::of(&print);
+    let right = Fit { scale: 1.0, offset: (0.0, 0.0) };
+    for offset in [(0.0, 5.0), (0.0, -5.0), (3.0, 0.0)] {
+        let found = stepped(Fit { offset, ..right }, &[(&points[..], &ends)]);
+        assert!(dist(found.offset, (0.0, 0.0)) < 0.01 && (found.scale - 1.0).abs() < 1e-3, "{found:?}");
+    }
+    // The right one stays, and so does one no other is clearly better than.
+    assert_eq!(stepped(right, &[(&points[..], &ends)]), right);
+    let beside = Fit { offset: (0.0, 5.0), ..right };
+    assert_eq!(stepped(beside, &[(&points[..6], &ends)]), beside);
+}
+
+#[test]
+fn a_page_may_have_a_scale_of_its_own() {
+    let (devices, wires) = rows();
+    let (mut solution, mut got) = (plan_of(&devices, &wires, 1.0, (0.0, 0.0)), plan_of(&devices, &wires, 0.7, (3.0, -2.0)));
+    let add = |to: &mut Source, scale: f64, offset: Point| {
+        let mut p = plan_of(&devices, &wires, scale, offset);
+        to.definitions.insert("other".into(), p.definitions.remove("device").unwrap());
+        p.pages[0].placements.iter_mut().enumerate().for_each(|(k, q)| (q.id, q.definition) = (format!("e{k}"), "other".into()));
+        to.pages.append(&mut p.pages);
+    };
+    add(&mut solution, 1.0, (0.0, 0.0));
+    add(&mut got, 0.9, (7.0, 5.0));
+    let r = compare(&solution, &got).unwrap();
+    assert_eq!(r.pages.iter().map(|p| p.count.map(|c| (c.right, c.missing, c.wrong))).collect::<Vec<_>>(), [Some((12, 0, 0)); 2]);
+}
+
+#[test]
+fn a_way_the_print_does_not_have_shows_no_wrong_connection() {
+    // The file of the solution has no ways: its reader draws K1 to K4 straight and K2 to K3 at y = 60. On the print the
+    // first conductor runs there.
+    let own: &[Point] = &[(60.0, 50.0), (60.0, 60.0), (110.0, 60.0), (110.0, 50.0)];
+    let first: &[Point] = &[(20.0, 50.0), (20.0, 55.0), (65.0, 55.0), (65.0, 60.0), (105.0, 60.0), (105.0, 85.0), (20.0, 85.0), (20.0, 90.0)];
+    let second: &[Point] = &[(60.0, 50.0), (60.0, 120.0), (110.0, 120.0), (110.0, 50.0)];
+    let r = compare(&plan(&DEVICES, &wires(&[BELOW, own]), 1.0, (0.0, 0.0)), &plan(&DEVICES, &wires(&[first, second]), 1.0, (0.0, 0.0))).unwrap();
+    assert_eq!(r.sheets, Count { right: 4, missing: 0, wrong: 0 });
+}
