@@ -676,3 +676,24 @@ fn a_coil_shows_no_contact_of_its_device() {
     let all = BTreeMap::from([(0, tagged("=A-K1", ["13", "14"])), (1, tagged("-K2", ["A1", "A2"])), (2, tagged("-K3", ["", ""]))]);
     assert_eq!(contact_names(&d, &all), BTreeSet::from(["K1".to_string()]));
 }
+
+#[test]
+fn two_contacts_with_a_tag_at_each_side_do_not_take_those_of_the_next_devices() {
+    let wire = |a: Point, b: Point| crate::wires::Wire { a, b, width: Default::default(), color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+    // Two contacts of overload relays with a line to their drive at the left, `long` from the contact.
+    let of = |long: f64| {
+        let xs = [100.0, 190.0];
+        let wires: Vec<_> = xs.iter().map(|x| wire([x - long, 53.0], [*x, 53.0])).collect();
+        let pin = |at: Point, wire: Option<usize>, dir: Dir| Pin { at, wire, dir: Some(dir) };
+        let groups = xs.iter().enumerate().map(|(k, x)| Group { frame: [*x, 50.0, x + 3.0, 60.0], pins: vec![pin([x + 1.0, 50.0], None, Dir::Up), pin([x + 1.0, 60.0], None, Dir::Down), pin([*x, 53.0], Some(k), Dir::Left)], ..Group::default() }).collect();
+        let wiring = Wiring { wires, nets: vec![crate::wires::Net { wires: vec![0], ends: Vec::new(), real: true }, crate::wires::Net { wires: vec![1], ends: Vec::new(), real: true }], net_of: vec![0, 1], ..Wiring::default() };
+        // The own tag at the left behind the drive, that of the next device nearer at the right.
+        let block = |s: &str, x: f64, y: f64| Block { text: s.into(), frame: [x, y, x + 9.0, y + 3.8], terminal: false };
+        let blocks = [block("-F1", 83.0, 49.5), block("-S1", 105.0, 46.0), block("-F2", 173.0, 49.5), block("-S2", 195.0, 46.0)];
+        crate::places::assign(&Drawing { groups, wiring, ..Drawing::default() }, &[0, 1], &blocks, 4)
+    };
+    // Which of the two places is that of the tags is not told.
+    assert!(of(3.0).is_empty());
+    // Beside a conductor that goes on they may be its number.
+    assert_eq!(of(30.0), BTreeMap::from([(0, 1), (1, 3)]));
+}

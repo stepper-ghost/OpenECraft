@@ -5,6 +5,7 @@ use crate::bare::name_connections;
 use crate::page::Rect;
 use crate::symbols::{Drawing, Group};
 use crate::tags::{between, middle, Block};
+use crate::wires::Wiring;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Farthest a tag stands from its symbol.
@@ -16,19 +17,30 @@ const NEARER: f64 = 0.5;
 /// How many show a place, and how many of ten symbols of the kind; of two both.
 const SHOWN: usize = 3;
 const SHARE: usize = 6;
-/// A text this close beside a conductor may be its number.
+/// A text this close beside a conductor may be its number, and this far from the end of it at most.
 const BESIDE: f64 = 2.0;
+const PAST: f64 = 1.0;
 
 /// The same size.
 pub fn alike(a: Rect, b: Rect) -> bool {
     (0..2).all(|k| (a[k + 2] - a[k] - b[k + 2] + b[k]).abs() <= EVEN)
 }
 
-/// The text stands where a conductor goes on from the symbol: beside it, or anywhere there when it is the only one.
-fn beyond(t: Rect, g: &Group) -> bool {
-    g.pins.iter().filter_map(|p| Some((p.at, p.dir?.vector()))).any(|(p, v)| {
-        let k = usize::from(v[0] == 0.0);
-        (middle(t)[k] - p[k]) * v[k] > 0.0 && (g.pins.len() == 1 || t[1 - k] - BESIDE <= p[1 - k] && p[1 - k] <= t[3 - k] + BESIDE)
+/// The conductor of the wire `of`, or one it is joined with, runs beside the text along the axis `k`.
+fn runs_beside(w: &Wiring, of: usize, t: Rect, k: usize) -> bool {
+    w.wires.iter().zip(&w.net_of).filter(|(_, net)| **net == w.net_of[of]).any(|(o, _)| {
+        let level = (o.a[1 - k] - o.b[1 - k]).abs() < 0.1 && t[1 - k] - BESIDE <= o.a[1 - k] && o.a[1 - k] <= t[3 - k] + BESIDE;
+        level && o.a[k].min(o.b[k]) - PAST <= t[k + 2] && t[k] <= o.a[k].max(o.b[k]) + PAST
+    })
+}
+
+/// The text stands where a conductor goes on from the symbol: beside it, or anywhere there when it is the only one. The
+/// short line to the drive of a contact ends before the tag of the device.
+fn beyond(t: Rect, g: &Group, w: &Wiring) -> bool {
+    g.pins.iter().filter_map(|p| Some((p, p.dir?.vector()))).any(|(pin, v)| {
+        let (p, k) = (pin.at, usize::from(v[0] == 0.0));
+        let beside = || t[1 - k] - BESIDE <= p[1 - k] && p[1 - k] <= t[3 - k] + BESIDE && pin.wire.is_none_or(|o| runs_beside(w, o, t, k));
+        (middle(t)[k] - p[k]) * v[k] > 0.0 && (g.pins.len() == 1 || beside())
     })
 }
 
@@ -103,7 +115,7 @@ pub fn assign(d: &Drawing, groups: &[usize], blocks: &[Block], sure: usize) -> B
                 let far = between(t, frame(g));
                 if far <= REACH && other >= far - NEARER {
                     let (x, y) = place(t, frame(g));
-                    let list = if beyond(t, &d.groups[g]) { &mut numbers } else { &mut near };
+                    let list = if beyond(t, &d.groups[g], &d.wiring) { &mut numbers } else { &mut near };
                     list.push((g, k, x, y));
                 }
             }
