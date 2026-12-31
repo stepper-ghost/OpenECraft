@@ -9,6 +9,13 @@ const REFERENCE_DISTANCE: f64 = 8.0;
 const NAME_LENGTH: usize = 20;
 /// To and from another sheet.
 const WORDS: [&str; 6] = ["VERS", "DE", "TO", "FROM", "NACH", "VON"];
+/// How far from the end of a conductor the line of a ladder diagram stands that it goes on at: from one that is shown
+/// broken off, and from any other. How much nearer it is than another one, and how far its name is from the end.
+const LINE_AT_BREAK: f64 = 4.0;
+const LINE_AT_END: f64 = 1.0;
+const LINE_CLEAR: f64 = 0.3;
+const LINE_NAME: f64 = 2.5;
+const LINE_DIGITS: std::ops::RangeInclusive<usize> = 2..=7;
 /// Farthest a name without a reference stands.
 const LONE_NAME_DISTANCE: f64 = 4.0;
 /// A name in the line of the arrow: how far its baseline is off and how far it stands away.
@@ -157,6 +164,34 @@ fn row_first(s: &str) -> Option<String> {
     let (sheet, field) = s.strip_prefix('/').map_or_else(|| s.split_once('-'), |s| s.split_once('.'))?;
     let column = field.strip_prefix(|c: char| c.is_ascii_uppercase())?;
     (digits(sheet) && digits(column) && column.len() <= 2).then(|| format!("{sheet}.{column}/{}", &field[..1]))
+}
+
+/// `to 1105`, `from 200019`: the line of a ladder diagram where the conductor goes on, and whether it leads there.
+pub fn ladder_line(s: &str) -> Option<(u32, bool)> {
+    let (word, line) = s.trim().split_once(' ')?;
+    let leaves = if word.eq_ignore_ascii_case("to") { true } else if word.eq_ignore_ascii_case("from") { false } else { return None };
+    let line = line.trim();
+    (digits(line) && LINE_DIGITS.contains(&line.len())).then(|| line.parse().ok().map(|n| (n, leaves)))?
+}
+
+/// The line of a ladder diagram that stands at the end of a conductor, with the name in the same type beside it, and
+/// whether the conductor leads there. Whether the drawing has such lines the references of all sheets tell.
+pub fn at_ladder_line(p: Point, lines: &[Line], texts: &[Text], broken: bool) -> Option<(Label, bool)> {
+    let away = |l: &Line| {
+        let r = l.ids.iter().map(|k| texts[*k].bounds()).reduce(crate::page::union)?;
+        Some((r[0] - p[0]).max(p[0] - r[2]).max(0.0).hypot((r[1] - p[1]).max(p[1] - r[3]).max(0.0)))
+    };
+    let reach = if broken { LINE_AT_BREAK } else { LINE_AT_END };
+    let mut near: Vec<(f64, &Line, bool)> = lines.iter().filter_map(|l| Some((l, ladder_line(&l.text)?.1))).filter_map(|(l, leaves)| Some((away(l)?, l, leaves))).filter(|n| n.0 <= reach).collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (first, line, leaves) = *near.first()?;
+    if near.get(1).is_some_and(|n| n.0 - first < LINE_CLEAR) {
+        return None;
+    }
+    let alike = |l: &Line| (l.angle - line.angle).abs() < 1.0 && (l.size - line.size).abs() <= 0.05 * line.size && l.text.contains(char::is_alphabetic) && ladder_line(&l.text).is_none();
+    let name = lines.iter().filter(|l| alike(l)).filter_map(|l| Some((away(l)?, l))).filter(|n| n.0 <= LINE_NAME).min_by(|a, b| a.0.total_cmp(&b.0)).map(|n| n.1);
+    let ids = line.ids.iter().chain(name.iter().flat_map(|n| &n.ids)).copied().collect();
+    Some((Label { target: line.text.trim().to_string(), more: Vec::new(), name: name.map(|n| n.text.trim().to_string()), ids }, leaves))
 }
 
 /// `VERS 045-2`, `DE 035-20`, the sheet and the column behind a word: `/045.2`.

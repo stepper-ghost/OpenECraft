@@ -141,3 +141,14 @@ fn names_on_conductors_close_under_each_other_are_not_those_of_the_next_one() {
     let left = [("L1", 50.5, 49.5, 2.5), ("L2", 50.5, 52.0, 2.5), ("1.8", 43.3, 50.75, 2.5), ("1.7", 43.3, 53.25, 2.5)];
     assert_eq!([50.0, 52.5].map(|y| arrow(&left, [50.0, y], [1.0, 0.0])), [says("L1", &["1.8"]), says("L2", &["1.7"])]);
 }
+
+#[test]
+fn a_line_of_a_ladder_diagram_stands_at_the_end_of_a_conductor() {
+    assert_eq!(["to 1105", "From 200019", "to 5", "to the left", "from 10-2", "vers 1105"].map(ladder_line), [Some((1105, true)), Some((200019, false)), None, None, None, None]);
+    let text = |text: &str, at: Point, angle: f64| Text { text: text.to_string(), at, width: 8.0, size: 2.0, angle, ..Text::default() };
+    let texts = [text("to 1105", [31.5, 29.5], 0.0), text("+24VDC", [31.5, 32.0], 0.0), text("18AWG", [30.5, 36.0], 270.0), text("to 1230", [60.0, 29.5], 0.0)];
+    let label = |broken: bool| at_ladder_line([30.0, 30.0], &lines(&texts), &texts, broken).map(|(l, leaves)| (l.target, l.name, leaves));
+    assert_eq!(label(true), Some(("to 1105".to_string(), Some("+24VDC".to_string()), true)));
+    // Without a mark it stands right at the end.
+    assert_eq!(label(false), None);
+}

@@ -27,6 +27,8 @@ const NEIGHBOUR_GAP: f64 = 1.0;
 const NEIGHBOUR_ORDER: usize = 2;
 /// End of a conductor at the graphics of a symbol, and how far along the conductor to look for them.
 const REACH: f64 = 0.35;
+/// The end of a conductor at the mark that shows it broken off.
+const BREAK_REACH: f64 = 0.25;
 const SEARCH: f64 = 1.5;
 /// A conductor leads away from a symbol that reaches at least this far back from its end and beyond it by no more than
 /// this share of that: a leg drawn over the conductor, the corner of a body.
@@ -2348,6 +2350,8 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     let cells = Cells::new(marks.iter().map(|m| (m.a, m.b)));
     let near = |p: Point| cells.at(p).map(|k| &marks[k]);
     let lines: Vec<Line> = labels::lines(&page.texts);
+    let ladder = lines.iter().any(|l| labels::ladder_line(&l.text).is_some());
+    let breaks = if ladder { wires::breaks(&page.paths.iter().enumerate().collect::<Vec<_>>()) } else { Vec::new() };
     // A conductor that leads away from the edge of a symbol is no part of it.
     let from_edge = |e: &End| {
         let v = e.dir.vector();
@@ -2375,6 +2379,16 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         if !from_edge(e) && near(p).any(|m| m.net.is_none() && m.slant && dist(p, m.a).min(dist(p, m.b)) <= TOUCH) {
             let nets = if leads_away(e) { &mut from_slant } else { &mut inner };
             nets.insert(net);
+        }
+        // The line of a ladder diagram at which it goes on, at the mark of a conductor broken off or right at its end.
+        let broken = breaks.iter().find(|b| b.level == (dir[0] == 0.0) && dist(b.at, p) <= BREAK_REACH);
+        let l = &w.wires[e.wire];
+        let free = || broken.is_some() || dist(l.a, l.b) >= NO_ARROW_LONG && symbol_at(e).is_none();
+        if let (Some((label, leaves)), [path, ..]) = (Some(e).filter(|_| ladder && free()).and_then(|_| labels::at_ladder_line(p, &lines, &page.texts, broken.is_some())), &l.paths[..]) {
+            held.insert(k);
+            goes_on.insert(net);
+            d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves, path: broken.map_or(*path, |b| b.paths[0]), texts: label.ids });
+            continue;
         }
         let along = |q: Point| (q[0] - p[0]) * dir[0] + (q[1] - p[1]) * dir[1];
         let open = arrows.iter().filter(|a| dist(a.1, p) <= REACH).min_by(|a, b| dist(a.1, p).total_cmp(&dist(b.1, p)));
