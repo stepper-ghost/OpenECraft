@@ -136,6 +136,27 @@ fn a_box_or_another_color_in_a_row_is_no_gap() {
 }
 
 #[test]
+fn a_symbol_in_a_row_is_no_gap_once_it_is_known() {
+    let lines = [(10.0, 13.0), (14.2, 17.2), (18.4, 21.4)];
+    let dashed = |symbol: &dyn Fn(f64) -> Path| {
+        let mut all = row(&lines);
+        let first = all.len();
+        all.extend([13.0, 17.2].map(symbol));
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let w = recognise(&paths, &[], &BTreeSet::from([250]), &(first..all.len()).collect());
+        w.wires.iter().filter(|w| w.dashed).count()
+    };
+    let through = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    // A square in four lines and in one, a diode, and the plates of a capacitor.
+    assert_eq!(dashed(&|x| through(&[[x, 9.4], [x + 1.2, 9.4], [x + 1.2, 10.6], [x, 10.6], [x, 9.4]])), 0);
+    assert_eq!(dashed(&|x| path(vec![Segment::Rect([x, 9.4], [x + 1.2, 10.6])], [0; 3])), 0);
+    assert_eq!(dashed(&|x| through(&[[x, 9.4], [x + 1.2, 10.0], [x, 10.6], [x, 9.4]])), 0);
+    assert_eq!(dashed(&|x| path(vec![Segment::Line([x, 9.0], [x, 11.0]), Segment::Line([x + 1.2, 9.0], [x + 1.2, 11.0])], [0; 3])), 0);
+    // Something beside the row says nothing.
+    assert_eq!(dashed(&|x| path(vec![Segment::Rect([x, 11.4], [x + 1.2, 12.6])], [0; 3])), 1);
+}
+
+#[test]
 fn a_gap_filled_by_a_line_a_trace_beside_is_not_reported() {
     let mut all = row(&[(10.0, 20.0), (21.2, 31.2), (32.4, 42.4)]);
     all.extend([20.0, 31.2].map(|x| path(vec![Segment::Line([x, 10.02], [x + 1.2, 10.02])], [0; 3])));

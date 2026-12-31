@@ -620,6 +620,8 @@ struct Marks {
     round: HashSet<(i64, i64)>,
     /// The ends of slanted lines.
     slanted: HashSet<(i64, i64)>,
+    /// The upright lines, those of symbols and the sides of boxes too.
+    sides: Vec<Piece>,
     /// The names of protective conductors: their middles and half their widths.
     earth: Vec<(Point, f64)>,
 }
@@ -630,8 +632,8 @@ impl Marks {
             let r = t.bounds();
             ([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], t.width / 2.0)
         });
-        let mut out = Marks { round: HashSet::new(), slanted: HashSet::new(), earth: earth.collect() };
-        for s in paths.iter().flat_map(|(_, p)| &p.segments) {
+        let mut out = Marks { round: HashSet::new(), slanted: HashSet::new(), sides: Vec::new(), earth: earth.collect() };
+        for (id, p, s) in paths.iter().flat_map(|(id, p)| p.segments.iter().map(move |s| (*id, *p, s))) {
             match s {
                 Segment::Circle { .. } | Segment::Arc { .. } | Segment::Bezier(_) => {
                     let b = s.bounds();
@@ -639,9 +641,15 @@ impl Marks {
                     out.round.extend([[b[0], m[1]], [b[2], m[1]], [m[0], b[1]], [m[0], b[3]]].map(cell));
                 }
                 Segment::Line(a, b) if (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW => out.slanted.extend([cell(*a), cell(*b)]),
-                _ => {}
+                _ if p.role == Role::Apart => {}
+                Segment::Line(a, b) => out.sides.push(Piece::new(*a, *b, (a[1] - b[1]).abs() <= SKEW, p, id)),
+                Segment::Rect(a, b) => {
+                    out.sides.extend([a[0], b[0]].map(|x| Piece::new([x, a[1]], [x, b[1]], false, p, id)));
+                    out.sides.extend([a[1], b[1]].map(|y| Piece::new([a[0], y], [b[0], y], true, p, id)));
+                }
             }
         }
+        out.sides.retain(|s| s.length() >= MIN_LENGTH);
         out
     }
 }
@@ -778,10 +786,13 @@ fn one_of(dashes: &[Piece]) -> Piece {
 fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> Vec<Piece> {
     let grid = Grid::new(&pieces);
     let all = pieces.clone();
+    // Those of symbols are no longer among the pieces.
+    let sides = Grid::new(&marks.sides);
     let filled = |a: &Piece, b: &Piece| {
         let ends = [a.b(), b.a()];
         // The two sides of a box, as of a terminal, or of another symbol.
-        let side = |p: Point| around(cell(p)).any(|c| marks.slanted.contains(&c)) || grid.at(p).iter().map(|k| &all[*k]).any(|q| q.level != a.level && q.holds(p));
+        let holds = |q: &Piece, p: Point| q.level != a.level && q.holds(p);
+        let side = |p: Point| around(cell(p)).any(|c| marks.slanted.contains(&c)) || grid.at(p).iter().any(|k| holds(&all[*k], p)) || sides.at(p).iter().any(|k| holds(&marks.sides[*k], p));
         ends.into_iter().any(|p| around(cell(p)).any(|c| marks.round.contains(&c))) || b.from - a.to > 2.0 * TOUCH && ends.into_iter().all(side)
     };
     let mut order = Vec::new();
