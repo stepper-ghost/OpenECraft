@@ -67,6 +67,11 @@ const NO_LAMP: [&str; 9] = ["BK", "BN", "GY", "VT", "PK", "SW", "BLK", "BRN", "G
 const FAN: usize = 3;
 const TYPE_BESIDE: f64 = 5.0;
 const TYPE_BEYOND: f64 = 20.0;
+/// The heater of a relay or an oven drawn as one line: how far it goes along its row and beside it, and how many lines it
+/// has at most.
+const HEATER: std::ops::RangeInclusive<f64> = 1.0..=8.0;
+const HEATER_BESIDE: f64 = 3.5;
+const HEATER_LINES: usize = 13;
 const CELL: f64 = 10.0;
 /// Widest gap that the caps of two lines close.
 const CAPS: f64 = 1.0;
@@ -954,6 +959,62 @@ fn side_by_side(pieces: &[Piece]) -> BTreeSet<usize> {
     out
 }
 
+/// Lines that leave their row for a small detour and go on in it, with nothing in the row between that they go round: the
+/// heater of an overload relay or a heating resistor, not a conductor. The pieces of each and where it begins.
+fn heaters(pieces: &[Piece], dots: &[(Point, usize)]) -> Vec<(Point, Vec<usize>)> {
+    let lines = whole_lines(pieces);
+    let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
+    let grid = Grid::new(&whole);
+    let mut out = Vec::new();
+    for (first, row) in whole.iter().enumerate() {
+        let (mut line, mut at, mut way) = (first, row.b(), Vec::new());
+        while way.len() <= HEATER_LINES {
+            let here: Vec<usize> = grid.at(at).iter().copied().filter(|k| whole[*k].holds(at)).collect();
+            // A plain corner of this line and the next one.
+            let next = match here[..] {
+                [a, b] if a == line => b,
+                [a, b] if b == line => a,
+                _ => break,
+            };
+            let n = &whole[next];
+            if n.level == whole[line].level || dots.iter().any(|d| dist(d.0, at) <= TOUCH) {
+                break;
+            }
+            let to = if dist(n.a(), at) <= TOUCH {
+                n.b()
+            } else if dist(n.b(), at) <= TOUCH {
+                n.a()
+            } else {
+                break;
+            };
+            let (along, beside) = row.along(to);
+            let back = row.along(at).0;
+            if n.level == row.level && (n.at - row.at).abs() <= TOUCH && way.len() >= 3 {
+                let round = |k: &usize| {
+                    let o = &whole[*k];
+                    o.level != row.level && !way.contains(k) && row.to + TOUCH < o.at && o.at < back - TOUCH && o.holds(row.point(o.at))
+                };
+                // A branch from the detour, or another line across it.
+                let branch = || way.iter().any(|w| {
+                    let n = &whole[*w];
+                    grid.near(n).into_iter().filter(|k| *k != first && *k != next && !way.contains(k)).any(|k| whole[k].level != n.level && n.holds(n.point(whole[k].at)) && whole[k].holds(n.point(whole[k].at)))
+                });
+                let between = Piece { from: row.to, to: back.max(row.to), ..row.clone() };
+                if along > back && HEATER.contains(&(back - row.to)) && !grid.near(&between).iter().any(round) && !branch() {
+                    out.push((row.b(), way.iter().flat_map(|k| lines[*k].1.iter().copied()).collect()));
+                }
+                break;
+            }
+            if (beside - row.at).abs() > HEATER_BESIDE || along < row.to - TOUCH || along - row.to > *HEATER.end() {
+                break;
+            }
+            way.push(next);
+            (line, at) = (next, to);
+        }
+    }
+    out
+}
+
 /// One line goes on in the other: two single straight ones of the same look that overlap a little at their ends, as the
 /// leg of a symbol and its conductor. A third one that ends there may belong to either.
 fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> bool {
@@ -1494,6 +1555,16 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     st.retain(|p| {
         k += 1;
         sure(p) || !boxed.contains(&(k - 1))
+    });
+    let found = heaters(&st, &dots);
+    for (at, _) in &found {
+        out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: "A small detour of a line is drawn like the heater of a relay; it connects nothing".to_string() });
+    }
+    let heater: HashSet<usize> = found.into_iter().flat_map(|h| h.1).collect();
+    let mut k = 0;
+    st.retain(|p| {
+        k += 1;
+        sure(p) || !heater.contains(&(k - 1))
     });
     let by_id: HashMap<usize, &Path> = all.iter().copied().collect();
     let shared = overlaid(&st, &by_id);

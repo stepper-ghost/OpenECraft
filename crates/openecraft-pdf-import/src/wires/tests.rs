@@ -610,3 +610,35 @@ fn conductors_on_one_potential_beside_the_type_of_a_cable_are_joined() {
     level.1[0].angle = 0.0;
     assert_eq!(apart(&level), (1, 0, 0));
 }
+
+/// Whether the conductors above and below lines from (30, 30) to (30, `end`) are on one net, and how much is told of.
+fn through(way: &[Point], more: Vec<Path>) -> (bool, usize) {
+    let line = |a: Point, b: Point| Path { cap: 0.125, ..path(vec![Segment::Line(a, b)], [0; 3]) };
+    let last = way[way.len() - 1];
+    let mut all = vec![line([30.0, 5.0], [30.0, 30.0]), line(last, [30.0, 70.0])];
+    all.extend(way.windows(2).map(|w| line(w[0], w[1])));
+    all.extend(more);
+    let w = wiring(&all);
+    let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+    (of(0) == of(1), w.findings.iter().filter(|f| f.text.starts_with("A small detour")).count())
+}
+
+#[test]
+fn the_heater_of_a_relay_is_no_conductor() {
+    assert_eq!(through(&[[30.0, 30.0], [31.5, 30.0], [31.5, 33.0], [30.0, 33.0]], Vec::new()), (false, 1));
+    // The heating resistor of an oven, to both sides of its row.
+    assert_eq!(through(&[[30.0, 30.0], [27.0, 30.0], [27.0, 32.0], [33.0, 32.0], [33.0, 34.0], [27.0, 34.0], [27.0, 36.0], [30.0, 36.0]], Vec::new()), (false, 1));
+}
+
+#[test]
+fn a_conductor_that_goes_round_something_stays_one() {
+    let way = [[30.0, 30.0], [31.5, 30.0], [31.5, 33.0], [30.0, 33.0]];
+    // Another one that it goes round, a branch and a dot at a corner of it.
+    let round = path(vec![Segment::Line([10.0, 31.5], [30.8, 31.5])], [0; 3]);
+    assert_eq!(through(&way, vec![round]), (true, 0));
+    assert_eq!(through(&way, vec![path(vec![Segment::Line([31.5, 31.5], [60.0, 31.5])], [0; 3])]), (true, 0));
+    let dot = Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r: 0.5 }], fill: Some([0; 3]), ..Path::default() };
+    assert_eq!(through(&way, vec![dot]), (true, 0));
+    // As large as the way round a device.
+    assert_eq!(through(&[[30.0, 30.0], [35.0, 30.0], [35.0, 50.0], [30.0, 50.0]], Vec::new()), (true, 0));
+}
