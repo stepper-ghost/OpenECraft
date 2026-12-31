@@ -363,3 +363,48 @@ fn a_way_the_print_does_not_have_shows_no_wrong_connection() {
     let r = compare(&plan(&DEVICES, &wires(&[BELOW, own]), 1.0, (0.0, 0.0)), &plan(&DEVICES, &wires(&[first, second]), 1.0, (0.0, 0.0))).unwrap();
     assert_eq!(r.sheets, Count { right: 4, missing: 0, wrong: 0 });
 }
+
+#[test]
+fn a_fit_that_lays_all_on_one_place_is_none() {
+    // The lengths give a scale of 1, the places do not agree: only the beginnings of two lines lie at one end of the print.
+    let solution = [(true, 0.0, 0.0, 10.0), (true, 29.7, 0.0, 41.0), (true, 30.3, 0.0, 37.0), (false, 50.0, 0.0, 20.0)];
+    let print = [(true, 30.0, 0.0, 10.0), (false, 90.0, 0.0, 20.0)];
+    let found = fits(&[(&solution[..], &print[..])]);
+    assert!(found.iter().all(|f| (SCALES.0..=SCALES.1).contains(&f.scale)), "{found:?}");
+}
+
+/// The devices, the wires and the other lines of a page.
+type Sheet<'a> = (&'a [(&'a str, f64, f64)], &'a [Vec<Point>], Vec<openecraft_import::model::Shape>);
+
+#[test]
+fn pages_paired_a_step_beside_are_told_apart_again_in_the_right_place() {
+    // Devices above each other with a straight way between them, which the reader of the solution made up.
+    let pairs = |tops: &[Point]| -> Rows { (tops.iter().flat_map(|t| [("", t.0, t.1), ("", t.0, t.1 + 40.0)]).collect(), tops.iter().map(|t| vec![(t.0, t.1 + 10.0), (t.0, t.1 + 40.0)]).collect()) };
+    // The print has other lines 5 mm beside these ways, most of them a little longer: too far for their ends to say the scale.
+    let beside = |way: &[Point], more: f64| openecraft_import::model::Shape { kind: "Line".into(), points: vec![(way[0].0 + 5.0, way[0].1 - more), (way[1].0 + 5.0, way[1].1 + more)], ..Default::default() };
+    let (first, second) = (pairs(&[(30.0, 20.0), (50.0, 20.0)]), pairs(&[(30.0, 110.0), (50.0, 110.0)]));
+    // The third page has the most: six such pairs and two devices side by side. Its print shows the ways round something.
+    let (mut devices, mut made_up) = pairs(&[20.0, 32.0, 44.0, 56.0, 68.0, 80.0].map(|x| (x, 20.0)));
+    let round: Vec<Vec<Point>> = made_up.iter().map(|w| w[0].0).map(|x| vec![(x, 30.0), (x, 33.0), (x + 3.0, 33.0), (x + 3.0, 57.0), (x, 57.0), (x, 60.0)]).chain([vec![(20.0, 100.0), (20.0, 95.0), (60.0, 95.0), (60.0, 100.0)]]).collect();
+    devices.extend([("", 20.0, 100.0), ("", 60.0, 100.0)]);
+    made_up.push(vec![(20.0, 100.0), (60.0, 100.0)]);
+    let of = |pages: [Sheet; 3]| {
+        let mut all = pages.into_iter().enumerate().map(|(p, (devices, wires, shapes))| {
+            let mut s = plan_of(devices, wires, 1.0, (0.0, 0.0));
+            s.pages[0].shapes = shapes;
+            s.pages[0].placements.iter_mut().for_each(|q| q.id = format!("p{p}{}", q.id));
+            s
+        });
+        let mut out = all.next().unwrap();
+        out.pages.extend(all.flat_map(|s| s.pages));
+        out
+    };
+    let solution = of([(&first.0, &first.1, Vec::new()), (&second.0, &second.1, Vec::new()), (&devices, &made_up, Vec::new())]);
+    // The first two pages are in the other order there, each with lines beside the ways of the other one.
+    let lines = |ways: &[Vec<Point>]| ways.iter().map(|w| beside(w, 1.5)).collect::<Vec<_>>();
+    let own = made_up.iter().enumerate().map(|(k, w)| beside(w, if (1..6).contains(&k) { 1.5 } else { 0.0 })).collect();
+    let got = of([(&second.0, &second.1, lines(&first.1)), (&first.0, &first.1, lines(&second.1)), (&devices, &round, own)]);
+    let r = compare(&solution, &got).unwrap();
+    assert!(dist(r.fit.offset, (0.0, 0.0)) < 0.01, "{:?}", r.fit);
+    assert_eq!(r.pages.iter().map(|p| p.count.map(|c| (c.right, c.missing, c.wrong))).collect::<Vec<_>>(), [Some((2, 0, 0)), Some((2, 0, 0)), Some((7, 0, 0))]);
+}
