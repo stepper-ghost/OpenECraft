@@ -1464,6 +1464,7 @@ The classes may overlap (no collision)	Klasy mogą się nakładać (brak kolizji
 The clocks run in the time zone of the longitude of the plot again	Zegary znów chodzą w strefie czasowej długości geograficznej działki
 The configuration (JSON)	Konfiguracja (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	Punkty przyłączeniowe symbolu {} ({}) nie są punktami żadnej funkcji artykułu {} ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Obraz styków wymienia styki w kolejności artykułów, wolne bez uwagi (domyślnie false)
 The copies would leave the page	Kopie wyszłyby poza stronę
 The counters this computer kept for the project, by client number	Liczniki, które ten komputer zachował dla projektu, według numeru klienta
 The counting step must be at least 1	Krok numeracji musi wynosić co najmniej 1

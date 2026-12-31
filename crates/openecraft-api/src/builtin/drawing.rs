@@ -529,6 +529,7 @@ pub static CTX_COMMANDS: &[CtxSpec] = &[
             optional("valign", Kind::Str, tr_const!("Which line the position is on: top (first), middle or bottom (last)")),
             optional("width", Kind::Num, tr_const!("Wrap width in mm (0: no wrapping)")),
             optional("width_factor", Kind::Num, tr_const!("Width of the letters to their usual width, 0.1 … 10 (0.8: narrow lettering; default 1)")),
+            optional("line_spacing", Kind::Num, tr_const!("Distance of the lines in text heights")),
             optional("bold", Kind::Bool, tr_const!("Bold")),
             optional("italic", Kind::Bool, tr_const!("Italic")),
             optional("underline", Kind::Bool, tr_const!("Underline")),
@@ -555,6 +556,7 @@ pub static CTX_COMMANDS: &[CtxSpec] = &[
             optional("valign", Kind::Str, tr_const!("Which line the position is on: top (first), middle or bottom (last)")),
             optional("width", Kind::Num, tr_const!("Wrap width in mm (0: no wrapping)")),
             optional("width_factor", Kind::Num, tr_const!("Width of the letters to their usual width, 0.1 … 10 (0.8: narrow lettering; default 1)")),
+            optional("line_spacing", Kind::Num, tr_const!("Distance of the lines in text heights")),
             optional("bold", Kind::Bool, tr_const!("Bold")),
             optional("italic", Kind::Bool, tr_const!("Italic")),
             optional("underline", Kind::Bool, tr_const!("Underline")),
@@ -2823,6 +2825,9 @@ fn text_style_args(t: &mut TextItem, a: &Args) -> Result<(), String> {
         }
         t.width_factor = f;
     }
+    if let Some(s) = num_in(a, "line_spacing", *openecraft_core::model::LINE_SPACINGS.start(), *openecraft_core::model::LINE_SPACINGS.end())? {
+        t.line_spacing = s;
+    }
     for (name, field) in [
         ("bold", &mut t.bold),
         ("italic", &mut t.italic),
@@ -2866,7 +2871,7 @@ fn text_json(t: &TextItem) -> Value {
     };
     json!({
         "id": t.id, "x": t.pos.x, "y": t.pos.y, "text": t.text, "size": t.size, "angle": t.angle, "align": align, "valign": valign,
-        "width": t.width, "width_factor": t.factor(), "bold": t.bold, "italic": t.italic, "underline": t.underline, "frame": t.frame, "background": t.background,
+        "width": t.width, "width_factor": t.factor(), "line_spacing": t.spacing(), "bold": t.bold, "italic": t.italic, "underline": t.underline, "frame": t.frame, "background": t.background,
         "link": t.link, "path_function": t.path_function, "languages": crate::builtin::languages::text_languages_name(&t.languages)
     })
 }

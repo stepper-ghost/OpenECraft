@@ -1462,6 +1462,7 @@ The classes may overlap (no collision)	Класи можуть перекрив�
 The clocks run in the time zone of the longitude of the plot again	Годинники знову йдуть за часовим поясом довготи ділянки
 The configuration (JSON)	Конфігурація (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	Точки підключення символу {} ({}) не збігаються з точками жодної функції виробу {} ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Зображення контактів перелічує контакти в порядку виробів, вільні — без позначки (типово false)
 The copies would leave the page	Копії вийшли б за межі сторінки
 The counters this computer kept for the project, by client number	Лічильники, які цей комп'ютер зберіг для проєкту, за номерами клієнтів
 The counting step must be at least 1	Крок лічби має бути щонайменше 1

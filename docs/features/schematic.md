@@ -255,8 +255,10 @@ without a value of its own takes its device's (the properties
 function definition or the project). *Never* also leaves out the contact image of a main
 function and the cross reference of an interruption point. *Main functions do not list
 the I/O points and connection points of their device* keeps the list of a device box or
-PLC card to its contacts and other boxes; the points still name the box. Commands:
-`set_cross_references --first_only --skip_points`, `set_properties`.
+PLC card to its contacts and other boxes; the points still name the box. *The contact
+image lists the contacts in the order of the parts, free ones without a note* shows the
+contacts as the part has them, a changeover contact in two rows. Commands:
+`set_cross_references --first_only --skip_points --contact_image_parts`, `set_properties`.
 
 Coils and thermal overload relays draw their contact image below the symbol, right of
 its connection points, so that it stays clear of the conductors of all poles. *Contact

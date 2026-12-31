@@ -1463,6 +1463,7 @@ The classes may overlap (no collision)	Třídy se smějí překrývat (žádná 
 The clocks run in the time zone of the longitude of the plot again	Hodiny opět jdou v časovém pásmu zeměpisné délky pozemku
 The configuration (JSON)	Konfigurace (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	Připojovací body symbolu {} ({}) nejsou body žádné funkce artiklu {} ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Kontaktní zrcadlo uvádí kontakty v pořadí artiklů, volné bez poznámky (výchozí false)
 The copies would leave the page	Kopie by opustily stránku
 The counters this computer kept for the project, by client number	Čítače, které si tento počítač pro projekt uchoval, podle čísla klienta
 The counting step must be at least 1	Krok číslování musí být alespoň 1

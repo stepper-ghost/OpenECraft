@@ -1442,6 +1442,7 @@ The classes may overlap (no collision)	クラスの重なりを許可 (干渉な
 The clocks run in the time zone of the longitude of the plot again	時計は再び敷地の経度のタイムゾーンで動きます
 The configuration (JSON)	構成 (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	シンボル {} の接続点 ({}) は部品 {} のどの機能の接続点とも一致しません ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	接点一覧は部品の順に接点を並べ、空き接点には注記を付けない（既定 false）
 The copies would leave the page	コピーがページの外に出てしまいます
 The counting step must be at least 1	カウントの増分は 1 以上である必要があります
 The cross references (default: shown)	相互参照（既定：表示）

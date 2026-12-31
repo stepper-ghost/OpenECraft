@@ -2211,6 +2211,8 @@ pub struct ContactRow {
     pub right: String,
     /// Its cross reference: text, page and symbol.
     pub reference: Option<(String, usize, u64)>,
+    /// Only the normally open side of a changeover contact: the row below has the others.
+    pub open_side: bool,
 }
 
 /// Rows of a contact image are this far apart.
@@ -2345,7 +2347,10 @@ fn contact_rows(prj: &Project, idx: &Index, page_i: usize, tag: &str, auxs: &[Lo
         }
     }
     // Unused contacts of the assigned parts (function templates) are shown as reserve.
-    for f in parts::reserve_functions_on(prj, None, tag, &idx.pages_of(prj, tag)) {
+    let by_part = prj.xref.contact_image_parts;
+    let functions = if by_part { parts::available_functions(prj, None, tag) } else { parts::reserve_functions_on(prj, None, tag, &idx.pages_of(prj, tag)) };
+    let mut others = if by_part { std::mem::take(&mut rows) } else { Vec::new() };
+    for f in functions {
         let kind = match f.kind {
             FnKind::No => ContactKind::No,
             FnKind::Nc => ContactKind::Nc,
@@ -2357,9 +2362,23 @@ fn contact_rows(prj: &Project, idx: &Index, page_i: usize, tag: &str, auxs: &[Lo
             FnKind::MainContacts3 | FnKind::MainContacts4 | FnKind::MainContact => ContactKind::MainNo,
             _ => continue,
         };
-        rows.push(contact_row(kind, &f.pin_list(), None));
+        let own = contact_row(kind, &f.pin_list(), None);
+        let same = others.iter().position(|r| (&r.left, &r.right) == (&own.left, &own.right));
+        rows.push(same.map_or(own, |i| others.remove(i)));
+    }
+    rows.append(&mut others);
+    if by_part && prj.xref.contact_image_form == ContactImageForm::Mirror {
+        rows = rows.into_iter().flat_map(changeover_sides).collect();
     }
     rows
+}
+
+/// A changeover contact in two rows: its normally open side above the normally closed one with the common pin.
+fn changeover_sides(row: ContactRow) -> Vec<ContactRow> {
+    let sides = (row.kind == ContactKind::Changeover).then(|| row.right.split_once(' ')).flatten().map(|(nc, no)| (nc.to_string(), no.to_string()));
+    let Some((nc, no)) = sides else { return vec![row] };
+    let open = ContactRow { kind: row.kind, symbol: None, left: no, right: String::new(), reference: None, open_side: true };
+    vec![open, ContactRow { kind: ContactKind::Nc, left: nc, right: row.left.clone(), ..row }]
 }
 
 fn contact_row(kind: ContactKind, pins: &[String], reference: Option<(String, usize, u64)>) -> ContactRow {
@@ -2373,7 +2392,7 @@ fn contact_row(kind: ContactKind, pins: &[String], reference: Option<(String, us
     } else {
         (pins.first().cloned().unwrap_or_default(), pins.get(1).cloned().unwrap_or_default())
     };
-    ContactRow { kind, symbol: None, left, right, reference }
+    ContactRow { kind, symbol: None, left, right, reference, open_side: false }
 }
 
 /// The contact image in the settings of its arrangement entry (`at`: layer, height and
@@ -2393,13 +2412,17 @@ fn draw_contact_image(d: &mut dyn Draw, prj: &Project, export: bool, at: Option<
     for (i, row) in image.rows.iter().enumerate() {
         let c = image.row_at(i);
         let (text_ink, line_ink) = match (&row.reference, ink) {
-            (None, Ink::Text) => (Ink::FrameText, Ink::Frame),
+            (None, Ink::Text) if !prj.xref.contact_image_parts => (Ink::FrameText, Ink::Frame),
             (_, Ink::Text) => (Ink::Text, Ink::Line),
             _ => (ink, ink),
         };
         d.layer(layer);
         match &row.symbol {
             Some(key) => own_glyph(d, prj, c, key, line_ink),
+            None if row.open_side => {
+                d.line(c + p(-3.0, 0.0), c + p(-1.2, 0.0), 0.18, line_ink, false);
+                d.line(c + p(-1.2, 0.0), c + p(-1.2, 0.9), 0.18, line_ink, false);
+            }
             None => mirror_glyph(d, c, row.kind, line_ink),
         }
         d.layer(None);
@@ -2414,6 +2437,7 @@ fn draw_contact_image(d: &mut dyn Draw, prj: &Project, export: bool, at: Option<
                 link_text(d, p(rx, c.y), r, size, Anchor::Left, *page);
                 d.layer(None);
             }
+            None if prj.xref.contact_image_parts => {}
             None => arranged_text(d, prj, export, at, p(rx, c.y), "reserve", size, Anchor::Left, VAnchor::Middle, Ink::FrameText),
         }
     }

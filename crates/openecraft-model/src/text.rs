@@ -151,7 +151,7 @@ pub fn wrap(text: &str, size: f32, width: f32) -> Vec<String> {
 /// Offset of the first line's anchor from `pos` along the text's "down" direction
 /// (before rotation): the block hangs from `pos`, is centred on it or ends at it.
 fn first_line(t: &TextItem, n: usize) -> f32 {
-    let span = n.saturating_sub(1) as f32 * LINE * t.size;
+    let span = n.saturating_sub(1) as f32 * t.spacing() * t.size;
     match t.valign {
         VAnchor::Top => 0.0,
         VAnchor::Middle => -span / 2.0,
@@ -164,7 +164,7 @@ fn first_line(t: &TextItem, n: usize) -> f32 {
 pub fn lines(t: &TextItem, shown: &str) -> Vec<(P, String)> {
     let ls = wrap(shown, t.size, t.width / t.factor());
     let y0 = first_line(t, ls.len());
-    ls.into_iter().enumerate().map(|(i, l)| (t.pos + rotate(p(0.0, y0 + i as f32 * LINE * t.size), t.angle), l)).collect()
+    ls.into_iter().enumerate().map(|(i, l)| (t.pos + rotate(p(0.0, y0 + i as f32 * t.spacing() * t.size), t.angle), l)).collect()
 }
 
 /// Corners of the area the text covers, rotated with the text, with a margin of
@@ -178,7 +178,7 @@ pub fn corners(t: &TextItem, shown: &str, pad: f32) -> [P; 4] {
         Anchor::Right => (-w, 0.0),
     };
     let y0 = first_line(t, ls.len());
-    let y1 = y0 + (ls.len() - 1) as f32 * LINE * t.size;
+    let y1 = y0 + (ls.len() - 1) as f32 * t.spacing() * t.size;
     let (m, n) = (t.size * (0.7 + pad), t.size * pad);
     [p(x0 - n, y0 - m), p(x1 + n, y0 - m), p(x1 + n, y1 + m), p(x0 - n, y1 + m)].map(|q| t.pos + rotate(q, t.angle))
 }

@@ -1463,6 +1463,7 @@ The classes may overlap (no collision)	Klasserne må overlappe (ingen kollision)
 The clocks run in the time zone of the longitude of the plot again	Urene går igen i tidszonen for grundens længdegrad
 The configuration (JSON)	Konfigurationen (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	Tilslutningspunkterne for symbolet {} ({}) er ikke dem for en funktion i artiklen {} ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Kontaktbilledet viser kontakterne i artiklernes rækkefølge, frie uden bemærkning (standard false)
 The copies would leave the page	Kopierne ville komme uden for siden
 The counters this computer kept for the project, by client number	Tællerne, som denne computer gemte for projektet, efter klientnummer
 The counting step must be at least 1	Tællesteget skal være mindst 1

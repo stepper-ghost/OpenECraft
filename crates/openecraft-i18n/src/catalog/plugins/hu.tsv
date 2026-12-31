@@ -1462,6 +1462,7 @@ The classes may overlap (no collision)	Az osztályok átfedhetik egymást (nincs
 The clocks run in the time zone of the longitude of the plot again	Az órák ismét a telek hosszúságának időzónájában járnak
 The configuration (JSON)	A konfiguráció (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	A(z) {} szimbólum csatlakozási pontjai ({}) nem egyeznek a(z) {} alkatrész egyik funkciójáéval sem ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Az érintkezőkép az érintkezőket a cikkek sorrendjében sorolja fel, a szabadokat megjegyzés nélkül (alapértelmezés false)
 The copies would leave the page	A másolatok kikerülnének az oldalról
 The counters this computer kept for the project, by client number	A számítógép által a projekthez tárolt számlálók kliensszám szerint
 The counting step must be at least 1	A számlálási lépésköz legalább 1 legyen

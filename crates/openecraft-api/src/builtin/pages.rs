@@ -73,6 +73,7 @@ pub static CTX_COMMANDS: &[CtxSpec] = &[
             optional_values("contact_image_place", tr_const!("Where contact images are drawn: symbol (below the symbol, default) or bottom (at the bottom of the page)"), &ContactImagePlace::KEYS),
             optional_values("contact_image_form", tr_const!("How contact images are drawn: mirror (the contacts with their connection points, default) or cross (the cross references below a normally open and a normally closed contact)"), &ContactImageForm::KEYS),
             optional("skip_points", Kind::Bool, tr_const!("Main functions do not list the I/O points and connection points of their device (default false)")),
+            optional("contact_image_parts", Kind::Bool, tr_const!("The contact image lists the contacts in the order of the parts, free ones without a note (default false)")),
             optional("first_only", Kind::Bool, tr_const!("Show only the first cross reference to each representation type: the first main function, device box (default false)")),
         ],
         run: set_cross_references,
@@ -725,6 +726,9 @@ fn set_cross_references(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
         if let Some(v) = a.value("skip_points").and_then(Value::as_bool) {
             x.skip_points = v;
         }
+        if let Some(v) = a.value("contact_image_parts").and_then(Value::as_bool) {
+            x.contact_image_parts = v;
+        }
         if let Some(v) = a.str("contact_image_place") {
             x.contact_image_place = ContactImagePlace::from_code(v.trim()).ok_or_else(|| crate::coded(crate::ErrorKind::NotFound, tr_fmt!("Unknown setting: {}", v)))?;
         }
@@ -761,7 +765,7 @@ fn set_cross_references(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
             XrefPage::Full => "full",
             XrefPage::LocalInSection => "local",
         };
-        Ok(json!({ "prefix": x.prefix, "separator": x.separator, "row": x.row, "row_separator": x.effective_row_separator(), "structure": structure, "page": page, "interruptions": x.interruptions.code(), "interruption_text": x.interruption_text, "contact_image": !x.hide_contact_image, "contact_image_devices": x.contact_image_devices, "contact_image_place": x.contact_image_place.code(), "contact_image_form": x.contact_image_form.code(), "first_only": x.first_only, "skip_points": x.skip_points }))
+        Ok(json!({ "prefix": x.prefix, "separator": x.separator, "row": x.row, "row_separator": x.effective_row_separator(), "structure": structure, "page": page, "interruptions": x.interruptions.code(), "interruption_text": x.interruption_text, "contact_image": !x.hide_contact_image, "contact_image_devices": x.contact_image_devices, "contact_image_place": x.contact_image_place.code(), "contact_image_form": x.contact_image_form.code(), "first_only": x.first_only, "skip_points": x.skip_points, "contact_image_parts": x.contact_image_parts }))
     })
 }
 

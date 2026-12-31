@@ -46,6 +46,8 @@ pub enum Attr {
     TextSize(f32),
     /// The width of the letters to their usual width.
     TextWidth(f32),
+    /// The distance of the lines in text heights.
+    LineSpacing(f32),
     Align(Anchor),
     Angle(f32),
     /// Of an arc.
@@ -280,7 +282,7 @@ impl Section {
             Attr::Angle(_) => Section::Text,
             Attr::X(..) | Attr::Y(..) | Attr::StartAngle(_) | Attr::EndAngle(_) => Section::Geometry,
             Attr::Length(_) | Attr::Width(_) | Attr::Height(_) | Attr::Radius(_) | Attr::Closed(_) | Attr::Picture(_) => Section::Geometry,
-            Attr::Text(_) | Attr::Field(_) | Attr::TextSize(_) | Attr::TextWidth(_) | Attr::Align(_) | Attr::RowStep(_) | Attr::Flow(_) => Section::Text,
+            Attr::Text(_) | Attr::Field(_) | Attr::TextSize(_) | Attr::TextWidth(_) | Attr::LineSpacing(_) | Attr::Align(_) | Attr::RowStep(_) | Attr::Flow(_) => Section::Text,
             Attr::VAlign(_) | Attr::WrapWidth(_) | Attr::Bold(_) | Attr::Italic(_) | Attr::Underline(_) | Attr::Frame(_) | Attr::Background(_) => Section::Text,
             Attr::Color(_) | Attr::Layer(_) if texts => Section::Text,
             Attr::Stroke(_) | Attr::Color(_) | Attr::LineWidth(_) | Attr::LineType(_) | Attr::Fill(_) | Attr::FillColor(_) => Section::Paint,
@@ -534,6 +536,7 @@ fn row_name(attr: &Attr, env: &Env<'_>) -> &'static str {
         Attr::Text(_) => tr("Text"),
         Attr::TextSize(_) => tr("Size"),
         Attr::TextWidth(_) => tr("Width factor"),
+        Attr::LineSpacing(_) => tr("Line spacing"),
         Attr::Align(_) if env.page.is_some() => tr("Horizontal alignment"),
         Attr::Align(_) => tr("Alignment"),
         Attr::VAlign(_) => tr("Vertical alignment"),
@@ -610,6 +613,7 @@ fn value(ui: &mut egui::Ui, attr: &mut Attr, varies: bool, dir: Option<TeeDir>, 
             part.response.on_hover_text(tr("Width of the letters to their usual width (0.8: narrow lettering)"));
             part.inner
         }
+        Attr::LineSpacing(spacing) => number(ui, spacing, varies, openecraft_core::model::LINE_SPACINGS, |d| d.speed(0.01).max_decimals(2)),
         Attr::WrapWidth(width) => {
             let part = ui.scope(|ui| number(ui, width, varies, 0.0..=400.0, |d| d.speed(1.0)));
             part.response.on_hover_text(tr("0: no wrapping"));

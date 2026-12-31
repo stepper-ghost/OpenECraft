@@ -1442,6 +1442,7 @@ The classes may overlap (no collision)	这些类别允许重叠（无碰撞）
 The clocks run in the time zone of the longitude of the plot again	时钟再次按场地经度所在的时区运行
 The configuration (JSON)	配置 (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	符号 {} 的连接点（{}）与部件 {} 的任何功能的连接点都不相同（{}）
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	触点映像按部件顺序列出触点，空闲触点不加注释（默认 false）
 The copies would leave the page	副本将移出页面
 The counting step must be at least 1	计数步长必须至少为 1
 The cross references (default: shown)	交叉引用（默认：显示）

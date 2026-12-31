@@ -2793,6 +2793,7 @@ The configuration (JSON)	Konfiguraatio (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	Symbolin {} liitäntäpisteet ({}) eivät ole osan {} minkään toiminnon liitäntäpisteet ({})
 The constraint needs a second item	Rajoite tarvitsee toisen kohteen
 The contact image cannot be turned	Kosketinpeiliä ei voi kääntää
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Kosketinkuva luettelee koskettimet osien järjestyksessä, vapaat ilman huomautusta (oletus false)
 The copies would leave the page	Kopiot joutuisivat sivun ulkopuolelle
 The core is a spare	Johdin on varajohdin
 The counters this computer kept for the project, by client number	Laskurit, jotka tämä tietokone tallensi projektille, asiakasnumeroittain

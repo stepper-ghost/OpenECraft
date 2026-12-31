@@ -289,7 +289,9 @@ Geräts (die Eigenschaften `function.xref_display` und
 Querverweis eines Unterbrechungspunkts weg. *Hauptfunktionen listen die E/A-Punkte und
 Anschlusspunkte ihres Geräts nicht auf* beschränkt die Liste einer Gerätebox oder
 SPS-Karte auf ihre Kontakte und weiteren Boxen; die Punkte nennen die Box weiterhin.
-Befehle: `set_cross_references --first_only --skip_points`, `set_properties`.
+*Der Kontaktspiegel listet die Kontakte in der Reihenfolge der Artikel, freie ohne Vermerk* zeigt die
+Kontakte so, wie der Artikel sie hat, einen Wechsler in zwei Zeilen.
+Befehle: `set_cross_references --first_only --skip_points --contact_image_parts`, `set_properties`.
 
 Spulen und Motorschutzrelais zeichnen ihren Kontaktspiegel unter dem Symbol, rechts
 seiner Anschlusspunkte, so dass er die Leiter aller Pole frei lässt. *Kontaktspiegel von

@@ -290,7 +290,9 @@ proyecto). *Nunca* omite también la imagen de contactos de una función princip
 referencia cruzada de un punto de interrupción. *Las funciones principales no enumeran
 los puntos de E/S ni los puntos de conexión de su dispositivo* limita la lista de una
 caja de dispositivo o tarjeta PLC a sus contactos y otras cajas; los puntos siguen
-nombrando la caja. Comandos: `set_cross_references --first_only --skip_points`,
+nombrando la caja. *La imagen de contactos lista los contactos en el orden de los artículos, los libres sin nota* muestra los
+contactos como los tiene la pieza, un conmutado en dos filas. Comandos:
+`set_cross_references --first_only --skip_points --contact_image_parts`,
 `set_properties`.
 
 Las bobinas y los relés térmicos dibujan su imagen de contactos debajo del símbolo, a la

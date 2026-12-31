@@ -87,7 +87,7 @@ pub const LINE_SPACING: f32 = 1.4;
 /// Gap between docked texts in mm.
 pub const DOCK_GAP: f32 = 0.5;
 
-fn is_default_spacing(v: &f32) -> bool {
+pub(super) fn is_default_spacing(v: &f32) -> bool {
     *v == LINE_SPACING
 }
 

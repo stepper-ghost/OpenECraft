@@ -1463,6 +1463,7 @@ The classes may overlap (no collision)	Le classi possono sovrapporsi (nessuna co
 The clocks run in the time zone of the longitude of the plot again	Gli orologi seguono di nuovo il fuso orario della longitudine del lotto
 The configuration (JSON)	La configurazione (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	I punti di connessione del simbolo {} ({}) non sono quelli di una funzione dell'articolo {} ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	L'immagine dei contatti elenca i contatti nell'ordine degli articoli, quelli liberi senza nota (predefinito false)
 The copies would leave the page	Le copie uscirebbero dalla pagina
 The counters this computer kept for the project, by client number	I contatori che questo computer ha conservato per il progetto, per numero client
 The counting step must be at least 1	Il passo di conteggio deve essere almeno 1

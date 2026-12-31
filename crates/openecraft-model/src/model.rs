@@ -3113,6 +3113,10 @@ pub struct CrossRefs {
     /// no contact and no box).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub skip_points: bool,
+    /// The contact image lists the contacts in the order of the functions of the parts, the others after them. Free
+    /// ones stand there without a note, a changeover contact has a row for its normally open side.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contact_image_parts: bool,
 }
 
 impl Default for CrossRefs {
@@ -3132,6 +3136,7 @@ impl Default for CrossRefs {
             contact_image_form: ContactImageForm::Mirror,
             first_only: false,
             skip_points: false,
+            contact_image_parts: false,
         }
     }
 }
@@ -3411,6 +3416,9 @@ pub struct TextItem {
     /// [`TextItem::factor`].
     #[serde(skip_serializing_if = "is_unit", default = "unit")]
     pub width_factor: f32,
+    /// Distance of the lines in text heights; see [`TextItem::spacing`].
+    #[serde(skip_serializing_if = "is_default_spacing", default = "usual_spacing")]
+    pub line_spacing: f32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bold: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -3452,6 +3460,7 @@ impl Default for TextItem {
             valign: VAnchor::Top,
             width: 0.0,
             width_factor: 1.0,
+            line_spacing: LINE_SPACING,
             bold: false,
             italic: false,
             underline: false,
@@ -3471,7 +3480,15 @@ impl TextItem {
     pub fn factor(&self) -> f32 {
         width_factor(self.width_factor)
     }
+
+    /// The distance of its lines in text heights, the usual one when it is not one a text can have.
+    pub fn spacing(&self) -> f32 {
+        Some(self.line_spacing).filter(|s| LINE_SPACINGS.contains(s)).unwrap_or(LINE_SPACING)
+    }
 }
+
+/// The distances of lines a text can have, in text heights.
+pub const LINE_SPACINGS: std::ops::RangeInclusive<f32> = 0.1..=10.0;
 
 /// The width factors a text can have.
 pub const WIDTH_FACTOR: std::ops::RangeInclusive<f32> = 0.1..=10.0;
@@ -3479,6 +3496,10 @@ pub const WIDTH_FACTOR: std::ops::RangeInclusive<f32> = 0.1..=10.0;
 /// The width factor `f` of letters, 1 when it is not one a text can have.
 pub fn width_factor(f: f32) -> f32 {
     Some(f).filter(|f| WIDTH_FACTOR.contains(f)).unwrap_or(1.0)
+}
+
+fn usual_spacing() -> f32 {
+    LINE_SPACING
 }
 
 fn is_unit(v: &f32) -> bool {

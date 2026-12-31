@@ -1463,6 +1463,7 @@ The classes may overlap (no collision)	Klasserna får överlappa (ingen kollisio
 The clocks run in the time zone of the longitude of the plot again	Klockorna går åter i tidszonen för tomtens longitud
 The configuration (JSON)	Konfigurationen (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	Anslutningspunkterna för symbolen {} ({}) är inte de för en funktion hos artikeln {} ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Kontaktbilden listar kontakterna i artiklarnas ordning, fria utan anmärkning (standard false)
 The copies would leave the page	Kopiorna skulle hamna utanför sidan
 The counters this computer kept for the project, by client number	Räknarna som den här datorn sparade för projektet, per klientnummer
 The counting step must be at least 1	Räknesteget måste vara minst 1

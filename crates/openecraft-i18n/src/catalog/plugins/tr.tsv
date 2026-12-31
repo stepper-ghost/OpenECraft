@@ -1494,6 +1494,7 @@ The classes may overlap (no collision)	Sınıflar üst üste binebilir (çakış
 The clocks run in the time zone of the longitude of the plot again	Saatler yeniden arsanın boylamının saat diliminde işler
 The configuration (JSON)	Yapılandırma (JSON)
 The connection points of symbol {} ({}) are not those of a function of part {} ({})	{} sembolünün bağlantı noktaları ({}), {} parçasının hiçbir işlevinin bağlantı noktaları değil ({})
+The contact image lists the contacts in the order of the parts, free ones without a note (default false)	Kontak görüntüsü kontakları parçaların sırasıyla listeler, boş olanlar notsuz (varsayılan false)
 The copies would leave the page	Kopyalar sayfanın dışına çıkar
 The counters this computer kept for the project, by client number	Bu bilgisayarın proje için tuttuğu sayaçlar, istemci numarasına göre
 The counting step must be at least 1	Sayma adımı en az 1 olmalıdır

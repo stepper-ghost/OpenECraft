@@ -292,7 +292,9 @@ contacts d'une fonction principale et le renvoi d'un point d'interruption.
 *Les fonctions principales ne listent pas les points d'E/S et de connexion de leur
 appareil* limite la liste d'une boîte d'appareil ou d'une carte API à ses contacts et
 autres boîtes ; les points nomment toujours la boîte.
-Commandes : `set_cross_references --first_only --skip_points`, `set_properties`.
+*L'image des contacts liste les contacts dans l'ordre des articles, les libres sans mention* montre les
+contacts comme la pièce les a, un inverseur sur deux lignes.
+Commandes : `set_cross_references --first_only --skip_points --contact_image_parts`, `set_properties`.
 
 Les bobines et les relais thermiques dessinent leur image de contacts sous le symbole, à
 droite de ses points de connexion, de sorte qu'elle laisse libres les conducteurs de tous

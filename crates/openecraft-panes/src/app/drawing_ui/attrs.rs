@@ -117,6 +117,7 @@ pub fn visit(object: &mut Object, on: &On<'_>, f: &mut dyn FnMut(&mut Attr)) {
             field!(f, VAlign, t.valign);
             field!(f, Angle, t.angle);
             field!(f, WrapWidth, t.width);
+            field!(f, LineSpacing, t.line_spacing);
             field!(f, Bold, t.bold);
             field!(f, Italic, t.italic);
             field!(f, Underline, t.underline);

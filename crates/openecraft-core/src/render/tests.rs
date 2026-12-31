@@ -3632,3 +3632,23 @@ fn a_contact_with_a_symbol_of_the_project_is_no_reserve_as_well() {
     prj.pages[0].symbols[1].sym = "user:contact".into();
     assert_eq!(rows(&prj), expected);
 }
+
+#[test]
+fn a_contact_image_in_the_order_of_the_parts() {
+    use crate::parts::{FnKind, FunctionTemplate, Part};
+    let mut prj = Project::default();
+    let sym = |id: u64, key: &str, x: f32, pins: [&str; 2]| SymbolInst { id, sym: key.into(), pos: p(x, 100.0), tag: "-K1".into(), pins: pins.map(String::from).to_vec(), ..Default::default() };
+    prj.pages[0].symbols.extend([sym(1, "coil", 200.0, ["A1", "A2"]), sym(2, "no", 40.0, ["93", "94"]), sym(3, "no", 60.0, ["23", "24"])]);
+    let functions = [(FnKind::Changeover, "15 16 18"), (FnKind::Nc, "11 12"), (FnKind::No, "23 24")].map(|(kind, pins)| FunctionTemplate::new(kind, pins));
+    prj.parts.push(Part { number: "K".into(), functions: functions.to_vec(), ..Default::default() });
+    prj.devices.entry("-K1".into()).or_default().parts.push(crate::model::PartRef { number: "K".into(), count: 1, ..Default::default() });
+    prj.xref.contact_image_parts = true;
+    let rows: Vec<_> = image_of(&prj, 1).unwrap().rows.into_iter().map(|r| (r.left, r.right, r.reference.is_some(), r.open_side)).collect();
+    let row = |left: &str, right: &str, used, open| (left.to_string(), right.to_string(), used, open);
+    // A changeover contact has two rows, one that no part has comes last.
+    assert_eq!(rows, [row("18", "", false, true), row("16", "15", false, false), row("11", "12", false, false), row("23", "24", true, false), row("93", "94", true, false)]);
+    let an = Analysis::build(&prj);
+    let mut d = Rec::default();
+    draw_page(&mut d, &prj, &an.index, &an, 0, &Opts::default());
+    assert!(!d.texts.iter().any(|t| t.1 == "reserve") && d.texts.iter().any(|t| t.1 == "18"));
+}
