@@ -96,6 +96,18 @@ fn without_structure<'a>(tag: &'a str, solution: &Source) -> &'a str {
     longest(tag, "+", &mut solution.pages.iter().map(|p| &p.location))
 }
 
+/// The tag of the import has the function or the place of another device: `=S1+A2-K1` or `+A2-K1` for `=S1+A1-K1`. A part
+/// that one of them leaves out is no difference. `own`: the tag of the solution without its structure.
+fn elsewhere(whole: &str, own: &str, got: &str) -> bool {
+    let parts = |tag: &str| -> Option<[String; 2]> {
+        let head = tag.trim().strip_suffix(own)?;
+        let (function, place) = head.split_at(head.find('+').unwrap_or(head.len()));
+        Some([function.to_string(), place.to_string()])
+    };
+    let (Some(expected), Some(found)) = (parts(whole).filter(|_| own.starts_with('-')), parts(got)) else { return false };
+    expected.iter().zip(&found).any(|(e, f)| !e.is_empty() && !f.is_empty() && e != f)
+}
+
 /// `-X1:7`, a terminal or a pin of a plug the solution has as a device: its strip and number.
 fn strip_and_number(tag: &str) -> Option<(&str, &str)> {
     let (strip, number) = tag.rsplit_once(':')?;
@@ -767,6 +779,11 @@ fn names(solution: &Source, got: &Source, compared: &[bool], a: &[Spot], b: &[Sp
         let mut told = |what: &str, expected: &str, found: Option<&str>, c: &mut Names| {
             let before = c.right;
             c.name(expected, found);
+            // Of a device and a strip the import must not tell another function or place either.
+            if c.right > before && matches!(what, "device" | "terminal") && found.is_some_and(|f| elsewhere(&q.tag, expected, f)) {
+                c.right -= 1;
+                c.wrong += 1;
+            }
             if c.right == before {
                 t.list.push(format!("name    page {} {what} {expected}: {}", page + 1, found.map_or("no symbol".to_string(), |f| format!("{f:?}"))));
             }

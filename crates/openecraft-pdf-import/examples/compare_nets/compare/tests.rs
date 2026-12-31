@@ -159,6 +159,24 @@ fn a_dash_in_the_function_of_a_page_is_not_that_of_the_tag() {
 }
 
 #[test]
+fn a_device_of_another_place_is_not_the_same() {
+    let other = |got: &str| elsewhere("=S1+A1-K1", "-K1", got);
+    assert!(other("=S1+A2-K1") && other("+A2-K1") && other("=S2-K1") && other("+5V-K1"));
+    // The same, what the sheet leaves out, and a tag that differs otherwise.
+    assert!(!other("=S1+A1-K1") && !other("-K1") && !other("K1") && !other("+A1-K1") && !other("=S1-K1") && !other("+A2-K2"));
+    assert!(!elsewhere("-K1", "-K1", "+A2-K1"));
+    let named = |tags: [&str; 4]| {
+        let mut p = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+        (p.pages[0].function, p.pages[0].location) = ("S1".into(), "A1".into());
+        p.pages[0].placements.iter_mut().zip(tags).for_each(|(q, t)| q.tag = t.into());
+        p
+    };
+    let solution = named(["=S1+A1-K1", "=S1+A1-K2", "=S1+A1-K3", "=S1+A1-K4"]);
+    let r = compare(&solution, &named(["=S1+A1-K1", "-K2", "+A1-K3", "=S1+A2-K4"])).unwrap();
+    assert_eq!(r.tags, Count { right: 3, missing: 0, wrong: 1 });
+}
+
+#[test]
 fn a_terminal_drawn_as_a_device_has_a_strip_and_a_number() {
     let mut solution = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
     let mut got = solution.clone();
