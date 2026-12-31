@@ -1547,6 +1547,45 @@ impl Sheet<'_> {
         found
     }
 
+    /// The one side of a box that is no part of the symbol with the three others: a single line from corner to corner.
+    /// Conductors that end at it would be connected with each other.
+    fn last_sides(&self, symbols: &mut [Symbol], w: &Wiring) -> bool {
+        let without = excluded(symbols);
+        let dotted: HashSet<usize> = w.nodes.iter().filter(|n| n.kind == NodeKind::Dot).flat_map(|n| &n.wires).flat_map(|k| w.wires[*k].paths.iter().copied()).collect();
+        let used: BTreeSet<usize> = w.wires.iter().flat_map(|l| l.paths.iter().copied()).collect();
+        let free = |i: &usize| !without.contains(i) && !dotted.contains(i) && !self.sure(*i);
+        let lines: Vec<(usize, Stretch)> = used.into_iter().filter(free).filter_map(|i| Some((i, only_line(&self.page.paths[i])?))).filter(|l| dist(l.1 .0, l.1 .1) >= BOX_SIDE).collect();
+        let mut found = false;
+        for s in symbols.iter_mut() {
+            let r = self.frame(&s.paths);
+            if r[2] - r[0] < BOX_SIDE || r[3] - r[1] < BOX_SIDE || !self.box_sized(r) {
+                continue;
+            }
+            let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+            let side = |k: usize| (c[k], c[(k + 1) % 4]);
+            let drawn: Vec<Stretch> = s.paths.iter().flat_map(|i| &self.page.paths[*i].segments).filter_map(is_line).collect();
+            let has = |k: usize| {
+                let (a, b) = side(k);
+                (1..10).all(|n| {
+                    let t = f64::from(n) / 10.0;
+                    let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                    let q = usize::from((a[0] - b[0]).abs() < (a[1] - b[1]).abs());
+                    drawn.iter().any(|(u, v)| (u[1 - q] - v[1 - q]).abs() <= SKEW && from_line(p, *u, *v) <= REACH)
+                })
+            };
+            let there: Vec<bool> = (0..4).map(has).collect();
+            let Some(k) = (0..4).find(|k| (0..4).all(|j| there[j] != (j == *k))) else { continue };
+            let (a, b) = side(k);
+            for (i, (u, v)) in &lines {
+                if dist(*u, a) <= REACH && dist(*v, b) <= REACH || dist(*u, b) <= REACH && dist(*v, a) <= REACH {
+                    s.take(*i);
+                    found = true;
+                }
+            }
+        }
+        found
+    }
+
     /// The middles of the open terminal circles of a symbol.
     fn middles(&self, s: &Symbol) -> Vec<Point> {
         s.paths.iter().map(|i| &self.page.paths[*i]).filter(|p| p.fill.is_none()).filter_map(terminal_circle).collect()
@@ -1941,6 +1980,9 @@ pub fn recognise(page: &Page) -> Drawing {
         w = sheet.wires(&excluded(&symbols));
     }
     if sheet.box_edges(&mut symbols, &w) {
+        w = sheet.wires(&excluded(&symbols));
+    }
+    if sheet.last_sides(&mut symbols, &w) {
         w = sheet.wires(&excluded(&symbols));
     }
     let mut findings = Vec::new();

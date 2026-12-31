@@ -27,6 +27,30 @@ fn a_ring_of_conductors_is_no_box() {
     assert_eq!(page.paths.len(), 5);
 }
 
+/// Three sides of a box in a heavier stroke, open below, and the line from (30, 30) to `end`, with two conductors that go
+/// down from it: whether these are connected.
+fn below_an_open_box(end: Point) -> bool {
+    let c = [[30.0, 30.0], [30.0, 20.0], [50.0, 20.0], [50.0, 30.0]];
+    let mut body = Path { segments: c.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(0, c[0], c[1]) };
+    body.stroke.iter_mut().for_each(|s| s.width = 0.5);
+    let mut paths = vec![body, line(50, [30.0, 30.0], end), line(100, [35.0, 30.0], [35.0, 60.0]), line(150, [45.0, 30.0], [45.0, 60.0])];
+    paths.extend((0..4).map(|k| line(200 + 20 * k, [80.0 + 10.0 * k as f64, 5.0], [80.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(320, [80.0, 5.0], [110.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let net = |path: usize| d.wiring.wires.iter().position(|w| w.paths.contains(&path)).map(|k| d.wiring.net_of[k]).unwrap();
+    net(2) == net(3)
+}
+
+#[test]
+fn the_last_side_of_a_box_does_not_join_the_conductors_at_it() {
+    assert!(!below_an_open_box([50.0, 30.0]));
+}
+
+#[test]
+fn a_line_that_goes_on_beyond_the_box_stays_a_conductor() {
+    assert!(below_an_open_box([70.0, 30.0]));
+}
+
 #[test]
 fn a_slant_at_a_joint_becomes_its_corner() {
     // A conductor down from a rail, its first piece drawn a second time beside the slant.
