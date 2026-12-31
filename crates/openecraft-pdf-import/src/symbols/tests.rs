@@ -1232,3 +1232,59 @@ fn the_arms_of_an_arrow_and_a_blade_are_no_slanted_legs() {
     assert!(!meets(vec![ring, leg.clone(), line(2, [24.0, 32.0], [21.0, 36.0])]));
     assert!(!meets(vec![leg, line(2, [27.0, 36.0], [27.0, 45.0])]));
 }
+
+/// One path that fills dashes from `x` to `x` + 2 between the heights `y` for each of them.
+fn filled(z: usize, dashes: &[(f64, [f64; 2])]) -> Path {
+    let areas = dashes.iter().flat_map(|(x, y)| {
+        let c = [[*x, y[0]], [x + 2.0, y[0]], [x + 2.0, y[1]], [*x, y[1]]];
+        (0..4).map(move |k| Segment::Line(c[k], c[(k + 1) % 4]))
+    });
+    Path { segments: areas.collect(), fill: Some(Default::default()), z, ..Path::default() }
+}
+
+#[test]
+fn conductors_go_on_through_a_housing_of_filled_dashes() {
+    let row: Vec<(f64, [f64; 2])> = (0..10).map(|k| (25.0 + 3.0 * k as f64, [24.8, 25.1])).collect();
+    let body = |z: usize, y: f64| Path { segments: vec![Segment::Rect([25.0, y], [55.0, y + 6.0])], ..line(z, [0.0; 2], [0.0; 2]) };
+    let mut paths: Vec<Path> = (0..3).map(|k| line(10 + k, [30.0 + 10.0 * k as f64, 10.0], [30.0 + 10.0 * k as f64, 45.0])).collect();
+    paths.extend([filled(20, &row), body(100, 4.0), body(150, 45.0)]);
+    paths.extend((0..4).map(|k| line(200 + 50 * k, [70.0 + 10.0 * k as f64, 5.0], [70.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(400, [70.0, 5.0], [100.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let w = &d.wiring;
+    // Each in one piece, taken over, and none joined with another one.
+    let nets: Vec<usize> = (0..3).filter_map(|p| w.wires.iter().position(|l| l.paths == [p] && (l.a[1] - l.b[1]).abs() > 34.9)).map(|k| w.net_of[k]).collect();
+    assert_eq!(nets.iter().collect::<BTreeSet<_>>().len(), 3);
+    assert!(nets.iter().all(|n| w.nets[*n].real));
+    // The housing is no device.
+    assert!(d.groups.iter().all(|g| !g.paths.contains(&3)));
+}
+
+#[test]
+fn a_row_of_filled_dashes_is_thin_even_and_has_gaps() {
+    let row = |n: usize, step: f64, high: f64| -> Vec<(f64, [f64; 2])> { (0..n).map(|k| (10.0 + step * k as f64, [20.0, 20.0 + high])).collect() };
+    assert!(is_filled_row(&filled(0, &row(5, 3.0, 0.3))));
+    // A bar, a few dashes, thick ones, some far apart, one of them higher.
+    assert!(!is_filled_row(&filled(0, &row(5, 2.0, 0.3))));
+    assert!(!is_filled_row(&filled(0, &row(3, 4.0, 0.3))));
+    assert!(!is_filled_row(&filled(0, &row(5, 3.0, 1.5))));
+    assert!(!is_filled_row(&filled(0, &row(5, 8.0, 0.3))));
+    assert!(!is_filled_row(&filled(0, &[row(5, 3.0, 0.3), vec![(25.0, [20.0, 20.7])]].concat())));
+    // Lines around dashes fill nothing.
+    assert!(!is_filled_row(&Path { fill: None, ..filled(0, &row(5, 3.0, 0.3)) }));
+}
+
+#[test]
+fn filled_dashes_across_the_blades_of_contacts_hold_them_together() {
+    let row: Vec<(f64, [f64; 2])> = (0..7).map(|k| (20.0 + 3.0 * k as f64, [24.8, 25.1])).collect();
+    let together = |blades: [Stretch; 2]| {
+        let mut paths = vec![line(10, blades[0].0, blades[0].1), line(11, blades[1].0, blades[1].1), filled(12, &row)];
+        paths.extend((0..4).map(|k| line(200 + 50 * k, [70.0 + 10.0 * k as f64, 5.0], [70.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(400, [70.0, 5.0], [100.0, 5.0]));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        d.groups.iter().any(|g| g.paths.contains(&0) && g.paths.contains(&1) && g.paths.contains(&2))
+    };
+    assert!(together([([24.5, 27.5], [22.5, 22.5]), ([33.5, 27.5], [31.5, 22.5])]));
+    // Slanted lines beside it are moved by nothing.
+    assert!(!together([([24.5, 34.5], [22.5, 29.5]), ([33.5, 34.5], [31.5, 29.5])]));
+}

@@ -79,6 +79,12 @@ const WINDINGS: std::ops::RangeInclusive<f64> = 0.5..=0.95;
 const WINDINGS_ORDER: usize = 3;
 const WINDINGS_EQUAL: f64 = 0.1;
 const OVAL: f64 = 1.5;
+/// A dashed line drawn as filled areas: how thick it is at most, how long and of how many dashes at least, and the widest
+/// gap between two of them.
+const FILLED_THICK: f64 = 0.8;
+const FILLED_LONG: f64 = 8.0;
+const FILLED_DASHES: usize = 4;
+const FILLED_GAP: f64 = 3.0;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -321,6 +327,27 @@ fn drawn_through(p: &Path) -> bool {
         }
     }
     along.iter().all(|v| (v - long).abs() <= 2.0 * SKEW) && across.iter().all(|v| (v - wide).abs() <= 4.0 * SKEW)
+}
+
+/// A dashed line of which a printer made one filled area for each dash, all in one path: the side of a housing, the shield
+/// of a cable or a linkage.
+fn is_filled_row(p: &Path) -> bool {
+    let Some(r) = p.bounds().filter(|_| p.fill.is_some()) else { return false };
+    let k = usize::from(r[3] - r[1] > r[2] - r[0]);
+    let thick = |r: Rect| r[3 - k] - r[1 - k];
+    if thick(r) > FILLED_THICK || r[k + 2] - r[k] < FILLED_LONG {
+        return false;
+    }
+    let mut parts: Vec<Rect> = p.segments.iter().map(Segment::bounds).collect();
+    parts.sort_by(|a, b| a[k].total_cmp(&b[k]));
+    let mut dashes: Vec<Rect> = Vec::new();
+    for part in parts {
+        match dashes.last_mut() {
+            Some(last) if part[k] <= last[k + 2] + SKEW => *last = union(*last, part),
+            _ => dashes.push(part),
+        }
+    }
+    dashes.len() >= FILLED_DASHES && dashes.iter().all(|d| thick(r) - thick(*d) <= SKEW) && dashes.windows(2).all(|d| d[1][k] - d[0][k + 2] <= FILLED_GAP)
 }
 
 /// An open run with level and upright parts: so CAD programs draw conductors. On their layer any line is one.
@@ -1117,13 +1144,31 @@ impl Sheet<'_> {
         wires::with_joints(&self.paths, &self.page.texts, self.widths, without, &self.page.joints)
     }
 
+    /// A row of filled dashes is taken neither for a conductor nor for a device: what crosses it goes on, and nothing is
+    /// connected with it.
+    /// The linkage of contacts, which leads across their blades, holds these together.
+    fn is_housing(&self, p: &Path) -> bool {
+        let Some(r) = p.bounds().filter(|_| is_filled_row(p)) else { return false };
+        let k = usize::from(r[3] - r[1] > r[2] - r[0]);
+        let at = (r[1 - k] + r[3 - k]) / 2.0;
+        let moved = |(a, b): Stretch| {
+            let (from, to, along) = (a[1 - k] - at, b[1 - k] - at, b[k] - a[k]);
+            if axis((a, b)).is_some() || !BLADE_LONG.contains(&dist(a, b)) || from * to >= 0.0 || (from - to).abs() <= along.abs() {
+                return false;
+            }
+            let cut = a[k] + along * from / (from - to);
+            r[k] - FILLED_GAP <= cut && cut <= r[k + 2] + FILLED_GAP
+        };
+        !self.page.paths.iter().filter(|q| q.fill.is_none()).flat_map(|q| q.segments.iter().filter_map(is_line)).any(moved)
+    }
+
     /// Paths that follow each other and touch, in the drawing order.
     fn bundles(&self) -> Vec<Vec<usize>> {
         let mut ids: Vec<usize> = (0..self.page.paths.len()).filter(|i| self.frames[*i].is_some() && self.page.paths[*i].role != Role::Apart).collect();
         ids.sort_by_key(|i| self.z(*i));
         let path = |k: usize| &self.page.paths[ids[k]];
         let frame = |k: usize| self.frames[ids[k]].unwrap_or_default();
-        let alone: Vec<bool> = (0..ids.len()).map(|k| is_run(path(k), self.widths) || wires::is_dot(path(k))).collect();
+        let alone: Vec<bool> = (0..ids.len()).map(|k| is_run(path(k), self.widths) || wires::is_dot(path(k)) || self.is_housing(path(k))).collect();
         let plain: Vec<bool> = (0..ids.len()).map(|k| could_be_wire(path(k), self.widths)).collect();
         let graphics: Vec<Vec<Stretch>> = (0..ids.len()).map(|k| all_stretches(path(k))).collect();
         let frames: Vec<Rect> = (0..ids.len()).map(frame).collect();
@@ -1540,7 +1585,7 @@ impl Sheet<'_> {
         }));
         for g in bundles {
             let path = |i: &usize| &self.page.paths[*i];
-            if g.len() == 1 && is_run(path(&g[0]), self.widths) || g.len() >= 3 && self.is_joint(&g) {
+            if g.len() == 1 && (is_run(path(&g[0]), self.widths) || self.is_housing(path(&g[0]))) || g.len() >= 3 && self.is_joint(&g) {
                 continue;
             }
             let plain: Vec<usize> = g.iter().copied().filter(|i| could_be_wire(path(i), self.widths)).collect();
