@@ -230,15 +230,15 @@ fn a_tall_page_fits_the_types_with_large_sides() {
 
 #[test]
 fn a_crop_shows_its_part_of_the_page_at_its_scale() {
-    use openecraft_core::geom::{p, R};
+    use openecraft_core::geom::p;
     let (prj, an) = page_with(|page| {
         page.wires.push(openecraft_core::model::Wire { id: 900, a: p(100.0, 100.0), b: p(140.0, 100.0), ..Default::default() });
     });
     let (w, h) = openecraft_core::frame::of_page(&prj, 0).size();
-    let around = R::from_points(p(90.0, 90.0), p(150.0, 110.0));
-    let empty = R::from_points(p(w + 10.0, 10.0), p(w + 50.0, 50.0));
-    let edge = R::from_points(p(w - 10.0, h - 10.0), p(w + 30.0, h + 30.0));
-    let huge = R::from_points(p(0.0, 0.0), p(w, h));
+    let around = [90.0, 90.0, 150.0, 110.0];
+    let empty = [w + 10.0, 10.0, w + 50.0, 50.0];
+    let edge = [w - 10.0, h - 10.0, w + 30.0, h + 30.0];
+    let huge = [0.0, 0.0, w, h];
     let got = crops(&prj, &an, 0, &[around, empty, edge, huge], 8.0).unwrap();
     assert!(got[1].is_none() && got[3].is_none(), "outside the sheet, too large");
     let (width, height, pixels) = decoded(got[0].as_ref().unwrap());

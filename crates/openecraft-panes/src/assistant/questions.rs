@@ -108,7 +108,7 @@ fn draw(prj: &Project, an: &Analysis, batch: &[Asked]) -> Pictures {
     let pages: BTreeSet<usize> = batch.iter().map(|a| a.page).filter(|page| *page < prj.pages.len()).collect();
     for page in pages {
         let of: Vec<usize> = (0..batch.len()).filter(|i| batch[*i].page == page).collect();
-        let areas: Vec<_> = of.iter().map(|i| batch[*i].area).collect();
+        let areas: Vec<_> = of.iter().map(|i| batch[*i].area).map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]).collect();
         if let Ok(pictures) = page_image::crops(prj, an, page, &areas, SCALE) {
             for (i, picture) in of.into_iter().zip(pictures) {
                 out[i] = picture;

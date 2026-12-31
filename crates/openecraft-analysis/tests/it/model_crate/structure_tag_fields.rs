@@ -37,6 +37,7 @@ const NOT_VISITED: &[(&str, &str)] = &[
     ("PageTable.mains", "main functions of the devices a report table links, made again with the report and never stored"),
     ("Bond.a", "bonding point by name (earth terminal, enclosure, outline, carrier), not a device"),
     ("Bond.b", "bonding point by name (earth terminal, enclosure, outline, carrier), not a device"),
+    ("Question.choices", "texts an import read in the drawing as possible answers (a tag beside the symbol, a wire number, the name of a wire), by kind of question; none is taken over before a person answers"),
     ("PlannedDevice.tag", "tag within the structure of a planned segment, not a device of the project (roadmap 2.2a PR 4)"),
 ];
 

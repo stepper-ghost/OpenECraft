@@ -659,7 +659,7 @@ fn continuation(prj: &mut Project, comment: u64, q: &Question, text: &str, out: 
     // An end that goes on already stands for all ends of its name: they are joined with it.
     let mut group: BTreeSet<u64> = ends.iter().copied().collect();
     for (old, old_scope) in names.iter().skip(1) {
-        let same = |s: &&SymbolInst| s.label == *old && s.values.connection_scope() == old_scope && prj.symbol(&s.sym).is_some_and(|d| d.func.is_interruption());
+        let same = |s: &&SymbolInst| s.label == *old && prj.function_of(s).values.connection_scope() == old_scope && prj.symbol(&s.sym).is_some_and(|d| d.func.is_interruption());
         group.extend(prj.pages.iter().flat_map(|pg| pg.symbols.iter()).filter(same).map(|s| s.id));
         out.notes.push(tr_fmt!("The ends named {} are now named {}, as they belong together", old, name));
     }

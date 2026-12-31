@@ -182,10 +182,10 @@ pub fn picture(prj: &Project, an: &Analysis, page: usize, style: Style) -> Resul
 /// Pixels a side of a crop can have.
 pub const MAX_CROP_SIDE: u32 = 2_000;
 
-/// Parts of a page as PNG pictures in colour, `scale` pixels per mm: the areas `areas` in mm, cut at the edge of the
-/// sheet. The page is drawn once for all of them; an area outside the sheet or with a side over
+/// Parts of a page as PNG pictures in colour, `scale` pixels per mm: the areas `areas` (left, top, right, bottom) in mm, cut
+/// at the edge of the sheet. The page is drawn once for all of them; an area outside the sheet or with a side over
 /// [`MAX_CROP_SIDE`] pixels has no picture.
-pub fn crops(prj: &Project, an: &Analysis, page: usize, areas: &[openecraft_core::geom::R], scale: f32) -> Result<Vec<Option<Vec<u8>>>, String> {
+pub fn crops(prj: &Project, an: &Analysis, page: usize, areas: &[[f32; 4]], scale: f32) -> Result<Vec<Option<Vec<u8>>>, String> {
     let fonts = fonts();
     let family = fonts.family_name(&usvg::fontdb::Family::SansSerif).to_string();
     let options = usvg::Options { fontdb: fonts, font_family: family, ..Default::default() };
@@ -194,8 +194,8 @@ pub fn crops(prj: &Project, an: &Analysis, page: usize, areas: &[openecraft_core
     // Units of the drawing per mm.
     let unit = tree.size().width() / sheet.max(1.0);
     let (w, h) = (tree.size().width() / unit, tree.size().height() / unit);
-    let crop = |area: &openecraft_core::geom::R| -> Result<Option<Vec<u8>>, String> {
-        let (x0, y0, x1, y1) = (area.min.x.clamp(0.0, w), area.min.y.clamp(0.0, h), area.max.x.clamp(0.0, w), area.max.y.clamp(0.0, h));
+    let crop = |&[left, top, right, bottom]: &[f32; 4]| -> Result<Option<Vec<u8>>, String> {
+        let (x0, y0, x1, y1) = (left.clamp(0.0, w), top.clamp(0.0, h), right.clamp(0.0, w), bottom.clamp(0.0, h));
         let (width, height) = (((x1 - x0) * scale).round() as u32, ((y1 - y0) * scale).round() as u32);
         if !scale.is_finite() || width == 0 || height == 0 || width.max(height) > MAX_CROP_SIDE {
             return Ok(None);
