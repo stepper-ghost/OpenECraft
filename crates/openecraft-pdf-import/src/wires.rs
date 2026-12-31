@@ -1618,7 +1618,7 @@ pub struct Break {
 type Half = (usize, Point, Point, Point);
 
 /// The marks `~` of conductors broken off: two single curves alone that meet, as long as each other, to opposite sides
-/// and bent opposite ways.
+/// and bent opposite ways. Where a line goes on from their other ends they are the edge of a body.
 pub fn breaks(paths: &Paths) -> Vec<Break> {
     let mut ends: HashMap<(i64, i64), Vec<Half>> = HashMap::new();
     let mut all = Vec::new();
@@ -1639,6 +1639,14 @@ pub fn breaks(paths: &Paths) -> Vec<Break> {
             all.push((*id, from, v(to), v(middle)));
         }
     }
+    // Where any line or curve ends.
+    let mut tips: HashMap<(i64, i64), Vec<(usize, Point)>> = HashMap::new();
+    for (id, p) in paths.iter().filter(|(_, p)| !all.is_empty() && p.fill.is_none() && p.stroke.is_some()) {
+        for (a, b) in p.segments.iter().filter_map(Segment::ends) {
+            tips.entry(cell(a)).or_default().push((*id, a));
+            tips.entry(cell(b)).or_default().push((*id, b));
+        }
+    }
     let mut out = Vec::new();
     for (id, at, to, bent) in all {
         let there: Vec<_> = around(cell(at)).filter_map(|c| ends.get(&c)).flatten().filter(|e| dist(e.1, at) <= TOUCH && !(e.0 == id && e.1 == at)).collect();
@@ -1649,7 +1657,11 @@ pub fn breaks(paths: &Paths) -> Vec<Break> {
         let k = usize::from(to[0].abs() < to[1].abs());
         let long = to[0].hypot(to[1]);
         let across = |v: Point| v[1 - k].abs() <= BREAK_ASLANT * long;
-        if across(to) && across(back) && (long - back[0].hypot(back[1])).abs() <= BREAK_ASLANT * long && to[k] * back[k] < 0.0 && bent[1 - k] * over[1 - k] < 0.0 {
+        let goes_on = |v: Point| {
+            let tip = [at[0] + v[0], at[1] + v[1]];
+            around(cell(tip)).filter_map(|c| tips.get(&c)).flatten().any(|e| e.0 != id && e.0 != other && dist(e.1, tip) <= TOUCH)
+        };
+        if across(to) && across(back) && !goes_on(to) && !goes_on(back) && (long - back[0].hypot(back[1])).abs() <= BREAK_ASLANT * long && to[k] * back[k] < 0.0 && bent[1 - k] * over[1 - k] < 0.0 {
             out.push(Break { at, level: k == 0, paths: [id, other] });
         }
     }

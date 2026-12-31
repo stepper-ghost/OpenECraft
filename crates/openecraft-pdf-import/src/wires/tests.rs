@@ -884,26 +884,33 @@ fn a_dot_belongs_to_the_conductor_that_turns_there_and_not_to_one_on_top_of_it()
 }
 
 /// A rail down from (40, 20) to (40, 80) with a dot in its middle, where a conductor leads off to the right, and two arcs
-/// at each of its ends, the second one bent the other way or not: whether the rail is a conductor.
-fn rail(other_way: bool) -> bool {
-    let arc = |z: usize, x: f64, y: f64, down: bool| {
-        let (c, start) = if down { ([x, y - 0.6], 36.87) } else { ([x, y + 0.6], 216.87) };
-        let (from, to) = ([x - 0.8, y], [x + 0.8, y]);
-        let (a, b) = if down { (to, from) } else { (from, to) };
-        Path { segments: vec![Segment::Arc { c, a, b, r: 1.0, start, end: start + 106.26 }], ..stroke(z, a, b) }
-    };
+/// at each of its ends, the second one bent the other way or not, and `more` on the sheet, from 100 on in the drawing order.
+fn rail_with(other_way: bool, more: Vec<Path>) -> Vec<Path> {
     let mut paths = vec![stroke(0, [40.0, 20.0], [40.0, 80.0]), stroke(1, [40.0, 50.0], [90.0, 50.0])];
     // Lines that meet show how wide the conductors are.
     paths.push(stroke(3, [90.0, 50.0], [90.0, 90.0]));
     paths.push(Path { segments: vec![Segment::Circle { c: [40.0, 50.0], r: 0.6 }], stroke: None, fill: Some(Default::default()), z: 2, ..Path::default() });
     for (n, y) in [20.0, 80.0].into_iter().enumerate() {
-        paths.push(arc(10 + 2 * n, 39.2, y, false));
-        paths.push(arc(11 + 2 * n, 40.8, y, other_way));
+        paths.push(half_wave(10 + 2 * n, 39.2, y, false));
+        paths.push(half_wave(11 + 2 * n, 40.8, y, other_way));
     }
+    paths.extend(more);
+    paths
+}
+
+/// An arc over 1.6 with its middle at this place, bent up or down.
+fn half_wave(z: usize, x: f64, y: f64, down: bool) -> Path {
+    let (c, start) = if down { ([x, y - 0.6], 36.87) } else { ([x, y + 0.6], 216.87) };
+    let (from, to) = ([x - 0.8, y], [x + 0.8, y]);
+    let (a, b) = if down { (to, from) } else { (from, to) };
+    Path { segments: vec![Segment::Arc { c, a, b, r: 1.0, start, end: start + 106.26 }], ..stroke(z, a, b) }
+}
+
+/// How many conductors broken off are on the sheet, and the places in the drawing order of all its conductors.
+fn broken_and_conductors(paths: &[Path]) -> (usize, BTreeSet<usize>) {
     let all: Vec<(usize, &Path)> = paths.iter().enumerate().collect();
-    assert_eq!(breaks(&all).len(), if other_way { 2 } else { 0 });
     let w = recognise(&all, &[], &widths(&all, &[]), &HashSet::new());
-    w.wires.iter().any(|w| w.paths == [0])
+    (breaks(&all).len(), w.wires.iter().filter(|w| !w.graphic).flat_map(|w| &w.paths).map(|k| paths[*k].z).collect())
 }
 
 fn stroke(z: usize, a: Point, b: Point) -> Path {
@@ -912,12 +919,47 @@ fn stroke(z: usize, a: Point, b: Point) -> Path {
 
 #[test]
 fn a_rail_broken_off_at_both_ends_is_a_conductor() {
-    assert!(rail(true));
+    assert_eq!(broken_and_conductors(&rail_with(true, Vec::new())), (2, BTreeSet::from([0, 1, 3])));
+}
+
+#[test]
+fn a_broken_off_rail_stays_a_conductor_beside_and_within_tables_and_boxes() {
+    // The lines of a table of so many columns and rows, or of a box, each a path of its own.
+    let table = |x: [f64; 2], y: [f64; 2], columns: usize, rows: usize| -> Vec<Path> {
+        let at = |v: [f64; 2], k: usize, n: usize| v[0] + (v[1] - v[0]) * k as f64 / n as f64;
+        let upright = (0..=columns).map(|k| stroke(100 + k, [at(x, k, columns), y[0]], [at(x, k, columns), y[1]]));
+        upright.chain((0..=rows).map(|k| stroke(150 + k, [x[0], at(y, k, rows)], [x[1], at(y, k, rows)]))).collect()
+    };
+    for (x, y, columns, rows) in [([20.0, 38.0], [30.0, 60.0], 3, 6), ([20.0, 38.0], [15.0, 85.0], 3, 7), ([20.0, 38.0], [30.0, 60.0], 1, 1), ([30.0, 110.0], [10.0, 100.0], 1, 1), ([30.0, 130.0], [5.0, 100.0], 1, 2)] {
+        let paths = rail_with(true, table(x, y, columns, rows));
+        // Nothing of the table or the box is one.
+        assert_eq!(broken_and_conductors(&paths), (2, BTreeSet::from([0, 1, 3])), "{x:?} {y:?} {columns} {rows}");
+    }
+}
+
+#[test]
+fn a_line_within_a_body_with_wavy_edges_is_not_broken_off() {
+    // The edges above and below are waves, as the mark of a conductor broken off, but they go on in the sides of the body.
+    let body = |inner: bool| {
+        let mut paths = vec![stroke(0, [38.4, 20.0], [38.4, 60.0]), stroke(1, [41.6, 20.0], [41.6, 60.0])];
+        paths.extend(inner.then(|| stroke(2, [40.0, 20.0], [40.0, 60.0])));
+        for (n, y) in [20.0, 60.0].into_iter().enumerate() {
+            paths.push(half_wave(10 + 2 * n, 39.2, y, false));
+            paths.push(half_wave(11 + 2 * n, 40.8, y, true));
+        }
+        // Conductors elsewhere.
+        paths.extend([stroke(20, [70.0, 50.0], [90.0, 50.0]), stroke(21, [90.0, 50.0], [90.0, 90.0]), stroke(22, [70.0, 50.0], [70.0, 90.0])]);
+        broken_and_conductors(&paths)
+    };
+    assert_eq!(body(false), (0, BTreeSet::from([20, 21, 22])));
+    let (broken, conductors) = body(true);
+    assert!(broken == 0 && !conductors.contains(&2), "{broken} {conductors:?}");
 }
 
 #[test]
 fn two_bumps_of_a_winding_are_no_break() {
-    rail(false);
+    // They are no corner of an outline either, which would turn to one side: the line that ends between them is a conductor.
+    assert_eq!(broken_and_conductors(&rail_with(false, Vec::new())), (0, BTreeSet::from([0, 1, 3])));
 }
 
 #[test]
