@@ -595,3 +595,13 @@ fn a_text_of_any_class_is_a_tag_where_three_of_a_kind_have_theirs() {
     assert_eq!(coils(&at, &tags(["DI1", "DI2", "DI3"]), Style::Bare), ["", "", ""]);
     assert_eq!(coils(&at, &tags(["YV1", "YV2", "YV3"]), Style::Signed), ["", "", ""]);
 }
+
+#[test]
+fn names_in_the_box_of_a_device_are_a_row_of_its_connections() {
+    let page = drawn_page(&[], &[("T1", [62.0, 90.0]), ("T2", [72.0, 90.0]), ("PE", [82.0, 90.0]), ("Q32", [130.0, 90.0])]);
+    let names: BTreeMap<(usize, usize), String> = ["T1", "T2", "PE", "Q22", "Q32"].iter().enumerate().map(|(k, s)| ((0, k), s.to_string())).chain([((1, 0), "PE1".to_string())]).collect();
+    let row = |name: &str| one_of_a_row(&page, &names, 0, [60.0, 50.0, 120.0, 100.0], name);
+    assert!(row("T1") && row("T2"));
+    // Alone with its letters, and beside the box, where the next device has its tag.
+    assert!(!row("PE") && !row("Q32"));
+}

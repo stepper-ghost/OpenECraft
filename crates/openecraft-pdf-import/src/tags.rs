@@ -1203,6 +1203,15 @@ fn names_a_device(page: &Page, tagged: &BTreeMap<usize, Tagged>, g: usize, at: P
     })
 }
 
+/// The text `name` stands in the `frame` of the symbol `g`, which has another connection named with the same letters: `T1`
+/// beside `T2` and `T3` in the box of a drive, `X0` beside `X1` at a controller. That a small circle in the box took one of
+/// them for its tag tells nothing.
+fn one_of_a_row(page: &Page, names: &BTreeMap<(usize, usize), String>, g: usize, frame: Rect, name: &str) -> bool {
+    let letters = |s: &str| s.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    let kind = letters(name);
+    !kind.is_empty() && names.iter().any(|((o, _), n)| *o == g && n != name && letters(n) == kind) && page.texts.iter().any(|t| t.text.trim() == name && holds(frame, middle(t.bounds()), 0.0))
+}
+
 /// Whether a name is one that connections of a device have by custom, beside another one that goes with it: `A1` and `A2`,
 /// `13` and `14`, `11` and `12` or `14`, `1/L1` and `2/T1`, `U1`, `V1` and `W1`. `own` are the names of the device in
 /// capitals. Alone it may be the number of a wire, as at the boxes of a terminal strip.
@@ -1332,7 +1341,9 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
             }
         }
     }
-    let twice: Vec<(usize, usize)> = names.iter().filter(|((g, i), name)| names_a_device(page, &out, *g, d.groups[*g].pins[*i].at, name, style)).map(|n| *n.0).collect();
+    let own = |g: usize, name: &str| out.get(&g).is_some_and(|t| t.tag.ends_with(&format!("-{name}")));
+    let row = |g: usize, name: &str| !own(g, name) && one_of_a_row(page, &names, g, d.groups[g].frame, name);
+    let twice: Vec<(usize, usize)> = names.iter().filter(|((g, i), name)| names_a_device(page, &out, *g, d.groups[*g].pins[*i].at, name, style) && !row(*g, name)).map(|n| *n.0).collect();
     for k in twice {
         names.remove(&k);
     }
