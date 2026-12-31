@@ -266,3 +266,16 @@ fn a_print_is_laid_by_whole_lines_and_not_by_the_most_frequent_offset() {
     let found = fits(&[(&solution[..], &print[..])])[0];
     assert!((found.scale - 1.0).abs() < 1e-6 && found.offset.0.abs() < 1e-6 && found.offset.1.abs() < 1e-6, "{} {:?}", found.scale, found.offset);
 }
+
+#[test]
+fn points_nothing_is_connected_with_need_no_line() {
+    // As the free side of a terminal: no line of the print ends at the lower points of K2, K3 and K4.
+    let mut solution = plan(&DEVICES, &[], 1.0, (0.0, 0.0));
+    let end = |id: usize, pin: usize| (format!("d{id}"), pin);
+    solution.connections = [(end(0, 0), end(1, 0)), (end(1, 0), end(2, 0)), (end(0, 1), end(3, 0))].into_iter().map(|(a, b)| Connection { a, b, ..Connection::default() }).collect();
+    let r = compare(&solution, &plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0))).unwrap();
+    assert_eq!((r.pages[0].count.is_some(), r.sheets), (true, Count { right: 3, missing: 0, wrong: 0 }));
+    // Connected points need one: too few of them have it here.
+    let r = compare(&solution, &plan(&DEVICES, &wires(&[]), 1.0, (0.0, 0.0)));
+    assert!(r.is_err() || r.is_ok_and(|r| r.pages[0].count.is_none()));
+}

@@ -775,8 +775,17 @@ fn by_wires(ours: &[Vec<Line>], theirs: &[Vec<Line>]) -> Option<Laid> {
     Some((matching(fit, ours, theirs), fit))
 }
 
+/// The points that are connected with another placement. No line of the print leads to the others: the free side of a
+/// terminal has a connection on the circle where nothing is drawn.
+fn joined_points(solution: &Source) -> HashSet<(&str, usize)> {
+    let ends = solution.connections.iter().map(|c| (&c.a, &c.b)).filter(|(a, b)| a.0 != b.0);
+    ends.flat_map(|(a, b)| [a, b]).map(|e| (e.0.as_str(), e.1)).collect()
+}
+
 fn by_points(solution: &Source, got: &Source, theirs: &[Vec<Line>]) -> Option<Laid> {
-    let points: Vec<BTreeSet<(i64, i64)>> = solution.pages.iter().map(|p| p.placements.iter().flat_map(|q| solution.definitions[&q.definition].pins.iter().map(|pin| (((q.at.0 + pin.at.0) / PLACE).round() as i64, ((q.at.1 + pin.at.1) / PLACE).round() as i64))).collect()).collect();
+    let joined = joined_points(solution);
+    let is_joined = |id: &str, k: usize| joined.is_empty() || joined.contains(&(id, k));
+    let points: Vec<BTreeSet<(i64, i64)>> = solution.pages.iter().map(|p| p.placements.iter().flat_map(|q| solution.definitions[&q.definition].pins.iter().enumerate().filter(|(k, _)| is_joined(&q.id, *k)).map(|(_, pin)| (((q.at.0 + pin.at.0) / PLACE).round() as i64, ((q.at.1 + pin.at.1) / PLACE).round() as i64))).collect()).collect();
     let points: Vec<Vec<Point>> = points.into_iter().map(|p| p.into_iter().map(|p| (p.0 as f64 * PLACE, p.1 as f64 * PLACE)).collect()).collect();
     let most = points.iter().max_by_key(|p| p.len())?;
     // Pages without a wire show no circuit, unless none has one.
