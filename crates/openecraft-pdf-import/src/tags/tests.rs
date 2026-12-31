@@ -568,6 +568,19 @@ fn cables_and_the_names_of_conductors_are_at_no_place_of_tags() {
 }
 
 #[test]
+fn tags_beside_their_own_conductors_are_not_those_of_the_symbols_before() {
+    let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };
+    let columns = [50.0, 70.0, 90.0, 110.0];
+    let of = |y: f64| {
+        let groups = columns.map(|x| Group { frame: [x, 60.0, x + 8.0, 68.0], pins: vec![pin(x + 4.0, 60.0, Dir::Up), pin(x + 4.0, 68.0, Dir::Down)], ..Group::default() }).to_vec();
+        // Each below its symbol, at the left of the conductor that goes on there.
+        let blocks = [0, 1, 2, 3].map(|k| Block { text: format!("-K{k}"), frame: [columns[k] - 6.3, y, columns[k] + 2.1, y + 3.0], terminal: false });
+        crate::places::assign(&Drawing { groups, ..Drawing::default() }, &[0, 1, 2, 3], &blocks, 4)
+    };
+    assert!(of(72.0).iter().all(|(g, k)| g == k), "{:?}", of(72.0));
+}
+
+#[test]
 fn a_terminal_with_its_own_text_is_read_in_plans_without_signs() {
     let of = |texts: [&str; 2], style: Style| {
         let (page, groups) = terminal_row(&[[50.0, 50.0], [80.0, 50.0]], &[(texts[0], [51.5, 49.0]), (texts[1], [81.5, 49.0])]);

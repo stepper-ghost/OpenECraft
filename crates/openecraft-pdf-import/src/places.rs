@@ -43,6 +43,27 @@ fn place(t: Rect, g: Rect) -> ([f64; 3], f64) {
     ([t[0], middle(t)[0], t[2]].map(|x| x - g[0]), middle(t)[1] - g[1])
 }
 
+/// A symbol, a block near it and the place of the block.
+type Near = (usize, usize, [f64; 3], f64);
+
+/// What each place gives: the symbols with one tag there, each tag once.
+fn given(near: &[Near]) -> Vec<BTreeMap<usize, usize>> {
+    let mut found = Vec::new();
+    for (_, _, x, y) in near {
+        for (m, x) in x.iter().enumerate() {
+            let mut here: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+            for n in near.iter().filter(|n| (n.2[m] - x).abs() <= EVEN && (n.3 - y).abs() <= EVEN) {
+                here.entry(n.0).or_default().push(n.1);
+            }
+            let one: BTreeMap<usize, usize> = here.into_iter().filter(|h| h.1.len() == 1).map(|(g, k)| (g, k[0])).collect();
+            if one.values().collect::<BTreeSet<_>>().len() == one.len() {
+                found.push(one);
+            }
+        }
+    }
+    found
+}
+
 /// The blocks of the symbols, by their index, where symbols of one size have different tags at one place and no other
 /// place would give as many of them a tag. From `sure` on the blocks may be no tags: two do not show a place.
 pub fn assign(d: &Drawing, groups: &[usize], blocks: &[Block], sure: usize) -> BTreeMap<usize, usize> {
@@ -58,38 +79,30 @@ pub fn assign(d: &Drawing, groups: &[usize], blocks: &[Block], sure: usize) -> B
     }
     let mut out = BTreeMap::new();
     for kind in kinds.iter().filter(|k| k.len() > 1) {
-        let mut near: Vec<(usize, usize, [f64; 3], f64)> = Vec::new();
+        let (mut near, mut numbers): (Vec<Near>, Vec<Near>) = Default::default();
         for &k in &tags {
             let t = blocks[k].frame;
             let other = groups.iter().filter(|g| !kind.contains(g)).map(|g| between(t, frame(*g))).fold(f64::INFINITY, f64::min);
             for &g in kind {
                 let far = between(t, frame(g));
-                if far <= REACH && other >= far - NEARER && !beyond(t, &d.groups[g]) {
+                if far <= REACH && other >= far - NEARER {
                     let (x, y) = place(t, frame(g));
-                    near.push((g, k, x, y));
+                    let list = if beyond(t, &d.groups[g]) { &mut numbers } else { &mut near };
+                    list.push((g, k, x, y));
                 }
             }
         }
-        // What each place gives: the symbols with one tag there, each tag once.
-        let mut found: Vec<BTreeMap<usize, usize>> = Vec::new();
-        for (_, _, x, y) in &near {
-            for (m, x) in x.iter().enumerate() {
-                let mut here: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-                for n in near.iter().filter(|n| (n.2[m] - x).abs() <= EVEN && (n.3 - y).abs() <= EVEN) {
-                    here.entry(n.0).or_default().push(n.1);
-                }
-                let one: BTreeMap<usize, usize> = here.into_iter().filter(|h| h.1.len() == 1).map(|(g, k)| (g, k[0])).collect();
-                if one.values().collect::<BTreeSet<_>>().len() == one.len() {
-                    found.push(one);
-                }
-            }
-        }
+        let found = given(&near);
         let Some(most) = found.iter().map(BTreeMap::len).max() else { continue };
         let Some(best) = found.iter().find(|f| f.len() == most) else { continue };
         let texts: BTreeSet<&str> = best.values().map(|k| blocks[*k].text.as_str()).collect();
         let shown = most >= SHOWN && most * 10 >= kind.len() * SHARE || most == 2 && kind.len() == 2 && best.values().all(|k| *k < sure);
         let differs = |f: &BTreeMap<usize, usize>| best.iter().any(|(g, k)| f.get(g).is_some_and(|o| o != k));
-        if shown && texts.len() == most && !found.iter().any(|f| f.len() == most && differs(f)) {
+        // What may be the numbers of conductors, nearer to as many symbols: it may as well be their tags, and these those of
+        // the next symbols.
+        let far = |f: &BTreeMap<usize, usize>| f.iter().map(|(g, k)| between(blocks[*k].frame, frame(*g))).sum::<f64>() / f.len() as f64;
+        let nearer = || given(&numbers).iter().any(|f| f.len() >= most && differs(f) && far(f) < far(best));
+        if shown && texts.len() == most && !found.iter().any(|f| f.len() == most && differs(f)) && !nearer() {
             out.extend(best);
         }
     }
