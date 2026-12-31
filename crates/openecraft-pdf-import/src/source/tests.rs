@@ -519,8 +519,21 @@ fn asked(pages: &[Sheet]) -> (openecraft_core::model::Project, Vec<String>) {
 
 #[test]
 fn a_page_that_stays_a_drawing_asks_nothing() {
-    let (project, told) = asked(&[sheet(false)]);
+    // One line from symbol to symbol, as a view of a machine has it.
+    let mut s = Sheet::default();
+    s.line((40.0, 40.0), (200.0, 40.0)).line((40.0, 160.0), (200.0, 160.0));
+    s.line((80.0, 40.0), (80.0, 65.0)).line((80.0, 75.0), (80.0, 115.0)).line((80.0, 125.0), (80.0, 160.0));
+    s.device(80.0, 70.0, "-F1", ["1", "2"]).device(80.0, 120.0, "-K1", ["A1", "A2"]);
+    let (project, told) = asked(&[s]);
+    assert_eq!(project.pages[0].wires.len(), 0);
     assert!(project.review.comments.is_empty() && told.is_empty(), "{told:?}");
+}
+
+#[test]
+fn a_drawing_with_several_lines_from_symbol_to_symbol_is_asked_about_once_and_gets_no_wires() {
+    let (project, _) = asked(&[sheet(false)]);
+    assert_eq!((project.pages[0].wires.len(), project.review.comments.len()), (0, 1));
+    assert!(project.review.comments[0].question.is_none());
 }
 
 #[test]

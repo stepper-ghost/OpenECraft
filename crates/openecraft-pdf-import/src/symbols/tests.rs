@@ -968,6 +968,8 @@ fn a_conductor_ends_at_an_earth_drawn_as_wide_as_itself() {
     let mut paths = vec![line(100, [30.0, 10.0], [30.0, 60.0])];
     paths.extend([5.0, 3.0, 1.0].iter().enumerate().map(|(k, l)| line(k, [30.0 - l / 2.0, 60.0 + k as f64], [30.0 + l / 2.0, 60.0 + k as f64])));
     paths.extend((0..4).map(|k| line(200 + 50 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    // Lines that meet show how wide the conductors are.
+    paths.push(line(400, [60.0, 5.0], [90.0, 5.0]));
     let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
     crate::contacts::join(&mut page);
     let d = recognise(&page);
