@@ -1860,7 +1860,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
 
 /// Joins loose ends in a row that touch in print through their caps: some programs draw a conductor only up to the width of
 /// the pen before the leg of a symbol or the next conductor. Both then end where the shorter line does, as that is the leg.
-/// With a line across the gap or another end as near it is not clear.
+/// With a line across the gap, the round outline of a symbol there or another end as near it is not clear.
 fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) {
     let square = |p: Point| ((p[0] / CAPS).floor() as i64, (p[1] / CAPS).floor() as i64);
     let ends: Vec<End> = std::mem::take(&mut out.ends);
@@ -1883,11 +1883,15 @@ fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) 
     };
     let across = |a: Point, b: Point, level: bool| {
         let (middle, near, q) = ([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], dist(a, b) / 2.0, usize::from(level));
-        let crosses = |c: Point, d: Point| (c[q] - d[q]).abs() > SKEW && crate::labels::from_line(middle, c, d) <= near;
+        let within = |c: Point, d: Point, reach: f64| (c[q] - d[q]).abs() > SKEW && crate::labels::from_line(middle, c, d) <= reach;
+        let crosses = |c: Point, d: Point| within(c, d, near);
         all.iter().flat_map(|(_, p)| &p.segments).any(|s| match s {
             Segment::Line(c, d) => crosses(*c, *d),
             Segment::Rect(c, d) => [([c[0], c[1]], [d[0], c[1]]), ([d[0], c[1]], [d[0], d[1]]), ([d[0], d[1]], [c[0], d[1]]), ([c[0], d[1]], [c[0], c[1]])].iter().any(|s| crosses(s.0, s.1)),
-            _ => false,
+            // The conductor may end right at it.
+            Segment::Circle { c, r } => (dist(middle, *c) - r).abs() <= near + SKEW,
+            Segment::Arc { .. } => false,
+            Segment::Bezier(p) => crate::graphics::curve(p).windows(2).any(|l| within(l[0], l[1], near + SKEW)),
         })
     };
     let mut joined = HashSet::new();

@@ -67,6 +67,25 @@ fn lines_in_a_row_that_do_not_touch_in_print_stay_apart() {
 }
 
 #[test]
+fn a_conductor_that_ends_at_a_round_outline_does_not_join_the_leg_inside() {
+    let joined = |outline: Vec<Segment>| {
+        let mut all = before_a_leg(20.25);
+        all.push(Path { stroke: Some(Stroke { color: [0; 3], width: 0.1, dash: Vec::new() }), ..path(outline, [0; 3]) });
+        let w = wiring(&all);
+        let net = |y: f64| w.wires.iter().position(|l| l.a == [30.0, y]).map(|k| w.net_of[k]);
+        assert!(net(5.0).is_some() && net(20.25).is_some());
+        net(5.0) == net(20.25)
+    };
+    let round = |x: f64| vec![Segment::Bezier([[x - 5.0, 26.0], [x - 5.0, 22.7], [x - 2.8, 20.0], [x, 20.0]]), Segment::Bezier([[x, 20.0], [x + 2.8, 20.0], [x + 5.0, 22.7], [x + 5.0, 26.0]])];
+    // Where the conductor ends is its uppermost point, or one beside it.
+    assert!(!joined(round(30.0)));
+    assert!(!joined(round(30.5)));
+    assert!(!joined(vec![Segment::Circle { c: [30.0, 26.0], r: 6.0 }]));
+    // One beside the conductor says nothing.
+    assert!(joined(round(50.0)));
+}
+
+#[test]
 fn short_dashes_do_not_join_the_conductors_at_their_ends() {
     let (count, dashed, open) = level(&row(&[(10.0, 30.0), (31.0, 33.0), (34.0, 36.0), (37.0, 39.0), (40.0, 60.0)]));
     assert_eq!((count, dashed, open), (3, 1, 2));

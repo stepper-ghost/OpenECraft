@@ -20,7 +20,7 @@ fn pair(p: Point) -> model::Point {
 }
 
 /// The points of a curve, as many as it needs.
-fn curve(p: &[Point; 4]) -> Vec<Point> {
+pub fn curve(p: &[Point; 4]) -> Vec<Point> {
     let bend = |a: Point, b: Point, c: Point| (a[0] - 2.0 * b[0] + c[0]).hypot(a[1] - 2.0 * b[1] + c[1]);
     let n = (3.0 * bend(p[0], p[1], p[2]).max(bend(p[1], p[2], p[3])) / (4.0 * CURVE)).sqrt().ceil().clamp(4.0, 256.0) as usize;
     (0..=n).map(|i| {
