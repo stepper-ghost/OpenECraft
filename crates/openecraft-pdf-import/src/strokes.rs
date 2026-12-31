@@ -1,6 +1,6 @@
 //! Drawing habits of CAD programs made plain before symbols and conductors are looked for: rings that fill a dot, lines a
 //! trace off their axis, arcs over which a conductor passes another one, the element of an overload release drawn in
-//! one line with its conductors.
+//! one line with its conductors, conductors drawn as dashes and dots.
 
 use crate::labels::from_line;
 use crate::layers::Role;
@@ -40,12 +40,20 @@ const NO_LENGTH: f64 = 0.02;
 /// The element of an overload release: its sides, and the sides of the box around it.
 const ELEMENT: std::ops::RangeInclusive<f64> = 1.0..=4.0;
 const ELEMENT_BOX: std::ops::RangeInclusive<f64> = 2.0..=12.0;
+/// A conductor of dashes and dots: how many numbers its pattern has at least, how long the line of a symbol is at least that
+/// goes on from its end, the largest circle of a terminal and arrow of a reference, and the most such lines on a sheet.
+const DOTTED: usize = 4;
+const STUB: f64 = 0.3;
+const RIM: f64 = 1.5;
+const TIP: f64 = 6.0;
+const DOTTED_MOST: usize = 2000;
 
 pub fn tidy(page: &mut Page) {
     fill_hatched(page);
     fill_bars(page);
     round_off(page);
     join_rings(page);
+    dots_and_dashes(page);
     over_others(page);
     branches(page);
     apart(page);
@@ -306,6 +314,71 @@ fn branches(page: &mut Page) {
         }
     }
     page.joints.extend(corners);
+}
+
+/// A neutral or protective conductor in dashes and dots, each stretch a path of its own, is a conductor as any other one
+/// where every free end of the whole run leads to something: the line of a symbol goes on there, or it ends at the circle
+/// of a terminal or in an arrow. Boxes around devices, lines that part a sheet, middles of holes, linkages and the
+/// rulings of lists have ends that lead to nothing or none at all; they stay as they are.
+fn dots_and_dashes(page: &mut Page) {
+    let dotted: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.role != Role::Apart && p.stroke.as_ref().is_some_and(|s| s.dash.len() >= DOTTED)).filter_map(|(i, p)| Some((i, only_line(p)?))).collect();
+    if dotted.is_empty() || dotted.len() > DOTTED_MOST {
+        return;
+    }
+    let on = |p: Point, l: Stretch| from_line(p, l.0, l.1) <= TOUCH;
+    let alike = |i: usize, j: usize| {
+        let (a, b) = (page.paths[i].stroke.as_ref(), page.paths[j].stroke.as_ref());
+        a.zip(b).is_some_and(|(a, b)| a.width == b.width && a.dash == b.dash)
+    };
+    let mut run: Vec<usize> = (0..dotted.len()).collect();
+    for k in 0..dotted.len() {
+        for m in 0..k {
+            let ((i, a), (j, b)) = (dotted[k], dotted[m]);
+            if run[k] != run[m] && alike(i, j) && (on(a.0, b) || on(a.1, b) || on(b.0, a) || on(b.1, a)) {
+                let (from, to) = (run[k], run[m]);
+                run.iter_mut().filter(|r| **r == from).for_each(|r| *r = to);
+            }
+        }
+    }
+    let mut ends = vec![(0, true); dotted.len()];
+    for (k, (_, l)) in dotted.iter().enumerate() {
+        for (end, from) in [(l.0, l.1), (l.1, l.0)] {
+            if dotted.iter().enumerate().any(|(m, o)| m != k && run[m] == run[k] && on(end, o.1)) {
+                continue;
+            }
+            let of = &mut ends[run[k]];
+            of.0 += 1;
+            of.1 = of.1 && page.paths.iter().any(|p| leads_on(p, end, from));
+        }
+    }
+    for (k, (i, _)) in dotted.iter().enumerate() {
+        if let (2.., true) = ends[run[k]] {
+            if let Some(s) = &mut page.paths[*i].stroke {
+                s.dash.clear();
+            }
+        }
+    }
+}
+
+/// Whether the solid path `p` takes a line on that comes from `from` and ends at `end`.
+fn leads_on(p: &Path, end: Point, from: Point) -> bool {
+    if p.role == Role::Apart || p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty()) {
+        return false;
+    }
+    let way = [end[0] - from[0], end[1] - from[1]];
+    let goes_on = |(a, b): Stretch| {
+        [(a, b), (b, a)].into_iter().any(|(a, b)| {
+            let v = [b[0] - a[0], b[1] - a[1]];
+            let size = way[0].hypot(way[1]) * v[0].hypot(v[1]);
+            dist(a, b) >= STUB && dist(end, b) > TOUCH && from_line(end, a, b) <= TOUCH && way[0] * v[0] + way[1] * v[1] > 0.0 && (way[0] * v[1] - way[1] * v[0]).abs() <= OFF_AXIS_SHARE * size
+        })
+    };
+    let at_rim = |c: Point, r: f64| r <= RIM && (dist(end, c) - r).abs() <= TOUCH;
+    let arrow = || p.fill.is_some() && p.segments.len() >= 2 && p.segments.iter().all(|s| is_line(s).is_some()) && p.bounds().is_some_and(|b| b[2] - b[0] <= TIP && b[3] - b[1] <= TIP && crate::page::holds(b, end, TOUCH));
+    arrow() || p.segments.iter().any(|s| match s {
+        Segment::Circle { c, r } | Segment::Arc { c, r, .. } => at_rim(*c, *r),
+        _ => is_line(s).is_some_and(goes_on),
+    })
 }
 
 /// Some programs write what lies end to end as one path: a conductor, the leg of a symbol and the symbol itself. It is

@@ -141,3 +141,52 @@ fn a_bar_filled_with_lines_is_a_filled_one() {
         assert!(all.len() == n && all.iter().all(|p| p.fill.is_none()));
     }
 }
+
+/// How many of the first `n` paths are solid after tidying.
+fn solid(paths: Vec<Path>, n: usize) -> usize {
+    tidied(paths)[..n].iter().filter(|p| p.stroke.as_ref().is_some_and(|s| s.dash.is_empty())).count()
+}
+
+/// Lines in dashes and dots, each a path of its own.
+fn dotted(lines: &[(Point, Point)]) -> Vec<Path> {
+    let mut all: Vec<Path> = lines.iter().enumerate().map(|(z, l)| line(z, l.0, l.1)).collect();
+    all.iter_mut().filter_map(|p| p.stroke.as_mut()).for_each(|s| s.dash = vec![3.0, 0.5, 0.25, 0.5, 0.25, 0.5]);
+    all
+}
+
+#[test]
+fn a_conductor_of_dashes_and_dots_from_symbol_to_symbol_is_solid() {
+    // Down, round a corner, and a branch that leaves it over a slant.
+    let run = dotted(&[([50.0, 20.0], [50.0, 60.0]), ([50.0, 60.0], [90.0, 60.0]), ([50.0, 38.0], [52.0, 40.0]), ([52.0, 40.0], [70.0, 40.0])]);
+    let stub = line(4, [50.0, 16.0], [50.0, 20.0]);
+    let terminal = Path { segments: vec![Segment::Circle { c: [70.75, 40.0], r: 0.75 }], z: 5, ..path(&[]) };
+    let arrow = Path { fill: Some([255, 0, 0]), z: 6, ..path(&[[89.0, 59.0], [92.0, 60.0], [89.0, 61.0], [89.0, 59.0]]) };
+    let all = [run, vec![stub, terminal, arrow]].concat();
+    assert_eq!(solid(all.clone(), 4), 4);
+    // Without the symbol at one of its ends it is not clear what it is.
+    for k in 4..7 {
+        let mut less = all.clone();
+        less.remove(k);
+        assert_eq!(solid(less, 4), 0, "{k}");
+    }
+}
+
+#[test]
+fn boxes_and_other_lines_of_dashes_and_dots_stay_as_they_are() {
+    // A line across the sheet over two conductors.
+    let mut across = dotted(&[([20.0, 50.0], [400.0, 50.0])]);
+    across.extend([line(1, [60.0, 20.0], [60.0, 80.0]), line(2, [90.0, 20.0], [90.0, 80.0])]);
+    assert_eq!(solid(across, 1), 0);
+    // The sides of a box, with conductors that end on it from both sides.
+    let mut sides = dotted(&[([20.0, 20.0], [80.0, 20.0]), ([80.0, 20.0], [80.0, 60.0]), ([80.0, 60.0], [20.0, 60.0]), ([20.0, 60.0], [20.0, 20.0])]);
+    sides.extend([line(4, [10.0, 40.0], [20.0, 40.0]), line(5, [80.0, 40.0], [99.0, 40.0])]);
+    assert_eq!(solid(sides, 4), 0);
+    // A linkage from blade to blade.
+    let mut linkage = dotted(&[([31.0, 40.0], [51.0, 40.0])]);
+    linkage.extend([line(1, [30.0, 38.0], [32.0, 42.0]), line(2, [50.0, 38.0], [52.0, 42.0])]);
+    assert_eq!(solid(linkage, 1), 0);
+    // Two lines of one kind that only cross are not one run.
+    let mut crossing = dotted(&[([40.0, 20.0], [40.0, 60.0]), ([20.0, 40.0], [60.0, 40.0])]);
+    crossing.extend([line(2, [40.0, 16.0], [40.0, 20.0]), line(3, [40.0, 60.0], [40.0, 64.0])]);
+    assert_eq!(solid(crossing, 2), 1);
+}
