@@ -188,10 +188,10 @@ fn plan_of_coils() -> Source {
 #[test]
 fn names_of_potentials_are_told_from_other_names() {
     use Potential::{Earth, Neutral, Phase, Plus, Zero};
-    for (s, is) in [("PE", Earth), ("N", Neutral), ("2N", Neutral), ("L1", Phase('1')), ("2L3", Phase('3')), ("L1.4", Phase('1')), ("+24V", Plus(Some(24))), ("24 VDC", Plus(Some(24))), ("2L+", Plus(None)), ("0V", Zero), ("GND", Zero), ("1L-", Zero)] {
+    for (s, is) in [("PE", Earth), ("N", Neutral), ("2N", Neutral), ("L1", Phase('1')), ("2L3", Phase('3')), ("L1.4", Phase('1')), ("+24V", Plus(Some(24))), ("24 VDC", Plus(Some(24))), ("2L+", Plus(None)), ("0V", Zero), ("GND", Zero), ("1L-", Zero), ("24VTI", Plus(Some(24))), ("0VTI", Zero), ("48VT9", Plus(Some(48))), ("0VT9", Zero), ("48VCUV", Plus(Some(48)))] {
         assert_eq!(potential(s), Some(is), "{s}");
     }
-    for s in ["", "1", "M", "COM", "L", "L4", "L12", "16L41", "L1.", "X1L1", "NC", "1N4", "IN1", "230V", "-24V", "0V1", "V", "BN"] {
+    for s in ["", "1", "M", "COM", "L", "L4", "L12", "16L41", "L1.", "X1L1", "NC", "1N4", "IN1", "230V", "-24V", "0V1", "24V2", "24VAC", "24VAC1", "24VA", "230VTI", "24VSUPPLY", "24V-A", "VTI", "V", "BN"] {
         assert_eq!(potential(s), None, "{s}");
     }
     assert!(clash(Phase('1'), Phase('2')) && clash(Neutral, Earth) && clash(Zero, Plus(None)) && clash(Plus(Some(24)), Plus(Some(12))));

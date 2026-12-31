@@ -34,6 +34,8 @@ const TELLING: usize = 6;
 /// Texts of a wire that may be its number; more are a list. The shortest number that is no name of a connection.
 const TEXTS: usize = 4;
 const NUMBER: usize = 3;
+/// How long the name of a supply after its voltage is; a single letter may be a unit, as in `24VA`.
+const SUPPLY: std::ops::RangeInclusive<usize> = 2..=4;
 /// Colours of cores as plans write them.
 const COLORS: [&str; 26] = [
     "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH", "PK", "GD", "TQ", "SR", "BL", "WT", "OR", "SW", "BR", "RT", "GE", "GR", "WS", "RS", "VI", "GNYE",
@@ -116,7 +118,7 @@ enum Potential {
     Zero,
 }
 
-/// `2L3`, `L1.4`, `N`, `PE`, `+24V`, `2L+`, `0V`, `GND`; nothing for what may be anything else, as `M` or `COM`.
+/// `2L3`, `L1.4`, `N`, `PE`, `+24V`, `24VTI`, `2L+`, `0V`, `GND`; nothing for what may be anything else, as `M` or `COM`.
 fn potential(s: &str) -> Option<Potential> {
     let s: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
     let digits = |s: &str, most: usize| s.len() <= most && s.bytes().all(|c| c.is_ascii_digit());
@@ -136,8 +138,13 @@ fn potential(s: &str) -> Option<Potential> {
             _ => None,
         };
     }
-    let volts = s.strip_suffix("VDC").or_else(|| s.strip_suffix('V'))?;
-    match volts.strip_prefix('+').unwrap_or(volts).parse().ok()? {
+    let volts = |s: &str| s.strip_prefix('+').unwrap_or(s).parse::<u32>().ok();
+    // The name of a supply may follow, as that of the inputs in `24VTI`: it begins with a letter and is no kind of current.
+    let named = || {
+        let (before, name) = s.split_once('V')?;
+        (SUPPLY.contains(&name.len()) && name.starts_with(|c: char| c.is_ascii_alphabetic()) && name.bytes().all(|c| c.is_ascii_alphanumeric()) && !name.starts_with("AC")).then(|| volts(before))?
+    };
+    match s.strip_suffix("VDC").or_else(|| s.strip_suffix('V')).and_then(volts).or_else(named)? {
         0 => Some(Potential::Zero),
         v @ (5 | 10 | 12 | 15 | 24 | 48) => Some(Potential::Plus(Some(v))),
         _ => None,
