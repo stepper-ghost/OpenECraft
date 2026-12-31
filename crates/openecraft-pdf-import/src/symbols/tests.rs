@@ -622,6 +622,22 @@ fn a_dash_between_the_poles_of_a_device_is_no_conductor() {
 }
 
 #[test]
+fn a_solid_line_over_the_poles_of_a_switch_joins_no_conductors() {
+    // Three contacts in conductors, a linkage from the knob on the left to right of the last one, a rail above.
+    let blade = |z: usize, x: f64| Path { segments: vec![Segment::Line([x - 3.0, 26.0], [x, 34.0]), Segment::Line([x, 34.0], [x, 36.0]), Segment::Line([x, 26.0], [x, 24.0])], ..line(z, [0.0; 2], [0.0; 2]) };
+    let mut paths = vec![line(0, [20.0, 30.0], [55.0, 30.0]), line(30, [10.0, 5.0], [80.0, 5.0])];
+    let c = [[14.0, 27.0], [20.0, 27.0], [20.0, 33.0], [14.0, 33.0]];
+    paths.push(Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(400, c[0], c[1]) });
+    for (z, x) in [(100, 30.0), (200, 40.0), (300, 50.0)] {
+        paths.extend([blade(z, x), line(z + 30, [x, 5.0], [x, 24.0]), line(z + 60, [x, 36.0], [x, 60.0])]);
+    }
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let real = |on: &dyn Fn(&wires::Wire) -> bool| d.wiring.wires.iter().enumerate().filter(|(_, l)| on(l)).map(|(k, _)| d.wiring.nets[d.wiring.net_of[k]].real).collect::<Vec<_>>();
+    assert_eq!(real(&|l| l.a[1] == 30.0 && l.b[1] == 30.0), [false]);
+    assert_eq!(real(&|l| l.a[1].min(l.b[1]) == 36.0), [true; 3]);
+}
+
+#[test]
 fn a_rail_between_arrows_as_large_as_the_grid_is_a_conductor() {
     // Arrows at both ends, each arm a path of its own, and a conductor from the rail to a device.
     let sheet = |long: f64| {

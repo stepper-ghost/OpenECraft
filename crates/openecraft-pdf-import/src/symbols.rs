@@ -8,6 +8,7 @@
 
 use crate::labels::{self, from_line, Line};
 use crate::layers::Role;
+use crate::linkages;
 use crate::page::{dist, holds, union, within, Page, Path, Point, Rect, Segment};
 use crate::ruled::{self, Of, Run};
 use crate::terminals;
@@ -2103,6 +2104,10 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     }).collect();
     let elsewhere: Vec<Point> = others.iter().flat_map(|n| &by[*n]).map(|k| w.ends[*k].at).collect();
     for n in ruled::lines(page, &used, &runs, &elsewhere).into_iter().chain(ruled::outlines(page, &runs)) {
+        real[n] = false;
+    }
+    let paths_of = |n: usize| -> Vec<usize> { w.nets[n].wires.iter().flat_map(|k| w.wires[*k].paths.iter().copied()).collect::<BTreeSet<usize>>().into_iter().collect() };
+    for n in linkages::linkages(page, &used, &runs, paths_of) {
         real[n] = false;
     }
     let mut graphics = Vec::new();
