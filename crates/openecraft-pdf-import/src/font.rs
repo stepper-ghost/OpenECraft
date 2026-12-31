@@ -474,7 +474,9 @@ impl Font {
         if let Some(t) = self.seen.borrow().get(&code) {
             return t.clone();
         }
-        let t = self.look_up(code);
+        // Programs built with Qt say that the glyph of the space is a tab.
+        let (text, sure) = self.look_up(code);
+        let t = (text.replace('\t', " "), sure);
         self.seen.borrow_mut().insert(code, t.clone());
         t
     }

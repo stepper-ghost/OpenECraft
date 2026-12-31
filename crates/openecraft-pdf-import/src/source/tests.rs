@@ -347,6 +347,21 @@ fn ends_without_a_name_are_joined_when_only_they_can_be_meant() {
 }
 
 #[test]
+fn a_tab_in_the_characters_of_a_font_is_a_space() {
+    let mut s = circuit();
+    s.text((220.0, 100.0), "Sheet 1 of 2");
+    // The font names its characters itself, in the only stream beside those of the pages.
+    let map: &[u8] = b"begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <20> <0009> endbfchar endcmap";
+    let mut pdf = file(&[s], Some(("map", map)));
+    let (old, new) = (b"/Encoding /WinAnsiEncoding", b"/ToUnicode 4 0 R          ");
+    let at = pdf.windows(old.len()).position(|w| w == old).unwrap();
+    pdf[at..at + old.len()].copy_from_slice(new);
+    let doc = document::read(&pdf).unwrap();
+    let texts: Vec<&str> = doc.pages[0].texts.iter().map(|t| t.text.as_str()).filter(|t| t.contains("Sheet")).collect();
+    assert_eq!(texts, ["Sheet 1 of 2"]);
+}
+
+#[test]
 fn the_body_of_an_arrow_at_the_end_of_a_wire_tells_its_way() {
     // The rail goes on to the right from the foot of an arrow and comes in from the left at the point of another one.
     let mut s = circuit();
