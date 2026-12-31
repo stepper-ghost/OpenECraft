@@ -362,6 +362,16 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         }
         Some(Sheet { drawing, plan, tags })
     }).collect();
+    let contacts: Vec<BTreeSet<String>> = sheets.iter().map(|s| s.as_ref().map_or_else(BTreeSet::new, |s| tags::contact_names(&s.drawing, &s.tags))).collect();
+    let mut shown: BTreeMap<&str, usize> = BTreeMap::new();
+    for name in contacts.iter().flatten() {
+        *shown.entry(name).or_default() += 1;
+    }
+    for ((s, page), own) in sheets.iter_mut().zip(&doc.pages).zip(&contacts).zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0) {
+        let Some(s) = s else { continue };
+        let elsewhere = |name: &str| shown.get(name).is_some_and(|n| *n > usize::from(own.contains(name)));
+        tags::coils_of_contacts(page, &s.drawing, style, &elsewhere, &mut s.tags);
+    }
     for ((s, page), kind) in sheets.iter_mut().zip(&doc.pages).zip(&kinds) {
         let Some(s) = s else { continue };
         if tags::without_names(page, &mut s.drawing, &s.tags) {

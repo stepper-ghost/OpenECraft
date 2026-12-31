@@ -72,6 +72,9 @@ const MAY_BE: f64 = 8.0;
 const CHOICES: usize = 4;
 /// Two tags are equally close.
 const UNCLEAR: f64 = 2.0;
+/// How many coils of a row, and how many of ten, have contacts on other pages.
+const ROW_COILS: usize = 3;
+const ROW_SHOWN: usize = 8;
 /// How much nearer than its tag a text of its own is to a symbol.
 const NEIGHBOUR: f64 = 0.5;
 /// The name of a connection that looks like a tag without its sign stands this close to it.
@@ -1640,6 +1643,66 @@ fn at_their_places(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], st
         let b = &blocks[k];
         let bare = || Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Own)), ..Tagged::default() };
         out.insert(g, if style == Style::Bare { bare() } else { sheet.placed(&b.text, b.frame, Side::Own, frame(g)) });
+    }
+}
+
+/// The names of the devices a page shows with a symbol of several connections that is no coil: `K1` of `=A-K1`.
+pub fn contact_names(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> BTreeSet<String> {
+    let contact = |g: usize, t: &Tagged| d.groups[g].pins.len() > 1 && !t.names.iter().any(|n| n == "A1" || n == "A2");
+    let tags = tagged.iter().filter(|(g, t)| contact(**g, t)).filter_map(|(_, t)| t.tag.rsplit_once('-'));
+    tags.map(|t| t.1.to_string()).filter(|n| !n.is_empty()).collect()
+}
+
+/// A name with each number as one digit: `RQ0.0` of `RQ1.12`.
+fn form(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        let digit = c.is_ascii_digit();
+        if !(digit && out.ends_with('0')) {
+            out.push(if digit { '0' } else { c });
+        }
+    }
+    out
+}
+
+/// The tags of coils that stand beside the conductors, where those may have their numbers. That they are tags is shown by
+/// the contacts on other pages, which `elsewhere` knows; that they are those of the coils by the row: each coil has exactly
+/// one at the same place and none is left over. Only for rows without any tag.
+pub fn coils_of_contacts(page: &Page, d: &Drawing, style: Style, elsewhere: &dyn Fn(&str) -> bool, tagged: &mut BTreeMap<usize, Tagged>) {
+    let coil = |t: &Tagged| t.names.iter().filter(|n| !n.is_empty()).map(String::as_str).collect::<BTreeSet<_>>() == BTreeSet::from(["A1", "A2"]);
+    let coils: Vec<usize> = tagged.iter().filter(|t| coil(t.1)).map(|t| *t.0).collect();
+    if style == Style::BySheet || coils.len() < ROW_COILS {
+        return;
+    }
+    let texts = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK);
+    let texts = texts.map(|t| (t.text.trim(), t.bounds())).map(|(s, r)| (s.strip_prefix('-').unwrap_or(s), r));
+    let names: Vec<(&str, Rect)> = texts.filter(|t| t.0.ends_with(|c: char| c.is_ascii_digit()) && whole_tag(&format!("-{}", t.0))).collect();
+    let forms: BTreeSet<String> = names.iter().filter(|n| elsewhere(n.0)).map(|n| form(n.0)).collect();
+    let names: Vec<(&str, Rect)> = names.into_iter().filter(|n| forms.contains(&form(n.0))).collect();
+    let frames: Vec<Rect> = names.iter().map(|n| n.1).collect();
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    for &g in &coils {
+        match rows.iter_mut().find(|r| crate::places::alike(d.groups[r[0]].frame, d.groups[g].frame)) {
+            Some(r) => r.push(g),
+            None => rows.push(vec![g]),
+        }
+    }
+    let sheet = Sheet::of(page, &d.wiring, style);
+    for row in rows.iter().filter(|r| r.len() >= ROW_COILS && r.iter().all(|g| tagged[g].tag.is_empty())) {
+        let found = crate::places::one_each(d, row, &frames);
+        let shown = found.values().filter(|k| elsewhere(names[**k].0)).count();
+        let differ = found.values().map(|k| names[*k].0).collect::<BTreeSet<_>>().len() == row.len();
+        if !differ || shown < ROW_COILS || shown * 10 < row.len() * ROW_SHOWN {
+            continue;
+        }
+        for (g, k) in found {
+            let (name, frame) = names[k];
+            let tag = format!("-{name}");
+            let own = if style == Style::Bare { Tagged { tag: sheet.whole(&tag), block: Some((frame, Side::Own)), ..Tagged::default() } } else { sheet.placed(&tag, frame, Side::Own, d.groups[g].frame) };
+            if let Some(t) = tagged.get_mut(&g) {
+                (t.tag, t.block, t.place_box, t.place_unclear) = (own.tag, own.block, own.place_box, own.place_unclear);
+            }
+        }
     }
 }
 

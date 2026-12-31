@@ -643,3 +643,36 @@ fn a_numbered_output_is_no_tag() {
     let page = Page { width: 420.0, height: 297.0, texts: ["K1", "COM1", "OUT3", "PE1", "YAG2"].iter().enumerate().map(|(k, s)| Text { text: s.to_string(), at: [50.0, 20.0 * (k + 1) as f64], width: 8.0, size: 3.0, ..Text::default() }).collect(), ..Page::default() };
     assert_eq!(blocks(&page, Style::Bare).iter().map(|b| b.text.as_str()).collect::<Vec<_>>(), ["-K1", "-PE1", "-YAG2"]);
 }
+
+#[test]
+fn contacts_on_other_pages_prove_the_tags_beside_the_conductors_of_coils() {
+    let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };
+    let columns = [50.0, 70.0, 90.0, 110.0];
+    let groups = columns.map(|x| Group { frame: [x, 60.0, x + 8.0, 68.0], pins: vec![pin(x + 4.0, 60.0, Dir::Up), pin(x + 4.0, 68.0, Dir::Down)], ..Group::default() }).to_vec();
+    let d = Drawing { groups, ..Drawing::default() };
+    let of = |names: &[&str], elsewhere: &[&str]| {
+        // Each below its coil, at the left of the conductor that goes on there, and nearly as close to the coil before.
+        let texts = names.iter().enumerate().map(|(k, s)| Text { text: s.to_string(), at: [43.7 + 20.0 * k as f64, 74.4], width: 8.4, size: 3.0, ..Text::default() }).collect();
+        let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+        let mut tagged: BTreeMap<usize, Tagged> = (0..4).map(|g| (g, Tagged { names: vec!["A1".into(), "A2".into()], ..Tagged::default() })).collect();
+        coils_of_contacts(&page, &d, Style::Signed, &|n| elsewhere.contains(&n), &mut tagged);
+        tagged.into_values().map(|t| t.tag).collect::<Vec<_>>()
+    };
+    let names = ["RQ0.0", "RQ0.1", "RQ0.2", "RQ0.3"];
+    assert_eq!(of(&names, &names), ["-RQ0.0", "-RQ0.1", "-RQ0.2", "-RQ0.3"]);
+    // The numbers of conductors at the same place: no contact has them, or one that happens to be called so.
+    assert_eq!(of(&names, &[]), [""; 4]);
+    assert_eq!(of(&names, &names[..2]), [""; 4]);
+    // A coil without a text, and one text more than there are coils.
+    assert_eq!(of(&names[..3], &names), [""; 4]);
+    assert_eq!(of(&["RQ0.0", "RQ0.1", "RQ0.2", "RQ0.3", "RQ0.4"], &names), [""; 4]);
+}
+
+#[test]
+fn a_coil_shows_no_contact_of_its_device() {
+    let group = |pins: usize| Group { pins: vec![Pin { at: [0.0; 2], wire: None, dir: None }; pins], ..Group::default() };
+    let d = Drawing { groups: vec![group(2), group(2), group(1)], ..Drawing::default() };
+    let tagged = |tag: &str, names: [&str; 2]| Tagged { tag: tag.into(), names: names.map(String::from).to_vec(), ..Tagged::default() };
+    let all = BTreeMap::from([(0, tagged("=A-K1", ["13", "14"])), (1, tagged("-K2", ["A1", "A2"])), (2, tagged("-K3", ["", ""]))]);
+    assert_eq!(contact_names(&d, &all), BTreeSet::from(["K1".to_string()]));
+}

@@ -64,6 +64,22 @@ fn given(near: &[Near]) -> Vec<BTreeMap<usize, usize>> {
     found
 }
 
+/// The texts of a row of symbols, by their index, where one place gives each symbol a text of its own, leaves none of the
+/// texts near them over, and is the only one to do so. It may be beside the conductors.
+pub fn one_each(d: &Drawing, row: &[usize], texts: &[Rect]) -> BTreeMap<usize, usize> {
+    let mut near: Vec<Near> = Vec::new();
+    for &g in row {
+        let frame = d.groups[g].frame;
+        near.extend(texts.iter().enumerate().filter(|t| between(*t.1, frame) <= REACH).map(|(k, t)| {
+            let (x, y) = place(*t, frame);
+            (g, k, x, y)
+        }));
+    }
+    let used: BTreeSet<usize> = near.iter().map(|n| n.1).collect();
+    let mut found: Vec<BTreeMap<usize, usize>> = given(&near).into_iter().filter(|f| f.len() == row.len()).collect();
+    found.pop().filter(|one| used.len() == row.len() && found.iter().all(|f| f == one)).unwrap_or_default()
+}
+
 /// The blocks of the symbols, by their index, where symbols of one size have different tags at one place and no other
 /// place would give as many of them a tag. From `sure` on the blocks may be no tags: two do not show a place.
 pub fn assign(d: &Drawing, groups: &[usize], blocks: &[Block], sure: usize) -> BTreeMap<usize, usize> {
