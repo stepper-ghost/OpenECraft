@@ -296,6 +296,29 @@ fn a_conductor_behind_a_crossing_ends_on_the_leg_of_its_symbol() {
 }
 
 #[test]
+fn a_conductor_that_goes_on_a_little_aslant_behind_a_crossing_is_not_joined_there() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let joined = |behind: &[Path], joints: &[Point]| {
+        let all: Vec<Path> = [line([30.0, 5.0], [30.0, 40.0]), line([30.0, 20.0], [50.0, 20.0])].into_iter().chain(behind.iter().cloned()).collect();
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let w = with_joints(&paths, &[], &BTreeSet::from([250]), &HashSet::new(), joints);
+        let of = |level: bool| w.wires.iter().position(|w| (w.a[1] == w.b[1]) == level).map(|k| w.net_of[k]).unwrap();
+        of(true) == of(false)
+    };
+    // The pin of a motor.
+    let pin = line([30.0, 20.0], [27.4, 20.4]);
+    assert!(!joined(std::slice::from_ref(&pin), &[]));
+    // Nothing behind it, the blade of a switch, the tip of an arrow, one on the side of the conductor, a dot and a joint on purpose.
+    assert!(joined(&[], &[]));
+    assert!(joined(&[line([30.0, 20.0], [26.0, 22.0])], &[]));
+    assert!(joined(&[pin.clone(), line([30.0, 20.0], [27.4, 19.6])], &[]));
+    assert!(joined(&[line([30.0, 20.0], [32.6, 20.4])], &[]));
+    let dot = Path { segments: vec![Segment::Circle { c: [30.0, 20.0], r: 0.4 }], fill: Some([0; 3]), ..Path::default() };
+    assert!(joined(&[pin.clone(), dot], &[]));
+    assert!(joined(&[pin], &[[30.0, 20.0]]));
+}
+
+#[test]
 fn a_dot_drawn_in_pieces_is_no_crossing() {
     let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
     let lines = [line([10.0, 20.0], [50.0, 20.0]), line([30.0, 5.0], [30.0, 20.0]), line([30.0, 20.0], [30.0, 25.0])];

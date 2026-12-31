@@ -44,6 +44,8 @@ const SOLID: f64 = 6.0;
 const LEG: f64 = 1.0;
 /// Where on it a conductor behind a crossing ends, as a part of it: clearly nearer to the crossing than to the symbol.
 const ON_LEG: f64 = 0.4;
+/// How far such a leg may turn aside, as a part of its length: less than the blade of a switch does.
+const ASLANT: f64 = 0.2;
 const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
 /// The stroke across a core in the line of its cable: its extent both ways and how much they differ. How many cores such a
 /// line marks at least, and how far it goes on beyond the last stroke.
@@ -1737,6 +1739,23 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         }
     }
     let leg = |at: Point, way: Dir| around(cell(at)).filter_map(|c| legs.get(&c)).flatten().find(|l| l.1 == way && l.2 >= LEG && dist(l.0, at) <= TOUCH).map(|l| l.2);
+    // Some symbols have legs a little aslant: a single slanted line that goes on there.
+    let mut slanted: HashMap<(i64, i64), Vec<(Point, Point)>> = HashMap::new();
+    for (_, p) in all {
+        for s in &p.segments {
+            if let Segment::Line(a, b) = s && (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW {
+                slanted.entry(cell(*a)).or_default().push((*a, *b));
+                slanted.entry(cell(*b)).or_default().push((*b, *a));
+            }
+        }
+    }
+    let aslant = |at: Point, way: Dir| {
+        let here: Vec<&(Point, Point)> = around(cell(at)).filter_map(|c| slanted.get(&c)).flatten().filter(|l| dist(l.0, at) <= TOUCH).collect();
+        let &[(from, to)] = here.as_slice() else { return None };
+        let v = way.vector();
+        let (on, aside) = ((to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1], ((to[0] - from[0]) * v[1] - (to[1] - from[1]) * v[0]).abs());
+        (on >= LEG && aside <= ASLANT * on && !joints.iter().any(|j| dist(*j, at) <= TOUCH)).then_some(on)
+    };
     // A dot may be drawn as pieces around its middle or as a hatched circle; then it is no crossing. The tick of a
     // dimension does not reach to all sides, nor does an arrow that points there.
     let drawn_dot = |at: Point| {
@@ -1823,7 +1842,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         for i in &ids {
             ways.entry(dir(&st[*i], p)).or_default().push(*i);
         }
-        let crossed = Some(&ways).filter(|w| !dot && w.len() == 3).and_then(|w| w.keys().find(|way| !w.contains_key(&way.back()))).and_then(|way| Some((*way, leg(p, way.back())?))).filter(|_| !drawn_dot(p));
+        let crossed = Some(&ways).filter(|w| !dot && w.len() == 3).and_then(|w| w.keys().find(|way| !w.contains_key(&way.back()))).and_then(|way| Some((*way, leg(p, way.back()).or_else(|| aslant(p, way.back()))?))).filter(|_| !drawn_dot(p));
         if let Some((way, long)) = crossed {
             let past = way.back().vector();
             let end = [p[0] + past[0] * long * ON_LEG, p[1] + past[1] * long * ON_LEG].map(r3);
