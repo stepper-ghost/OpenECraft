@@ -10,7 +10,7 @@
 mod device_tree;
 mod reports;
 
-use crate::page::{Document, Page, Point, Rect, Segment};
+use crate::page::{dist, Document, Page, Point, Rect, Segment};
 use crate::symbols::{Drawing, Group};
 use crate::terminals::is_circle;
 use crate::wires::{Doubt, NodeKind, Wiring};
@@ -66,6 +66,9 @@ const FORM_SHARE: f64 = 0.5;
 const FORM_LEAST: usize = 5;
 const SAME_SHEET: f64 = 5.0;
 const DEPTH: usize = 8;
+/// The conductors of a page that are too few to make it a circuit when they join nothing, and connections at one place.
+const HARDLY_ANY: usize = 2;
+const SAME_PLACE: f64 = 0.5;
 /// The connections of a terminal within a conductor are in one line.
 const IN_LINE: f64 = 0.1;
 /// The section of all pages whose own has fewer than `SECTION` pages with wires: they are decided together.
@@ -185,6 +188,8 @@ struct Signs {
     potential: bool,
     /// Lines of its own look like conductors but are those of a form.
     ruled: bool,
+    /// None of its conductors joins anything.
+    idle: bool,
 }
 
 /// `-K1`, `Q101`, `24VDC`.
@@ -396,6 +401,22 @@ fn potentials_at(page: &Page, w: &Wiring, real: impl Fn(usize) -> bool) -> usize
     page.texts.iter().filter(|t| is_potential(&t.text) && wires.iter().any(|r| gap(t.bounds(), *r) <= AT_WIRE * t.size)).map(|t| t.text.trim()).collect::<HashSet<_>>().len()
 }
 
+/// Whether no conductor leads from one symbol to another or on to another place, and there are hardly any or each one only
+/// goes from a symbol back to it: lines of a picture, a text or a list. On the sheet of a terminal strip or of a card many
+/// conductors begin at one symbol and end open.
+fn joins_nothing(d: &Drawing, real: impl Fn(usize) -> bool) -> bool {
+    let w = &d.wiring;
+    let mut nets: BTreeMap<usize, Vec<(usize, Point)>> = (0..w.nets.len()).filter(|n| real(*n)).map(|n| (n, Vec::new())).collect();
+    for (g, p) in d.groups.iter().enumerate().flat_map(|(g, group)| group.pins.iter().map(move |p| (g, p))) {
+        if let Some(at) = p.wire.and_then(|k| nets.get_mut(&w.net_of[k])) {
+            at.push((g, p.at));
+        }
+    }
+    // Two connections at different places, of one symbol or of two.
+    let joins = |at: &[(usize, Point)], one: bool| at.iter().enumerate().any(|(k, a)| at[..k].iter().any(|b| (a.0 == b.0) == one && dist(a.1, b.1) > SAME_PLACE));
+    d.interruptions.is_empty() && !nets.values().any(|at| joins(at, false)) && (nets.len() <= HARDLY_ANY || nets.values().all(|at| joins(at, true)))
+}
+
 impl Signs {
     fn of(page: &Page, d: &Drawing, form: &HashSet<usize>) -> Signs {
         let w = &d.wiring;
@@ -415,6 +436,7 @@ impl Signs {
             tables: w.findings.iter().filter(|f| f.doubt == Doubt::Table).count(),
             references: d.interruptions.iter().filter(|i| !i.target.trim_matches([' ', '/']).is_empty()).count(),
             ruled: false,
+            idle: joins_nothing(d, real),
         }
     }
 
@@ -482,7 +504,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         if circuit && s.references > 0 {
             // Lists have no arrows at the ends of their lines.
             Kind::Circuit
-        } else if s.wires == 0 {
+        } else if s.wires == 0 || s.idle && s.potentials == 0 {
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }

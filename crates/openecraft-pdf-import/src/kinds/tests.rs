@@ -1,6 +1,7 @@
 use super::*;
 use crate::page::{Bookmark, Path, Point, Segment, Stroke, Text};
-use crate::symbols::recognise;
+use crate::symbols::{recognise, Interruption, Pin};
+use crate::wires::{Net, Wire};
 
 const NAMED: [&str; 6] = ["-F1", "-K1", "-F2", "-K2", "-F3", "-K3"];
 /// A box above and below; how far left of it its name starts.
@@ -340,4 +341,42 @@ fn places_in_the_bookmarks_are_told_from_titles() {
     let place = device_tree::place;
     assert_eq!(["1;2    =S1+A1/7.3:C", "/7.3", "    /12.1:B", "A1    =A/B/5.1:C"].map(place), [Some(true), Some(false), Some(false), Some(true)]);
     assert_eq!(["7 Drive 1/2", "24V / 5.2 A", "-K1", "Multi-line", "Page 1/2.3 of 5"].map(place), [None; 5]);
+}
+
+/// A drawing with boxes that have connections at these places, one list for each, and conductors between these points.
+fn drawn(boxes: &[&[(Point, usize)]], conductors: &[[Point; 2]]) -> Drawing {
+    let wire = |[a, b]: &[Point; 2]| Wire { a: *a, b: *b, width: Default::default(), color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+    let wiring = Wiring {
+        wires: conductors.iter().map(wire).collect(),
+        nets: (0..conductors.len()).map(|k| Net { wires: vec![k], ends: Vec::new(), real: true }).collect(),
+        net_of: (0..conductors.len()).collect(),
+        ..Wiring::default()
+    };
+    let group = |pins: &&[(Point, usize)]| Group { pins: pins.iter().map(|(at, k)| Pin { at: *at, wire: Some(*k), dir: None }).collect(), ..Group::default() };
+    Drawing { groups: boxes.iter().map(group).collect(), wiring, ..Drawing::default() }
+}
+
+#[test]
+fn a_page_whose_few_lines_join_nothing_is_no_circuit_among_circuits() {
+    let third = |d: Drawing| {
+        let wired = || sheet(&["-F1", "-K1", "-F2", "-K2", "", "", "", ""], "24VDC", BOX, NEAR, true);
+        let pages = vec![wired(), wired(), Page { width: 297.0, height: 200.0, ..Page::default() }];
+        let mut drawings = vec![Some(recognise(&pages[0])), Some(recognise(&pages[1])), Some(d)];
+        decide(&Document { pages, ..Document::default() }, &mut drawings)[2]
+    };
+    let (a, b) = ([211.0, 55.0], [211.0, 77.0]);
+    // A line of a picture at one box or at pieces that meet there; one from box to box is a conductor.
+    assert_eq!(third(drawn(&[&[(a, 0)]], &[[a, b]])), Kind::Other);
+    assert_eq!(third(drawn(&[&[(a, 0)], &[(a, 0)]], &[[a, b]])), Kind::Other);
+    assert_eq!(third(drawn(&[&[(a, 0)], &[(b, 0)]], &[[a, b]])), Kind::Circuit);
+    // Lines that all go from a box back to it, and the open conductors of a strip.
+    let lines: Vec<[Point; 2]> = (0..3).map(|k| [[211.0 + 9.0 * f64::from(k), 55.0], [211.0 + 9.0 * f64::from(k), 77.0]]).collect();
+    let back: Vec<(Point, usize)> = lines.iter().enumerate().flat_map(|(k, l)| [(l[0], k), (l[1], k)]).collect();
+    let open: Vec<(Point, usize)> = lines.iter().enumerate().map(|(k, l)| (l[0], k)).collect();
+    assert_eq!(third(drawn(&[&back], &lines)), Kind::Other);
+    assert_eq!(third(drawn(&[&open], &lines)), Kind::Circuit);
+    // One that goes on elsewhere.
+    let mut leaves = drawn(&[&[(a, 0)]], &[[a, b]]);
+    leaves.interruptions.push(Interruption { at: b, target: String::new(), more: Vec::new(), name: None, net: 0, leaves: true, path: 0, texts: Vec::new() });
+    assert_eq!(third(leaves), Kind::Circuit);
 }
