@@ -65,6 +65,12 @@ const SIDE_ORDER: usize = 3;
 const SIDES_APART: f64 = 4.0;
 const SIDES_FAR: f64 = 25.0;
 const SIDE_BODY_GAP: f64 = 1.2;
+/// The cross that marks the fixed contact of a breaker: how long its lines are, how many slanted lines a symbol with one has
+/// at most, how far its middle is from the tip of the blade along the leg, and how far apart both are in the drawing order.
+const CROSS: std::ops::RangeInclusive<f64> = 0.8..=4.0;
+const CROSS_LINES: usize = 12;
+const CROSS_TIP: f64 = 1.5;
+const CROSS_ORDER: usize = 50;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -921,6 +927,38 @@ fn axis((a, b): Stretch) -> Option<usize> {
     (0..2).find(|k| (a[1 - k] - b[1 - k]).abs() <= SKEW)
 }
 
+/// The crosses on upright or level legs: the middle of each and the axis of its leg. Two short lines of one length halve
+/// each other squarely, and the leg ends there or goes on through it.
+fn crosses(lines: &[Stretch]) -> Vec<(Point, usize)> {
+    let slanted: Vec<Stretch> = lines.iter().copied().filter(|l| axis(*l).is_none() && CROSS.contains(&dist(l.0, l.1))).collect();
+    if slanted.len() > CROSS_LINES {
+        return Vec::new();
+    }
+    let middle = |l: Stretch| [(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0];
+    let pairs = slanted.iter().enumerate().flat_map(|(n, a)| slanted[n + 1..].iter().map(move |b| (*a, *b)));
+    let square = pairs.filter(|(a, b)| {
+        let (long, other) = (dist(a.0, a.1), dist(b.0, b.1));
+        let turned = (a.1[0] - a.0[0]) * (b.1[0] - b.0[0]) + (a.1[1] - a.0[1]) * (b.1[1] - b.0[1]);
+        dist(middle(*a), middle(*b)) <= TOUCH && (long - other).abs() <= 0.2 * long && turned.abs() <= 0.2 * long * other
+    });
+    let leg = |m: Point| {
+        lines.iter().filter(|l| dist(l.0, l.1) >= *CROSS.start()).find_map(|l| {
+            let k = axis(*l)?;
+            let along = l.0[k].min(l.1[k]) - TOUCH <= m[k] && m[k] <= l.0[k].max(l.1[k]) + TOUCH;
+            (along && (l.0[1 - k] - m[1 - k]).abs() <= TOUCH).then_some(k)
+        })
+    };
+    square.filter_map(|(a, _)| leg(middle(a)).map(|k| (middle(a), k))).collect()
+}
+
+/// The open blade of a contact stands on the line of the leg with the cross at `m`, its free end beside the cross.
+fn stands_before((a, b): Stretch, m: Point, k: usize) -> bool {
+    BLADE_LONG.contains(&dist(a, b))
+        && [(a, b), (b, a)].iter().any(|(foot, tip)| {
+            (foot[1 - k] - m[1 - k]).abs() <= TOUCH && (SKEW..=BLADE).contains(&(tip[1 - k] - m[1 - k]).abs()) && (tip[k] - m[k]).abs() <= CROSS_TIP && (foot[k] - tip[k]).abs() >= *BLADE_LONG.start()
+        })
+}
+
 /// Two bars of one length right across from each other; the axis along which they run.
 fn plates(a: Stretch, b: Stretch) -> Option<usize> {
     let k = axis(a).filter(|k| axis(b) == Some(*k))?;
@@ -1042,7 +1080,8 @@ impl Sheet<'_> {
             out.entry(same.find(k)).or_default().push(*id);
         }
         let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect());
-        self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_bars(groups)))))
+        let groups = self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_bars(groups)))));
+        self.with_crosses(groups)
     }
 
     /// Parts of one symbol: they touch and were drawn by turns.
@@ -1145,6 +1184,43 @@ impl Sheet<'_> {
                 let plug = std::mem::take(&mut groups[*n]);
                 groups[g].extend(plug);
             }
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
+    }
+
+    /// The fixed contact of a breaker is a leg with a cross, and nothing of it touches the open blade: both are one device
+    /// where the blade stands on the line of this leg with its free end beside the cross, and only one does.
+    fn with_crosses(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let lines = |i: usize| {
+            let p = &self.page.paths[i];
+            p.segments.iter().filter(|_| p.fill.is_none()).filter_map(is_line).collect::<Vec<Stretch>>()
+        };
+        let mut blades: BTreeMap<usize, Vec<(usize, Stretch)>> = BTreeMap::new();
+        let mut marked = Vec::new();
+        for (g, ids) in groups.iter().enumerate().filter(|(_, ids)| size(self.frame(ids)) <= SYMBOL_SIZE) {
+            let mut all = Vec::new();
+            for &i in ids {
+                let own = lines(i);
+                blades.entry(self.z(i)).or_default().extend(own.iter().filter(|l| axis(**l).is_none() && BLADE_LONG.contains(&dist(l.0, l.1))).map(|l| (g, *l)));
+                all.extend(own);
+            }
+            let first = ids.iter().map(|i| self.z(*i)).min().unwrap_or(0);
+            let last = ids.iter().map(|i| self.z(*i)).max().unwrap_or(0);
+            marked.extend(crosses(&all).into_iter().map(|(m, k)| (g, m, k, first.saturating_sub(CROSS_ORDER)..=last + CROSS_ORDER)));
+        }
+        // Where each group went.
+        let mut now: Vec<usize> = (0..groups.len()).collect();
+        for (g, m, k, near) in marked {
+            let hits: BTreeSet<usize> = blades.range(near).flat_map(|b| b.1).filter(|(_, l)| stands_before(*l, m, k)).map(|b| b.0).collect();
+            let Some(&other) = hits.first().filter(|_| hits.len() == 1) else { continue };
+            let (from, to) = (now[g], now[other]);
+            if from == to || size(union(self.frame(&groups[from]), self.frame(&groups[to]))) > SYMBOL_SIZE {
+                continue;
+            }
+            let taken = std::mem::take(&mut groups[from]);
+            groups[to].extend(taken);
+            now.iter_mut().filter(|n| **n == from).for_each(|n| *n = to);
         }
         groups.retain(|g| !g.is_empty());
         groups

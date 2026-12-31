@@ -1077,3 +1077,45 @@ fn a_breaker_is_the_arc_over_its_two_circles() {
 fn a_circle_drawn_elsewhere_is_no_side_of_the_device_before_it() {
     assert!(!between_two_circles(slanted_box(12), [10, 60], true).contains(&(2, 2)));
 }
+
+/// The fixed contact of a breaker, a leg down to (30, 27) with a cross at its end, and the paths of `other`, with conductors
+/// that end at (30, 24) from above and at (30, 34) from below: how many connections with a conductor each device there has.
+fn below_a_cross(other: Vec<Path>) -> Vec<usize> {
+    let mut paths = vec![line(50, [30.0, 24.0], [30.0, 27.0]), line(51, [29.3, 26.3], [30.7, 27.7]), line(52, [30.7, 26.3], [29.3, 27.7])];
+    paths.extend(other);
+    paths.push(line(100, [30.0, 5.0], [30.0, 24.0]));
+    paths.push(line(150, [30.0, 34.0], [30.0, 60.0]));
+    paths.extend((0..4).map(|k| line(200 + 50 * k, [70.0 + 10.0 * k as f64, 5.0], [70.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(400, [70.0, 5.0], [100.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    d.groups.iter().filter(|g| holds(g.frame, [30.0, 29.0], 6.0) && size(g.frame) < 15.0).map(|g| g.pins.iter().filter(|p| p.wire.is_some()).count()).collect()
+}
+
+/// A blade from its foot at (`x`, 32) up to the left, with the leg below it in one stroke.
+fn open_blade(z: usize, x: f64) -> Path {
+    Path { segments: vec![Segment::Line([x - 2.0, 27.5], [x, 32.0]), Segment::Line([x, 32.0], [x, 34.0])], ..line(z, [x, 32.0], [x, 34.0]) }
+}
+
+#[test]
+fn a_breaker_is_its_cross_and_its_blade() {
+    assert_eq!(below_a_cross(vec![open_blade(54, 30.0)]), [2]);
+}
+
+#[test]
+fn a_cross_without_a_blade_on_its_line_stays_alone() {
+    // The blade stands beside the line of the leg, or was drawn elsewhere, or there is none.
+    assert_ne!(below_a_cross(vec![open_blade(54, 34.0)]), [2]);
+    assert_ne!(below_a_cross(vec![open_blade(500, 30.0)]), [2]);
+    assert_ne!(below_a_cross(Vec::new()), [2]);
+}
+
+#[test]
+fn a_cross_is_two_lines_that_halve_each_other_on_a_leg() {
+    let leg = ([30.0, 24.0], [30.0, 27.0]);
+    let (a, b) = (([29.3, 26.3], [30.7, 27.7]), ([30.7, 26.3], [29.3, 27.7]));
+    assert_eq!(crosses(&[leg, a, b]).len(), 1);
+    // No leg, a leg beside it, and the point of an arrow.
+    assert!(crosses(&[a, b]).is_empty());
+    assert!(crosses(&[([31.0, 24.0], [31.0, 27.0]), a, b]).is_empty());
+    assert!(crosses(&[leg, ([29.3, 26.3], [30.0, 27.0]), ([30.7, 26.3], [30.0, 27.0])]).is_empty());
+}
