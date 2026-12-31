@@ -573,3 +573,40 @@ fn a_printed_dot_a_trace_over_two_millimetres_joins() {
     // A filled terminal that two lines cross.
     assert_eq!(nets(1.12), 2);
 }
+
+/// Upright cores from y = 10 down to a line at y = 40 with a dot at each but the last one, and one line on from there at
+/// `on`, with a text along it.
+fn fan(at: &[f64], on: &[f64], text: &str) -> (Vec<Path>, Vec<Text>) {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let mut all: Vec<Path> = at.iter().map(|x| line([*x, 10.0], [*x, 40.0])).collect();
+    all.push(line([at[0], 40.0], [at[at.len() - 1], 40.0]));
+    all.extend(on.iter().map(|x| line([*x, 40.0], [*x, 75.0])));
+    all.extend(at[..at.len() - 1].iter().map(|x| Path { segments: vec![Segment::Circle { c: [*x, 40.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), ..Path::default() }));
+    (all, vec![Text { text: text.into(), at: [on[0] + 2.0, 70.0], width: 8.0, size: 2.0, angle: -90.0, sure: true, ..Text::default() }])
+}
+
+#[test]
+fn cores_that_run_into_a_line_with_the_type_of_a_cable_stay_apart() {
+    let four = [20.0, 25.0, 30.0, 35.0];
+    for text in ["4G1.5", "7x0,75mm²", "Cable 4G25 mm2", "Cable type"] {
+        assert_eq!(apart(&fan(&four, &[25.0], text)), (4, 4, 1), "{text}");
+    }
+    // The cable leads on below the first core.
+    assert_eq!(apart(&fan(&four, &[20.0], "4G1.5")).0, 4);
+    // A joint on purpose.
+    assert_eq!(apart_but(&fan(&four, &[25.0], "4G1.5"), &[[30.0, 40.0]]), (1, 0, 0));
+}
+
+#[test]
+fn conductors_on_one_potential_beside_the_type_of_a_cable_are_joined() {
+    let four = [20.0, 25.0, 30.0, 35.0];
+    // More of them than the cable has cores, a text that is no type of a cable, and none at all.
+    for text in ["3G1.5", "4G", "24V", "120x40", "Cabled", ""] {
+        assert_eq!(apart(&fan(&four, &[25.0], text)), (1, 0, 0), "{text}");
+    }
+    // Two cores of it lead on, and the type is written across.
+    assert_eq!(apart(&fan(&four, &[25.0, 29.0], "4G1.5")), (1, 0, 0));
+    let mut level = fan(&four, &[25.0], "4G1.5");
+    level.1[0].angle = 0.0;
+    assert_eq!(apart(&level), (1, 0, 0));
+}

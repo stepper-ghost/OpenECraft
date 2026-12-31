@@ -62,6 +62,11 @@ const CABLE_LINE: f64 = 25.0;
 /// lamps on one potential have their colours beside them too.
 const MANY: usize = 4;
 const NO_LAMP: [&str; 9] = ["BK", "BN", "GY", "VT", "PK", "SW", "BLK", "BRN", "GRY"];
+/// How many cores run into the line of a cable with its type at least, how far beside this line the type stands at most,
+/// and how far beyond its end.
+const FAN: usize = 3;
+const TYPE_BESIDE: f64 = 5.0;
+const TYPE_BEYOND: f64 = 20.0;
 const CELL: f64 = 10.0;
 /// Widest gap that the caps of two lines close.
 const CAPS: f64 = 1.0;
@@ -1225,6 +1230,63 @@ fn bundles(pieces: &[Piece], every: &[Piece], texts: &[Text], dots: &[Point]) ->
     (out, at)
 }
 
+/// How many cores a cable of this type has: `4G1.5`, `19G1` or `7x0,75mm²`, also with the name of the cable before it.
+/// A text that names a cable without any number does not tell how many: `Cable type`.
+fn cores_of_type(s: &str) -> Option<usize> {
+    if !s.contains(|c: char| c.is_ascii_digit()) && s.split_whitespace().any(|w| ["cable", "câble", "kabel"].contains(&w.to_lowercase().as_str())) {
+        return Some(usize::MAX);
+    }
+    s.split_whitespace().find_map(|word| {
+        let (count, size) = word.split_once(['G', 'g', 'x', 'X'])?;
+        let size = size.trim_end_matches("mm²").trim_end_matches("mm2");
+        let number = size.starts_with(|c: char| c.is_ascii_digit()) && size.replace(',', ".").parse::<f64>().is_ok_and(|v| v > 0.0 && v < 100.0);
+        (number && count.len() <= 2 && count.chars().all(|c| c.is_ascii_digit())).then(|| count.parse().ok()).flatten()
+    })
+}
+
+/// Cores that run from one side into a line from which a single one leads on, with the type of a cable along it that has as
+/// many cores: this one is the cable. Dots join nothing there: they stand where the program puts them at each branch. A
+/// joint the document draws on purpose does. Where each of these is, and which pieces the line and the cable have.
+fn fans(pieces: &[Piece], texts: &[Text], joints: &[Point]) -> Vec<(Point, Vec<usize>)> {
+    let types: Vec<(usize, bool, Rect)> = texts.iter().filter(|t| t.sure && t.role != Role::Apart).filter_map(|t| {
+        let (count, r) = (cores_of_type(&t.text)?, t.bounds());
+        (count >= FAN).then_some((count, r[2] - r[0] >= r[3] - r[1], r))
+    }).collect();
+    let mut out = Vec::new();
+    if types.is_empty() {
+        return out;
+    }
+    let lines = whole_lines(pieces);
+    let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
+    let grid = Grid::new(&whole);
+    for (bar, p) in whole.iter().enumerate() {
+        let across: Vec<usize> = grid.near(p).into_iter().filter(|k| whole[*k].level != p.level && p.holds(p.point(whole[*k].at)) && whole[*k].holds(p.point(whole[*k].at))).collect();
+        let before: Vec<usize> = across.iter().copied().filter(|k| whole[*k].from < p.at - TOUCH).collect();
+        let after: Vec<usize> = across.iter().copied().filter(|k| whole[*k].to > p.at + TOUCH).collect();
+        for (cores, on, forth) in [(&before, &after, true), (&after, &before, false)] {
+            let &[cable] = on.as_slice() else { continue };
+            if cores.len() < FAN || joints.iter().any(|j| p.holds(*j)) {
+                continue;
+            }
+            let c = &whole[cable];
+            let (from, to) = if forth { (p.at, c.to) } else { (c.from, p.at) };
+            let named = types.iter().any(|(count, level, r)| {
+                let k = usize::from(!c.level);
+                let beyond = if forth { r[k + 2] > p.at && r[k] <= to + TYPE_BEYOND } else { r[k] < p.at && r[k + 2] >= from - TYPE_BEYOND };
+                *level == c.level && cores.len() <= *count && r[1 - k] - TYPE_BESIDE <= c.at && c.at <= r[3 - k] + TYPE_BESIDE && beyond
+            });
+            // Beside another line it may be one core of the cable, drawn like the others.
+            let alone = || !whole.iter().enumerate().any(|(k, o)| k != cable && o.level == c.level && (o.at - c.at).abs() <= TYPE_BESIDE && o.to.min(to) - o.from.max(from) > TOUCH);
+            if !named || !alone() {
+                continue;
+            }
+            let part = |k: &usize| if forth { pieces[*k].to > p.at + TOUCH } else { pieces[*k].from < p.at - TOUCH };
+            out.push((p.point(c.at), lines[bar].1.iter().chain(lines[cable].1.iter().filter(|k| part(k))).copied().collect()));
+        }
+    }
+    out
+}
+
 /// The end of a curve, the way it goes on from there, and whether that is only roughly so.
 type CurveEnd = (Point, Point, bool);
 /// Where the leg of a symbol goes on, its direction and its length.
@@ -1440,7 +1502,13 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: UNCLEAR.to_string() });
     }
     let on_purpose: Vec<Point> = dots.iter().map(|d| d.0).chain(joints.iter().copied()).collect();
-    let (in_bundle, begin) = bundles(&st, &lines, texts, &on_purpose);
+    let (mut in_bundle, mut begin) = bundles(&st, &lines, texts, &on_purpose);
+    for (at, ids) in fans(&st, texts, joints) {
+        if ids.iter().any(|k| !in_bundle[*k]) {
+            begin.push(at);
+        }
+        ids.into_iter().for_each(|k| in_bundle[k] = true);
+    }
     for at in begin {
         out.findings.push(Finding { doubt: Doubt::Bundle, at: at.map(r3), text: "The cores of a cable run into one line; they are not connected".to_string() });
     }
