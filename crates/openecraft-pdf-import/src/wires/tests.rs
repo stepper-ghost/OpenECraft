@@ -470,3 +470,14 @@ fn two_lines_of_different_colors_that_overlap_stay_apart() {
     let (joined, findings) = nets([255, 0, 0]);
     assert!(!joined && findings > 0);
 }
+
+#[test]
+fn a_printed_dot_a_trace_over_two_millimetres_joins() {
+    let nets = |r: f64| {
+        let dot = Path { segments: vec![Segment::Circle { c: [30.0, 20.0], r }], stroke: None, fill: Some([0; 3]), ..Path::default() };
+        wiring(&[path(vec![Segment::Line([10.0, 20.0], [50.0, 20.0])], [0; 3]), path(vec![Segment::Line([30.0, 5.0], [30.0, 40.0])], [0; 3]), dot]).nets.len()
+    };
+    assert_eq!(nets(1.004), 1);
+    // A filled terminal that two lines cross.
+    assert_eq!(nets(1.12), 2);
+}

@@ -14,7 +14,8 @@ pub const TOUCH: f64 = 0.15;
 /// Upright lines may be this much askew.
 pub const SKEW: f64 = 0.05;
 const MIN_LENGTH: f64 = 0.4;
-const DOT: std::ops::RangeInclusive<f64> = 0.3..=2.0;
+/// The dots that join conductors. Printed ones of 2 mm are a trace larger; filled terminals begin at 2.2 mm.
+const DOT: std::ops::RangeInclusive<f64> = 0.3..=2.1;
 /// Farthest the text of a wire number stands from its wire, and its longest text.
 const NUMBER_DISTANCE: f64 = 2.5;
 const NUMBER_LENGTH: usize = 12;
