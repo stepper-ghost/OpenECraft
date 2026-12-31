@@ -48,6 +48,8 @@ const LEAD_ORDER: usize = 2;
 const ARROW_LINE: f64 = 5.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
+/// The least part of the radius a conductor ending at a circle leads away from its middle.
+const OUTWARD: f64 = 0.5;
 /// The shortest leg of a symbol that ends right at a joint of conductors.
 const JOINT_LEG: f64 = 0.4;
 const MIDDLE: f64 = 0.15;
@@ -717,9 +719,14 @@ fn ends_in_arrow(head: &Path, line: &Path, widths: &BTreeSet<Width>) -> bool {
 
 /// The small circle of a terminal; its middle.
 fn terminal_circle(p: &Path) -> Option<Point> {
+    p.bounds().filter(|r| size(*r) <= TERMINAL).and_then(|_| circle(p)).map(|c| c.0)
+}
+
+/// A whole circle, drawn as one or as arcs; its middle and its radius.
+fn circle(p: &Path) -> Option<(Point, f64)> {
     let r = p.bounds()?;
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
-    if !(w > 0.0 && h > 0.0 && w <= TERMINAL && h <= TERMINAL && (w - h).abs() <= 0.2 * w.max(h)) {
+    if !(w > 0.0 && h > 0.0 && (w - h).abs() <= 0.2 * w.max(h)) {
         return None;
     }
     let round = p.segments.iter().all(|s| matches!(s, Segment::Circle { .. } | Segment::Arc { .. } | Segment::Bezier(_)));
@@ -727,7 +734,7 @@ fn terminal_circle(p: &Path) -> Option<Point> {
     // Arcs may run against the way of the path.
     let ends: Vec<Point> = p.segments.iter().filter_map(Segment::ends).flat_map(|(a, b)| [a, b]).collect();
     let back = || ends.iter().enumerate().all(|(i, a)| ends.iter().enumerate().any(|(j, b)| i != j && (i / 2 != j / 2 || p.segments.len() == 1) && dist(*a, *b) <= TOUCH));
-    (round && (whole || back())).then_some([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
+    (round && (whole || back())).then_some(([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], (w + h) / 4.0))
 }
 
 /// The end of a conductor meets the graphics: a line of the symbol goes on outwards in the same
@@ -761,6 +768,15 @@ fn over_leg(p: Point, dir: Dir, graphics: &[Stretch]) -> bool {
     let on = |t: f64| [p[0] + d[0] * t, p[1] + d[1] * t];
     let (from, to) = (on(outer + REACH), on(outer + SYMBOL_SIZE));
     !graphics.iter().any(|(a, b)| between(from, to, *a, *b) <= TOUCH)
+}
+
+/// A conductor from outside ends right at the circle of a motor or another device, beside its middle: neither squarely nor
+/// in line with anything. One that only passes the side of the circle does not end there.
+fn meets_rim(p: Point, dir: Dir, path: &Path) -> bool {
+    let solid = path.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    let Some((c, r)) = circle(path).filter(|c| solid && 2.0 * c.1 > TERMINAL) else { return false };
+    let (v, d) = ([p[0] - c[0], p[1] - c[1]], dir.vector());
+    (dist(p, c) - r).abs() <= TOUCH && v[0] * d[0] + v[1] * d[1] >= OUTWARD * r
 }
 
 /// A conductor goes on as a slanted line to the circle of a motor, both one path.
@@ -1818,7 +1834,7 @@ pub fn recognise(page: &Page) -> Drawing {
         let mut pins: Vec<Pin> = ends
             .iter()
             .filter(|e| holds(frame, e.at, 1.0) && !(s.outline && from_inside(e)))
-            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || middles.iter().any(|m| dist(e.at, *m) <= MIDDLE))
+            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || middles.iter().any(|m| dist(e.at, *m) <= MIDDLE))
             .map(|e| Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) })
             .collect();
         for m in middles {

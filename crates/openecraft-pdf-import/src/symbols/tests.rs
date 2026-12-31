@@ -627,3 +627,23 @@ fn a_rail_between_arrows_as_large_as_the_grid_is_a_conductor() {
     // Two sides of a triangle, longer than the arms of an arrow.
     assert_eq!(sheet(2.85).paths.iter().filter(|p| arrow(p).is_some()).count(), 0);
 }
+
+#[test]
+fn conductors_beside_the_middle_of_a_motor_end_at_its_circle() {
+    let motor = Path { segments: vec![Segment::Circle { c: [50.0, 50.0], r: 7.5 }], ..line(500, [0.0; 2], [0.0; 2]) };
+    let y = 50.0 - (7.5f64 * 7.5 - 25.0).sqrt();
+    assert!(meets_rim([45.0, y], Dir::Up, &motor) && meets_rim([55.0, y], Dir::Up, &motor));
+    // From inside, past the side of the circle, before it, and at the dashed line around something.
+    assert!(!meets_rim([45.0, y], Dir::Down, &motor) && !meets_rim([57.5, 50.0], Dir::Up, &motor) && !meets_rim([45.0, y - 0.5], Dir::Up, &motor));
+    let mut dashed = motor.clone();
+    dashed.stroke.iter_mut().for_each(|s| s.dash = vec![2.0, 1.0]);
+    assert!(!meets_rim([45.0, y], Dir::Up, &dashed));
+    // Three conductors down to it, and others that make a width of conductors.
+    let mut paths = vec![motor, line(0, [45.0, 5.0], [45.0, y]), line(1, [50.0, 5.0], [50.0, 42.5]), line(2, [55.0, 5.0], [55.0, y])];
+    paths.extend((0..4).map(|k| line(100 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(300, [100.0, 5.0], [130.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let mut at: Vec<f64> = d.groups.iter().find(|g| holds(g.frame, [50.0, 50.0], 0.0)).unwrap().pins.iter().map(|p| p.at[0]).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at, [45.0, 50.0, 55.0]);
+}
