@@ -2384,7 +2384,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let broken = breaks.iter().find(|b| b.level == (dir[0] == 0.0) && dist(b.at, p) <= BREAK_REACH);
         let l = &w.wires[e.wire];
         let free = || broken.is_some() || dist(l.a, l.b) >= NO_ARROW_LONG && symbol_at(e).is_none();
-        if let (Some((label, leaves)), [path, ..]) = (Some(e).filter(|_| ladder && free()).and_then(|_| labels::at_ladder_line(p, &lines, &page.texts, broken.is_some())), &l.paths[..]) {
+        if let (Some((label, leaves)), [path, ..]) = ((ladder && free()).then_some(e).and_then(|_| labels::at_ladder_line(p, &lines, &page.texts, broken.is_some())), &l.paths[..]) {
             held.insert(k);
             goes_on.insert(net);
             d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves, path: broken.map_or(*path, |b| b.paths[0]), texts: label.ids });

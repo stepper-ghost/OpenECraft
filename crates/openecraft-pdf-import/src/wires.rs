@@ -1182,7 +1182,7 @@ fn meet(a: &Path, b: &Path, but: Option<Point>) -> bool {
     let (Some(from), Some(to)) = (both_ends(a), both_ends(b)) else { return true };
     let on = |path: &Path, p: Point| path.segments.iter().filter_map(Segment::ends).any(|(a, b)| (0..2).all(|k| a[k].min(b[k]) - TOUCH <= p[k] && p[k] <= a[k].max(b[k]) + TOUCH));
     let there = |p: &Point| but.is_none_or(|q| dist(*p, q) > TOUCH);
-    from.iter().filter(|p| there(*p)).any(|p| on(b, *p)) || to.iter().filter(|p| there(*p)).any(|p| on(a, *p))
+    from.iter().filter(|p| there(p)).any(|p| on(b, *p)) || to.iter().filter(|p| there(p)).any(|p| on(a, *p))
 }
 
 /// The conductors that only pass a dot on their way, on top of another one that turns there. Each is drawn as one path from
@@ -1191,7 +1191,7 @@ fn passing(at: Point, here: &BTreeSet<usize>, shared: &HashSet<(usize, usize)>, 
     let here: Vec<(usize, &Path)> = here.iter().filter_map(|q| Some((*q, *by_id.get(q)?))).collect();
     let turning: Vec<&(usize, &Path)> = here.iter().filter(|q| turn(q.1, at).is_some()).collect();
     let straight = |path: &Path| turn(path, at).is_none() && both_ends(path).is_some_and(|e| e.iter().all(|p| dist(*p, at) > TOUCH));
-    here.iter().filter(|(a, path)| straight(*path) && turning.iter().any(|(b, other)| shared.contains(&(*a.min(b), *a.max(b))) && !meet(path, other, None))).map(|q| q.0).collect()
+    here.iter().filter(|(a, path)| straight(path) && turning.iter().any(|(b, other)| shared.contains(&(*a.min(b), *a.max(b))) && !meet(path, other, None))).map(|q| q.0).collect()
 }
 
 /// The ways in which a path leaves a place where two of its lines meet at a right angle.
@@ -1550,10 +1550,13 @@ pub struct Break {
     pub paths: [usize; 2],
 }
 
+/// A half of such a mark from one of its ends: its path, that end, and the ways to the other end and to its middle.
+type Half = (usize, Point, Point, Point);
+
 /// The marks `~` of conductors broken off: two single curves alone that meet, as long as each other, to opposite sides
 /// and bent opposite ways.
 pub fn breaks(paths: &Paths) -> Vec<Break> {
-    let mut ends: HashMap<(i64, i64), Vec<(usize, Point, Point, Point)>> = HashMap::new();
+    let mut ends: HashMap<(i64, i64), Vec<Half>> = HashMap::new();
     let mut all = Vec::new();
     for (id, p) in paths.iter().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()) {
         let [s] = &p.segments[..] else { continue };

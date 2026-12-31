@@ -981,6 +981,30 @@ fn a_conductor_ends_at_an_earth_drawn_as_wide_as_itself() {
 }
 
 #[test]
+fn the_bars_of_an_earth_are_one_symbol_however_they_are_drawn() {
+    // The place of each bar in the drawing order, how long they are and how far apart.
+    let far = [([0, 40, 80], [5.0, 3.0, 1.0], 1.0), ([0, 4, 8], [5.0, 3.0, 1.0], 1.0), ([0, 1, 2], [6.0, 4.0, 2.0], 1.5), ([0, 1, 2], [8.0, 6.0, 4.0], 1.0)];
+    for (order, long, gap) in far {
+        let bar = |k: usize| line(order[k], [30.0 - long[k] / 2.0, 60.0 + gap * k as f64], [30.0 + long[k] / 2.0, 60.0 + gap * k as f64]);
+        let mut paths: Vec<Path> = (0..3).map(bar).collect();
+        // Lines elsewhere on the sheet, drawn between the bars of the second one.
+        paths.extend((0..4).map(|k| line(1 + 2 * k, [110.0 + 8.0 * k as f64, 70.0], [110.0 + 8.0 * k as f64, 90.0])));
+        paths.push(line(200, [30.0, 10.0], [30.0, 60.0]));
+        paths.extend((0..4).map(|k| line(300 + 50 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+        // Lines that meet show how wide the conductors are.
+        paths.push(line(500, [60.0, 5.0], [90.0, 5.0]));
+        paths.sort_by_key(|p| p.z);
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        crate::contacts::join(&mut page);
+        let d = recognise(&page);
+        let earth: Vec<&Group> = d.groups.iter().filter(|g| holds(g.frame, [30.0, 60.0], 0.1)).collect();
+        let [Group { frame, pins, .. }] = earth[..] else { panic!("{order:?} {gap}: {earth:?}") };
+        assert!((frame[3] - 60.0 - 2.0 * gap).abs() <= TOUCH, "all three bars: {frame:?}");
+        assert!(matches!(&pins[..], [p] if p.wire.is_some_and(|k| !d.wiring.wires[k].graphic) && dist(p.at, [30.0, 60.0]) <= TOUCH), "{order:?} {gap}: {pins:?}");
+    }
+}
+
+#[test]
 fn the_heater_of_an_overload_relay_connects_two_conductors_and_joins_them_not() {
     let way = [[30.0, 5.0], [30.0, 30.0], [31.5, 30.0], [31.5, 33.0], [30.0, 33.0], [30.0, 60.0]];
     let mut paths: Vec<Path> = way.windows(2).enumerate().map(|(k, w)| line(50 * k, w[0], w[1])).collect();
@@ -1006,6 +1030,8 @@ fn between_two_circles(body: Vec<Path>, order: [usize; 2], both: bool) -> Vec<(u
         paths.push(line(150, [39.6, 30.0], [60.0, 30.0]));
     }
     paths.extend((0..4).map(|k| line(200 + 50 * k, [70.0 + 10.0 * k as f64, 5.0], [70.0 + 10.0 * k as f64, 60.0])));
+    // Lines that meet show how wide the conductors are.
+    paths.push(line(400, [70.0, 5.0], [100.0, 5.0]));
     let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
     d.groups.iter().filter(|g| !g.pins.is_empty() && holds(g.frame, [34.5, 30.0], 5.0)).map(|g| (g.pins.len(), g.pins.iter().filter(|p| p.wire.is_some()).count())).collect()
 }

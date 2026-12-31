@@ -890,6 +890,8 @@ fn rail(other_way: bool) -> bool {
         Path { segments: vec![Segment::Arc { c, a, b, r: 1.0, start, end: start + 106.26 }], ..stroke(z, a, b) }
     };
     let mut paths = vec![stroke(0, [40.0, 20.0], [40.0, 80.0]), stroke(1, [40.0, 50.0], [90.0, 50.0])];
+    // Lines that meet show how wide the conductors are.
+    paths.push(stroke(3, [90.0, 50.0], [90.0, 90.0]));
     paths.push(Path { segments: vec![Segment::Circle { c: [40.0, 50.0], r: 0.6 }], stroke: None, fill: Some(Default::default()), z: 2, ..Path::default() });
     for (n, y) in [20.0, 80.0].into_iter().enumerate() {
         paths.push(arc(10 + 2 * n, 39.2, y, false));

@@ -125,8 +125,11 @@ fn a_box_with_names_no_conductor_leads_to_is_no_macro() {
     assert_eq!(boxed(&["LI1", "R1A"]), 0);
 }
 
-/// The macros of symbols with two connections, level or upright: the page, place, tag and names of each.
-fn poles(level: bool, function: openecraft_import::model::Function, all: &[(usize, (f64, f64), &str, [&str; 2])]) -> usize {
+/// The page, place, tag and names of a pole.
+type Pole<'a> = (usize, (f64, f64), &'a str, [&'a str; 2]);
+
+/// The macros of symbols with two connections, level or upright.
+fn poles(level: bool, function: openecraft_import::model::Function, all: &[Pole]) -> usize {
     let along = |by: f64| if level { (by, 0.0) } else { (0.0, by) };
     let mut src = Source::default();
     let pins = vec![Pin { at: (0.0, 0.0), ..Pin::default() }, Pin { at: along(10.0), ..Pin::default() }];
