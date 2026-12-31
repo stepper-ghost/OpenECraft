@@ -157,3 +157,11 @@ fn a_device_with_a_pole_missing_is_no_macro() {
     assert_eq!(poles(false, main, &[one, two]), 1);
     assert_eq!(poles(false, main, &[one, two, (1, (100.0, 60.0), "-Q1", ["5", "6"])]), 0);
 }
+
+#[test]
+fn devices_of_other_letters_drawn_alike_are_other_macros() {
+    let (mut prj, src) = plan(&[(60.0, 120.0), (100.0, 120.0), (140.0, 120.0)]);
+    prj.pages[0].symbols[0].set_tag("-F9".into());
+    keep(&mut prj, &src);
+    assert_eq!(kept(&prj).1.iter().map(|m| m.description.as_str()).collect::<Vec<_>>(), ["F ×1", "Q ×2"]);
+}
