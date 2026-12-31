@@ -767,6 +767,8 @@ fn overlaid(pieces: &[Piece]) -> HashSet<(usize, usize)> {
 
 /// The end of a curve, the way it goes on from there, and whether that is only roughly so.
 type CurveEnd = (Point, Point, bool);
+/// Where the leg of a symbol goes on, its direction and its length.
+type Leg = (Point, Dir, f64);
 
 fn curve_ends(paths: &Paths) -> HashMap<(i64, i64), Vec<CurveEnd>> {
     let mut out: HashMap<_, Vec<_>> = HashMap::new();
@@ -1029,7 +1031,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         }
     };
     // The upright lines of symbols that begin at a place, by the way they go, and their lengths.
-    let mut legs: HashMap<(i64, i64), Vec<(Point, Dir, f64)>> = HashMap::new();
+    let mut legs: HashMap<(i64, i64), Vec<Leg>> = HashMap::new();
     for l in legs_of_symbols {
         for e in [l.a(), l.b()] {
             legs.entry(cell(e)).or_default().push((e, dir(&l, e), l.length()));
