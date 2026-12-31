@@ -1329,3 +1329,35 @@ fn a_linkage_meets_the_blade_from_the_side_between_its_ends() {
     assert!(!meets(2, 27.0, Dir::Left) && !meets(3, 27.0, Dir::Left));
     assert!(!meets(0, 27.0, Dir::Up) && !meets(0, 30.0, Dir::Left));
 }
+
+#[test]
+fn a_circle_at_the_side_of_a_box_of_single_lines_does_not_join_what_ends_at_the_box() {
+    // The circle is as large as that of a terminal and at the side: without the box around it, it would be one.
+    let c = [[30.0, 30.0], [38.0, 30.0], [38.0, 34.0], [30.0, 34.0], [30.0, 30.0]];
+    let mut paths: Vec<Path> = c.windows(2).enumerate().map(|(k, q)| line(k, q[0], q[1])).collect();
+    paths.push(Path { segments: vec![Segment::Circle { c: [36.8, 32.0], r: 1.2 }], ..line(4, [0.0; 2], [0.0; 2]) });
+    paths.extend([line(100, [35.6, 34.0], [35.6, 70.0]), line(150, [32.4, 34.0], [32.4, 70.0])]);
+    paths.extend((0..4).map(|k| line(200 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(320, [60.0, 5.0], [90.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let net = |path: usize| d.wiring.wires.iter().position(|w| w.paths.contains(&path)).map(|k| d.wiring.net_of[k]).unwrap();
+    assert_ne!(net(5), net(6));
+}
+
+#[test]
+fn the_last_side_of_a_symbol_of_three_lines_does_not_join_the_conductors_at_it() {
+    // Three sides are a symbol; the line from (30, 24) to `end` comes much later in the file. Two conductors go down from it.
+    let joined = |end: Point| {
+        let c = [[30.0, 24.0], [30.0, 20.0], [35.0, 20.0], [35.0, 24.0]];
+        let mut paths: Vec<Path> = c.windows(2).enumerate().map(|(k, q)| line(k, q[0], q[1])).collect();
+        paths.extend([line(50, [30.0, 24.0], end), line(300, [31.25, 24.0], [31.25, 90.0]), line(350, [33.75, 24.0], [33.75, 90.0])]);
+        paths.extend((0..4).map(|k| line(1200 + 20 * k, [140.0 + 10.0 * k as f64, 5.0], [140.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(1320, [140.0, 5.0], [170.0, 5.0]));
+        let d = recognise(&Page { width: 420.0, height: 297.0, paths, ..Page::default() });
+        let net = |path: usize| d.wiring.wires.iter().position(|w| w.paths.contains(&path)).map(|k| d.wiring.net_of[k]).unwrap();
+        net(4) == net(5)
+    };
+    assert!(!joined([35.0, 24.0]));
+    // It goes on beyond the corner: a conductor.
+    assert!(joined([45.0, 24.0]));
+}

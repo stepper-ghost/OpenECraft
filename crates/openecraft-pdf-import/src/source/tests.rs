@@ -786,3 +786,67 @@ fn a_lone_auxiliary_contact_is_no_macro() {
     };
     assert_eq!((with("-K1"), with("-S1")), (0, 1));
 }
+
+#[test]
+fn cores_from_which_two_cables_may_lead_on_stay_one_potential() {
+    // Four conductors from the right into one line, from which one or two lead on to the left, each with a type along it.
+    let together = |cables: &[(f64, f64)]| {
+        let mut s = circuit();
+        s.line((140.0, 190.0), (140.0, 211.0));
+        for (k, (x, y)) in [(250.0, 190.0), (230.0, 197.0), (210.0, 204.0), (190.0, 211.0)].into_iter().enumerate() {
+            s.line((140.0, y), (x, y)).line((x, y), (x, 235.0)).device(x, 240.0, &format!("-R1{k}"), ["1", "2"]);
+        }
+        for (k, &(x, y)) in cables.iter().enumerate() {
+            s.line((x, y), (140.0, y)).line((x, y), (x, 235.0)).device(x, 240.0, &format!("-R2{k}"), ["1", "2"]).text((110.0, y - 0.8), "4G1.5");
+        }
+        let nets = nets(&read(&file(&[s], None), "").unwrap());
+        nets.into_iter().filter(|n| n.iter().any(|p| p.starts_with("-R"))).collect::<Vec<_>>()
+    };
+    assert_eq!(together(&[(60.0, 190.0), (100.0, 211.0)]), [["-R10:1", "-R11:1", "-R12:1", "-R13:1", "-R20:1", "-R21:1"]]);
+    // With one of them it is the cable, and its cores stay apart.
+    assert!(together(&[(60.0, 190.0)]).is_empty());
+}
+
+/// The symbols of a page with their connections, and the connections of each net.
+fn shown(s: Sheet) -> (Vec<(String, usize)>, Vec<Vec<String>>) {
+    let src = read(&file(&[s], None), "").unwrap();
+    (src.pages[0].placements.iter().map(|p| (p.tag.clone(), src.definitions[&p.definition].pins.len())).collect(), nets(&src))
+}
+
+#[test]
+fn lines_that_end_at_the_frame_of_the_sheet_are_not_joined_by_it() {
+    let with = |frame: bool| {
+        let mut s = circuit();
+        s.line((200.0, 40.0), (410.0, 40.0)).line((200.0, 160.0), (410.0, 160.0));
+        if frame {
+            s.rect((10.0, 10.0), (400.0, 277.0));
+        }
+        shown(s)
+    };
+    assert_eq!(with(true), with(false));
+}
+
+#[test]
+fn a_linkage_drawn_to_the_blade_is_no_connection_of_the_contact() {
+    let mut s = circuit();
+    s.line((200.0, 40.0), (230.0, 40.0)).line((200.0, 160.0), (230.0, 160.0));
+    contact(&mut s, 230.0, "-S1", ["13", "14"]);
+    // An upright bar at the blade, drawn right after it, and much later a dashed line from there to the box of the button.
+    let blade = format!("{:.4} {:.4} m {:.4} {:.4} l S\n", 230.0 * MM, (HEIGHT - 65.3) * MM, 227.6 * MM, (HEIGHT - 61.2) * MM);
+    let bar = format!("{:.4} {:.4} m {:.4} {:.4} l S\n", 228.4 * MM, (HEIGHT - 63.8) * MM, 228.4 * MM, (HEIGHT - 62.6) * MM);
+    assert!(s.0.contains(&blade));
+    s.0 = s.0.replace(&blade, &format!("{blade}{bar}"));
+    let far = |s: &mut Sheet, y: f64| {
+        for x in (0..40).map(|k| 300.0 + f64::from(k)) {
+            s.line((x, y), (x, y + 1.0));
+        }
+    };
+    far(&mut s, 200.0);
+    s.rect((210.0, 61.4), (3.0, 3.6));
+    far(&mut s, 210.0);
+    s.0 += "[4 2] 0 d\n";
+    s.line((213.0, 63.2), (228.4, 63.2));
+    s.0 += "[] 0 d\n";
+    let contacts: Vec<_> = shown(s).0.into_iter().filter(|p| p.0 == "-S1").collect();
+    assert_eq!(contacts, [("-S1".to_owned(), 2)]);
+}

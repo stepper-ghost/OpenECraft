@@ -281,3 +281,10 @@ fn an_outline_that_repeats_its_first_line_goes_round_once() {
     // A line of another length is no repetition.
     assert_eq!(of(&[c[0], [15.0, 10.0]]), 5);
 }
+
+#[test]
+fn a_polygon_with_corners_off_the_circle_keeps_them() {
+    // Its sides are as equal as chords may be, its corners up to 0.2 mm off the circle through three of them.
+    let flat: Vec<Point> = chords(12, 2.0, 0.0, 360.0).iter().map(|p| [p[0], 30.0 + (p[1] - 30.0) * 0.9]).collect();
+    assert_eq!(tidied(vec![path(&flat)])[0].segments, path(&flat).segments);
+}
