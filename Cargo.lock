@@ -4753,6 +4753,7 @@ dependencies = [
  "openecraft-eplan",
  "openecraft-i18n",
  "openecraft-import",
+ "openecraft-qet",
  "openecraft-scan",
  "openecraft-see",
  "png",

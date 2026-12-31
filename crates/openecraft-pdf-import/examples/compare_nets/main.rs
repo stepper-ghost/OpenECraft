@@ -1,5 +1,5 @@
 //! Measures the import of a PDF file against the project it was printed from, page by page in the same order:
-//! `compare_nets <plan.pdf> <plan.sep|plan.zw1> [--list]`. `--list` names each connection that is missing or wrong.
+//! `compare_nets <plan.pdf> <plan.sep|plan.zw1|plan.qet> [--list]`. `--list` names each connection that is missing or wrong.
 mod compare;
 
 use compare::{compare, Count, Names};
@@ -16,13 +16,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (list, files): (Vec<&String>, Vec<&String>) = args.iter().partition(|a| *a == "--list");
     let [pdf, solution] = files[..] else {
-        eprintln!("compare_nets <plan.pdf> <plan.sep|plan.zw1> [--list]");
+        eprintln!("compare_nets <plan.pdf> <plan.sep|plan.zw1|plan.qet> [--list]");
         std::process::exit(2);
     };
     let read = |file: &str| std::fs::read(file).unwrap_or_else(|e| panic!("{file}: {e}"));
     let got = openecraft_pdf_import::read(&read(pdf), "").unwrap();
     let data = read(solution);
-    let solution = if solution.to_lowercase().ends_with(".zw1") { openecraft_eplan::import::read(&data, "") } else { openecraft_see::read(&data, "") }.unwrap();
+    let solution = if solution.to_lowercase().ends_with(".zw1") { openecraft_eplan::import::read(&data, "") } else if solution.to_lowercase().ends_with(".qet") { openecraft_qet::read(&data, "") } else { openecraft_see::read(&data, "") }.unwrap();
     let r = compare(&solution, &got).unwrap();
     println!("PDF = {:.4} x solution + ({:.2}, {:.2}) mm", r.fit.scale, r.fit.offset.0, r.fit.offset.1);
     println!("{:<24}{:>8}{:>8}{:>8}{:>9}", "Connections", "all", "right", "missing", "wrong");
