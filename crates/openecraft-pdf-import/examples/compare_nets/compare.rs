@@ -25,6 +25,8 @@ const ON_LINES: f64 = 0.8;
 /// Shortest line the scale is taken from, and the finest steps of scale and offset.
 const LONG: f64 = 8.0;
 const SCALE_STEP: f64 = 0.002;
+/// How far the exact scale may be from the one it was found with, as a part of it.
+const SCALE_OFF: f64 = 0.05;
 const TRIED: usize = 40;
 /// Offsets tried for each scale and direction.
 const OFFSETS: usize = 3;
@@ -394,7 +396,8 @@ fn fit_scale(pairs: &[(Upright, Upright)], scale: f64, whole: impl Fn(&Fit) -> f
         let on: Vec<(Point, Point)> = pairs.iter().flat_map(|(p, q)| ends(p).into_iter().zip(ends(q))).filter(|(a, b)| dist(out.at(*a), *b) <= 1.0).collect();
         out = through(&on, out.scale)?;
     }
-    Some(out)
+    // One that shrinks away from its scale lays everything on one place.
+    ((out.scale - scale).abs() <= SCALE_STEP.max(SCALE_OFF * scale)).then_some(out)
 }
 
 /// The fit with the least squares over places of both.
