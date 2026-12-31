@@ -68,6 +68,8 @@ const END_BAR: f64 = 1.5;
 /// The slant of a joint of conductors on each axis, and how close its lines stand in the order of the paths.
 const NODE: std::ops::RangeInclusive<f64> = 0.9..=2.05;
 const NODE_ORDER: usize = 4;
+/// How far a conductor goes on from the end of a line of a joint at least.
+const LEAST_ON: f64 = 0.5;
 /// Two bars across from each other, a contact or a capacitor: how long they are, and the least gap between them.
 const PLATE: std::ops::RangeInclusive<f64> = 2.0..=5.002;
 const PLATE_GAP: f64 = 0.8;
@@ -1118,13 +1120,43 @@ impl Sheet<'_> {
         [own].into_iter().chain(rest.into_iter().map(|i| vec![i])).collect()
     }
 
+    /// Three short lines from one point, each with a conductor that goes on from it, and maybe a dot: some programs draw the
+    /// joint of three conductors as a sign of its own between their ends. More ways than three could be a crossing.
+    fn is_joint(&self, ids: &[usize]) -> bool {
+        let (dots, lines): (Vec<usize>, Vec<usize>) = ids.iter().copied().partition(|i| self.page.paths[*i].fill.is_some());
+        let Some(lines) = lines.iter().map(|i| only_line(&self.page.paths[*i]).filter(|_| could_be_wire(&self.page.paths[*i], self.widths))).collect::<Option<Vec<Stretch>>>() else { return false };
+        let Some(corner) = lines.iter().flat_map(|l| [l.0, l.1]).find(|p| lines.iter().all(|l| from_line(*p, l.0, l.1) <= SKEW)) else { return false };
+        let on_corner = |i: &usize| self.frames[*i].is_some_and(|r| size(r) <= 2.0 * NODE.end() && dist([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], corner) <= SKEW);
+        if dots.len() > 1 || !dots.iter().all(on_corner) {
+            return false;
+        }
+        // The way from the corner to the end of a line, by its axis and side, and the farthest end each way.
+        let mut arms: BTreeMap<(usize, bool), Point> = BTreeMap::new();
+        for end in lines.iter().flat_map(|l| [l.0, l.1]).filter(|p| dist(*p, corner) > SKEW) {
+            let k = usize::from((end[0] - corner[0]).abs() <= SKEW);
+            let tip = arms.entry((k, end[k] > corner[k])).or_insert(end);
+            if dist(*tip, corner) < dist(end, corner) {
+                *tip = end;
+            }
+        }
+        // A conductor goes straight on from the end.
+        let leads = |(&(k, up), tip): (&(usize, bool), &Point)| {
+            let mut far = *tip;
+            far[k] += if up { LEAST_ON } else { -LEAST_ON };
+            let on = |(a, b): Stretch| from_line(*tip, a, b) <= TOUCH && from_line(far, a, b) <= TOUCH;
+            let near = |r: Rect| (0..2).all(|k| r[k] - TOUCH <= tip[k] && tip[k] <= r[k + 2] + TOUCH);
+            dist(*tip, corner) <= NODE.end() + SKEW && self.paths.iter().any(|(i, p)| self.frames[*i].is_some_and(near) && !ids.contains(i) && could_be_wire(p, self.widths) && all_stretches(p).into_iter().any(on))
+        };
+        arms.len() == 3 && arms.iter().all(leads)
+    }
+
     /// The symbols among the bundles, and dashed lines, which stay graphics.
     fn symbols(&self) -> (Vec<Symbol>, HashSet<usize>) {
         let (mut out, mut dashes, mut boxes) = (Vec::new(), HashSet::new(), Vec::new());
         let ends = Ends::of(&self.paths);
         for g in self.bundles() {
             let path = |i: &usize| &self.page.paths[*i];
-            if g.len() == 1 && is_run(path(&g[0]), self.widths) {
+            if g.len() == 1 && is_run(path(&g[0]), self.widths) || g.len() >= 3 && self.is_joint(&g) {
                 continue;
             }
             let plain: Vec<usize> = g.iter().copied().filter(|i| could_be_wire(path(i), self.widths)).collect();

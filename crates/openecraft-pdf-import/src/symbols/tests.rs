@@ -488,6 +488,33 @@ fn the_point_of_an_arrow_is_no_contact() {
 }
 
 #[test]
+fn a_joint_drawn_as_three_short_lines_is_no_symbol() {
+    let sheet = |tips: &[Point], led: usize, dot: bool| {
+        let corner = [50.0, 30.0];
+        let mut paths: Vec<Path> = tips.iter().enumerate().map(|(k, t)| line(200 + k, corner, *t)).collect();
+        // Conductors from the ends of the short lines away from the corner.
+        paths.extend(tips.iter().take(led).enumerate().map(|(k, t)| line(30 * k, *t, [0, 1].map(|i| t[i] + (t[i] - corner[i]) * 14.0))));
+        if dot {
+            paths.push(Path { fill: Some([0; 3]), ..line(199, corner, corner) });
+        }
+        paths.extend((0..4).map(|k| line(400 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(600, [100.0, 5.0], [130.0, 5.0]));
+        recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() })
+    };
+    let symbol = |d: &Drawing| d.groups.iter().any(|g| g.paths.contains(&0));
+    let tips = [[48.6, 30.0], [51.4, 30.0], [50.0, 31.4], [50.0, 28.6]];
+    for dot in [false, true] {
+        let d = sheet(&tips[..3], 3, dot);
+        assert!(!symbol(&d));
+        let net = |p: Point| d.wiring.wires.iter().position(|w| from_line(p, w.a, w.b) <= TOUCH).map(|k| d.wiring.net_of[k]);
+        let nets = [[40.0, 30.0], [60.0, 30.0], [50.0, 45.0]].map(net);
+        assert!(nets[0].is_some() && nets.iter().all(|n| *n == nets[0]), "{nets:?}");
+    }
+    // Nothing leads on from one of them, or from any, as from a letter; four ways may be a crossing.
+    assert!(symbol(&sheet(&tips[..3], 2, false)) && symbol(&sheet(&tips[..3], 0, false)) && symbol(&sheet(&tips, 4, false)));
+}
+
+#[test]
 fn a_terminal_with_a_conductor_over_its_line_is_connected() {
     let circle = Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r: 1.0 }], ..line(200, [0.0; 2], [0.0; 2]) };
     let mut paths = vec![circle, line(201, [30.0, 29.0], [30.0, 28.0]), line(202, [30.0, 31.0], [30.0, 32.0])];
