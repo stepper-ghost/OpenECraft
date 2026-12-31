@@ -29,7 +29,7 @@ const DASH_EQUAL: f64 = 0.3;
 const DASH_SPREAD: f64 = 0.4;
 /// Lines of dashes and dots: the longest dot, the dashes, and how far beside such a line the name of a conductor stands.
 const DOT_LONG: f64 = 1.5;
-const DOTTED: std::ops::RangeInclusive<f64> = 1.5..=15.0;
+const DOT_DASH: std::ops::RangeInclusive<f64> = 1.5..=15.0;
 const EARTH_NAME: f64 = 3.0;
 /// The gaps between dashes: how much they differ, and their least part of a dash.
 const GAP_EQUAL: f64 = 0.3;
@@ -593,7 +593,7 @@ fn has_dots(part: &[Piece]) -> bool {
     let runs: Vec<usize> = lengths.split(|l| !is_dot(*l)).map(<[f64]>::len).collect();
     let [first, between @ .., end] = &runs[..] else { return false };
     let Some(dots) = between.first() else { return false };
-    dot <= DOT_LONG && DOTTED.contains(&dash) && gap > TOUCH && lengths.iter().filter(|l| is_dot(**l)).count() >= 2 && lengths.iter().enumerate().all(fits) && gaps.iter().enumerate().all(even) && (1..=2).contains(dots) && between.iter().all(|n| n == dots) && first.max(end) <= dots
+    dot <= DOT_LONG && DOT_DASH.contains(&dash) && gap > TOUCH && lengths.iter().filter(|l| is_dot(**l)).count() >= 2 && lengths.iter().enumerate().all(fits) && gaps.iter().enumerate().all(even) && (1..=2).contains(dots) && between.iter().all(|n| n == dots) && first.max(end) <= dots
 }
 
 /// The part of a row of pieces that is a dashed line for sure: short pieces as long as each other with equal gaps.
