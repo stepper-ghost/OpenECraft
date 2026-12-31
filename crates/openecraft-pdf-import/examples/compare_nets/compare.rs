@@ -25,7 +25,7 @@ const ON_LINES: f64 = 0.8;
 /// Shortest line the scale is taken from, and the finest steps of scale and offset.
 const LONG: f64 = 8.0;
 const SCALE_STEP: f64 = 0.002;
-/// How far the exact scale may be from the one it was found with, as a part of it.
+/// How far the scale of a fit a step beside may be from that of the first one, as a part of it.
 const SCALE_OFF: f64 = 0.05;
 const TRIED: usize = 40;
 /// Offsets tried for each scale and direction.
@@ -403,8 +403,8 @@ fn fit_scale(pairs: &[(Upright, Upright)], scale: f64, whole: impl Fn(&Fit) -> f
         let on: Vec<(Point, Point)> = pairs.iter().flat_map(|(p, q)| ends(p).into_iter().zip(ends(q))).filter(|(a, b)| dist(out.at(*a), *b) <= 1.0).collect();
         out = through(&on, out.scale)?;
     }
-    // One that shrinks away from its scale lays everything on one place.
-    ((out.scale - scale).abs() <= SCALE_STEP.max(SCALE_OFF * scale)).then_some(out)
+    // One that shrinks lays everything on one place. The exact scale may be far from the first one on a grid.
+    (SCALES.0..=SCALES.1).contains(&out.scale).then_some(out)
 }
 
 /// The fit with the least squares over places of both.
@@ -905,7 +905,16 @@ fn in_order(solution: &Source, got: &Source) -> Option<Ordered> {
         let points = wired_places(solution);
         let ends: Vec<Places> = theirs.iter().map(|l| Places::of(l)).collect();
         let sure: Vec<(&[Point], &Places)> = of.iter().zip(&points).filter_map(|(o, p)| o.filter(|o| o.0 >= ON_LINES).map(|o| (&p[..], &ends[o.1]))).collect();
-        fit = stepped(fit, &sure);
+        let there = stepped(fit, &sure);
+        if there != fit {
+            // The pages were told apart in the wrong place.
+            let on_sheet = |of: &[Option<(f64, usize)>]| of.iter().enumerate().filter(|(i, o)| o.is_some_and(|o| on_lines(there, &ours[*i], &theirs[o.1]) >= ON_LINES)).count();
+            let again = matching(there, &ours, &theirs);
+            if on_sheet(&again) > on_sheet(&of) {
+                of = again;
+            }
+            fit = there;
+        }
         fits.fill(fit);
         // How much of a page of the solution is there by its connection points alone, when it has enough of them.
         let shown = |fit: Fit, i: usize, j: usize| if points[i].len() < SHOWING { 0.0 } else { ends[j].met(fit, &points[i]) as f64 / points[i].len() as f64 };
