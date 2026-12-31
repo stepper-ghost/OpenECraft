@@ -320,6 +320,7 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
     crate::layers::settle(&mut doc.pages);
     for page in &mut doc.pages {
         crate::hidden::uncover(page);
+        crate::hidden::drop_repeats(page);
         crate::symbols::join_fills(page);
         crate::strokes::tidy(page);
         crate::symbols::join_nodes(page);

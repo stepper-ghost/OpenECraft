@@ -1,14 +1,35 @@
 //! What a filled box covers is not there on paper: a conductor that runs on below the body of a device does not connect
-//! its two sides.
+//! its two sides. Nor are the invisible texts some CAD programs write for searching.
 
 use crate::page::{Page, Path, Rect, Segment};
 use crate::wires::SKEW;
+use std::collections::HashSet;
 
 /// The least side of a box that covers lines, and how light its fill is at least: a dot or a bar joins what it covers.
 const SIDE: f64 = 2.0;
 pub const LIGHT: u8 = 242;
 /// How far inside a line runs at least.
 const INSIDE: f64 = 0.2;
+
+/// How many letters a program puts before the tag in a text for searching, and how many such texts a page has at least.
+const KIND_LETTERS: usize = 2;
+const FOR_SEARCHING: usize = 3;
+
+/// Takes the invisible texts away that only repeat a visible tag with letters before it, as `COR14` for the part and
+/// `PIR1401` for its first connection at `R14`: they are no tags of their own. The text layer of a scan has no such ones.
+pub fn drop_repeats(page: &mut Page) {
+    let tag = |s: &str| s.len() >= 2 && s.starts_with(|c: char| c.is_ascii_uppercase()) && s.contains(|c: char| c.is_ascii_digit());
+    let seen: HashSet<String> = page.texts.iter().filter(|t| !t.hidden).map(|t| t.text.trim()).filter(|s| tag(s)).map(str::to_string).collect();
+    let repeats = |s: &str| {
+        let s = s.trim();
+        s.is_ascii() && s.len() > KIND_LETTERS && s[..KIND_LETTERS].bytes().all(|b| b.is_ascii_uppercase()) && (KIND_LETTERS + 1..=s.len()).any(|n| seen.contains(&s[KIND_LETTERS..n]))
+    };
+    let drop: Vec<bool> = page.texts.iter().map(|t| t.hidden && repeats(&t.text)).collect();
+    if drop.iter().filter(|d| **d).count() >= FOR_SEARCHING {
+        let mut drop = drop.into_iter();
+        page.texts.retain(|_| !drop.next().unwrap_or(false));
+    }
+}
 
 /// A box with an outline and a light fill, and its place in the drawing order.
 fn cover(p: &Path) -> Option<(Rect, usize)> {

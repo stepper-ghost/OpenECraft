@@ -1,5 +1,5 @@
 use super::*;
-use crate::page::{Point, Stroke};
+use crate::page::{Point, Stroke, Text};
 
 fn drawn(z: usize, segments: Vec<Segment>, fill: Option<[u8; 3]>) -> Path {
     Path { segments, fill, z, stroke: Some(Stroke { color: Default::default(), width: 0.25, dash: Vec::new() }), ..Path::default() }
@@ -36,4 +36,23 @@ fn the_ways_of_a_bent_conductor_stay_in_order() {
     let mut page = Page { paths: vec![drawn(1, bent, None), drawn(2, vec![Segment::Rect([5.0, 20.0], [15.0, 26.0])], Some([255; 3]))], ..Page::default() };
     uncover(&mut page);
     assert_eq!(page.paths[0].segments, [Segment::Line([30.0, 23.0], [15.0, 23.0]), Segment::Line([10.0, 26.0], [10.0, 40.0])]);
+}
+
+/// The texts that are left of visible ones and invisible ones.
+fn texts_left(visible: &[&str], hidden: &[&str]) -> Vec<String> {
+    let text = |s: &&str, hidden: bool| Text { text: s.to_string(), hidden, ..Text::default() };
+    let texts = visible.iter().map(|s| text(s, false)).chain(hidden.iter().map(|s| text(s, true))).collect();
+    let mut page = Page { texts, ..Page::default() };
+    drop_repeats(&mut page);
+    page.texts.into_iter().map(|t| t.text).collect()
+}
+
+#[test]
+fn invisible_texts_that_repeat_a_tag_are_no_tags() {
+    assert_eq!(texts_left(&["R14", "330"], &["COR14", "PIR1401", "PIR1402", "NLINT"]), ["R14", "330", "NLINT"]);
+    // Visible ones stay, and those of a scan, which repeat nothing that can be seen.
+    assert_eq!(texts_left(&["R14", "COR14", "PIR1401", "PIR1402"], &[]).len(), 4);
+    assert_eq!(texts_left(&[], &["R14", "COR14", "PIR1401", "PIR1402"]).len(), 4);
+    // A single one may be a tag that cannot be seen.
+    assert_eq!(texts_left(&["K1"], &["XBK1"]), ["K1", "XBK1"]);
 }
