@@ -1,12 +1,15 @@
 //! The questions of an import for the connected model, beside the window: the pictures of their places are drawn, a
 //! few questions go with each request (`openecraft_assistant::questions`) and the suggestions read from the answers
-//! wait for the editor, which notes them with their questions. Nothing here changes a project.
+//! wait until [`Analyst::note`] adds them to their questions. Nothing else here changes a project.
 
 use super::{name_server, request};
+use crate::app::edit_copy_as;
+use crate::session::Session;
 use openecraft_assistant::provider::{HttpRequest, Provider};
 use openecraft_assistant::questions::{self, Answer, Asked, BATCH, SCALE};
 use openecraft_client::ehttp;
 use openecraft_core::analysis::Analysis;
+use openecraft_core::engine::Origin;
 use openecraft_core::model::Project;
 use openecraft_core::review::{Question, Suggestion};
 use openecraft_formats::page_image;
@@ -263,14 +266,44 @@ impl Analyst {
         self.outcome = Some(Outcome { asked, noted: 0, error });
     }
 
-    /// The suggestions read since the last call, for the editor to note with their questions.
+    /// The suggestions of the project `project` that are read and not noted with their questions yet.
+    pub fn waiting(&self, project: u32) -> usize {
+        if self.project == Some(project) { self.found.len() } else { 0 }
+    }
+
+    /// Notes the suggestions read with their questions, as one step made by an agent. They wait while an edit goes on
+    /// (`busy`, or one still open), which the step would cut in two, and while there are steps to redo, which it would
+    /// drop, unless the user wants them `now`. A refusal ends the analysis, as the next ones would be refused too.
+    pub fn note(&mut self, session: &mut Session, busy: bool, now: bool) -> Result<(), String> {
+        if !now && (busy || session.has_open_ops() || session.history.can_redo()) {
+            return Ok(());
+        }
+        let found: Vec<Noted> = self.take_found().into_iter().filter(|n| n.fits(&session.prj)).collect();
+        if found.is_empty() {
+            return Ok(());
+        }
+        let noted = edit_copy_as(session, Origin::Mcp, "answer_question", |prj| {
+            found.iter().try_for_each(|n| openecraft_core::questions::suggest(prj, n.id, n.suggestion.clone()))
+        });
+        match &noted {
+            Ok(()) => self.noted += found.len(),
+            Err(_) => {
+                self.stop();
+                self.outcome = None;
+            }
+        }
+        noted
+    }
+
+    /// The suggestions read since the last call.
     pub fn take_found(&mut self) -> Vec<Noted> {
         std::mem::take(&mut self.found)
     }
 
-    /// How the analysis ended, once: with the suggestions noted ([`Analyst::noted`]).
+    /// How the analysis ended, once: with the suggestions noted ([`Analyst::noted`]), so a good end is told when none
+    /// waits any more.
     pub fn take_outcome(&mut self) -> Option<Outcome> {
-        let outcome = self.outcome.take()?;
+        let outcome = self.outcome.take_if(|o| o.error.is_some() || self.found.is_empty())?;
         Some(Outcome { noted: self.noted, ..outcome })
     }
 }

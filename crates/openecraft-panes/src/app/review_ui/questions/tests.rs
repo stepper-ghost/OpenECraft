@@ -177,3 +177,22 @@ fn accepting_all_suggestions_stops_at_the_first_one_that_is_refused() {
     assert_eq!((out.errors.len(), st.selected), (1, Some(Hit::Comment(symbol))));
     assert_eq!(questions::open(&session.prj).count(), 3);
 }
+
+#[test]
+fn suggestions_that_wait_for_the_steps_to_redo_can_be_asked_for() {
+    let (mut session, ..) = asked();
+    let (ctx, mut editor) = (egui::Context::default(), Editor::default());
+    let mut st = ReviewUi { suggestions_waiting: 2, ..Default::default() };
+    let frame = super::super::super::testkit::frame;
+    let shown = |texts: Vec<(String, egui::Rect)>| texts.iter().any(|(text, _)| text == "Add the suggestions now");
+    // They are noted at the end of the edit: nothing to ask.
+    assert!(!shown(frame(&ctx, Vec::new(), &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui)).1));
+    edit_copy(&mut session, "rename_project", |prj| {
+        prj.info.name = "Renamed".into();
+        Ok(())
+    })
+    .unwrap();
+    session.undo();
+    let out = click(&ctx, "Add the suggestions now", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert!(out.note_suggestions && session.history.can_redo());
+}

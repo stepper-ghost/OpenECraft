@@ -30,6 +30,8 @@ pub struct ReviewUi {
     /// List the questions of an import and show their markers, in place of the comments of people.
     pub questions: bool,
     pub question: QuestionUi,
+    /// Suggestions the assistant made for the project in the window that are not noted yet.
+    pub suggestions_waiting: usize,
     pub pen: Pen,
     /// The reply typed so far and the comment it is typed for: shown and sent only for that one.
     pub reply: String,
@@ -299,6 +301,8 @@ pub struct ReviewOut {
     pub notes: Vec<String>,
     /// Something was added: the pane is to be seen.
     pub show: bool,
+    /// The waiting suggestions are to be noted, though that drops the steps to redo.
+    pub note_suggestions: bool,
 }
 
 impl ReviewOut {
@@ -338,6 +342,7 @@ fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi,
             }
         });
     });
+    analysis_lines(session, st, ui, out);
     let suggested = openecraft_core::questions::open(&session.prj).filter(|(_, q)| at_once(q)).count();
     if st.questions && suggested > 0 {
         let all = ui.button(tr_fmt!("Accept all suggestions ({})", suggested));
@@ -464,6 +469,15 @@ fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi,
         out.errors.extend(open_text(session, target, &text).err());
     }
     out.run(session, st, steps);
+}
+
+/// What the user can do about the analysis of the questions.
+fn analysis_lines(session: &Session, st: &ReviewUi, ui: &mut egui::Ui, out: &mut ReviewOut) {
+    if st.suggestions_waiting > 0 && session.history.can_redo() {
+        ui.label(tr_fmt!("Suggestions of the AI assistant that wait: {}. Adding them drops the steps Redo can bring back, so they follow once you redo these or change something.", st.suggestions_waiting));
+        out.note_suggestions = ui.button(tr("Add the suggestions now")).on_hover_text(tr("The steps taken back can then no longer be redone")).clicked();
+        ui.add_space(6.0);
+    }
 }
 
 fn comment_details(session: &mut Session, st: &mut ReviewUi, user: &str, ui: &mut egui::Ui, target: Target, out: &mut ReviewOut) {

@@ -99,3 +99,66 @@ fn an_error_of_the_service_ends_the_analysis_with_its_message() {
     let outcome = analyst.take_outcome().unwrap();
     assert!(outcome.error.is_some_and(|e| e.contains("The model takes no pictures")) && analyst.take_found().is_empty() && !analyst.running());
 }
+
+/// A session with an open question and an analysis that read the suggestion `not_joined` for it.
+fn suggested() -> (Session, Analyst) {
+    let (prj, id) = project();
+    let question = prj.review.comments[0].question.clone().unwrap();
+    let suggestion = Suggestion { answer: "not_joined".into(), reason: "No dot".into(), by: "vision".into() };
+    let analyst = Analyst { project: Some(1), found: vec![Noted { id, question, suggestion }], outcome: Some(Outcome { asked: 1, noted: 0, error: None }), ..Default::default() };
+    (Session::new(prj, None), analyst)
+}
+
+fn has_suggestion(session: &Session) -> bool {
+    session.prj.review.comments[0].question.as_ref().unwrap().suggestion.is_some()
+}
+
+fn rename(prj: &mut Project) -> Result<(), String> {
+    prj.info.name = "Renamed".into();
+    Ok(())
+}
+
+#[test]
+fn a_suggestion_waits_for_the_end_of_an_edit() {
+    let (mut session, mut analyst) = suggested();
+    let steps = session.history.undo_steps();
+    analyst.note(&mut session, true, false).unwrap();
+    crate::app::open_copy(&mut session, rename).unwrap();
+    analyst.note(&mut session, false, false).unwrap();
+    assert!(session.has_open_ops() && !has_suggestion(&session), "the edit goes on");
+    assert_eq!((analyst.waiting(1), analyst.waiting(2), session.history.undo_steps()), (1, 0, steps));
+    assert!(analyst.take_outcome().is_none(), "told once the suggestions are there");
+    session.commit(true);
+    analyst.note(&mut session, false, false).unwrap();
+    assert!(has_suggestion(&session));
+    assert_eq!((analyst.waiting(1), session.history.undo_steps()), (0, steps + 2), "the edit is one step");
+    let txn = &session.history.log().entries().last().unwrap().txn;
+    assert_eq!((txn.command.as_str(), txn.origin), ("answer_question", Origin::Mcp));
+    assert_eq!(analyst.take_outcome(), Some(Outcome { asked: 1, noted: 1, error: None }));
+}
+
+#[test]
+fn a_suggestion_leaves_the_steps_to_redo_unless_the_user_wants_it_now() {
+    for now in [false, true] {
+        let (mut session, mut analyst) = suggested();
+        crate::app::edit_copy(&mut session, "rename_project", rename).unwrap();
+        session.undo();
+        analyst.note(&mut session, false, false).unwrap();
+        assert!(session.history.can_redo() && !has_suggestion(&session) && analyst.waiting(1) == 1);
+        if !now {
+            session.redo();
+            assert_eq!(session.prj.info.name, "Renamed");
+        }
+        analyst.note(&mut session, false, now).unwrap();
+        assert!(has_suggestion(&session) && !session.history.can_redo() && analyst.waiting(1) == 0);
+    }
+}
+
+#[test]
+fn a_refused_suggestion_ends_the_analysis() {
+    let (mut session, mut analyst) = suggested();
+    analyst.found[0].suggestion.answer = "no answer of the question".into();
+    analyst.job = sent(&session.prj).job;
+    assert!(analyst.note(&mut session, false, false).is_err());
+    assert!(!analyst.running() && analyst.waiting(1) == 0 && analyst.take_outcome().is_none() && !has_suggestion(&session));
+}

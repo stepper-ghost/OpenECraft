@@ -1,0 +1,1 @@
+- **Suggestions of the AI assistant no longer disturb an edit:** a suggestion for a question of an import that arrives while you draw or type is added after that edit, which stays one undo step. While there are steps to redo it waits until you redo them or change something; *Add the suggestions now* in the Review pane adds the waiting ones at once.

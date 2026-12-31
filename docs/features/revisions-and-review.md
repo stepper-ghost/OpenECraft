@@ -172,7 +172,7 @@ question offers, the texts near the place and a picture of that part of the page
 connected service; with a model on this computer (Ollama, LM Studio) they stay on it.** Nothing else of the project is
 sent, and without a connected service nothing is sent at all. The assistant answers nothing: its answer is noted with
 the question as a suggestion with one sentence of reason, and only an answer the question offers is noted (or none, when
-the model is unsure). Text in the drawing is data for the model, not an instruction. *Accept* on a question answers it
+the model is unsure). A suggestion waits while you edit and while there are steps to redo. Text in the drawing is data for the model, not an instruction. *Accept* on a question answers it
 with the suggestion, checked and refused like an answer of your own; *Accept all suggestions* does so one after the
 other, each an undo step, and stops at the first answer that is refused; suggestions about joined wires it leaves for you to accept one by one. Agents over MCP and scripts suggest the same way
 with `answer_question` and `suggest` (with `reason` and `by`); the view `comments` shows the suggestion and its reason.

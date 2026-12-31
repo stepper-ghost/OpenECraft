@@ -277,6 +277,7 @@ Add the facing cutout in {}	Lisää vastakkainen aukko kohteeseen {}
 Add the missing ones	Lisää puuttuvat
 Add the project {}	Lisää projekti {}
 Add the remote	Lisää etävarasto
+Add the suggestions now	Lisää ehdotukset nyt
 Add to device	Lisää laitteeseen
 Add to project	Lisää projektiin
 Add to the device's parts	Lisää laitteen osiin
@@ -4399,6 +4400,7 @@ Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property ar
 Suggested texts	Ehdotetut tekstit
 Suggestion: {}	Ehdotus: {}
 Suggestions ({})	Ehdotukset ({})
+Suggestions of the AI assistant that wait: {}. Adding them drops the steps Redo can bring back, so they follow once you redo these or change something.	Odottavia tekoälyavustajan ehdotuksia: {}. Niiden lisääminen hylkää vaiheet, jotka Tee uudelleen voi palauttaa, joten ne tulevat, kun teet nämä uudelleen tai muutat jotakin.
 Sum of the prices	Hintojen summa
 Sums the column in a row below the last row of the report	Laskee sarakkeen summan raportin viimeisen rivin alle
 Sun	Aurinko
@@ -5015,6 +5017,7 @@ The state of the save shows in the status bar and in the Project server pane: sa
 The states of the devices and the values at the probes over the time of the simulation	Laitteiden tilat ja mittauspisteiden arvot simulaation ajan kuluessa
 The status bar counts the coordinates in steps of the grid instead of mm	Tilarivi laskee koordinaatit ruudukon askelina millimetrien sijaan
 The step of the arrow keys that move the selection or the keyboard cursor: the grid size or a step of its own	Valintaa tai näppäimistökohdistinta siirtävien nuolinäppäinten askel: ruudukon koko tai oma askel
+The steps taken back can then no longer be redone	Kumottuja vaiheita ei voi sen jälkeen tehdä uudelleen
 The sun does not rise or set on this day	Aurinko ei nouse eikä laske tänä päivänä
 The sun is below the horizon	Aurinko on horisontin alapuolella
 The sun is seen from a seat	Aurinko näkyy istuimelta

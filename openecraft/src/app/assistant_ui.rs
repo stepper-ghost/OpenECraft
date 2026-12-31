@@ -292,15 +292,13 @@ impl App {
         }
         let analysis = self.session.analysis_current().then_some(&self.session.analysis);
         self.assistant.questions.poll(ctx, &self.session.prj, analysis);
-        let found: Vec<_> = self.assistant.questions.take_found().into_iter().filter(|n| n.fits(&self.session.prj)).collect();
-        if !found.is_empty() {
-            let noted = super::edit_copy(&mut self.session, "answer_question", |prj| {
-                found.iter().try_for_each(|n| openecraft_core::questions::suggest(prj, n.id, n.suggestion.clone()))
-            });
-            match noted {
-                Ok(()) => self.assistant.questions.noted += found.len(),
-                Err(e) => self.notify_error(ctx, e),
-            }
+        let busy = self.input_busy(ctx);
+        if let Err(e) = self.assistant.questions.note(&mut self.session, busy, false) {
+            self.notify_error(ctx, e);
+        }
+        // The edit that ended is committed after this step of the frame.
+        if self.assistant.questions.waiting(self.current) > 0 && !busy && self.session.has_open_ops() {
+            ctx.request_repaint();
         }
         if let Some(done) = self.assistant.questions.take_outcome() {
             match done.error {
