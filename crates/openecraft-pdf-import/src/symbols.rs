@@ -1158,9 +1158,26 @@ impl Sheet<'_> {
         if ids.iter().any(|i| *i != circle && !(could_be_wire(&self.page.paths[*i], self.widths) && only_line(&self.page.paths[*i]).is_some())) {
             return vec![ids];
         }
+        if terminal_circle(&self.page.paths[circle]).is_some_and(|c| self.goes_around(&ids, c)) {
+            return vec![ids];
+        }
         let edge = all_stretches(&self.page.paths[circle]);
         let (own, rest): (Vec<usize>, Vec<usize>) = ids.into_iter().partition(|i| *i == circle || touching(&edge, &all_stretches(&self.page.paths[*i]), PATHS_TOUCH));
         [own].into_iter().chain(rest.into_iter().map(|i| vec![i])).collect()
+    }
+
+    /// Lines past a point above, below, at the left and at the right of it: the body of a device with a circle in it.
+    fn goes_around(&self, ids: &[usize], c: Point) -> bool {
+        let lines: Vec<Stretch> = ids.iter().filter_map(|i| only_line(&self.page.paths[*i])).collect();
+        (0..2).all(|k| {
+            let past = |side: f64| {
+                lines.iter().any(|(a, b)| {
+                    let along = a[k].min(b[k]) < c[k] && c[k] < a[k].max(b[k]);
+                    along && (a[1 - k] - b[1 - k]).abs() <= SKEW && (a[1 - k] - c[1 - k]) * side > SKEW
+                })
+            };
+            past(1.0) && past(-1.0)
+        })
     }
 
     /// Three short lines from one point, each with a conductor that goes on from it, and maybe a dot: some programs draw the

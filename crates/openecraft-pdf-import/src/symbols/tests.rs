@@ -854,3 +854,33 @@ fn only_a_whole_body_with_one_line_through_it_is_a_fuse() {
     // A box alone is an outline as before, a conductor with corners is none.
     assert!(!is_outline(&in_one_stroke(&[[30.0, 33.5], [30.0, 26.0], [40.0, 26.0]]).paths[0]));
 }
+
+#[test]
+fn a_small_circle_in_a_box_of_single_lines_does_not_make_the_box_conductors() {
+    // A coil with a knob near its right side, one conductor from above and one from below, and others for the width.
+    let boxed = [([30.0, 30.0], [35.0, 30.0]), ([35.0, 30.0], [35.0, 32.0]), ([35.0, 32.0], [30.0, 32.0]), ([30.0, 32.0], [30.0, 30.0])];
+    let mut paths: Vec<Path> = boxed.iter().enumerate().map(|(k, l)| line(k, l.0, l.1)).collect();
+    paths.push(Path { segments: vec![Segment::Circle { c: [34.2, 31.0], r: 0.6 }], ..line(4, [0.0; 2], [0.0; 2]) });
+    paths.extend([line(100, [31.5, 5.0], [31.5, 30.0]), line(150, [31.5, 32.0], [31.5, 60.0])]);
+    paths.extend((0..4).map(|k| line(200 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(320, [60.0, 5.0], [90.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let net = |path: usize| d.wiring.wires.iter().position(|w| w.paths.contains(&path)).map(|k| d.wiring.net_of[k]).unwrap();
+    assert_ne!(net(5), net(6));
+    assert!(d.wiring.wires.iter().all(|w| w.graphic || w.paths.iter().all(|i| *i > 4)));
+}
+
+#[test]
+fn only_lines_past_all_sides_of_a_circle_go_around_it() {
+    let around = |lines: &[Stretch]| {
+        let page = Page { paths: lines.iter().enumerate().map(|(k, l)| line(k, l.0, l.1)).collect(), ..Page::default() };
+        let widths = BTreeSet::new();
+        let sheet = Sheet { page: &page, frames: page.paths.iter().map(Path::bounds).collect(), paths: page.paths.iter().enumerate().collect(), widths: &widths };
+        sheet.goes_around(&(0..lines.len()).collect::<Vec<_>>(), [10.0, 10.0])
+    };
+    let sides = [([5.0, 8.0], [15.0, 8.0]), ([5.0, 12.0], [15.0, 12.0]), ([5.0, 8.0], [5.0, 12.0]), ([15.0, 8.0], [15.0, 12.0])];
+    assert!(around(&sides));
+    assert!(!around(&sides[..3]));
+    // The four legs of a terminal lead to it.
+    assert!(!around(&[([5.0, 10.0], [9.0, 10.0]), ([11.0, 10.0], [15.0, 10.0]), ([10.0, 5.0], [10.0, 9.0]), ([10.0, 11.0], [10.0, 15.0])]));
+}
