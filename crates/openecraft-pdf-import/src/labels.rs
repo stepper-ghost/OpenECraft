@@ -22,6 +22,12 @@ const AXIS_DISTANCE: f64 = 5.0;
 /// middle is off the line of the conductor.
 const BEYOND_END: std::ops::RangeInclusive<f64> = -0.2..=2.5;
 const OFF_LINE: f64 = 0.35;
+/// A name that stands on a level conductor: how far from its end, and how far its baseline is above it, in sizes of the
+/// text. The reference beyond the arrow: how far from the end it begins, and how far its middle is off the conductor.
+const ON_CONDUCTOR: std::ops::RangeInclusive<f64> = -0.5..=4.0;
+const ABOVE: std::ops::RangeInclusive<f64> = 0.0..=0.35;
+const PAST_ARROW: std::ops::RangeInclusive<f64> = -0.3..=6.0;
+const OFF_MIDDLE: f64 = 0.15;
 /// Overlap allowed between a name and the reference beside it, in millimetres.
 const ROW_OVERLAP: f64 = 0.2;
 /// References above, below and under each other: their gap and overlap in sizes of the text.
@@ -266,9 +272,31 @@ fn stacks(texts: &[Text], mut all: Vec<(usize, Rect)>) -> Vec<Vec<(usize, Rect)>
     out
 }
 
+/// The name that stands on a level conductor at its end and the reference in line with it beyond the arrow. Under each
+/// other, such conductors have the name of the next one right below them.
+fn on_conductor(p: Point, texts: &[Text], dir: Point) -> Option<Label> {
+    let level = |t: &Text| (t.angle + 180.0).rem_euclid(360.0) - 180.0;
+    // From the end into the conductor: where a text begins and ends.
+    let span = |t: &Text| {
+        let r = t.bounds();
+        if dir[0] > 0.0 { (r[0] - p[0], r[2] - p[0]) } else { (p[0] - r[2], p[0] - r[0]) }
+    };
+    let all = || texts.iter().enumerate().filter(|(_, t)| t.size > 0.0 && level(t).abs() < 0.5);
+    let is_name = |s: &str| lettered(s) && short(s) && !s.contains('/') && !sheet_reference(s) && worded(s).is_none();
+    let name = single(all().filter(|(_, t)| ON_CONDUCTOR.contains(&span(t).0) && ABOVE.contains(&((p[1] - t.at[1]) / t.size)) && is_name(t.text.trim())))?;
+    let to = single(all().filter(|(_, t)| {
+        let r = t.bounds();
+        PAST_ARROW.contains(&-span(t).1) && ((r[1] + r[3]) / 2.0 - p[1]).abs() <= OFF_MIDDLE * t.size && sheet_reference(t.text.trim())
+    }))?;
+    Some(Label { target: to.1.text.trim().to_string(), more: Vec::new(), name: Some(name.1.text.trim().to_string()), ids: vec![name.0, to.0] })
+}
+
 /// What stands at the arrow at the end `p` of a conductor. The name on its axis counts before what is only near: the
 /// labels of conductors drawn side by side are as close to each other as to theirs.
 pub fn at_arrow(p: Point, lines: &[Line], texts: &[Text], tip: Point, dir: Point) -> Option<Label> {
+    if let Some(own) = on_conductor(p, texts, dir).filter(|_| dir[1].abs() < 0.01) {
+        return Some(own);
+    }
     let near = at_end(p, lines, tip);
     let along = if dir[1].abs() < 0.01 {
         0

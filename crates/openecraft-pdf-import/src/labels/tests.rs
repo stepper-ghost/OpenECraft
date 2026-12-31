@@ -130,3 +130,14 @@ fn a_reference_in_the_line_of_an_open_end_stands_for_an_arrow() {
     // Two of them: not clear which is meant.
     assert_eq!(read(&[("/1.8", 12.6, 51.25, 0.0), ("/1.9", 12.6, 51.3, 0.0)], [20.0, 50.0], right), None);
 }
+
+#[test]
+fn names_on_conductors_close_under_each_other_are_not_those_of_the_next_one() {
+    // The names stand on their conductors, the references in line with them beyond the arrows.
+    let right = [("L1", 45.5, 49.5, 2.5), ("L2", 45.5, 52.0, 2.5), ("L3", 45.5, 54.5, 2.5), ("2.1", 51.5, 50.75, 2.5), ("4.1", 51.5, 53.25, 2.5), ("4.2", 51.5, 55.75, 2.5)];
+    for (k, (name, to)) in [("L1", "2.1"), ("L2", "4.1"), ("L3", "4.2")].into_iter().enumerate() {
+        assert_eq!(arrow(&right, [50.0, 50.0 + 2.5 * k as f64], [-1.0, 0.0]), says(name, &[to]));
+    }
+    let left = [("L1", 50.5, 49.5, 2.5), ("L2", 50.5, 52.0, 2.5), ("1.8", 43.3, 50.75, 2.5), ("1.7", 43.3, 53.25, 2.5)];
+    assert_eq!([50.0, 52.5].map(|y| arrow(&left, [50.0, y], [1.0, 0.0])), [says("L1", &["1.8"]), says("L2", &["1.7"])]);
+}
