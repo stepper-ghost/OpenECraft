@@ -33,6 +33,8 @@ const DASH_SPREAD: f64 = 0.4;
 const DOT_LONG: f64 = 1.5;
 const DOT_DASH: std::ops::RangeInclusive<f64> = 1.5..=15.0;
 const EARTH_NAME: f64 = 3.0;
+/// The shortest dot of such a line: shorter than any other piece of a conductor.
+const DOT_SHORT: f64 = 0.3;
 /// The gaps between dashes: how much they differ, and their least part of a dash.
 const GAP_EQUAL: f64 = 0.3;
 const GAP_LEAST: f64 = 0.15;
@@ -264,6 +266,11 @@ pub fn is_dot(p: &Path) -> bool {
 
 /// The upright lines of all paths, and the dots.
 fn candidates(paths: &Paths) -> (Vec<Piece>, Vec<(Point, usize)>) {
+    candidates_from(paths, MIN_LENGTH - ROUNDING)
+}
+
+/// The same with single lines from this length on.
+fn candidates_from(paths: &Paths, single: f64) -> (Vec<Piece>, Vec<(Point, usize)>) {
     let ends = Ends::of(paths);
     let (mut pieces, mut dots) = (Vec::new(), Vec::new());
     for (id, p) in paths.iter().filter(|p| p.1.role != Role::Apart) {
@@ -280,7 +287,7 @@ fn candidates(paths: &Paths) -> (Vec<Piece>, Vec<(Point, usize)>) {
             continue;
         }
         for run in runs(&segments) {
-            let least = if run.len() == 2 && p.role != Role::Conductor { MIN_LENGTH - ROUNDING } else { TOUCH };
+            let least = if run.len() == 2 && p.role != Role::Conductor { single } else { TOUCH };
             for w in run.windows(2) {
                 let (a, b) = (w[0], w[1]);
                 let (dx, dy) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
@@ -596,7 +603,7 @@ fn dash_dots(chain: &[Piece], marks: &Marks) -> Option<std::ops::Range<usize>> {
     let named = |part: &[Piece]| marks.earth.iter().any(|(at, half)| crate::labels::from_line(*at, part[0].a(), part[part.len() - 1].b()) <= EARTH_NAME + half);
     let longest = |part: &[Piece]| part.iter().map(Piece::length).fold(0.0, f64::max);
     // A longer solid piece at an end is a line of its own.
-    let parts = (0..2).flat_map(|from| (0..2).map(move |to| from..chain.len().saturating_sub(to))).filter(|p| p.len() >= 4);
+    let parts = (0..2).flat_map(|from| (0..2).map(move |to| from..chain.len().saturating_sub(to))).filter(|p| p.len() >= DASHES);
     parts.filter(|p| chain[..p.start].iter().chain(&chain[p.end..]).all(|s| s.length() > longest(&chain[p.clone()]) + DASH_EQUAL)).find(|p| has_dots(&chain[p.clone()]) && named(&chain[p.clone()]))
 }
 
@@ -610,6 +617,10 @@ fn has_dots(part: &[Piece]) -> bool {
     let dot = lengths.iter().copied().fold(f64::MAX, f64::min);
     let last = lengths.len() - 1;
     let gaps: Vec<f64> = part.windows(2).map(|w| w[1].from - w[0].to).collect();
+    // A short section: two dashes that are not cut off and the dot in the middle between them.
+    if let ([a, between, b], [c, d]) = (&lengths[..], &gaps[..]) {
+        return *between <= DOT_LONG && *a >= 3.0 * between && DOT_DASH.contains(a) && (a - b).abs() <= DASH_EQUAL && c.min(*d) > TOUCH && (c - d).abs() <= GAP_EQUAL / 2.0;
+    }
     let (Some(dash), Some(gap)) = (median(lengths[1..last].iter().copied().filter(|l| *l >= 3.0 * dot).collect()), median(gaps.clone())) else { return false };
     let is_dot = |l: f64| l <= dot + TOUCH;
     let fits = |(k, l): (usize, &f64)| is_dot(*l) || if k == 0 || k == last { *l <= dash + DASH_EQUAL } else { (l - dash).abs() <= DASH_EQUAL };
@@ -643,6 +654,52 @@ fn sure_dashes(chain: &[Piece], least: usize) -> Option<std::ops::Range<usize>> 
     // The pattern may begin or end with a shorter gap.
     let equal = |(k, g): (usize, &f64)| (if k == 0 || k == gaps.len() - 1 { g - gap } else { (g - gap).abs() }) <= GAP_EQUAL.max(DASH_SPREAD * gap);
     (gap >= GAP_LEAST * length && gaps.iter().enumerate().all(equal)).then_some(part)
+}
+
+/// Protective conductors whose dots are too short to be pieces of conductors, as one piece each. All other lines stay as
+/// they are, and the dots that belong to none are left out.
+fn with_short_dots(lines: Vec<Piece>, short: Vec<Piece>, marks: &Marks) -> Vec<Piece> {
+    if short.is_empty() {
+        return lines;
+    }
+    let key = |p: &Piece| (p.level, p.row(), p.width);
+    let rows_with: HashSet<_> = short.iter().map(key).collect();
+    let mut rows: BTreeMap<_, Vec<(usize, Piece)>> = BTreeMap::new();
+    let first_short = lines.len();
+    for (k, p) in lines.iter().chain(&short).enumerate().filter(|(_, p)| rows_with.contains(&key(p))) {
+        rows.entry(key(p)).or_default().push((k, p.clone()));
+    }
+    let round = |p: Point| around(cell(p)).any(|c| marks.round.contains(&c));
+    // What stands for the first piece of each conductor, and the pieces that are in one.
+    let (mut whole, mut taken) = (HashMap::new(), HashSet::new());
+    for mut row in rows.into_values() {
+        row.sort_by(|a, b| a.1.from.total_cmp(&b.1.from));
+        let goes_on = |a: &(usize, Piece), b: &(usize, Piece)| {
+            let gap = b.1.from - a.1.to;
+            gap > 0.0 && gap <= DASH_GAP + ROUNDING && a.1.color == b.1.color && !round(a.1.b()) && !round(b.1.a())
+        };
+        for chain in row.chunk_by(goes_on).filter(|c| c.iter().any(|p| p.0 >= first_short)) {
+            let pieces: Vec<Piece> = chain.iter().map(|c| c.1.clone()).collect();
+            let Some(part) = dash_dots(&pieces, marks) else { continue };
+            // It stands where its first dash was.
+            if let Some(at) = chain[part.clone()].iter().map(|c| c.0).filter(|k| *k < first_short).min() {
+                taken.extend(chain[part.clone()].iter().map(|c| c.0));
+                whole.insert(at, one_of(&pieces[part]));
+            }
+        }
+    }
+    lines.into_iter().enumerate().filter_map(|(k, p)| whole.remove(&k).or_else(|| (!taken.contains(&k)).then_some(p))).collect()
+}
+
+/// The dashes of a line as one piece.
+fn one_of(dashes: &[Piece]) -> Piece {
+    let mut whole = dashes[0].clone();
+    whole.to = dashes[dashes.len() - 1].to;
+    if whole.dash.is_empty() {
+        whole.dash = vec![round_to(dashes[dashes.len() / 2].length(), 2), round_to(dashes[1].from - dashes[0].to, 2)];
+    }
+    whole.paths = dashes.iter().flat_map(|p| p.paths.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
+    whole
 }
 
 /// Conductors drawn as single dashes, each a path of its own, as one piece. Where something stands in a gap it is
@@ -681,14 +738,7 @@ fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> 
                 open.extend(gaps.map(|(_, w)| (w[0].point((w[0].to + w[1].from) / 2.0), w[0].width)));
             }
             if !part.is_empty() {
-                let dashes = &chain[part.clone()];
-                let mut whole = dashes[0].clone();
-                whole.to = dashes[dashes.len() - 1].to;
-                if whole.dash.is_empty() {
-                    whole.dash = vec![round_to(dashes[dashes.len() / 2].length(), 2), round_to(dashes[1].from - dashes[0].to, 2)];
-                }
-                whole.paths = dashes.iter().flat_map(|p| p.paths.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
-                out.push(whole);
+                out.push(one_of(&chain[part.clone()]));
             }
             out.extend(chain.into_iter().enumerate().filter(|(k, _)| !part.contains(k)).map(|p| p.1));
         };
@@ -1493,7 +1543,13 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }
     let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| (widths.contains(&p.width) || sure(p)) && p.dash.len() < 4).cloned().collect() };
     let (marks, mut open) = (Marks::of(all, texts), Vec::new());
-    let lines = dashed(merged(raw.clone()), &marks, &mut open);
+    let short = if marks.earth.is_empty() {
+        Vec::new()
+    } else {
+        let alone: HashSet<usize> = all.iter().filter(|p| p.1.segments.len() == 1 && !without.contains(&p.0)).map(|p| p.0).collect();
+        candidates_from(all, DOT_SHORT).0.into_iter().filter(|p| p.length() < MIN_LENGTH - ROUNDING && p.dash.is_empty() && alone.contains(&p.paths[0])).collect()
+    };
+    let lines = dashed(with_short_dots(merged(raw.clone()), short, &marks), &marks, &mut open);
     // A line drawn a trace beside the others may fill the gap.
     let filled = |at: Point| lines.iter().any(|l| crate::labels::from_line(at, l.a(), l.b()) <= SKEW);
     for (at, _) in open.iter().filter(|o| widths.contains(&o.1) && !filled(o.0)) {

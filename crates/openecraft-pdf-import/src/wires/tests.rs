@@ -661,3 +661,24 @@ fn a_conductor_that_goes_round_something_stays_one() {
     // As large as the way round a device.
     assert_eq!(through(&[[30.0, 30.0], [35.0, 30.0], [35.0, 50.0], [30.0, 50.0]], Vec::new()), (true, 0));
 }
+
+#[test]
+fn the_dots_of_a_protective_conductor_may_be_shorter_than_any_conductor() {
+    // Dashes of 8.25 mm, dots of 0.37 mm between them, gaps of 1.5 mm.
+    let pieces = |n: usize| -> Vec<(f64, f64)> { (0..n).flat_map(|k| [10.0 + 11.62 * k as f64, 19.75 + 11.62 * k as f64]).enumerate().map(|(k, x)| if k % 2 == 0 { (x, x + 8.25) } else { (x, x + 0.37) }).take(2 * n - 1).collect() };
+    let nets = |pieces: &[(f64, f64)], text: &str| {
+        let all = row(pieces);
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let name = Text { text: text.into(), at: [20.0, 9.0], size: 2.5, width: 4.0, sure: true, ..Text::default() };
+        let w = recognise(&paths, &[name], &BTreeSet::from([250]), &HashSet::new());
+        (w.wires.iter().filter(|w| w.a[1] == w.b[1]).count(), w.nets.len())
+    };
+    for n in [2, 3, 5] {
+        assert_eq!(nets(&pieces(n), "PE"), (1, 1), "{n}");
+        // An axis or an outline has no such name.
+        assert!(nets(&pieces(n), "M1").1 > 1, "{n}");
+    }
+    // Two conductors with something short between them that is not in the middle, and two of different lengths.
+    assert!(nets(&[(10.0, 18.25), (19.75, 20.12), (20.6, 28.85)], "PE").1 > 1);
+    assert!(nets(&[(10.0, 18.25), (19.75, 20.12), (21.62, 50.0)], "PE").1 > 1);
+}
