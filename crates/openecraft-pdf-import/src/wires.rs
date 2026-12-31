@@ -43,6 +43,8 @@ const STROKE_SLOPE: std::ops::RangeInclusive<f64> = 0.5..=2.0;
 const CORES: usize = 2;
 const BEYOND: f64 = 5.0;
 const CELL: f64 = 10.0;
+/// How far a conductor runs on in the leg of a symbol at most.
+const OVERLAP: f64 = 5.0;
 /// How far before a corner that another conductor has too a slanted line cuts it off.
 const CUT_OFF: f64 = 1.0;
 /// Lines drawn twice are conductors and not small drawings when the longest of them is as long as this.
@@ -844,8 +846,23 @@ fn side_by_side(pieces: &[Piece]) -> BTreeSet<usize> {
     out
 }
 
+/// One line goes on in the other: two single straight ones of the same look that overlap a little at their ends, as the
+/// leg of a symbol and its conductor. A third one that ends there may belong to either.
+fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> bool {
+    let single = |p: &Piece| matches!(p.paths[..], [q] if by_id.get(&q).is_some_and(|q| q.segments.len() == 1));
+    let (from, to) = (t.from, s.to);
+    if !(single(s) && single(t) && s.width == t.width && s.color == t.color && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > OVERLAP {
+        return false;
+    }
+    let there = |p: &Piece| [p.a(), p.b()].into_iter().any(|e| {
+        let (along, across) = s.along(e);
+        (across - s.at).abs() <= TOUCH && from - TOUCH <= along && along <= to + TOUCH
+    });
+    pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p))
+}
+
 /// Pairs of paths running on top of each other for a while: the drawing does not show which goes where.
-fn overlaid(pieces: &[Piece]) -> HashSet<(usize, usize)> {
+fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> HashSet<(usize, usize)> {
     let mut rows: HashMap<(bool, i64), Vec<&Piece>> = HashMap::new();
     for p in pieces {
         rows.entry((p.level, p.row())).or_default().push(p);
@@ -855,7 +872,7 @@ fn overlaid(pieces: &[Piece]) -> HashSet<(usize, usize)> {
         row.sort_by(|a, b| a.from.total_cmp(&b.from));
         for (k, s) in row.iter().enumerate() {
             for t in row[k + 1..].iter().take_while(|t| t.from < s.to - TOUCH) {
-                if s.paths.iter().any(|p| t.paths.contains(p)) || (s.at - t.at).abs() > SKEW {
+                if s.paths.iter().any(|p| t.paths.contains(p)) || (s.at - t.at).abs() > SKEW || goes_on_in(s, t, pieces, by_id) {
                     continue;
                 }
                 for &a in &s.paths {
@@ -1174,7 +1191,8 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         k += 1;
         sure(p) || !boxed.contains(&(k - 1))
     });
-    let shared = overlaid(&st);
+    let by_id: HashMap<usize, &Path> = all.iter().copied().collect();
+    let shared = overlaid(&st, &by_id);
     let (marks_cable, begin) = cables(&st, all, &dots);
     for at in begin {
         out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: UNCLEAR.to_string() });
@@ -1207,7 +1225,6 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     let st = parts;
     out.wires = st.iter().map(|p| Wire { a: p.a().map(r3), b: p.b().map(r3), width: p.width, color: p.color, dashed: !p.dash.is_empty(), paths: p.paths.clone(), number: None, texts: Vec::new(), graphic: false }).collect();
 
-    let by_id: HashMap<usize, &Path> = all.iter().copied().collect();
     let near = |c: (i64, i64), set: &HashSet<(i64, i64)>| around(c).any(|c| set.contains(&c));
     // Where a path only turns it goes on: another one that lies on it from there leads elsewhere.
     let ends = |q: usize, p: Point| path_ends.get(&q).is_some_and(|e| near(cell(p), e)) && by_id.get(&q).is_none_or(|q| turn(q, p).is_none());

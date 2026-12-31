@@ -385,3 +385,38 @@ fn lines_side_by_side_as_one_thick_line_join_nothing() {
     assert!(joined(&[30.0, 30.0, 30.0]));
     assert!(joined(&[28.0, 30.0, 32.0]));
 }
+
+#[test]
+fn two_lines_that_overlap_at_their_ends_are_one_conductor() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let nets = |more: &[Path]| {
+        let w = wiring(&[&[line([30.0, 10.0], [30.0, 40.0]), line([30.0, 38.0], [30.0, 70.0])], more].concat());
+        let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+        (of(0) == of(1), w.findings.len())
+    };
+    assert_eq!(nets(&[]), (true, 0));
+    // A third one ends where they lie on each other: which of them it belongs to is not shown.
+    assert!(!nets(&[line([30.0, 39.0], [60.0, 39.0])]).0);
+    // One that lies wholly on the other, a long way together, and another width.
+    let two = |a: [f64; 2], b: [f64; 2], width: f64| {
+        let mut all = [line([30.0, a[0]], [30.0, a[1]]), line([30.0, b[0]], [30.0, b[1]])];
+        all[1].stroke.as_mut().unwrap().width = width;
+        let pieces = candidates(&all.iter().enumerate().collect::<Vec<_>>()).0;
+        let by_id = all.iter().enumerate().collect();
+        overlaid(&pieces, &by_id).is_empty()
+    };
+    assert!(two([10.0, 40.0], [38.0, 70.0], 0.25));
+    assert!(!two([10.0, 40.0], [20.0, 23.0], 0.25) && !two([10.0, 40.0], [30.0, 70.0], 0.25) && !two([10.0, 40.0], [38.0, 70.0], 0.5));
+}
+
+#[test]
+fn two_lines_of_different_colors_that_overlap_stay_apart() {
+    let nets = |other: Rgb| {
+        let w = wiring(&[path(vec![Segment::Line([30.0, 10.0], [30.0, 40.0])], [0; 3]), path(vec![Segment::Line([30.0, 38.0], [30.0, 70.0])], other)]);
+        let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+        (of(0) == of(1), w.findings.len())
+    };
+    assert_eq!(nets([0; 3]), (true, 0));
+    let (joined, findings) = nets([255, 0, 0]);
+    assert!(!joined && findings > 0);
+}
