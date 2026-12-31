@@ -257,7 +257,7 @@ fn function_and_place(s: &str) -> bool {
 }
 
 /// `=K1+S1-K1`, its first parts optional.
-fn whole_tag(s: &str) -> bool {
+pub(crate) fn whole_tag(s: &str) -> bool {
     let Some((head, tail)) = before_remark(s).split_once('-') else { return false };
     // `-?K1`: a tag that is not settled yet.
     let tail = tail.strip_prefix('?').filter(|t| t.starts_with(|c: char| c.is_ascii_uppercase())).unwrap_or(tail);

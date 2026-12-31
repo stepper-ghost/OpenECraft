@@ -2,7 +2,8 @@
 //! cross-references recognised in it instead of their lines.
 
 use crate::functions::Devices;
-use crate::kinds::{self, Kind};
+use crate::kinds::{self, device_tree, Kind};
+use crate::listed::Here;
 use crate::page::{dist, round_to, Document, NoteKind, Page, Point, Segment};
 use crate::plan::{place, plan, point, Place, Plan};
 use crate::questions::{self, Doubts};
@@ -334,7 +335,8 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let joined = references::join(doc, &drawings, &kinds);
     let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
     let known = if style == Style::Signed { tags::signed_names(&doc.pages) } else { BTreeSet::new() };
-    let mut sheets: Vec<Option<Sheet>> = drawings.into_iter().zip(&doc.pages).zip(&kinds).map(|((d, page), kind)| {
+    let listed = device_tree::listed(doc);
+    let mut sheets: Vec<Option<Sheet>> = drawings.into_iter().zip(&doc.pages).zip(&kinds).enumerate().map(|(k, ((d, page), kind))| {
         let mut drawing = d?;
         if *kind != Kind::Circuit {
             drawing.groups = terminals::marks(page);
@@ -344,7 +346,10 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         let mut plan = plan(&mut drawing, *kind == Kind::Circuit);
         let mut tags = if *kind == Kind::Circuit {
             let signed = tags::with_signs(page, &known);
-            tags::read(signed.as_ref().unwrap_or(page), &drawing, style)
+            let page = signed.as_ref().unwrap_or(page);
+            let here = listed.get(&k).filter(|_| style == Style::Signed).and_then(|l| Here::of(page, l));
+            let told = here.as_ref().and_then(|h| h.with_signs(page));
+            tags::read(told.as_ref().unwrap_or(page), &drawing, style)
         } else {
             tags::read_marks(page, &drawing)
         };

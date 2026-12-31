@@ -239,7 +239,7 @@ fn other_folder(own: &Sheet, structure: &str, number: &str) -> Option<Sheet> {
 }
 
 /// The middles of the rising numbers in the head of the sheet.
-fn columns(page: &Page) -> Vec<(f64, String)> {
+pub(crate) fn columns(page: &Page) -> Vec<(f64, String)> {
     let numbers = |within: &dyn Fn(&Text) -> bool| -> Vec<(f64, u32, String)> {
         page.texts.iter().filter(|t| within(t)).filter_map(|t| {
             let s = t.text.trim();
@@ -405,7 +405,7 @@ struct Grid {
 }
 
 /// The place is in the field of this mark, or on the line between it and the next one. Without marks it may be.
-fn in_field(marks: &[(f64, String)], at: f64, mark: &str) -> bool {
+pub(crate) fn in_field(marks: &[(f64, String)], at: f64, mark: &str) -> bool {
     let least = marks.iter().map(|m| (m.0 - at).abs()).fold(f64::MAX, f64::min);
     marks.is_empty() || marks.iter().any(|m| m.1 == mark && (m.0 - at).abs() <= least + FIELD_EDGE)
 }

@@ -7,7 +7,7 @@
 //! when some of them show what they are: names of two connections that belong together, the blade of a contact, a terminal.
 //! Where the bookmarks list every device with the places of its connections, they tell the sheets of the circuit.
 
-mod device_tree;
+pub(crate) mod device_tree;
 mod reports;
 
 use crate::page::{dist, Document, Page, Point, Rect, Segment};

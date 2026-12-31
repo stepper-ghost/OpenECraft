@@ -345,6 +345,19 @@ fn the_places_of_devices_in_the_bookmarks_tell_the_circuits() {
 }
 
 #[test]
+fn the_tree_lists_devices_with_their_connections_by_page_and_column() {
+    let bookmark = |title: &str, page: Option<usize>, level: usize| Bookmark { title: title.into(), page, level };
+    let mut bookmarks = tree_of(&[(0, 20)], &[(2, 6)]);
+    bookmarks.extend([bookmark("-A1", None, 1), bookmark("-X2", None, 2), bookmark("Mehrpolig", None, 3), bookmark("7    =S1+A1/3.12:C", Some(2), 4), bookmark("/3.4", Some(2), 4)]);
+    let listed = device_tree::listed(&Document { bookmarks, ..Document::default() });
+    assert_eq!(listed.iter().map(|l| (*l.0, l.1.len())).collect::<Vec<_>>(), [(0, 20), (2, 2)]);
+    assert_eq!(listed[&0][5], device_tree::Listed { tag: "-K05".into(), names: vec!["1".into(), "2".into()], column: "5".into() });
+    assert_eq!(listed[&2], [device_tree::Listed { tag: "-A1-X2".into(), names: vec!["7".into()], column: "12".into() }, device_tree::Listed { tag: "-A1-X2".into(), names: Vec::new(), column: "4".into() }]);
+    // Too few places are no tree.
+    assert!(device_tree::listed(&Document { bookmarks: tree_of(&[(0, 6)], &[]), ..Document::default() }).is_empty());
+}
+
+#[test]
 fn places_in_the_bookmarks_are_told_from_titles() {
     let place = device_tree::place;
     assert_eq!(["1;2    =S1+A1/7.3:C", "/7.3", "    /12.1:B", "A1    =A/B/5.1:C"].map(place), [Some(true), Some(false), Some(false), Some(true)]);
