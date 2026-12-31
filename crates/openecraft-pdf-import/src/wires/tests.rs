@@ -1155,3 +1155,22 @@ fn a_conductor_drawn_back_and_forth_joins_the_one_it_ends_on() {
     let all = turning_in_a_row(|x| if x == 10.0 { way(&[[10.0, 25.0], [10.0, 20.0], [30.0, 20.0], [10.0, 20.0]]) } else { way(&[[x, 25.0], [x, 20.0], [x, 25.0], [x, 20.0]]) });
     assert_eq!(in_a_row(&all), (1, true));
 }
+
+#[test]
+fn conductors_on_top_of_each_other_stay_apart_where_one_in_two_pieces_crosses_them() {
+    let way = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let across = [way(&[[30.0, 5.0], [30.0, 20.0]]), way(&[[30.0, 20.0], [30.0, 40.0]])];
+    let nets = |level: &[Path], ends: [Point; 3]| {
+        let w = wiring(&[level, &across].concat());
+        let of = |p: Point| w.wires.iter().position(|l| l.a == p || l.b == p).map(|k| w.net_of[k]).unwrap();
+        // The one across goes on and is joined with none.
+        assert!(of([30.0, 5.0]) == of([30.0, 40.0]) && ends.iter().all(|e| of(*e) != of([30.0, 5.0])));
+        (of(ends[0]) == of(ends[1]), of(ends[0]) == of(ends[2]))
+    };
+    // From x = 10 to x = 50 and from x = 15 to x = 55, each down to a terminal at both ends.
+    let two = [10.0, 15.0].map(|x| way(&[[x, 25.0], [x, 20.0], [x + 40.0, 20.0], [x + 40.0, 25.0]]));
+    assert_eq!(nets(&two, [[10.0, 25.0], [50.0, 25.0], [15.0, 25.0]]), (true, false));
+    // Two that meet end to end where the other one crosses them are one conductor.
+    let row = [way(&[[10.0, 25.0], [10.0, 20.0], [30.0, 20.0]]), way(&[[30.0, 20.0], [50.0, 20.0], [50.0, 25.0]])];
+    assert_eq!(nets(&row, [[10.0, 25.0], [50.0, 25.0], [50.0, 25.0]]), (true, true));
+}

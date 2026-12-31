@@ -2175,8 +2175,13 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             // Drawn like a crossing: only the straight pairs are joined.
             for level in [true, false] {
                 let row: Vec<usize> = ids.iter().copied().filter(|i| st[*i].level == level).collect();
-                for w in row.windows(2) {
-                    union.join(w[0], w[1]);
+                // Of conductors on top of each other each goes on by itself.
+                for (n, &i) in row.iter().enumerate() {
+                    for &j in &row[n + 1..] {
+                        if may_join(i, j, p, &mut out.findings) {
+                            union.join(i, j);
+                        }
+                    }
                 }
             }
             out.crossings.push((at, ids));
