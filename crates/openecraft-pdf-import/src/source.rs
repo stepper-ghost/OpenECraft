@@ -349,7 +349,11 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             let page = signed.as_ref().unwrap_or(page);
             let here = listed.get(&k).filter(|_| style == Style::Signed).and_then(|l| Here::of(page, l));
             let told = here.as_ref().and_then(|h| h.with_signs(page));
-            tags::read(told.as_ref().unwrap_or(page), &drawing, style)
+            let mut tags = tags::read(told.as_ref().unwrap_or(page), &drawing, style);
+            if let Some(here) = &here {
+                here.complete(page, &drawing, &mut tags);
+            }
+            tags
         } else {
             tags::read_marks(page, &drawing)
         };

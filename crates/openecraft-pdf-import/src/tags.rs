@@ -437,7 +437,7 @@ pub fn with_signs(page: &Page, known: &BTreeSet<&str>) -> Option<Page> {
 }
 
 /// Level or upright.
-fn squarely(t: &Text) -> bool {
+pub fn squarely(t: &Text) -> bool {
     let m = t.angle.rem_euclid(90.0);
     !(0.5..=89.5).contains(&m)
 }
