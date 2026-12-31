@@ -879,3 +879,54 @@ fn a_dot_belongs_to_the_conductor_that_turns_there_and_not_to_one_on_top_of_it()
     // A conductor that is not drawn whole: the dot joins its two parts with the others.
     assert_eq!(with(&[way(&[[10.0, 20.0], [40.0, 20.0]]), way(&[[40.0, 20.0], [80.0, 20.0]])]), (true, true, true));
 }
+
+/// A rail down from (40, 20) to (40, 80) with a dot in its middle, where a conductor leads off to the right, and two arcs
+/// at each of its ends, the second one bent the other way or not: whether the rail is a conductor.
+fn rail(other_way: bool) -> bool {
+    let arc = |z: usize, x: f64, y: f64, down: bool| {
+        let (c, start) = if down { ([x, y - 0.6], 36.87) } else { ([x, y + 0.6], 216.87) };
+        let (from, to) = ([x - 0.8, y], [x + 0.8, y]);
+        let (a, b) = if down { (to, from) } else { (from, to) };
+        Path { segments: vec![Segment::Arc { c, a, b, r: 1.0, start, end: start + 106.26 }], ..stroke(z, a, b) }
+    };
+    let mut paths = vec![stroke(0, [40.0, 20.0], [40.0, 80.0]), stroke(1, [40.0, 50.0], [90.0, 50.0])];
+    paths.push(Path { segments: vec![Segment::Circle { c: [40.0, 50.0], r: 0.6 }], stroke: None, fill: Some(Default::default()), z: 2, ..Path::default() });
+    for (n, y) in [20.0, 80.0].into_iter().enumerate() {
+        paths.push(arc(10 + 2 * n, 39.2, y, false));
+        paths.push(arc(11 + 2 * n, 40.8, y, other_way));
+    }
+    let all: Vec<(usize, &Path)> = paths.iter().enumerate().collect();
+    assert_eq!(breaks(&all).len(), if other_way { 2 } else { 0 });
+    let w = recognise(&all, &[], &widths(&all, &[]), &HashSet::new());
+    w.wires.iter().any(|w| w.paths == [0])
+}
+
+fn stroke(z: usize, a: Point, b: Point) -> Path {
+    Path { segments: vec![Segment::Line(a, b)], stroke: Some(crate::page::Stroke { color: Default::default(), width: 0.25, dash: Vec::new() }), z, ..Path::default() }
+}
+
+#[test]
+fn a_rail_broken_off_at_both_ends_is_a_conductor() {
+    assert!(rail(true));
+}
+
+#[test]
+fn two_bumps_of_a_winding_are_no_break() {
+    rail(false);
+}
+
+#[test]
+fn a_conductor_between_two_dots_drawn_with_a_ring_is_one() {
+    let bend = |z: usize, y: f64| {
+        let k = 0.03;
+        let c = [[40.0 + k, y], [40.0, y + k], [40.0 - k, y], [40.0, y - k]];
+        let segments = (0..4).map(|i| { let (a, b) = (c[i], c[(i + 1) % 4]); let m = [a[0] + b[0] - 40.0, a[1] + b[1] - y]; Segment::Bezier([a, m, m, b]) }).collect();
+        [Path { segments: vec![Segment::Circle { c: [40.0, y], r: 0.6 }], stroke: None, fill: Some(Default::default()), z, ..Path::default() }, Path { segments, ..stroke(z + 1, [0.0; 2], [0.0; 2]) }]
+    };
+    let mut paths = vec![stroke(0, [40.0, 20.0], [40.0, 80.0]), stroke(1, [40.0, 20.0], [90.0, 20.0]), stroke(2, [40.0, 80.0], [90.0, 80.0])];
+    paths.extend(bend(10, 20.0));
+    paths.extend(bend(20, 80.0));
+    let all: Vec<(usize, &Path)> = paths.iter().enumerate().collect();
+    let w = recognise(&all, &[], &widths(&all, &[]), &HashSet::new());
+    assert!(w.wires.iter().any(|w| w.paths == [0]));
+}

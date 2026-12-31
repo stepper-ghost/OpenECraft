@@ -88,6 +88,9 @@ const HEATER_LEG: f64 = 2.5;
 /// How far before a side the curve of a rounded corner may end that goes on to it, and how many lines and curves an
 /// outline has at most.
 const ROUND_GAP: f64 = 0.3;
+/// The length of each half of the mark of a conductor broken off, and how much they may differ and lie aslant.
+const BREAK_HALF: std::ops::RangeInclusive<f64> = 0.2..=3.0;
+const BREAK_ASLANT: f64 = 0.1;
 const OUTLINE: usize = 12;
 const CELL: f64 = 10.0;
 /// Widest gap that the caps of two lines close.
@@ -1539,6 +1542,53 @@ fn curve_ends(paths: &Paths) -> HashMap<(i64, i64), Vec<CurveEnd>> {
     out
 }
 
+/// Two curves at the end of a conductor that show it broken off, as it goes on elsewhere: where they meet, whether they lie
+/// across an upright one, and their paths.
+pub struct Break {
+    pub at: Point,
+    pub level: bool,
+    pub paths: [usize; 2],
+}
+
+/// The marks `~` of conductors broken off: two single curves alone that meet, as long as each other, to opposite sides
+/// and bent opposite ways.
+pub fn breaks(paths: &Paths) -> Vec<Break> {
+    let mut ends: HashMap<(i64, i64), Vec<(usize, Point, Point, Point)>> = HashMap::new();
+    let mut all = Vec::new();
+    for (id, p) in paths.iter().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()) {
+        let [s] = &p.segments[..] else { continue };
+        let middle = match s {
+            Segment::Bezier(q) => [0, 1].map(|k| (q[0][k] + 3.0 * q[1][k] + 3.0 * q[2][k] + q[3][k]) / 8.0),
+            Segment::Arc { c, r, start, end, .. } => {
+                let (sin, cos) = ((start + end) / 2.0).to_radians().sin_cos();
+                [c[0] + r * cos, c[1] + r * sin]
+            }
+            _ => continue,
+        };
+        let Some((a, b)) = s.ends().filter(|(a, b)| BREAK_HALF.contains(&dist(*a, *b))) else { continue };
+        for (from, to) in [(a, b), (b, a)] {
+            let v = |q: Point| [q[0] - from[0], q[1] - from[1]];
+            ends.entry(cell(from)).or_default().push((*id, from, v(to), v(middle)));
+            all.push((*id, from, v(to), v(middle)));
+        }
+    }
+    let mut out = Vec::new();
+    for (id, at, to, bent) in all {
+        let there: Vec<_> = around(cell(at)).filter_map(|c| ends.get(&c)).flatten().filter(|e| dist(e.1, at) <= TOUCH && !(e.0 == id && e.1 == at)).collect();
+        let [&(other, _, back, over)] = there[..] else { continue };
+        if other <= id {
+            continue;
+        }
+        let k = usize::from(to[0].abs() < to[1].abs());
+        let long = to[0].hypot(to[1]);
+        let across = |v: Point| v[1 - k].abs() <= BREAK_ASLANT * long;
+        if across(to) && across(back) && (long - back[0].hypot(back[1])).abs() <= BREAK_ASLANT * long && to[k] * back[k] < 0.0 && bent[1 - k] * over[1 - k] < 0.0 {
+            out.push(Break { at, level: k == 0, paths: [id, other] });
+        }
+    }
+    out
+}
+
 /// A line or a curve of the path at this place in the list, from one end to the other.
 type Side = (usize, Point, Point);
 
@@ -1695,7 +1745,14 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let on_layer: HashSet<usize> = all.iter().filter(|p| p.1.role == Role::Conductor).map(|p| p.0).collect();
     let sure = |p: &Piece| p.paths.iter().any(|i| on_layer.contains(i));
     if !curves.is_empty() {
+        // The ring some programs draw in a dot is no corner, and no line to a dot the side of an outline.
+        let joints: HashSet<(i64, i64)> = dots.iter().flat_map(|d| around(cell(d.0))).collect();
+        let marks = breaks(all);
+        let broken = |p: &Piece| [p.a(), p.b()].iter().any(|e| marks.iter().any(|m| m.level != p.level && dist(m.at, *e) <= TOUCH));
         let bends = |end: Point, inner: Point| {
+            if joints.contains(&cell(end)) && dots.iter().any(|d| dist(d.0, end) <= TOUCH) {
+                return false;
+            }
             let l = [end[0] - inner[0], end[1] - inner[1]];
             let long = l[0].hypot(l[1]).max(TOUCH);
             // Some corners begin a trace farther on in the row of the side.
@@ -1708,7 +1765,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             })
         };
         let round = round_outlines(all, &dots);
-        raw.retain(|p| sure(p) || !(round.contains(&p.paths[0]) || bends(p.a(), p.b()) && bends(p.b(), p.a())));
+        raw.retain(|p| sure(p) || !(round.contains(&p.paths[0]) || bends(p.a(), p.b()) && bends(p.b(), p.a()) && !broken(p)));
     }
     let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| (widths.contains(&p.width) || sure(p)) && p.dash.len() < 4).cloned().collect() };
     let (marks, mut open) = (Marks::of(all, texts), Vec::new());
