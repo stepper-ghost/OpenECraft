@@ -244,6 +244,13 @@ fn signed(s: &str, sign: char) -> bool {
     s.strip_prefix(sign).is_some_and(word)
 }
 
+/// `+24V`, `+5 V`, `+24VDC`: a potential, which a sheet writes like a place.
+fn is_voltage(s: &str) -> bool {
+    let s = s.trim_start_matches('+');
+    let unit = s.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+    unit.len() < s.len() && unit.trim_start().strip_prefix(['V', 'v']).is_some_and(|r| !r.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// `=K1+S1`
 fn function_and_place(s: &str) -> bool {
     s.strip_prefix('=').and_then(|s| s.split_once('+')).is_some_and(|(a, b)| word(a) && word(b))
@@ -447,11 +454,11 @@ pub fn between(a: Rect, b: Rect) -> f64 {
 /// at its right.
 fn of_sheet(page: &Page, sign: char) -> String {
     let field: Vec<&Text> = page.texts.iter().filter(|t| level(t) && t.at[1] >= page.height - TITLE_BLOCK).collect();
-    let mut found: BTreeSet<String> = field.iter().map(|t| t.text.trim()).filter(|s| signed(s, sign)).map(str::to_string).collect();
+    let mut found: BTreeSet<String> = field.iter().map(|t| t.text.trim()).filter(|s| signed(s, sign) && !is_voltage(s)).map(str::to_string).collect();
     for t in field.iter().filter(|t| t.text.trim().chars().eq([sign])) {
         let end = t.at[0] + t.width;
         let row = (0.3 * if t.size > 0.0 { t.size } else { 2.0 }).max(0.5);
-        let right = field.iter().filter(|n| word(n.text.trim()) && (n.at[1] - t.at[1]).abs() <= row && (-0.5..=SIGN_GAP).contains(&(n.at[0] - end)));
+        let right = field.iter().filter(|n| word(n.text.trim()) && !is_voltage(n.text.trim()) && (n.at[1] - t.at[1]).abs() <= row && (-0.5..=SIGN_GAP).contains(&(n.at[0] - end)));
         if let Some(n) = right.min_by(|a, b| a.at[0].total_cmp(&b.at[0])) {
             found.insert(format!("{sign}{}", n.text.trim()));
         }
@@ -483,7 +490,7 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
             let mut above = texts.iter().filter(|o| {
                 let s = o.text.trim();
                 let up = lowest.at[1] - o.at[1];
-                !std::ptr::eq(**o, lowest) && (signed(s, '+') || signed(s, '=') || function_and_place(s)) && (o.size - lowest.size).abs() < 0.3 && column(o, lowest) && up > 0.0 && up <= LINE_GAP * lowest.size
+                !std::ptr::eq(**o, lowest) && (is_place(s) || signed(s, '=') || function_and_place(s)) && (o.size - lowest.size).abs() < 0.3 && column(o, lowest) && up > 0.0 && up <= LINE_GAP * lowest.size
             });
             let (Some(o), None) = (above.next(), above.next()) else { break };
             let s = o.text.trim();
@@ -661,7 +668,7 @@ struct PlaceBox {
 
 /// The boxes of places: all in them is at the place written at their upper left corner.
 fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
-    let places: Vec<(&str, Rect)> = page.texts.iter().filter(|t| level(t) && signed(t.text.trim(), '+')).map(|t| (t.text.trim(), t.bounds())).collect();
+    let places: Vec<(&str, Rect)> = page.texts.iter().filter(|t| level(t) && is_place(t.text.trim())).map(|t| (t.text.trim(), t.bounds())).collect();
     if places.is_empty() {
         return Vec::new();
     }
@@ -1662,7 +1669,7 @@ pub fn read_marks(page: &Page, d: &Drawing) -> BTreeMap<usize, Tagged> {
 
 /// `+S1`
 pub fn is_place(s: &str) -> bool {
-    signed(s, '+')
+    signed(s, '+') && !is_voltage(s)
 }
 
 #[cfg(test)]

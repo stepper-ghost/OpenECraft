@@ -492,3 +492,22 @@ fn the_type_in_smaller_letters_below_a_tag_is_no_tag() {
     assert_eq!(of("Q1", 56.0, 52.5, 2.0), ["-Q1", "-KTP16"]);
     assert_eq!(of("400V", 48.0, 52.5, 2.0), ["-KTP16"]);
 }
+
+#[test]
+fn a_potential_is_no_place() {
+    for s in ["+24V", "+5V", "+12.5V", "+24VDC", "+24vcc"] {
+        assert!(!is_place(s), "{s}");
+    }
+    for s in ["+S1", "+1", "+V1", "+2V1", "+24"] {
+        assert!(is_place(s), "{s}");
+    }
+    // A contact with its tag at the left; the text stands low on the sheet, right above the tag or at the corner of a box.
+    let of = |text: &str, at: Point| {
+        let page = drawn_page(&sides([40.0, 60.0, 160.0, 160.0]), &[("-K1", [88.0, 104.0]), (text, at)]);
+        let group = Group { frame: [100.0, 100.0, 104.0, 108.0], pins: vec![Pin { at: [102.0, 100.0], wire: None, dir: None }, Pin { at: [102.0, 108.0], wire: None, dir: None }], ..Group::default() };
+        let found = read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed);
+        found.get(&0).map_or(String::new(), |t| t.tag.clone())
+    };
+    let (low, corner) = ([200.0, 285.0], [28.0, 60.0]);
+    assert_eq!([of("+S1", low), of("+5V", low), of("+S2", corner), of("+24V", corner)], ["+S1-K1", "-K1", "+S2-K1", "-K1"]);
+}
