@@ -3,9 +3,10 @@
 //! One page alone often does not say it, three straight wires look like a table. So the whole document
 //! decides: wires cross or meet in dots on the sheets of a circuit or go on at another place and hardly ever
 //! on others, and a section of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form.
-//! A page shows it alone when many devices with a name each stand in line with conductors and it names a potential.
+//! A page shows it alone when many devices with a name each stand in line with conductors and it names a potential, or
+//! when some of them show what they are: names of two connections that belong together, the blade of a contact, a terminal.
 
-use crate::page::{Document, Page, Rect};
+use crate::page::{Document, Page, Point, Rect, Segment};
 use crate::symbols::{Drawing, Group};
 use crate::terminals::is_circle;
 use crate::wires::{Doubt, NodeKind, Wiring};
@@ -26,8 +27,26 @@ const DEVICES: usize = 2;
 /// Named devices in line with their conductors that make a page a circuit on its own. Machines, floor plans and
 /// tables have lines on both sides of a shape as well, but hardly ever a name of its own beside each of many.
 const NAMED_DEVICES: usize = 6;
-/// How far from its device a name stands at most, in heights of its letters.
+/// Devices in line with their conductors that show by themselves what they are, and how many of all shapes with a
+/// conductor are in line at least: that alone makes a circuit. Lists, layouts, floor plans and machines have next to none.
+const ELECTRICAL: usize = 4;
+const IN_LINE_SHARE: f64 = 0.2;
+/// So many named devices do together with so many different potentials that stand at conductors.
+const FEW_NAMED: usize = 5;
+const POTENTIALS_AT: usize = 2;
+/// How far from its device a name stands at most, in heights of its letters; that of a connection and of a conductor.
 const BESIDE: f64 = 2.0;
+const AT_PIN: f64 = 1.5;
+const AT_WIRE: f64 = 1.2;
+/// The blade of a contact: how much shorter than the gap between the connections it is at most, how far from their line
+/// it begins and beyond them it ends, and how many slanted lines a contact has.
+const BLADE: f64 = 0.35;
+const BLADE_AT: f64 = 0.4;
+const BLADE_BEYOND: f64 = 0.6;
+const BLADE_LEAST: f64 = 0.8;
+const SLANT: f64 = 0.05;
+const SLANTS: usize = 4;
+const GAP: f64 = 1.0;
 /// A device is not flat: least distance of its connections as a share of its width across the conductor.
 const FLAT: f64 = 0.25;
 /// Pages of a section with crossings: their least number and share.
@@ -147,6 +166,10 @@ struct Signs {
     devices: usize,
     /// Devices in line with their conductors, each with a name of its own beside it.
     named_devices: usize,
+    /// Devices in line with their conductors that show by themselves what they are, if enough of all are in line.
+    electrical: usize,
+    /// Different potentials whose names stand at conductors.
+    potentials: usize,
     /// It names a voltage or another potential.
     potential: bool,
 }
@@ -188,29 +211,39 @@ fn gap(a: Rect, b: Rect) -> f64 {
     along(0).hypot(along(1))
 }
 
-/// Conductors of different nets lead away from it on opposite sides, in one line.
-fn passes(g: &Group, w: &Wiring, real: impl Fn(usize) -> bool) -> bool {
-    let ends: Vec<_> = g.pins.iter().filter_map(|p| Some((p.at, p.dir?.vector(), w.net_of[p.wire?]))).filter(|e| real(e.2)).collect();
-    ends.iter().enumerate().any(|(k, a)| ends[..k].iter().any(|b| {
-        let along = usize::from(a.1[0] == 0.0);
-        let across = 1 - along;
-        a.2 != b.2
-            && a.1[along] == -b.1[along]
-            && b.1[across] == 0.0
-            && (a.0[across] - b.0[across]).abs() < IN_LINE
-            && (a.0[along] - b.0[along]).abs() >= FLAT * (g.frame[across + 2] - g.frame[across])
-    }))
+/// Two connections of a shape in one line, conductors of different nets lead away from them on opposite sides.
+struct InLine {
+    ends: [Point; 2],
+    /// The axis of the line: 0 level, 1 upright.
+    along: usize,
 }
 
-/// Devices in line with their conductors that have a name beside them. A name counts for one device only.
-fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
-    let names: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0 && is_device(&t.text)).map(|t| (t.text.trim().trim_start_matches(['-', '=', '+']), t.size, t.bounds())).collect();
-    if names.len() < NAMED_DEVICES {
-        return 0;
+fn in_line(g: &Group, w: &Wiring, real: impl Fn(usize) -> bool) -> Vec<InLine> {
+    let ends: Vec<_> = g.pins.iter().filter_map(|p| Some((p.at, p.dir?.vector(), w.net_of[p.wire?]))).filter(|e| real(e.2)).collect();
+    let mut out = Vec::new();
+    for (k, a) in ends.iter().enumerate() {
+        for b in &ends[..k] {
+            let along = usize::from(a.1[0] == 0.0);
+            let across = 1 - along;
+            if a.2 != b.2 && a.1[along] == -b.1[along] && b.1[across] == 0.0 && (a.0[across] - b.0[across]).abs() < IN_LINE {
+                out.push(InLine { ends: [a.0, b.0], along });
+            }
+        }
     }
+    out
+}
+
+/// It is a device and not flat as a bar.
+fn is_thick(g: &Group, l: &InLine) -> bool {
+    let across = 1 - l.along;
+    (l.ends[0][l.along] - l.ends[1][l.along]).abs() >= FLAT * (g.frame[across + 2] - g.frame[across])
+}
+
+/// The shapes that have one of the names beside them. A name counts for one shape only.
+fn beside(names: &[(&str, f64, Rect)], shapes: &[(usize, Rect)]) -> HashSet<usize> {
     let mut pairs: Vec<(f64, &str, usize)> = Vec::new();
-    for (k, g) in d.groups.iter().enumerate().filter(|(_, g)| passes(g, &d.wiring, &real)) {
-        pairs.extend(names.iter().map(|n| (gap(g.frame, n.2) / n.1, n.0, k)).filter(|p| p.0 <= BESIDE));
+    for (k, r) in shapes {
+        pairs.extend(names.iter().map(|n| (gap(*r, n.2) / n.1, n.0, *k)).filter(|p| p.0 <= BESIDE));
     }
     pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| (a.1, a.2).cmp(&(b.1, b.2))));
     let (mut used, mut found) = (HashSet::<&str>::new(), HashSet::<usize>::new());
@@ -219,7 +252,93 @@ fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usiz
             used.insert(name);
         }
     }
+    found
+}
+
+/// The texts a function picks, without the signs before them.
+fn names_of(page: &Page, pick: fn(&str) -> bool) -> Vec<(&str, f64, Rect)> {
+    page.texts.iter().filter(|t| t.size > 0.0 && pick(&t.text)).map(|t| (t.text.trim().trim_start_matches(['-', '=', '+']), t.size, t.bounds())).collect()
+}
+
+/// `-X3:22`, `X3.22`: a terminal of a strip, not a device or a place.
+fn is_terminal_name(s: &str) -> bool {
+    let digits = |s: &str, most: usize| (1..=most).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_digit());
+    let s = s.trim().trim_start_matches(['-', '=', '+']);
+    let letters = s.bytes().take_while(u8::is_ascii_uppercase).count();
+    (1..=3).contains(&letters) && s[letters..].split_once([':', '.']).is_some_and(|(a, b)| digits(a, 4) && digits(b, 3))
+}
+
+/// Two names of connections of one device: `A1` and `A2`, `1` and `2`, `13` and `14`, `95` and `96`.
+fn belong_together(a: &str, b: &str) -> bool {
+    let (a, b) = if a <= b { (a, b) } else { (b, a) };
+    match (a.as_bytes(), b.as_bytes()) {
+        (b"A1", b"A2") => true,
+        ([a], [b]) => matches!((a, b), (b'1', b'2') | (b'3', b'4') | (b'5', b'6') | (b'7', b'8')),
+        ([p @ b'1'..=b'9', a], [q, b]) => p == q && matches!((a, b), (b'1', b'2' | b'4') | (b'3', b'4') | (b'5', b'6') | (b'7', b'8')),
+        _ => false,
+    }
+}
+
+/// A slanted line in the gap between two connections, as the blade of a contact. Boxes, coils and hatches have none
+/// or many.
+fn has_blade(page: &Page, g: &Group, l: &InLine) -> bool {
+    let (along, across) = (l.along, 1 - l.along);
+    let (from, to) = (l.ends[0][along].min(l.ends[1][along]), l.ends[0][along].max(l.ends[1][along]));
+    if to - from < GAP {
+        return false;
+    }
+    let lines = |k: &usize| -> Vec<(Point, Point)> {
+        let s = &page.paths[*k].segments;
+        let all: Option<Vec<_>> = s.iter().map(|s| if let Segment::Line(a, b) = s { Some((*a, *b)) } else { None }).collect();
+        all.filter(|l| l.len() <= SLANTS).unwrap_or_default()
+    };
+    let slants: Vec<(Point, Point)> = g.paths.iter().flat_map(lines).filter(|(a, b)| {
+        let (long, short) = ((a[0] - b[0]).abs().max((a[1] - b[1]).abs()), (a[0] - b[0]).abs().min((a[1] - b[1]).abs()));
+        long > BLADE_LEAST && short > SLANT * long && a[along].min(b[along]) >= from - BLADE_BEYOND && a[along].max(b[along]) <= to + BLADE_BEYOND
+    }).collect();
+    let at = l.ends[0][across];
+    let blades = slants.iter().filter(|(a, b)| (a[across] - at).abs().min((b[across] - at).abs()) <= BLADE_AT && (a[along] - b[along]).abs() >= BLADE * (to - from)).count();
+    (1..=2).contains(&blades) && slants.len() <= SLANTS
+}
+
+/// Devices in line with their conductors that have a name beside them.
+fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+    let names = names_of(page, is_device);
+    if names.len() < NAMED_DEVICES {
+        return 0;
+    }
+    let shapes: Vec<(usize, Rect)> = d.groups.iter().enumerate().filter(|(_, g)| in_line(g, &d.wiring, &real).iter().any(|l| is_thick(g, l))).map(|(k, g)| (k, g.frame)).collect();
+    beside(&names, &shapes).len()
+}
+
+/// Devices in line with their conductors that show by themselves what they are; none when too few of all shapes with
+/// a conductor are in line, as on a drawing where only some lines happen to be.
+fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+    let w = &d.wiring;
+    let lines: Vec<(usize, Vec<InLine>)> = d.groups.iter().enumerate().map(|(k, g)| (k, in_line(g, w, &real))).filter(|l| !l.1.is_empty()).collect();
+    let wired = d.groups.iter().filter(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| real(w.net_of[k])))).count();
+    if lines.len() < ELECTRICAL || (lines.len() as f64) < IN_LINE_SHARE * wired as f64 {
+        return 0;
+    }
+    let connections: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0).map(|t| (t.text.trim().trim_start_matches(':'), t.size, t.bounds())).filter(|t| matches!(t.0.as_bytes(), [b'A', b'1' | b'2'] | [b'1'..=b'9'] | [b'1'..=b'9', b'1'..=b'8'])).collect();
+    let at = |p: Point| connections.iter().filter(|t| gap([p[0], p[1], p[0], p[1]], t.2) <= AT_PIN * t.1).map(|t| t.0).collect::<HashSet<_>>();
+    let named = |l: &InLine| {
+        let [a, b] = l.ends.map(at);
+        a.difference(&b).any(|x| b.difference(&a).any(|y| belong_together(x, y)))
+    };
+    let shapes: Vec<(usize, Rect)> = lines.iter().filter(|(k, l)| l.iter().any(|l| is_thick(&d.groups[*k], l))).map(|(k, _)| (*k, d.groups[*k].frame)).collect();
+    let mut found = beside(&names_of(page, is_terminal_name), &shapes);
+    found.extend(lines.iter().filter(|(k, l)| {
+        let g = &d.groups[*k];
+        is_circle(page, g) || l.iter().any(|l| named(l) || has_blade(page, g, l))
+    }).map(|l| l.0));
     found.len()
+}
+
+/// How many different potentials are named at conductors.
+fn potentials_at(page: &Page, w: &Wiring, real: impl Fn(usize) -> bool) -> usize {
+    let wires: Vec<Rect> = w.wires.iter().zip(&w.net_of).filter(|l| real(*l.1)).map(|(l, _)| [l.a[0].min(l.b[0]), l.a[1].min(l.b[1]), l.a[0].max(l.b[0]), l.a[1].max(l.b[1])]).collect();
+    page.texts.iter().filter(|t| is_potential(&t.text) && wires.iter().any(|r| gap(t.bounds(), *r) <= AT_WIRE * t.size)).map(|t| t.text.trim()).collect::<HashSet<_>>().len()
 }
 
 impl Signs {
@@ -231,6 +350,8 @@ impl Signs {
             names: (page.texts.len() >= TEXTS).then_some(names.len()),
             devices: devices(page, d),
             named_devices: named_devices(page, d, real),
+            electrical: electrical(page, d, real),
+            potentials: potentials_at(page, w, real),
             potential: page.texts.iter().any(|t| is_potential(&t.text)),
             wires: (0..w.nets.len()).filter(|n| real(*n)).map(|n| w.nets[n].wires.len()).sum(),
             crossings: w.crossings.iter().filter(|c| c.1.iter().all(|k| real(w.net_of[*k]))).count(),
@@ -246,7 +367,8 @@ impl Signs {
 
     /// Whatever the other pages show.
     fn circuit_alone(&self) -> bool {
-        self.named_devices >= NAMED_DEVICES && self.potential && self.tables < TABLES && self.wires > 0
+        let named = self.named_devices >= NAMED_DEVICES && self.potential || self.named_devices >= FEW_NAMED && self.potentials >= POTENTIALS_AT;
+        (named || self.electrical >= ELECTRICAL) && self.tables < TABLES && self.wires > 0
     }
 }
 

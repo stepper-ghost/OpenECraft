@@ -60,6 +60,36 @@ fn sheet(names: &[&str], potential: &str, size: [f64; 2], left: f64, dots: bool)
     s.0
 }
 
+/// Branches of one box each between two rails, nothing but texts above, below and left of each box tells what it is.
+/// `single`: boxes with one conductor only.
+fn branches(count: usize, texts: impl Fn(usize) -> [String; 3], single: usize) -> Page {
+    let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+    let column = |k: usize| 40.0 + 30.0 * k as f64;
+    for y in [40.0, 120.0] {
+        s.line([40.0, y], [column(count - 1), y]);
+    }
+    for k in 0..count {
+        let x = column(k);
+        s.line([x, 40.0], [x, 70.0]);
+        s.line([x, 80.0], [x, 120.0]);
+        s.path(Segment::Rect([x - 5.0, 70.0], [x + 5.0, 80.0]), false);
+        for (text, at) in texts(k).iter().zip([[x + 1.0, 69.0], [x + 1.0, 83.0], [x - 14.0, 76.0]]).filter(|t| !t.0.is_empty()) {
+            s.text(at, text);
+        }
+    }
+    for k in 0..single {
+        let x = 30.0 + 12.0 * k as f64;
+        s.path(Segment::Rect([x - 3.0, 140.0], [x + 3.0, 146.0]), false);
+        s.line([x, 146.0], [x, 170.0]);
+    }
+    s.0
+}
+
+fn connections(a: &str, b: &str) -> impl Fn(usize) -> [String; 3] {
+    let texts = [a.to_string(), b.to_string(), String::new()];
+    move |_| texts.clone()
+}
+
 fn list() -> Page {
     let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
     for k in 0..6 {
@@ -125,6 +155,55 @@ fn sections_with_one_wired_page_are_decided_together() {
 }
 
 #[test]
+fn devices_that_show_what_they_are_make_a_circuit_alone() {
+    assert_eq!(kind(branches(4, connections("13", "14"), 0)), Kind::Circuit);
+    assert_eq!(kind(branches(4, connections("A1", "A2"), 0)), Kind::Circuit);
+    assert_eq!(kind(branches(4, |k| [String::new(), String::new(), format!("-X1:{}", k + 1)], 0)), Kind::Circuit);
+}
+
+#[test]
+fn few_or_plain_shapes_in_line_make_no_circuit() {
+    assert_eq!(kind(branches(3, connections("13", "14"), 0)), Kind::Other);
+    assert_eq!(kind(branches(4, connections("", ""), 0)), Kind::Other);
+    // Any numbers are no names of the connections of one device.
+    assert_eq!(kind(branches(4, connections("13", "24"), 0)), Kind::Other);
+    // Most shapes of the page have a conductor on one side only.
+    assert_eq!(kind(branches(4, connections("13", "14"), 18)), Kind::Other);
+}
+
+#[test]
+fn few_named_devices_need_two_potentials_at_conductors() {
+    let with = |potentials: &[(Point, &str)]| {
+        let mut s = Sheet(sheet(&["-F1", "-K1", "-F2", "-K2", "-F3", ""], "", BOX, NEAR, false));
+        s.text([100.0, 190.0], "-K9");
+        for (at, text) in potentials {
+            s.text(*at, text);
+        }
+        kind(s.0)
+    };
+    assert_eq!(with(&[([42.0, 39.0], "24VDC"), ([42.0, 159.0], "0V")]), Kind::Circuit);
+    assert_eq!(with(&[([42.0, 39.0], "24VDC")]), Kind::Other);
+}
+
+#[test]
+fn the_blade_of_a_contact_lies_in_the_gap() {
+    let blade = |lines: &[(Point, Point)]| {
+        let mut s = Sheet::default();
+        for (a, b) in lines {
+            s.line(*a, *b);
+        }
+        let group = Group { paths: (0..lines.len()).collect(), ..Group::default() };
+        has_blade(&s.0, &group, &InLine { ends: [[50.0, 20.0], [50.0, 30.0]], along: 1 })
+    };
+    assert!(blade(&[([50.0, 30.0], [46.0, 21.0])]));
+    // A line beside the conductors, a level one, one beyond the gap and a hatch.
+    assert!(!blade(&[([60.0, 30.0], [56.0, 21.0])]));
+    assert!(!blade(&[([50.0, 30.0], [50.0, 20.0])]));
+    assert!(!blade(&[([50.0, 40.0], [46.0, 31.0])]));
+    assert!(!blade(&[([50.0, 30.0], [46.0, 21.0]); 3]));
+}
+
+#[test]
 fn names_of_devices_and_potentials_are_told_apart() {
     for s in ["24VDC", "+5 V", "132 kV", "0V", "L1", "GND"] {
         assert!(is_potential(s), "{s}");
@@ -133,5 +212,9 @@ fn names_of_devices_and_potentials_are_told_apart() {
         assert!(!is_potential(s), "{s}");
     }
     assert!(is_device("-K1") && is_device("Q101"));
+    assert!(is_terminal_name("-X3:22") && is_terminal_name("X3.22"));
+    assert!(!is_terminal_name("-X3") && !is_terminal_name("1.5") && !is_terminal_name("Q1:A"));
+    assert!(belong_together("A2", "A1") && belong_together("3", "4") && belong_together("95", "96") && belong_together("11", "14"));
+    assert!(!belong_together("2", "3") && !belong_together("13", "24") && !belong_together("12", "14") && !belong_together("01", "02"));
     assert!(!is_device("24VDC") && !is_device("K") && !is_device("Q1a") && !is_device("M8x20"));
 }
