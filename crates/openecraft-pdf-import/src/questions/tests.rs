@@ -265,3 +265,32 @@ fn a_page_that_may_be_a_circuit_is_asked_about() {
     assert_eq!((prj.review.comments.len(), prj.review.comments[0].page), (PAGES, prj.pages[PAGES + 2].id));
     assert!(told.iter().any(|t| t.contains("symbol to symbol: 3 ")), "{told:?}");
 }
+
+#[test]
+fn many_inputs_of_a_controller_on_one_conductor_get_one_remark() {
+    let lines = [([20.0, 50.0], [80.0, 50.0]), ([20.0, 60.0], [80.0, 60.0]), ([20.0, 70.0], [80.0, 70.0]), ([20.0, 90.0], [80.0, 90.0])];
+    let (mut d, mut plan) = drawing(&lines);
+    plan.symbols = vec![false];
+    d.wiring.net_of = vec![0, 0, 0, 3];
+    let pin = |x: f64| Pin { at: [x, 50.0], wire: Some(0), dir: None };
+    d.groups = vec![Group { pins: vec![pin(20.0), pin(80.0)], ..Group::default() }];
+    let found = |d: &mut Drawing, numbers: [&str; 4], names: [&str; 2]| {
+        d.wiring.wires.iter_mut().zip(numbers).for_each(|(w, n)| w.number = Some(n.into()));
+        let tagged = BTreeMap::from([(0, Tagged { names: names.map(String::from).into(), ..Tagged::default() })]);
+        of_page(&Page::default(), d, &plan, &tagged, Style::Signed).addresses
+    };
+    let five = found(&mut d, ["I8.0", "I8.1", "I8.12", "I8.2"], ["%I8.3", "%I8.4"]);
+    let all = |names: &[&str]| names.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(five, [([50.0, 50.0], all(&["I8.0", "I8.1", "I8.12", "I8.3", "I8.4"]))]);
+    let (prj, _) = asked(&with_lines(&lines), Doubts { pages: vec![OfPage { addresses: five, ..OfPage::default() }], ..Doubts::default() });
+    let [comment] = &prj.review.comments[..] else { panic!("{:?}", prj.review.comments) };
+    assert!(comment.question.is_none() && comment.text.contains("I8.0, I8.1, I8.12, I8.3, …"), "{}", comment.text);
+    assert_eq!(comment.pos, p(50.0, 50.0));
+    // One input at two connections, an output that is read back, terminals and other numbers of conductors.
+    assert!(found(&mut d, ["I8.0", "I8.1", "I8.0", "I8.2"], ["%I8.1", ""]).is_empty());
+    assert!(found(&mut d, ["Q4.0", "I8.0", "I8.1", "I8.2"], ["Q4.1", ""]).is_empty());
+    assert!(found(&mut d, ["X3:1", "X3:2", "X3:3", "1"], ["1.1", "I103"]).is_empty());
+    // A net that stays graphics.
+    d.wiring.nets[0].real = false;
+    assert!(found(&mut d, ["I8.0", "I8.1", "I8.2", "I8.3"], ["", ""]).is_empty());
+}

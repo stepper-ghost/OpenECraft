@@ -36,6 +36,10 @@ const TEXTS: usize = 4;
 const NUMBER: usize = 3;
 /// How long the name of a supply after its voltage is; a single letter may be a unit, as in `24VA`.
 const SUPPLY: std::ops::RangeInclusive<usize> = 2..=4;
+/// So many inputs or outputs of a controller on one net are not wired in parallel on purpose, and how many of them are
+/// named.
+const ADDRESSES: usize = 3;
+const NAMED: usize = 4;
 /// Colours of cores as plans write them.
 const COLORS: [&str; 26] = [
     "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH", "PK", "GD", "TQ", "SR", "BL", "WT", "OR", "SW", "BR", "RT", "GE", "GR", "WS", "RS", "VI", "GNYE",
@@ -59,6 +63,8 @@ pub struct OfPage {
     pub tags: Vec<(usize, Vec<String>)>,
     /// Conductors with the names of two potentials that are never joined: where the second one stands, and both.
     pub clashes: Vec<(Point, [String; 2])>,
+    /// Nets with the names of several inputs or outputs of a controller: where the first one stands, and all of them.
+    pub addresses: Vec<(Point, Vec<String>)>,
     /// Where the cores of a cable run into one line.
     pub bundles: Vec<Point>,
     /// A page that is taken over as a drawing but may be a circuit: where the first line that joins symbols begins, and how
@@ -87,6 +93,7 @@ pub fn of_page(page: &page::Page, d: &Drawing, plan: &Plan, tagged: &BTreeMap<us
     }
     let real = |k: usize| w.nets[w.net_of[k]].real;
     out.clashes = clashes(d, tagged);
+    out.addresses = addresses(d, tagged);
     out.bundles = w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).map(|f| f.at).collect();
     let known: HashSet<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].number.is_some()).map(|k| w.net_of[k]).collect();
     let used: HashSet<&str> = tagged.values().flat_map(|t| t.names.iter().chain([&t.number])).map(|n| n.rsplit(':').next().unwrap_or(n)).collect();
@@ -191,6 +198,30 @@ fn clashes(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<(Point, [String
     out.into_values().collect()
 }
 
+/// What an input or output of a controller is called without its number: `I` for `%I9.20`; nothing for other names.
+fn address(s: &str) -> Option<&str> {
+    let s = s.strip_prefix('%').unwrap_or(s);
+    let (letters, number) = s.split_at(s.find(|c: char| c.is_ascii_digit())?);
+    let digits = |s: &str, most: usize| (1..=most).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_digit());
+    (["I", "Q", "E", "A", "DI", "DO", "AI", "AO"].contains(&letters) && number.split_once('.').is_some_and(|(byte, bit)| digits(byte, 3) && digits(bit, 2))).then_some(letters)
+}
+
+/// The nets with different inputs or different outputs of a controller at their wires and connections: mostly the cores of
+/// a cable drawn as one line, with a dot at each of them.
+fn addresses(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<(Point, Vec<String>)> {
+    let w = &d.wiring;
+    let wires = w.wires.iter().zip(&w.net_of).filter_map(|(l, net)| Some((*net, [(l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0], l.number.as_deref()?)));
+    let pins = tagged.iter().flat_map(|(g, t)| d.groups[*g].pins.iter().zip(&t.names)).filter_map(|(pin, name)| Some((w.net_of[pin.wire?], pin.at, name.as_str())));
+    let mut found: BTreeMap<(usize, &str), (Point, BTreeSet<&str>)> = BTreeMap::new();
+    for (net, at, name) in wires.chain(pins).filter(|n| w.nets[n.0].real) {
+        let name = name.trim();
+        if let Some(letters) = address(name) {
+            found.entry((net, letters)).or_insert_with(|| (at, BTreeSet::new())).1.insert(name.strip_prefix('%').unwrap_or(name));
+        }
+    }
+    found.into_values().filter(|f| f.1.len() >= ADDRESSES).map(|(at, names)| (at, names.into_iter().map(String::from).collect())).collect()
+}
+
 /// The conductors at a place by their net, each with its nearest point.
 fn nets_at(runs: &[Run], at: Point) -> BTreeMap<usize, Point> {
     let mut out: BTreeMap<usize, Point> = BTreeMap::new();
@@ -273,6 +304,11 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
         let of = |q: Point| p((q[0] + dx) as f32, (q[1] + dy) as f32);
         for (at, [a, b]) in &page.clashes {
             asked.push(Asked { settles: usize::MAX, page: k, pos: of(*at), question: None, text: tr_fmt!("The potentials {} and {} are joined: check that this is intended", a, b) });
+        }
+        for (at, names) in &page.addresses {
+            let more = if names.len() > NAMED { ", …" } else { "" };
+            let some = names[..names.len().min(NAMED)].join(", ") + more;
+            asked.push(Asked { settles: names.len(), page: k, pos: of(*at), question: None, text: tr_fmt!("The inputs or outputs {} are joined here: are these lines the cores of a cable?", some) });
         }
         for at in &page.bundles {
             asked.push(Asked { settles: 2, page: k, pos: of(*at), question: None, text: tr("The cores of a cable run into one line here and are not connected: which of them go on to which others?").into() });
