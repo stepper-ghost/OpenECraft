@@ -1,6 +1,6 @@
 //! The symbols of one device that stand beside each other on a page, and whether they are all of it.
 
-use super::drawing::{around, dist, frame, gap, grown, meet, of_shape, of_symbol, off, overlap, pattern, spot, within, Frame, Lead, Look, Spot, Stroke};
+use super::drawing::{around, dist, frame, gap, grown, marks, meet, of_shape, of_symbol, off, overlap, pattern, spot, within, Frame, Lead, Look, Spot, Stroke};
 use super::{holds, place, Place};
 use crate::tags;
 use openecraft_core::model::{Page, Project, ShapeKind};
@@ -45,6 +45,7 @@ pub struct Symbol<'a> {
     bridged: bool,
     frame: Frame,
     strokes: Vec<Stroke>,
+    marks: [usize; 2],
 }
 
 impl Symbol<'_> {
@@ -82,7 +83,7 @@ pub enum Kind {
     /// All of it, with the shapes of the page that belong to it.
     Whole(Vec<u64>),
     /// Nothing is missing, but it says too little to be a macro of its own.
-    Small,
+    Small(Vec<u64>),
     /// Something is not recognised, or stands elsewhere.
     Unclear,
 }
@@ -137,6 +138,7 @@ impl<'a> Sheet<'a> {
                 joined,
                 bridged: !d.bridges.is_empty(),
                 strokes,
+                marks: marks(d),
             })
         }).collect();
         // A filled shape is a mark of the page or a watermark.
@@ -215,7 +217,7 @@ impl<'a> Sheet<'a> {
         }
         let Some(shapes) = self.drawn_with(group, &own, room) else { return Kind::Unclear };
         if tags::is_strip(own[0].tag) || alone && of_relay(own[0].tag) || own.iter().any(|s| !s.joined) {
-            return Kind::Small;
+            return Kind::Small(shapes);
         }
         Kind::Whole(shapes)
     }
@@ -305,11 +307,19 @@ impl<'a> Sheet<'a> {
         found.iter().all(|k| fits(near[*k])).then(|| found.iter().map(|k| near[*k].id).collect())
     }
 
-    /// The drawing of these symbols with these shapes of the page.
-    pub fn look(&self, group: &[usize], shapes: &[u64]) -> Look {
+    /// The drawing of these symbols with these shapes of the page and the conductors between them.
+    pub fn look(&self, group: &[usize], shapes: &[u64], wires: Vec<Stroke>) -> Look {
         let own = self.of(group);
-        let leads = own.iter().flat_map(|s| s.pins.iter().zip(&s.names).map(move |(q, n)| Lead { at: *q, function: format!("{:?}", s.drawn), name: pattern(n) })).collect();
+        let mut leads = Vec::new();
+        for s in &own {
+            let device = own.iter().position(|o| o.tag == s.tag).unwrap_or_default();
+            let function = format!("{} {:?}", super::class(s.tag), s.drawn);
+            // `11` and `21` of a box are two connections, of two contacts the same one.
+            let counts = s.pins.len() < 3 || matches!(s.drawn, Func::Aux(_));
+            leads.extend(s.pins.iter().zip(&s.names).map(|(q, n)| Lead { at: *q, device, function: function.clone(), name: if counts { pattern(n) } else { n.to_string() } }));
+        }
+        let marks = own.iter().fold([0; 2], |sum, s| [sum[0] + s.marks[0], sum[1] + s.marks[1]]);
         let more = self.lines.iter().filter(|l| shapes.contains(&l.id)).flat_map(|l| &l.strokes);
-        Look::new(leads, own.iter().flat_map(|s| &s.strokes).chain(more).copied().collect())
+        Look::new(leads, own.iter().flat_map(|s| &s.strokes).chain(more).copied().collect(), wires, marks)
     }
 }

@@ -3,8 +3,8 @@
 //! draws again. The project keeps them, no library is changed.
 //!
 //! A device of which something is not recognised is no macro. In a macro is nothing of its plan: no structure, numbers,
-//! texts or conductors to other devices. Its name comes from its drawing, so another plan names it the same, and one of
-//! that name in the library is used in place of it.
+//! texts or conductors to other devices. Its name comes from all of its drawing: the same drawing has one name in every
+//! plan, and one of that name in the library is used in place of it, so two drawings never share one.
 //!
 //! A net of two connections ties its devices together, one of three or more is a rail and divides. The same symbols wired
 //! the same way are one assembly, however long the conductors are. One with a device without a tag is no macro.
@@ -64,14 +64,17 @@ struct Assembly {
     page: usize,
     symbols: Vec<usize>,
     items: BTreeSet<u64>,
-    /// The same for the same assembly in this plan, and one that is the same in another plan too.
+    /// The same for the same devices wired the same way in this plan.
     look: String,
-    print: u32,
+    /// The number of its drawing.
+    print: u64,
 }
 
 /// The symbols of a device beside each other on a page. `unclear`: they are not all of it.
 struct Beside {
     symbols: Vec<usize>,
+    /// The shapes of the page that belong to them.
+    shapes: Vec<u64>,
     unclear: bool,
 }
 
@@ -126,16 +129,8 @@ fn types(src: &Source) -> HashMap<String, usize> {
     }).collect()
 }
 
-/// A number for the drawing of each symbol that is the same in other plans.
-fn prints(src: &Source) -> HashMap<String, usize> {
-    src.definitions.values().map(|d| {
-        let leads = d.pins.iter().map(|p| drawing::Lead { at: [p.at.0, p.at.1], function: format!("{:?}", d.function), name: String::new() }).collect();
-        (format!("{PREFIX}{}", d.key), Look::new(leads, drawing::of_symbol(d, [0.0, 0.0])).print() as usize)
-    }).collect()
-}
-
 /// The assemblies of a page whose devices are all there, by the symbols of its devices.
-fn of_page(prj: &Project, types: &HashMap<String, usize>, prints: &HashMap<String, usize>, number: usize, devices: &[Beside]) -> Vec<Assembly> {
+fn of_page(prj: &Project, types: &HashMap<String, usize>, number: usize, sheet: &Sheet, devices: &[Beside]) -> Vec<Assembly> {
     let page = &prj.pages[number];
     let table = prj.symbol_table();
     let mut pins = Vec::new();
@@ -171,10 +166,11 @@ fn of_page(prj: &Project, types: &HashMap<String, usize>, prints: &HashMap<Strin
             continue;
         }
         symbols.sort_by_key(|k| place(page.symbols[*k].pos));
-        let wires = between.iter().filter(|b| root(&mut of, b.0) == group).flat_map(|b| &b.1).map(|k| page.wires[*k].id);
-        let items = symbols.iter().map(|k| page.symbols[*k].id).chain(wires).collect();
-        let way = |types| symbols.iter().map(|k| walk(page, types, &pins, &other, *k)).min().unwrap_or_default();
-        let (look, print) = (way(types), drawing::number(&way(prints)));
+        let wires: Vec<&Wire> = between.iter().filter(|b| root(&mut of, b.0) == group).flat_map(|b| &b.1).map(|k| &page.wires[*k]).collect();
+        let shapes: Vec<u64> = devices.iter().filter(|d| d.symbols.iter().all(|k| symbols.contains(k))).flat_map(|d| d.shapes.iter().copied()).collect();
+        let items = symbols.iter().map(|k| page.symbols[*k].id).chain(wires.iter().map(|w| w.id)).chain(shapes.iter().copied()).collect();
+        let look = symbols.iter().map(|k| walk(page, types, &pins, &other, *k)).min().unwrap_or_default();
+        let print = sheet.look(&symbols, &shapes, wires.iter().map(|w| [drawing::spot(w.a), drawing::spot(w.b)]).collect()).print();
         out.push(Assembly { page: number, symbols, items, look, print });
     }
     out
@@ -251,8 +247,9 @@ fn clean(clip: Clip, terminals: &BTreeSet<u64>) -> Clip {
     Clip { magic: clip.magic, symbols, symbol_defs: clip.symbol_defs, wires, shapes: clip.shapes, ..Clip::default() }
 }
 
-/// The devices of the plan by their drawing, the one that says most about its connections first, and those of each page.
-fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Vec<Beside>>) {
+/// The devices of the plan by their drawing, the one that says most about its connections first, and its assemblies.
+fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Assembly>) {
+    let types = types(src);
     let mut times: HashMap<&str, [usize; 2]> = HashMap::new();
     let table = prj.symbol_table();
     for page in &prj.pages {
@@ -264,19 +261,20 @@ fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Vec<Beside>>) 
             of[1] += usize::from(pole);
         }
     }
-    let (mut all, mut pages) = (Vec::new(), Vec::new());
+    let (mut all, mut assemblies) = (Vec::new(), Vec::new());
     for (number, page) in prj.pages.iter().enumerate() {
         let sheet = Sheet::new(prj, page, src);
         let mut out = Vec::new();
         for group in sheet.devices(&times) {
-            out.push(Beside { symbols: group.symbols.clone(), unclear: matches!(group.kind, Kind::Unclear) });
+            let shapes = if let Kind::Whole(s) | Kind::Small(s) = &group.kind { s.clone() } else { Vec::new() };
+            out.push(Beside { symbols: group.symbols.clone(), shapes, unclear: matches!(group.kind, Kind::Unclear) });
             if let Kind::Whole(shapes) = group.kind {
-                let look = sheet.look(&group.symbols, &shapes);
+                let look = sheet.look(&group.symbols, &shapes, Vec::new());
                 let told = group.symbols.iter().flat_map(|k| &page.symbols[*k].pins).filter(|n| !n.is_empty()).count();
                 all.push(Device { page: number, tag: page.symbols[group.symbols[0]].tag.clone(), symbols: group.symbols, shapes, look, told });
             }
         }
-        pages.push(out);
+        assemblies.extend(of_page(prj, &types, number, &sheet, &out));
     }
     all.sort_by_key(|d| std::cmp::Reverse(d.told));
     let mut kinds: Vec<Vec<Device>> = Vec::new();
@@ -287,20 +285,22 @@ fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Vec<Beside>>) 
         }
     }
     kinds.sort_by_key(|k| (k[0].page, k[0].symbols[0]));
-    (kinds, pages)
+    (kinds, assemblies)
 }
 
-/// The drawn items of a page as a macro of the project, with nothing of the plan in it. The same name shall not stand
-/// for two drawings.
-fn add(prj: &mut Project, page: usize, items: &BTreeSet<u64>, what: &str, print: u32, description: String) -> Option<usize> {
+/// The drawn items of a page as a macro of the project, with nothing of the plan in it. One whose name is there already is
+/// the same drawing but for a trace and not kept twice: a number behind the name would depend on the order in the plan.
+fn add(prj: &mut Project, page: usize, items: &BTreeSet<u64>, what: &str, print: u64, description: String) -> Option<usize> {
+    let name = format!("PDF {what}{}{print:016x}", if what.is_empty() { "" } else { " " });
+    if prj.component_classes.iter().any(|k| k.name == name) {
+        return None;
+    }
     let mut m = capture(prj, page, Some(items), "").ok()?;
     let table = prj.symbol_table();
     let terminals = m.clip.symbols.iter().filter(|s| table.get(&s.sym).is_some_and(|d| d.func == Func::Terminal)).map(|s| s.id).collect();
     m.clip = clean(m.clip, &terminals);
     m.properties = Default::default();
-    let name = format!("PDF {what}{}{print:08x}", if what.is_empty() { "" } else { " " });
-    let taken = |name: &str| prj.component_classes.iter().any(|k| k.name == name);
-    m.name = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}"))).find(|n| !taken(n))?;
+    m.name = name;
     m.category = CATEGORY.into();
     m.description = description;
     prj.component_classes.push(as_kept(&m).into());
@@ -309,14 +309,11 @@ fn add(prj: &mut Project, page: usize, items: &BTreeSet<u64>, what: &str, print:
 
 /// Keeps the devices and assemblies of the project written from `src` as its macros and gives their number.
 pub fn keep(prj: &mut Project, src: &Source) -> usize {
-    let (types, prints) = (types(src), prints(src));
-    let (kinds, pages) = devices(prj, src);
+    let (kinds, assemblies) = devices(prj, src);
     let before = prj.component_classes.len();
     let mut all: BTreeMap<String, Vec<Assembly>> = BTreeMap::new();
-    for (number, beside) in pages.iter().enumerate() {
-        for a in of_page(prj, &types, &prints, number, beside) {
-            all.entry(a.look.clone()).or_default().push(a);
-        }
+    for a in assemblies {
+        all.entry(a.look.clone()).or_default().push(a);
     }
     let mut found: Vec<Vec<Assembly>> = all.into_values().filter(|l| l.len() >= TIMES).collect();
     found.sort_by_key(|l| (l[0].page, l[0].items.first().copied()));

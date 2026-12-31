@@ -42,6 +42,16 @@ fills one in. **➕ Insert (click into the page)** places a window macro with th
 **➕ Insert as new page** inserts a page macro after the open page, and **Delete macro**
 removes the macro from the library.
 
+**Macros of an imported PDF plan:** the import keeps each device whose symbols stand
+beside each other as a macro of the project, such as the three poles of a contactor or the
+box of a drive, with its linkages and handles, and three or more devices wired to each other
+the same way at least twice, such as the branches of motors. A device of which a pole or a
+connection is not recognised is no macro. The coil and the poles of a contactor are two
+macros; their descriptions name each other. A macro holds nothing else of the
+plan: no tags, texts or structure. Its name, such as `PDF Q-K-M` with a number, comes from its drawing: the same drawing
+has the same name in another plan, another drawing never has it. After the import the editor
+asks which of them the macro library takes too, but for those it has already.
+
 **3D macros** of the panel layout: an assembly inserted from a 3D macro remembers it.
 Saving a 3D macro again under its name (*Save as 3D macro…*)
 or a *Synchronize library* that changes it (*Update placed 3D macros*) gives every

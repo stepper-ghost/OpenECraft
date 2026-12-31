@@ -168,3 +168,63 @@ fn devices_of_other_letters_drawn_alike_are_other_macros() {
     keep(&mut prj, &src);
     assert_eq!(kept(&prj).1.iter().map(|m| m.description.as_str()).collect::<Vec<_>>(), ["F ×1", "Q ×2"]);
 }
+
+/// The names of the macros of boxes with a bar at this height, each at a place with a tag.
+fn barred(all: &[(f64, (f64, f64), &str)]) -> Vec<String> {
+    let mut src = Source::default();
+    let mut page = Sheet::default();
+    for (k, &(bar, (x, y), tag)) in all.iter().enumerate() {
+        let key = format!("a.box{k}");
+        let path = |points: Vec<(f64, f64)>, closed| Graphic::Path { points, closed, filled: false, dashed: false, width: 0.25, color: None };
+        let graphics = vec![path(vec![(-5.0, 0.0), (5.0, 0.0), (5.0, 10.0), (-5.0, 10.0)], true), path(vec![(-1.0, bar), (1.0, bar)], false)];
+        let pins = vec![Pin { name: "1".into(), at: (0.0, 0.0), ..Pin::default() }, Pin { name: "2".into(), at: (0.0, 10.0), ..Pin::default() }];
+        src.definitions.insert(key.clone(), Definition { key: key.clone(), name: key.clone(), pins, graphics, ..Definition::default() });
+        page.placements.push(Placement { id: key.clone(), definition: key, at: (x, y), tag: tag.into(), ..Placement::default() });
+        page.wires.extend([(y - 20.0, y), (y + 10.0, y + 30.0)].map(|(a, b)| Wire { id: format!("w{k}{a}"), points: vec![(x, a), (x, b)], ..Wire::default() }));
+    }
+    src.pages.push(page);
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src);
+    prj.component_classes.iter().map(|m| m.name.clone()).collect()
+}
+
+#[test]
+fn a_name_stands_for_one_drawing_in_every_plan() {
+    let (one, other) = (barred(&[(3.0, (60.0, 60.0), "-Q1")]), barred(&[(3.7, (60.0, 60.0), "-Q1")]));
+    assert_eq!((one.len(), other.len()), (1, 1));
+    // The bar stands a little lower: another drawing.
+    assert_ne!(one, other);
+    // Another place and tag: the same.
+    assert_eq!(barred(&[(3.0, (131.3, 47.6), "-Q7")]), one);
+    // Both in one plan have the names they have alone, whichever comes first.
+    let both = |first: f64, second: f64| barred(&[(first, (60.0, 60.0), "-Q1"), (second, (120.0, 60.0), "-Q2")]).into_iter().collect::<BTreeSet<_>>();
+    assert_eq!(both(3.0, 3.7), one.iter().chain(&other).cloned().collect());
+    assert_eq!(both(3.7, 3.0), both(3.0, 3.7));
+}
+
+#[test]
+fn an_assembly_drawn_another_way_has_another_name() {
+    let name = |branches: &[(f64, f64)]| {
+        let (mut prj, src) = plan(branches);
+        keep(&mut prj, &src);
+        kept(&prj).0.iter().map(|m| m.name.clone()).collect::<Vec<_>>()
+    };
+    let one = name(&[(60.0, 120.0), (100.0, 120.0)]);
+    assert_eq!((one.len(), &name(&[(71.3, 120.0), (131.0, 120.0)])), (1, &one));
+    assert_ne!(name(&[(60.0, 130.0), (100.0, 130.0)]), one);
+}
+
+#[test]
+fn an_assembly_keeps_the_handles_of_its_devices_alone() {
+    let (_, mut src) = plan(&[(60.0, 120.0), (100.0, 120.0)]);
+    let line = |a: (f64, f64), b: (f64, f64)| Shape { kind: "Line".into(), points: vec![a, b], width: 0.25, ..Shape::default() };
+    // A handle at each breaker and each motor, which is no macro of its own, and a line near them that touches nothing.
+    src.pages[0].shapes = [60.0, 100.0].into_iter().flat_map(|x| [line((x + 1.0, 65.0), (x + 4.0, 65.0)), line((x + 3.0, 185.0), (x + 6.0, 185.0)), line((x + 8.0, 63.0), (x + 8.0, 68.0))]).collect();
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src);
+    let (several, _) = kept(&prj);
+    assert_eq!(several.len(), 1);
+    let mut ends: Vec<f32> = several[0].clip.shapes.iter().map(|s| s.b.x - s.a.x).collect();
+    ends.sort_by(f32::total_cmp);
+    assert!(ends.len() == 2 && ends.iter().all(|x| (x - 3.0).abs() < 0.01), "{ends:?}");
+}

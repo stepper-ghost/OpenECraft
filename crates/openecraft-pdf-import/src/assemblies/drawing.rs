@@ -3,6 +3,7 @@
 use openecraft_core::geom::P;
 use openecraft_core::model::{Shape, ShapeKind};
 use openecraft_import::model::{Definition, Graphic};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type Spot = [f64; 2];
 pub type Stroke = [Spot; 2];
@@ -13,6 +14,10 @@ pub type Frame = [f64; 4];
 const SAME: f64 = 0.4;
 /// The strokes of a circle.
 const ROUND: usize = 24;
+/// Drawings have one name when all their ends are in the same squares of this size, moved away from the halves and
+/// quarters of a millimetre many symbols are drawn in.
+const CELL: f64 = 0.5;
+const BESIDE: f64 = 0.137;
 
 pub fn spot(q: P) -> Spot {
     [f64::from(q.x), f64::from(q.y)]
@@ -47,6 +52,12 @@ pub fn of_symbol(d: &Definition, at: Spot) -> Vec<Stroke> {
         Graphic::Circle { center, radius, .. } => arc(on(center), *radius, 0.0, 360.0),
         _ => Vec::new(),
     }).collect()
+}
+
+/// How many parts of a symbol are filled, and how many dashed.
+pub fn marks(d: &Definition) -> [usize; 2] {
+    let count = |of: fn(&Graphic) -> bool| d.graphics.iter().filter(|g| of(g)).count();
+    [count(|g| matches!(g, Graphic::Path { filled: true, .. } | Graphic::Circle { filled: true, .. })), count(|g| matches!(g, Graphic::Path { dashed: true, .. }))]
 }
 
 /// The strokes of a shape of the page.
@@ -107,10 +118,11 @@ pub fn meet(a: &[Stroke], b: &[Stroke], by: f64) -> bool {
     })
 }
 
-/// A connection in a drawing: its place, the function of its symbol and the kind of its name.
+/// A connection in a drawing: its place, its device, the function of its symbol and the kind of its name.
 #[derive(Clone)]
 pub struct Lead {
     pub at: Spot,
+    pub device: usize,
     pub function: String,
     pub name: String,
 }
@@ -120,6 +132,9 @@ pub struct Look {
     size: Spot,
     leads: Vec<Lead>,
     strokes: Vec<Stroke>,
+    /// Conductors between its devices.
+    wires: Vec<Stroke>,
+    marks: [usize; 2],
 }
 
 /// `13` and `23` are both the first connection of a make contact; other names stand for themselves.
@@ -132,13 +147,15 @@ pub fn pattern(name: &str) -> String {
 }
 
 impl Look {
-    pub fn new(leads: Vec<Lead>, strokes: Vec<Stroke>) -> Look {
-        let f = frame(leads.iter().map(|l| l.at).chain(strokes.iter().flatten().copied()));
+    pub fn new(leads: Vec<Lead>, strokes: Vec<Stroke>, wires: Vec<Stroke>, marks: [usize; 2]) -> Look {
+        let f = frame(leads.iter().map(|l| l.at).chain(strokes.iter().chain(&wires).flatten().copied()));
         let on = |q: Spot| [q[0] - f[0], q[1] - f[1]];
         Look {
             size: [f[2] - f[0], f[3] - f[1]],
             leads: leads.into_iter().map(|l| Lead { at: on(l.at), ..l }).collect(),
             strokes: strokes.into_iter().map(|s| s.map(on)).collect(),
+            wires: wires.into_iter().map(|s| s.map(on)).collect(),
+            marks,
         }
     }
 
@@ -164,21 +181,32 @@ impl Look {
         covers(self, o) && covers(o, self)
     }
 
-    /// A number of the drawing that is the same in another plan of the same program: nothing of the page, the tag or the
-    /// order of the drawing is in it, and the measures are coarse.
-    pub fn print(&self) -> u32 {
-        // Away from the halves and quarters of a millimetre many symbols are drawn in.
-        let coarse = |v: f64, step: f64| (v / step + 0.137).round() as i64;
-        let mut leads: Vec<String> = self.leads.iter().map(|l| format!("{},{},{},{}", coarse(l.at[0], 1.0), coarse(l.at[1], 1.0), l.function, l.name)).collect();
-        leads.sort();
-        let long: f64 = self.strokes.iter().map(|s| dist(s[0], s[1])).sum();
-        let middle = |k: usize| self.strokes.iter().map(|s| dist(s[0], s[1]) * (s[0][k] + s[1][k]) / 2.0).sum::<f64>() / long.max(0.01);
-        number(&format!("{} {} {} {} {} {leads:?}", coarse(self.size[0], 1.0), coarse(self.size[1], 1.0), coarse(long, 2.0), coarse(middle(0), 0.5), coarse(middle(1), 0.5)))
+    /// A number for all of the drawing: each connection, line and conductor at its place. It is the same in another plan of
+    /// the same program, wherever the drawing stands there: nothing of the page, the tag or the order of the drawing is in
+    /// it. A copy that differs by a trace may get another one, but another drawing never gets this one.
+    pub fn print(&self) -> u64 {
+        let cell = |q: Spot| q.map(|v| (v / CELL + BESIDE).round() as i64);
+        let ends = |list: &[Stroke]| -> BTreeSet<[[i64; 2]; 2]> {
+            list.iter().map(|s| {
+                let mut ends = s.map(cell);
+                ends.sort_unstable();
+                ends
+            }).collect()
+        };
+        // A device by the places of its connections.
+        let mut devices: BTreeMap<usize, BTreeSet<[i64; 2]>> = BTreeMap::new();
+        for l in &self.leads {
+            devices.entry(l.device).or_default().insert(cell(l.at));
+        }
+        let mut leads: Vec<_> = self.leads.iter().map(|l| (cell(l.at), &l.function, &l.name)).collect();
+        leads.sort_unstable();
+        let mut devices: Vec<_> = devices.into_values().collect();
+        devices.sort_unstable();
+        number(&format!("{leads:?} {devices:?} {:?} {:?} {:?}", ends(&self.strokes), ends(&self.wires), self.marks))
     }
 }
 
-/// FNV-1a, folded.
-pub fn number(text: &str) -> u32 {
-    let h = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-    (h ^ (h >> 32)) as u32
+/// FNV-1a.
+fn number(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }

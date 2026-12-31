@@ -52,6 +52,17 @@ einen ein. **➕ Einfügen (in die Seite klicken)** platziert ein Fenstermakro m
 **➕ Als neue Seite einfügen** fügt ein Seitenmakro nach der offenen Seite ein, und
 **Makro löschen** entfernt das Makro aus der Bibliothek.
 
+**Makros aus einem importierten PDF-Plan:** Der Import behält jedes Betriebsmittel, dessen
+Symbole beieinander stehen, als Makro des Projekts, etwa die drei Pole eines Schützes oder
+den Kasten eines Umrichters, mit seinen Wirkverbindungen und Handhaben, dazu drei oder mehr
+Betriebsmittel, die mindestens zweimal gleich miteinander verdrahtet sind, etwa die Abgänge
+von Motoren. Fehlt einem Betriebsmittel ein Pol oder ein Anschluss, weil er nicht erkannt
+wurde, wird es kein Makro. Spule und Pole eines Schützes sind zwei Makros, deren
+Beschreibungen einander nennen. Vom Plan steht sonst nichts darin: keine Kennzeichen, Texte
+oder Struktur. Der Name, etwa `PDF Q-K-M` mit einer Nummer, kommt aus der Zeichnung: Dieselbe
+Zeichnung heißt in einem anderen Plan ebenso, eine andere nie. Nach dem Import fragt der
+Editor, welche davon auch die Makrobibliothek übernimmt, außer denen, die sie schon hat.
+
 **3D-Makros** des Aufbauplans: eine aus einem 3D-Makro eingefügte Baugruppe merkt sich
 das Makro. Wird ein 3D-Makro unter seinem Namen erneut gespeichert (*Als 3D-Makro
 speichern…*) oder durch *Bibliothek abgleichen*

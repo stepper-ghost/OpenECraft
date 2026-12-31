@@ -50,6 +50,17 @@ page)** place une macro de fenêtre à la souris, **➕ Insérer comme nouvelle 
 une macro de page après la page ouverte, et **Supprimer la macro** retire la macro de la
 bibliothèque.
 
+**Macros d'un plan PDF importé :** l'import garde comme macro du projet chaque appareil dont
+les symboles sont côte à côte, par exemple les trois pôles d'un contacteur ou le cadre d'un
+variateur, avec ses liaisons mécaniques et ses poignées, ainsi que trois appareils ou plus
+câblés entre eux de la même façon au moins deux fois, comme les départs de moteurs. Un
+appareil dont un pôle ou une connexion n'est pas reconnu ne devient pas une macro. La bobine
+et les pôles d'un contacteur sont deux macros dont les descriptions se citent l'une l'autre.
+Une macro ne contient rien d'autre du plan : ni repères, ni textes, ni structure. Son nom,
+par exemple `PDF Q-K-M` suivi d'un numéro, vient de son dessin : le même dessin porte le même
+nom dans un autre plan, un autre dessin ne le porte jamais. Après l'import, l'éditeur demande
+lesquelles la bibliothèque de macros reprend aussi, sauf celles qu'elle a déjà.
+
 **Macros 3D** de l'implantation : un ensemble inséré à partir d'une macro 3D la retient.
 Enregistrer de nouveau une macro 3D sous son nom (*Enregistrer comme macro 3D…*) ou une *Synchroniser la bibliothèque* qui la modifie
 (*Mettre à jour les macros 3D placées*) donne à chacun de ses ensembles les nouveaux
