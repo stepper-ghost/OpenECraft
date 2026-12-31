@@ -302,3 +302,42 @@ fn names_of_devices_and_potentials_are_told_apart() {
     assert!(!belong_together("3", "4") && !belong_together("13", "24") && !belong_together("12", "14") && !belong_together("01", "02"));
     assert!(!is_device("24VDC") && !is_device("K") && !is_device("Q1a") && !is_device("M8x20"));
 }
+
+/// The bookmarks of a device tree: devices with `places` in the view of the circuit and in a layout, by page.
+fn tree_of(circuit: &[(usize, usize)], layout: &[(usize, usize)]) -> Vec<Bookmark> {
+    let bookmark = |title: String, page: Option<usize>, level: usize| Bookmark { title, page, level };
+    let mut out = vec![bookmark("Devices".into(), None, 0)];
+    for (view, names, places) in [("Mehrpolig", "1;2", circuit), ("Schaltschrank", "", layout)] {
+        for (page, count) in places {
+            for k in 0..*count {
+                out.push(bookmark(format!("-K{page}{k}"), None, 1));
+                out.push(bookmark(view.into(), None, 2));
+                out.push(bookmark(format!("{names}    =S1+A1/{}.{k}:B", page + 1), Some(*page), 3));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_places_of_devices_in_the_bookmarks_tell_the_circuits() {
+    // The second page does not show it itself, the third one looks like a circuit but has only a layout.
+    let page = |potential: &str, names: &[&str]| sheet(names, potential, BOX, NEAR, false);
+    let pages = || vec![page("24VDC", &NAMED), page("", &[""; 6]), page("24VDC", &NAMED), list()];
+    assert_eq!(kinds(pages(), Vec::new()), [Kind::Circuit, Kind::Other, Kind::Circuit, Kind::Other]);
+    let tree = tree_of(&[(0, 20), (1, 5)], &[(2, 6)]);
+    assert_eq!(kinds(pages(), tree), [Kind::Circuit, Kind::Circuit, Kind::Unclear, Kind::Other]);
+    // Too few devices for a tree that tells about all sheets.
+    let tree = tree_of(&[(0, 6), (1, 5)], &[(2, 6)]);
+    assert_eq!(kinds(pages(), tree), [Kind::Circuit, Kind::Other, Kind::Circuit, Kind::Other]);
+    // A page that is hardly in it.
+    let tree = tree_of(&[(0, 20), (1, 2)], &[]);
+    assert_eq!(kinds(pages(), tree)[1], Kind::Other);
+}
+
+#[test]
+fn places_in_the_bookmarks_are_told_from_titles() {
+    let place = device_tree::place;
+    assert_eq!(["1;2    =S1+A1/7.3:C", "/7.3", "    /12.1:B", "A1    =A/B/5.1:C"].map(place), [Some(true), Some(false), Some(false), Some(true)]);
+    assert_eq!(["7 Drive 1/2", "24V / 5.2 A", "-K1", "Multi-line", "Page 1/2.3 of 5"].map(place), [None; 5]);
+}

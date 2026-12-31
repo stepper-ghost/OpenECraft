@@ -5,7 +5,9 @@
 //! on others, and a section of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form.
 //! A page shows it alone when many devices with a name each stand in line with conductors and it names a potential, or
 //! when some of them show what they are: names of two connections that belong together, the blade of a contact, a terminal.
+//! Where the bookmarks list every device with the places of its connections, they tell the sheets of the circuit.
 
+mod device_tree;
 mod reports;
 
 use crate::page::{Document, Page, Point, Rect, Segment};
@@ -492,6 +494,19 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Other
         }
     }).collect();
+    if let Some(places) = device_tree::connections(doc) {
+        let of = |p: usize| places.get(&p).copied().unwrap_or(0);
+        for (p, kind) in kinds.iter_mut().enumerate() {
+            if *kind != Kind::Circuit && of(p) >= device_tree::ON_SHEET && signs[p].is_some_and(|s| s.wires > 0) {
+                *kind = Kind::Circuit;
+            }
+        }
+        // Sheets of another document among them have no devices in the bookmarks.
+        let without: Vec<usize> = (0..kinds.len()).filter(|p| kinds[*p] == Kind::Circuit && !places.contains_key(p)).collect();
+        if without.len() < places.len() {
+            without.into_iter().for_each(|p| kinds[p] = Kind::Unclear);
+        }
+    }
     // What repeats the connections of the circuits, or lists parts, says so in its title. Alone it repeats nothing.
     let repeats: Vec<bool> = kinds.iter().enumerate().map(|(p, kind)| *kind == Kind::Circuit && reports::is_report(doc, p)).collect();
     if kinds.iter().zip(&repeats).any(|(kind, repeats)| *kind == Kind::Circuit && !repeats) {
