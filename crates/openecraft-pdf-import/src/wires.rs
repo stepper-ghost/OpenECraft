@@ -1743,9 +1743,11 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let mut slanted: HashMap<(i64, i64), Vec<(Point, Point)>> = HashMap::new();
     for (_, p) in all {
         for s in &p.segments {
-            if let Segment::Line(a, b) = s && (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW {
-                slanted.entry(cell(*a)).or_default().push((*a, *b));
-                slanted.entry(cell(*b)).or_default().push((*b, *a));
+            if let Segment::Line(a, b) = s {
+                if (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW {
+                    slanted.entry(cell(*a)).or_default().push((*a, *b));
+                    slanted.entry(cell(*b)).or_default().push((*b, *a));
+                }
             }
         }
     }
