@@ -497,6 +497,27 @@ fn a_leg_that_ends_at_a_dot_is_connected() {
 }
 
 #[test]
+fn a_conductor_that_begins_at_a_leg_and_lies_over_it_is_connected() {
+    // A capacitor at y = 30 with its legs from 26 to 34.
+    let pins = |others: &[&[Point]]| {
+        let mut paths = vec![line(100, [28.0, 29.0], [32.0, 29.0]), line(101, [28.0, 31.0], [32.0, 31.0]), line(102, [30.0, 29.0], [30.0, 26.0]), line(103, [30.0, 31.0], [30.0, 34.0])];
+        paths.extend(others.iter().enumerate().map(|(k, l)| Path { segments: l.windows(2).map(|p| Segment::Line(p[0], p[1])).collect(), ..line(k, l[0], l[1]) }));
+        let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+        let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::from([0, 1, 2, 3]));
+        at_joints(&w, &page, &[0, 1, 2, 3], [28.0, 26.0, 32.0, 34.0], &[]).into_iter().map(|p| p.at).collect::<Vec<_>>()
+    };
+    let above: &[Point] = &[[30.0, 5.0], [30.0, 26.0]];
+    assert_eq!(pins(&[above, &[[30.0, 26.0], [30.0, 60.0]]]), [[30.0, 26.0]]);
+    // One conductor passes, in one line or in two; the place where two meet is before the leg or within it.
+    assert!(pins(&[&[[30.0, 5.0], [30.0, 60.0]]]).is_empty());
+    assert!(pins(&[&[[30.0, 5.0], [30.0, 26.0], [30.0, 60.0]]]).is_empty());
+    for y in [25.0, 27.0] {
+        assert!(pins(&[&[[30.0, 5.0], [30.0, y]], &[[30.0, y], [30.0, 60.0]]]).is_empty(), "{y}");
+    }
+}
+
+#[test]
 fn two_bars_with_leads_are_a_contact() {
     // Between two conductors: the bars, the second of another length, and their leads.
     let pins = |second: f64| {

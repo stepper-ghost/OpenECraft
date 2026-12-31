@@ -1472,7 +1472,8 @@ fn ends_with_doubles(w: &Wiring) -> Vec<End> {
 
 /// Joints of conductors where a leg of the symbol ends at its edge, with nothing else of the symbol there. A dot joins
 /// all it lies on. Without one the leg goes on as its conductor and another one branches off; a conductor that only
-/// passes the end of the leg may cross what goes on from it, and is not connected.
+/// passes the end of the leg may cross what goes on from it, and is not connected. Where one conductor ends at the leg and
+/// another one begins there and is drawn on over it, both meet at the connection.
 fn at_joints(w: &Wiring, page: &Page, ids: &[usize], frame: Rect, pins: &[Pin]) -> Vec<Pin> {
     let mut out: Vec<Pin> = Vec::new();
     if size(frame) > SYMBOL_SIZE {
@@ -1490,6 +1491,10 @@ fn at_joints(w: &Wiring, page: &Page, ids: &[usize], frame: Rect, pins: &[Pin]) 
             continue;
         }
         let ways: BTreeSet<Dir> = n.wires.iter().map(|k| &w.wires[*k]).map(|l| way(n.at, if dist(l.a, n.at) < dist(l.b, n.at) { l.b } else { l.a })).collect();
+        // The paths of the conductors that leave the place this way.
+        let along = |to: Dir| -> BTreeSet<usize> { n.wires.iter().map(|k| &w.wires[*k]).filter(|l| way(n.at, if dist(l.a, n.at) < dist(l.b, n.at) { l.b } else { l.a }) == to).flat_map(|l| l.paths.iter().copied()).collect() };
+        // One path would only pass here.
+        let over = |inwards: Dir| n.kind != NodeKind::Dot && ways == BTreeSet::from([inwards, inwards.back()]) && along(inwards).is_disjoint(&along(inwards.back()));
         let leg = |id: usize| page.paths[id].fill.is_none() && page.paths[id].segments.iter().filter_map(is_line).flat_map(|(a, b)| [(a, b), (b, a)]).any(|(tip, root)| {
             if dist(tip, n.at) > TOUCH || dist(tip, root) < JOINT_LEG || axis((tip, root)).is_none() {
                 return false;
@@ -1497,7 +1502,8 @@ fn at_joints(w: &Wiring, page: &Page, ids: &[usize], frame: Rect, pins: &[Pin]) 
             let (inwards, k) = (way(tip, root), usize::from((tip[1] - root[1]).abs() > (tip[0] - root[0]).abs()));
             let edge = if root[k] < tip[k] { frame[k + 2] } else { frame[k] };
             let joined = n.kind == NodeKind::Dot || ways.contains(&inwards.back());
-            (tip[k] - edge).abs() <= TOUCH && ways.len() >= 2 && !ways.contains(&inwards) && joined && (n.kind == NodeKind::Dot || ways.len() == 2)
+            let beside = ways.len() >= 2 && !ways.contains(&inwards) && joined && (n.kind == NodeKind::Dot || ways.len() == 2);
+            (tip[k] - edge).abs() <= TOUCH && (beside || dist(tip, root) <= *LEG.end() && over(inwards))
         });
         let Some(own) = ids.iter().copied().find(|i| leg(*i)) else { continue };
         if ids.iter().filter(|i| **i != own).any(|i| all_stretches(&page.paths[*i]).iter().any(|(a, b)| from_line(n.at, *a, *b) <= TOUCH)) {
