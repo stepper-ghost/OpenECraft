@@ -11,7 +11,7 @@ use crate::symbols::{self, Drawing};
 use crate::tags::{self, Style, Tagged};
 use crate::titles::{self, Title};
 use crate::wires::{Doubt, NodeKind, SKEW};
-use crate::{changeover, forms, graphics, terminals};
+use crate::{changeover, forms, graphics, idle, terminals};
 use openecraft_core::symbols::ContactKind;
 use openecraft_import::model::{self, Definition, Frame, Function, Loss, LossKind, Pin, Placement, Source};
 use serde_json::json;
@@ -326,6 +326,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             drawing.groups = terminals::marks(page);
             drawing.interruptions.clear();
         }
+        idle::leave_sheet_frame(page, &mut drawing);
         let plan = plan(&mut drawing, *kind == Kind::Circuit);
         let tags = if *kind == Kind::Circuit {
             let signed = tags::with_signs(page, &known);

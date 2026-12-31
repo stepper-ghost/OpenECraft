@@ -1386,7 +1386,7 @@ pub fn candidates(page: &Page, d: &Drawing, style: Style, tagged: &BTreeMap<usiz
 }
 
 /// The frame of the sheet is no device, whatever stands in it.
-fn frames_sheet(page: &Page, r: Rect) -> bool {
+pub fn frames_sheet(page: &Page, r: Rect) -> bool {
     page.width > 0.0 && page.height > 0.0 && r[2] - r[0] >= SHEET_FRAME * page.width && r[3] - r[1] >= SHEET_FRAME * page.height
 }
 

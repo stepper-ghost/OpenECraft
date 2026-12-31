@@ -12,6 +12,7 @@ pub mod forms;
 mod functions;
 pub mod graphics;
 mod hidden;
+mod idle;
 mod joints;
 pub mod kinds;
 pub mod labels;
