@@ -56,6 +56,9 @@ const STUB_GAP: f64 = 0.35;
 const RIM: f64 = 1.5;
 const TIP: f64 = 6.0;
 const DOTTED_MOST: usize = 2000;
+/// A body drawn in one stroke with its leg: its sides, and in how many lines they are drawn.
+const BODY_SIDE: std::ops::RangeInclusive<f64> = 1.0..=12.0;
+const BODY_RING: std::ops::RangeInclusive<usize> = 4..=6;
 
 pub fn tidy(page: &mut Page) {
     open_circles(page);
@@ -485,8 +488,29 @@ fn leads_on(p: &Path, end: Point, from: Point) -> bool {
     })
 }
 
+/// Where a stroke changes between a line and the box at its end, as of a resistor and its leg: the lines on one side of
+/// that place go once round an upright box and end where they began, the others come from outside.
+fn at_body(lines: &[Stretch]) -> Option<usize> {
+    let around = |part: &[Stretch]| -> Option<Rect> {
+        let r = bounds(part.iter().flat_map(|l| [l.0, l.1]))?;
+        let sides = [r[2] - r[0], r[3] - r[1]];
+        let on_edge = |p: Point| (0..2).any(|k| (p[k] - r[k]).abs().min((p[k] - r[k + 2]).abs()) <= SKEW);
+        let once = (part.iter().map(|l| dist(l.0, l.1)).sum::<f64>() - 2.0 * (sides[0] + sides[1])).abs() <= TOUCH;
+        let ring = dist(part[0].0, part[part.len() - 1].1) <= TOUCH && part.iter().all(|l| axis(*l).is_some() && on_edge([(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0]));
+        (ring && once && sides.iter().all(|s| BODY_SIDE.contains(s))).then_some(r)
+    };
+    let outside = |p: Point, r: Rect| (0..2).any(|k| p[k] < r[k] - TOUCH || p[k] > r[k + 2] + TOUCH);
+    if lines.len() < 5 || !lines.windows(2).all(|w| dist(w[0].1, w[1].0) <= SKEW) {
+        return None;
+    }
+    (1..lines.len()).find(|&k| {
+        let (first, second) = lines.split_at(k);
+        BODY_RING.contains(&second.len()) && around(second).is_some_and(|r| outside(first[k - 1].0, r)) || BODY_RING.contains(&k) && around(first).is_some_and(|r| outside(second[0].1, r))
+    })
+}
+
 /// Some programs write what lies end to end as one path: a conductor, the leg of a symbol and the symbol itself. It is
-/// taken apart where the line goes straight on.
+/// taken apart where the line goes straight on, and where it turns into the body of a symbol.
 fn apart(page: &mut Page) {
     for mut p in std::mem::take(&mut page.paths) {
         let lines: Option<Vec<Stretch>> = p.segments.iter().map(is_line).collect();
@@ -494,10 +518,11 @@ fn apart(page: &mut Page) {
             page.paths.push(p);
             continue;
         };
+        let body = at_body(&lines);
         let mut parts: Vec<Vec<Segment>> = vec![Vec::new()];
         for (k, l) in lines.iter().enumerate() {
             let on = k > 0 && dist(lines[k - 1].1, l.0) <= SKEW && axis(*l).is_some_and(|x| axis(lines[k - 1]) == Some(x) && (l.1[x] - l.0[x]) * (lines[k - 1].1[x] - lines[k - 1].0[x]) > 0.0);
-            if on {
+            if on || body == Some(k) {
                 parts.push(Vec::new());
             }
             if let Some(last) = parts.last_mut() {

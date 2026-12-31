@@ -192,6 +192,22 @@ fn boxes_and_other_lines_of_dashes_and_dots_stay_as_they_are() {
 }
 
 #[test]
+fn a_body_drawn_in_one_stroke_with_its_leg_is_a_path_of_its_own() {
+    // A conductor that ends in the middle of the short side of a resistor and goes on round it.
+    let way = [[80.0, 60.0], [103.0, 60.0], [103.0, 58.0], [109.0, 58.0], [109.0, 62.0], [103.0, 62.0], [103.0, 60.0]];
+    let parts = tidied(vec![path(&way)]);
+    assert_eq!(parts.iter().map(|p| p.segments.len()).collect::<Vec<_>>(), [1, 5]);
+    assert_eq!(parts[0].segments, [Segment::Line([80.0, 60.0], [103.0, 60.0])]);
+    // The body first.
+    let back: Vec<Point> = way.iter().rev().copied().collect();
+    assert_eq!(tidied(vec![path(&back)]).iter().map(|p| p.segments.len()).collect::<Vec<_>>(), [5, 1]);
+    // One that does not come back to where it began, and one round something large.
+    assert_eq!(tidied(vec![path(&way[..6])]).len(), 1);
+    let large = way.map(|p| [p[0] * 4.0 - 320.0, p[1] * 4.0 - 200.0]);
+    assert_eq!(tidied(vec![path(&large)]).len(), 1);
+}
+
+#[test]
 fn arcs_and_curves_all_the_way_round_are_a_circle() {
     let r = 4.2;
     let arc = |start: f64, end: f64| {
