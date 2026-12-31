@@ -4,7 +4,7 @@
 
 use crate::labels::from_line;
 use crate::layers::Role;
-use crate::page::{dist, union, within, Page, Path, Point, Rect, Segment};
+use crate::page::{bounds, dist, union, within, Page, Path, Point, Rect, Segment};
 use crate::symbols::{is_line, meet, only_line, Stretch};
 use crate::wires::{SKEW, TOUCH};
 
@@ -34,6 +34,12 @@ const CHORD_EQUAL: f64 = 0.15;
 const CHORD_TRACE: f64 = 0.08;
 const ROUND_LEAST: f64 = 0.4;
 const OFF_ROUND: f64 = 0.05;
+/// A circle in arcs and curves: its least radius, as the smaller ones of terminals are read as they are drawn, how many
+/// parts it has, how much of its way round may be missing or double, and by how many degrees the points on it follow each other.
+const ROUND_LARGE: f64 = 2.0;
+const ROUND_PARTS: std::ops::RangeInclusive<usize> = 2..=16;
+const ROUND_WAY: f64 = 0.03;
+const ROUND_STEP: f64 = 5.0;
 /// Corners that are the same point, and a chord without length.
 const SAME: f64 = 0.01;
 const NO_LENGTH: f64 = 0.02;
@@ -134,6 +140,11 @@ fn round_off(page: &mut Page) {
     let mut paths = std::mem::take(&mut page.paths).into_iter().peekable();
     while let Some(mut p) = paths.next() {
         let solid = p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+        if let Some(round) = ring(&p.segments).filter(|_| solid) {
+            p.segments = vec![round];
+            page.paths.push(p);
+            continue;
+        }
         let Some(lines) = p.segments.iter().map(is_line).collect::<Option<Vec<Stretch>>>().filter(|l| solid && !l.is_empty()) else {
             page.paths.push(p);
             continue;
@@ -155,6 +166,47 @@ fn round_off(page: &mut Page) {
             row.push((q, line));
         }
         page.paths.extend(rounded(row));
+    }
+}
+
+/// The circle that arcs and curves draw together: with few decimals in the file they are not read as one, and the same
+/// motor is drawn in other parts each time.
+fn ring(segments: &[Segment]) -> Option<Segment> {
+    if !ROUND_PARTS.contains(&segments.len()) {
+        return None;
+    }
+    let parts: Vec<Vec<Point>> = segments.iter().map(on_curve).collect::<Option<_>>()?;
+    let ends: Vec<Point> = parts.iter().flat_map(|q| [q[0], q[q.len() - 1]]).collect();
+    // Each end meets the one of the next part.
+    if ends.iter().any(|e| ends.iter().filter(|f| dist(**f, *e) <= OFF_ROUND).count() != 2) {
+        return None;
+    }
+    let b = bounds(parts.iter().flatten().copied())?;
+    let (c, r) = ([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], (b[2] - b[0] + b[3] - b[1]) / 4.0);
+    let way: f64 = parts.iter().flat_map(|q| q.windows(2)).map(|w| dist(w[0], w[1])).sum();
+    let round = r >= ROUND_LARGE && parts.iter().flatten().all(|p| (dist(*p, c) - r).abs() <= OFF_ROUND);
+    (round && (way / (std::f64::consts::TAU * r) - 1.0).abs() <= ROUND_WAY).then_some(Segment::Circle { c, r })
+}
+
+/// Points along an arc or a curve; none for others.
+fn on_curve(s: &Segment) -> Option<Vec<Point>> {
+    match s {
+        Segment::Arc { c, r, start, end, .. } => {
+            let n = ((end - start).abs() / ROUND_STEP).ceil().clamp(1.0, 360.0) as usize;
+            Some((0..=n).map(|i| {
+                let (sin, cos) = (start + (end - start) * i as f64 / n as f64).to_radians().sin_cos();
+                [c[0] + r * cos, c[1] + r * sin]
+            }).collect())
+        }
+        Segment::Bezier(p) => {
+            const PARTS: usize = 36;
+            Some((0..=PARTS).map(|i| {
+                let t = i as f64 / PARTS as f64;
+                let u = 1.0 - t;
+                [0, 1].map(|k| u * u * u * p[0][k] + 3.0 * u * u * t * p[1][k] + 3.0 * u * t * t * p[2][k] + t * t * t * p[3][k])
+            }).collect())
+        }
+        _ => None,
     }
 }
 

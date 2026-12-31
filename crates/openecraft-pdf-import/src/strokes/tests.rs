@@ -190,3 +190,27 @@ fn boxes_and_other_lines_of_dashes_and_dots_stay_as_they_are() {
     crossing.extend([line(2, [40.0, 16.0], [40.0, 20.0]), line(3, [40.0, 60.0], [40.0, 64.0])]);
     assert_eq!(solid(crossing, 2), 1);
 }
+
+#[test]
+fn arcs_and_curves_all_the_way_round_are_a_circle() {
+    let r = 4.2;
+    let arc = |start: f64, end: f64| {
+        let at = |w: f64| [50.0 + r * w.to_radians().cos(), 50.0 + r * w.to_radians().sin()];
+        Segment::Arc { c: [50.0, 50.0], a: at(start), b: at(end), r, start, end }
+    };
+    // The upper half as two curves whose points have one decimal place too few.
+    let k = 0.5523 * r;
+    let upper = |off: f64| [
+        Segment::Bezier([[50.0 - r, 50.0], [50.0 - r, 50.0 - k], [50.0 - k, 50.0 - r + off], [50.0, 50.0 - r + off]]),
+        Segment::Bezier([[50.0, 50.0 - r + off], [50.0 + k, 50.0 - r + off], [50.0 + r, 50.0 - k], [50.0 + r, 50.0]]),
+    ];
+    let of = |segments: Vec<Segment>| tidied(vec![Path { segments, ..path(&[]) }])[0].segments.clone();
+    let half = arc(0.0, 180.0);
+    let whole = of([vec![half.clone()], upper(0.03).to_vec()].concat());
+    let [Segment::Circle { c, r: found }] = whole[..] else { panic!("{whole:?}") };
+    assert!(dist(c, [50.0, 50.0]) < 0.05 && (found - r).abs() < 0.05);
+    // An oval, a ring with a gap, and a half circle.
+    assert_eq!(of([vec![half.clone()], upper(0.8).to_vec()].concat()).len(), 3);
+    assert_eq!(of(vec![half.clone(), upper(0.0)[0].clone()]).len(), 2);
+    assert!(matches!(of(vec![half])[..], [Segment::Arc { .. }]));
+}
