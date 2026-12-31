@@ -26,6 +26,8 @@ const ON_LINES: f64 = 0.8;
 const LONG: f64 = 8.0;
 const SCALE_STEP: f64 = 0.002;
 const TRIED: usize = 40;
+/// Offsets tried for each scale and direction.
+const OFFSETS: usize = 3;
 const OFFSET_STEP: f64 = 0.5;
 /// A solution without wires is laid on the print by its connection points: scales and offsets that are tried, how many
 /// offsets of each scale, and the least number of points of a page.
@@ -317,12 +319,7 @@ fn whole(lines: &[Line]) -> Vec<Upright> {
     out
 }
 
-/// The most frequent value, in steps of `step`, neighbours counted too.
-fn mode(values: impl Iterator<Item = (f64, f64)>, step: f64) -> Option<f64> {
-    modes(values, step).first().copied()
-}
-
-/// The values from the most frequent on.
+/// The values from the most frequent on, in steps of `step`, neighbours counted too.
 fn modes(values: impl Iterator<Item = (f64, f64)>, step: f64) -> Vec<f64> {
     let mut votes: BTreeMap<i64, f64> = BTreeMap::new();
     for (v, weight) in values {
@@ -336,14 +333,25 @@ fn modes(values: impl Iterator<Item = (f64, f64)>, step: f64) -> Vec<f64> {
     votes.into_iter().map(|v| v.0 as f64 * step).collect()
 }
 
+/// The first few values that are no neighbours of one before.
+fn apart(values: Vec<f64>) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    for v in values {
+        if out.len() < OFFSETS && out.iter().all(|o| (o - v).abs() > 1.0) {
+            out.push(v);
+        }
+    }
+    out
+}
+
 /// How the pages of the solution lie on those of the PDF, from the lengths and places of all upright lines: a print has
 /// one scale and one margin.
 fn fit(pages: &[(&[Upright], &[Upright])]) -> Option<Fit> {
     let pairs: Vec<_> = pages.iter().flat_map(|(a, b)| a.iter().flat_map(|p| b.iter().filter(|q| p.0 == q.0).map(|q| (*p, *q)))).collect();
     // In a large plan many lengths have some ratio by chance: the scale that lays the most whole lines on each other counts.
     let ratios = pairs.iter().map(|(p, q)| ((q.3 - q.2) / (p.3 - p.2), p.3 - p.2)).filter(|r| (SCALES.0..=SCALES.1).contains(&r.0));
-    let tried = modes(ratios, SCALE_STEP).into_iter().take(TRIED).filter_map(|scale| fit_scale(&pairs, scale));
     let whole = |fit: &Fit| -> f64 { pages.iter().map(|(a, b)| laid(fit, a, b)).sum() };
+    let tried = modes(ratios, SCALE_STEP).into_iter().take(TRIED).filter_map(|scale| fit_scale(&pairs, scale, &whole));
     tried.map(|fit| (whole(&fit), fit)).reduce(|a, b| if b.0 > a.0 { b } else { a }).map(|f| f.1)
 }
 
@@ -361,11 +369,14 @@ fn laid(fit: &Fit, solution: &[Upright], print: &[Upright]) -> f64 {
     }).sum()
 }
 
-/// The fit with about this scale.
-fn fit_scale(pairs: &[(Upright, Upright)], scale: f64) -> Option<Fit> {
+/// The fit with about this scale that lays the most `whole` lines on each other. On a grid the most frequent offset may be
+/// a step beside the right one.
+fn fit_scale(pairs: &[(Upright, Upright)], scale: f64, whole: impl Fn(&Fit) -> f64) -> Option<Fit> {
     let fits = |p: &Upright, q: &Upright| ((q.3 - q.2) - scale * (p.3 - p.2)).abs() <= SAME;
-    let offset = |level: bool| mode(pairs.iter().filter(|(p, q)| p.0 == level && fits(p, q)).map(|(p, q)| ((q.2 + q.3) / 2.0 - scale * (p.2 + p.3) / 2.0, 1.0)), OFFSET_STEP);
-    let mut out = Fit { scale, offset: (offset(true)?, offset(false)?) };
+    let offsets = |level: bool| apart(modes(pairs.iter().filter(|(p, q)| p.0 == level && fits(p, q)).map(|(p, q)| ((q.2 + q.3) / 2.0 - scale * (p.2 + p.3) / 2.0, 1.0)), OFFSET_STEP));
+    let (level, upright) = (offsets(true), offsets(false));
+    let tried = level.iter().flat_map(|x| upright.iter().map(|y| Fit { scale, offset: (*x, *y) }));
+    let mut out = tried.map(|fit| (whole(&fit), fit)).reduce(|a, b| if b.0 > a.0 { b } else { a })?.1;
     // The ends of the lines that lie on each other say it exactly.
     for _ in 0..3 {
         let ends = |l: &Upright| if l.0 { [(l.2, l.1), (l.3, l.1)] } else { [(l.1, l.2), (l.1, l.3)] };

@@ -254,3 +254,14 @@ fn the_number_of_a_terminal_is_compared_without_its_strip() {
     // Without a number in the solution there is nothing to compare.
     assert_eq!([numbers("?7", ""), numbers("?7", "7")], [Count::default(), Count::default()]);
 }
+
+#[test]
+fn a_print_is_laid_by_whole_lines_and_not_by_the_most_frequent_offset() {
+    // Three lines one below the other; the print has four more of the same length, all 5 mm further to the right.
+    let level = |y: f64, x: f64| (true, y, x, x + 10.0);
+    let upright = (false, 60.0, 0.0, 50.0);
+    let solution = [level(0.0, 20.0), level(20.0, 20.0), level(40.0, 20.0), upright];
+    let print = [&solution[..], &[70.0, 80.0, 90.0, 100.0].map(|y| level(y, 25.0))].concat();
+    let found = fit(&[(&solution[..], &print[..])]).unwrap();
+    assert!((found.scale - 1.0).abs() < 1e-6 && found.offset.0.abs() < 1e-6 && found.offset.1.abs() < 1e-6, "{} {:?}", found.scale, found.offset);
+}
