@@ -16,3 +16,11 @@ fn a_name_and_a_smaller_reference_off_its_baseline_are_one_text() {
     assert_eq!((label.name.as_deref(), label.target.as_str()), (Some("+24VDC"), "4.0"));
     assert!(is_structure("+S1") && !is_structure("+24VDC"));
 }
+
+#[test]
+fn a_sheet_and_a_column_behind_a_word_are_a_reference() {
+    let t = |text: &str| Text { text: text.into(), at: [20.0, 50.0], width: 12.0, size: 2.0, ..Text::default() };
+    let read = |text: &str| lines(&[t(text)])[0].text.clone();
+    assert_eq!([read("VERS 045-2"), read("from 3-12")], ["/045.2", "/3.12"]);
+    assert_eq!([read("DE 24-A"), read("TYP 045-2"), read("045-2")], ["DE 24-A", "TYP 045-2", "045-2"]);
+}

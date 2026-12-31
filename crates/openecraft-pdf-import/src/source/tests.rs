@@ -244,6 +244,21 @@ fn a_page_that_does_not_show_what_it_is_stays_a_drawing() {
 }
 
 #[test]
+fn the_body_of_an_arrow_at_the_end_of_a_wire_tells_its_way() {
+    // The rail goes on to the right from the foot of an arrow and comes in from the left at the point of another one.
+    let mut s = circuit();
+    s.0 += "0 g\n";
+    for x in [200.0, 38.0] {
+        s.0 += &format!("{:.4} {:.4} m {:.4} {:.4} l {:.4} {:.4} l h f\n", x * MM, (HEIGHT - 39.0) * MM, (x + 2.0) * MM, (HEIGHT - 40.0) * MM, x * MM, (HEIGHT - 41.0) * MM);
+    }
+    s.text((204.0, 40.8), "VERS 2-1").text((26.0, 40.8), "DE 3-9");
+    let doc = document::read(&file(&[s], None)).unwrap();
+    let mut found: Vec<_> = symbols::recognise(&doc.pages[0]).interruptions.into_iter().map(|i| (i.target, i.leaves)).collect();
+    found.sort();
+    assert_eq!(found, [("/2.1".to_string(), true), ("/3.9".to_string(), false)]);
+}
+
+#[test]
 fn crossing_lines_without_names_of_devices_are_no_circuit() {
     // The numbers of parts and dimensions, as on the drawing of a machine.
     let plain = |s: Sheet| {

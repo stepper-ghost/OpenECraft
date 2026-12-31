@@ -69,3 +69,18 @@ fn the_element_of_an_overload_release_belongs_to_its_box() {
     // A conductor that only passes stays whole.
     assert_eq!(tidied(vec![frame, line(0, [50.0, 40.0], [50.0, 70.0])])[1].segments.len(), 1);
 }
+
+#[test]
+fn an_arrow_filled_with_lines_is_a_filled_triangle() {
+    // An outline with a notch at its foot and lines across, as many as given.
+    let arrow = |n: usize| {
+        let outline = path(&[[10.4, 20.0], [10.0, 19.0], [12.0, 20.0], [10.0, 21.0], [10.4, 20.0]]);
+        std::iter::once(outline).chain((0..n).map(|k| line(k + 1, [10.4, 19.6 + 0.2 * k as f64], [11.0, 19.6 + 0.2 * k as f64]))).collect::<Vec<_>>()
+    };
+    let filled = tidied(arrow(5));
+    assert_eq!((filled.len(), filled[0].fill.is_some(), filled[0].segments.len()), (1, true, 3));
+    assert!(tidied(arrow(2)).iter().all(|p| p.fill.is_none()));
+    // Without a notch it is a box or a slanted cell.
+    let boxed: Vec<Path> = std::iter::once(path(&[[10.0, 19.0], [12.0, 19.0], [12.0, 21.0], [10.0, 21.0], [10.0, 19.0]])).chain(arrow(5).into_iter().skip(1)).collect();
+    assert!(tidied(boxed).iter().all(|p| p.fill.is_none()));
+}

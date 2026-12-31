@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// Farthest the reference stands from the end of the wire.
 const REFERENCE_DISTANCE: f64 = 8.0;
 const NAME_LENGTH: usize = 20;
+/// To and from another sheet.
+const WORDS: [&str; 6] = ["VERS", "DE", "TO", "FROM", "NACH", "VON"];
 /// Farthest a name without a reference stands.
 const LONE_NAME_DISTANCE: f64 = 4.0;
 /// A name in the line of the arrow: how far its baseline is off and how far it stands away.
@@ -120,6 +122,13 @@ fn lettered(s: &str) -> bool {
     s.contains(|c: char| c.is_ascii_alphabetic()) || s.trim().strip_prefix(['+', '-']).is_some_and(digits)
 }
 
+/// `VERS 045-2`, `DE 035-20`, the sheet and the column behind a word: `/045.2`.
+fn worded(s: &str) -> Option<String> {
+    let (word, to) = s.trim().split_once(' ')?;
+    let (sheet, column) = to.trim().split_once('-')?;
+    (WORDS.contains(&word.to_uppercase().as_str()) && digits(sheet) && digits(column)).then(|| format!("/{sheet}.{column}"))
+}
+
 fn short(s: &str) -> bool {
     s.chars().count() <= NAME_LENGTH
 }
@@ -159,6 +168,11 @@ pub fn lines(texts: &[Text]) -> Vec<Line> {
     level.sort_by(|a, b| round_to(a.at[1], 1).total_cmp(&round_to(b.at[1], 1)).then(a.at[0].total_cmp(&b.at[0])));
     let mut out = turned_lines(turned);
     out.extend(level);
+    for l in &mut out {
+        if let Some(to) = worded(&l.text) {
+            l.text = to;
+        }
+    }
     out
 }
 

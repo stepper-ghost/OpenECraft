@@ -323,5 +323,6 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         doc.pages.push(page);
         doc.notes.extend(notes.into_iter().map(|n| Note { page: Some(k), ..n }));
     }
+    crate::wires::mark_symbol_widths(&mut doc.pages);
     Ok(doc)
 }

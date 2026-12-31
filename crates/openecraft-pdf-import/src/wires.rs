@@ -5,7 +5,7 @@
 //! boxes and tables are no conductors. What the drawing leaves open is reported and not joined: a
 //! wrong connection is worse than a missing one.
 
-use crate::page::{dist, round_to, within, Path, Point, Rect, Rgb, Segment, Text};
+use crate::page::{dist, round_to, within, Page, Path, Point, Rect, Rgb, Segment, Text};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Ends and dots this close are the same.
@@ -31,6 +31,18 @@ const GAP_LEAST: f64 = 0.15;
 /// Longest solid part a dashed line begins with.
 const SOLID: f64 = 6.0;
 const CELL: f64 = 10.0;
+/// Conductors thinner than the symbols they lead to. Only lines of this length count: how many of them there are at
+/// least and how many shorter ones are among them, the share of ends at lines of another width (the rows of a table all
+/// end there) and the largest of free ends, and the least share of free ends among the lines of symbols.
+const LONG: f64 = 6.0;
+const LONG_LEAST: usize = 20;
+const SHORT_SHARE: f64 = 0.25;
+const LEADING: std::ops::RangeInclusive<f64> = 0.2..=0.5;
+const FREE: f64 = 0.05;
+const SYMBOL_FREE: f64 = 0.3;
+/// A line of the form: on how many sheets it stands at one place, and on what share of them.
+const FORM_LEAST: usize = 5;
+const FORM_SHARE: f64 = 0.25;
 
 pub fn r3(v: f64) -> f64 {
     round_to(v, 3)
@@ -375,8 +387,73 @@ fn conductor_widths(pieces: &[Piece]) -> BTreeSet<Width> {
     score.iter().filter(|s| s.2 >= best.2 - 1 && s.0 >= 2).map(|s| s.2).collect()
 }
 
-pub fn widths(paths: &Paths) -> BTreeSet<Width> {
-    conductor_widths(&merged(candidates(paths).0))
+pub fn widths(paths: &Paths, symbols: &[Width]) -> BTreeSet<Width> {
+    let mut pieces = merged(candidates(paths).0);
+    pieces.retain(|p| !symbols.contains(&p.width));
+    conductor_widths(&pieces)
+}
+
+/// Where the long lines of a width end.
+#[derive(Default)]
+struct Use {
+    lines: usize,
+    long: usize,
+    other: usize,
+    free: usize,
+}
+
+impl Use {
+    fn of_ends(&self, n: usize) -> f64 {
+        n as f64 / (2 * self.long).max(1) as f64
+    }
+
+    fn conductors(&self) -> bool {
+        self.long >= LONG_LEAST && (self.lines - self.long) as f64 <= SHORT_SHARE * self.lines as f64 && LEADING.contains(&self.of_ends(self.other)) && self.of_ends(self.free) <= FREE
+    }
+}
+
+/// Symbols drawn thicker than the conductors meet more often than these do. All sheets together tell them apart: the ends
+/// of conductors lead to others or to lines of the other width and are hardly ever free. The lines of the form do not count.
+pub fn mark_symbol_widths(pages: &mut [Page]) {
+    let sheets: Vec<Vec<Piece>> = pages.iter().filter(|p| !p.scan).map(|page| merged(candidates(&page.paths.iter().enumerate().collect::<Vec<_>>()).0)).collect();
+    let place = |p: &Piece| (p.level, p.width, [p.at, p.from, p.to].map(|v| v.round_ties_even() as i64));
+    let mut same: HashMap<_, usize> = HashMap::new();
+    for p in sheets.iter().flat_map(|s| s.iter().filter(|p| p.length() >= LONG).map(place).collect::<HashSet<_>>()) {
+        *same.entry(p).or_default() += 1;
+    }
+    let form = |p: &Piece| same.get(&place(p)).is_some_and(|n| *n >= FORM_LEAST && *n as f64 >= FORM_SHARE * sheets.len() as f64);
+    let mut all: BTreeMap<Width, Use> = BTreeMap::new();
+    for pieces in &sheets {
+        let sides = boxes(pieces);
+        let grid = Grid::new(pieces);
+        for (k, p) in pieces.iter().enumerate() {
+            let u = all.entry(p.width).or_default();
+            if p.length() >= LONG && (sides.contains(&k) || form(p)) {
+                continue;
+            }
+            u.lines += 1;
+            if p.length() < LONG {
+                continue;
+            }
+            u.long += 1;
+            for e in [p.a(), p.b()] {
+                let at: Vec<Width> = grid.at(e).iter().filter(|j| **j != k && pieces[**j].holds(e)).map(|j| pieces[*j].width).collect();
+                u.free += usize::from(at.is_empty());
+                u.other += usize::from(!at.is_empty() && !at.contains(&p.width));
+            }
+        }
+    }
+    let symbol = |u: &Use| u.long >= LONG_LEAST && u.of_ends(u.free) >= SYMBOL_FREE;
+    // The conductors have more long lines than anything else but the symbols, and the symbols are thicker.
+    let Some((&width, _)) = all.iter().filter(|(_, u)| !symbol(u)).max_by_key(|(_, u)| u.long).filter(|(_, u)| u.conductors()) else { return };
+    let thicker: Vec<Width> = all.iter().filter(|(w, u)| **w > width + 1 && symbol(u)).map(|(w, _)| *w).collect();
+    if thicker.is_empty() {
+        return;
+    }
+    let symbols: Vec<Width> = all.keys().copied().filter(|w| *w < width - 1).chain(thicker).collect();
+    for page in pages {
+        page.symbol_widths = symbols.clone();
+    }
 }
 
 /// What may stand between two pieces in a row, by its cells.

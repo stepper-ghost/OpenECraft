@@ -2,7 +2,7 @@
 //! trace off their axis, arcs over which a conductor passes another one, the element of an overload release drawn in
 //! one line with its conductors.
 
-use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
+use crate::page::{dist, union, within, Page, Path, Point, Rect, Segment};
 use crate::symbols::{is_line, meet, only_line, Stretch};
 use crate::wires::{SKEW, TOUCH};
 
@@ -15,16 +15,68 @@ const OFF_AXIS_SHARE: f64 = 0.015;
 /// The way over another conductor: from one end of the arc to the other, how much of a half circle it is.
 const HOP: std::ops::RangeInclusive<f64> = 1.0..=5.0;
 const HALF: f64 = 0.15;
+/// The point of an arrow drawn with an outline and lines across: its largest side and how many lines at least.
+const HEAD: f64 = 5.0;
+const HATCH: usize = 4;
 /// The element of an overload release: its sides, and the sides of the box around it.
 const ELEMENT: std::ops::RangeInclusive<f64> = 1.0..=4.0;
 const ELEMENT_BOX: std::ops::RangeInclusive<f64> = 2.0..=12.0;
 
 pub fn tidy(page: &mut Page) {
+    fill_hatched(page);
     join_rings(page);
     over_others(page);
     apart(page);
     elements(page);
     crate::contacts::join(page);
+}
+
+/// The point of an arrow filled with parallel lines, with or without a notch at its foot, becomes a filled triangle.
+fn fill_hatched(page: &mut Page) {
+    let mut paths = std::mem::take(&mut page.paths).into_iter().peekable();
+    while let Some(mut p) = paths.next() {
+        let Some((corners, frame)) = head(&p).zip(p.bounds()) else {
+            page.paths.push(p);
+            continue;
+        };
+        let (mut lines, mut z, mut along) = (Vec::new(), p.z, None);
+        while let Some(q) = paths.next_if(|q| {
+            let Some(k) = only_line(q).and_then(axis) else { return false };
+            q.z.abs_diff(z) <= 1 && q.fill.is_none() && q.stroke == p.stroke && *along.get_or_insert(k) == k && q.bounds().is_some_and(|r| within(r, frame, SKEW))
+        }) {
+            z = q.z;
+            lines.push(q);
+        }
+        if lines.len() >= HATCH {
+            let [a, b, c] = corners;
+            p.segments = vec![Segment::Line(a, b), Segment::Line(b, c), Segment::Line(c, a)];
+            p.fill = p.stroke.as_ref().map(|s| s.color);
+            lines.clear();
+        }
+        page.paths.push(p);
+        page.paths.extend(lines);
+    }
+}
+
+/// The corners of a small closed triangle, a notch in one of its sides left out.
+fn head(p: &Path) -> Option<[Point; 3]> {
+    let lines: Vec<Stretch> = p.segments.iter().map(is_line).collect::<Option<_>>()?;
+    let r = p.bounds()?;
+    if p.fill.is_some() || !(3..=4).contains(&lines.len()) || (r[2] - r[0]).max(r[3] - r[1]) > HEAD || (0..lines.len()).any(|k| dist(lines[k].1, lines[(k + 1) % lines.len()].0) > SKEW) {
+        return None;
+    }
+    let mut q: Vec<Point> = lines.iter().map(|l| l.0).collect();
+    if q.len() == 4 {
+        let turn = |k: usize| {
+            let [a, b, c] = [q[(k + 3) % 4], q[k], q[(k + 1) % 4]];
+            (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+        };
+        let turns: Vec<f64> = (0..4).map(turn).collect();
+        let notch: Vec<usize> = (0..4).filter(|k| turns[*k] * turns.iter().sum::<f64>() < 0.0).collect();
+        let [k] = notch[..] else { return None };
+        q.remove(k);
+    }
+    q.try_into().ok()
 }
 
 /// The axis along which a line runs: 0 level, 1 upright.

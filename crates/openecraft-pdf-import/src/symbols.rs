@@ -1201,7 +1201,7 @@ fn not_at_the_edge(groups: &mut [Group], boxes: &[Rect], w: &Wiring) {
 /// Recognises the symbols of a page and the conductors between them.
 pub fn recognise(page: &Page) -> Drawing {
     let paths: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
-    let widths = wires::widths(&paths);
+    let widths = wires::widths(&paths, &page.symbol_widths);
     let sheet = Sheet { page, frames: page.paths.iter().map(Path::bounds).collect(), paths, widths: &widths };
     let (mut symbols, dashes) = sheet.symbols();
     let mut w = sheet.wires(&excluded(&symbols));
@@ -1372,7 +1372,12 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
             Some((i, tip, arms)) if arms.iter().all(|a| along(*a) > 0.0) => Some((*tip, *i, true)),
             Some((i, tip, arms)) if arms.iter().all(|a| along(*a) < 0.0) => Some((*tip, *i, false)),
             Some(_) => None,
-            None => triangles.iter().filter(|t| holds(t.1, p, REACH) && along(t.2) != 0.0).find(|t| ((t.2[0] - p[0]) * dir[1] - (t.2[1] - p[1]) * dir[0]).abs() <= REACH).map(|(i, _, tip)| (*tip, *i, along(*tip) < 0.0)),
+            None => triangles.iter().filter(|t| holds(t.1, p, REACH)).find(|t| ((t.2[0] - p[0]) * dir[1] - (t.2[1] - p[1]) * dir[0]).abs() <= REACH).and_then(|(i, r, tip)| {
+                // A point right at the end of the conductor tells no way, the body behind it does.
+                let body = along([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+                let ahead = if along(*tip).abs() > TOUCH { -along(*tip) } else { body };
+                (ahead.abs() > SKEW).then_some((*tip, *i, ahead > 0.0))
+            }),
         };
         if let Some((label, (_, path, leaves))) = head.and_then(|h| labels::at_end(p, &lines, h.0).map(|l| (l, h))) {
             held.insert(k);

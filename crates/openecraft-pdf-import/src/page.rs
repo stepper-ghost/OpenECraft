@@ -187,6 +187,8 @@ pub struct Page {
     pub links: Vec<Link>,
     /// (Nearly) nothing but a picture: a scan.
     pub scan: bool,
+    /// Line widths the document draws symbols with, but no conductors, in thousandths of a millimetre.
+    pub symbol_widths: Vec<i64>,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -100,3 +100,39 @@ fn the_first_of_a_group_stands_for_it() {
     }
     assert!(of.iter().collect::<HashSet<_>>().len() < n / 2);
 }
+
+/// Sheets with rows of conductors from one box to the next; the boxes stand on crosses with free ends.
+fn boxed(sheets: usize, conductor: f64, symbol: f64) -> Vec<Page> {
+    let line = |width: f64, a: Point, b: Point| Path { segments: vec![Segment::Line(a, b)], stroke: Some(Stroke { color: [0; 3], width, dash: Vec::new() }), ..Path::default() };
+    let sheet = |k: usize| {
+        let mut paths = Vec::new();
+        for (i, j) in (0..5).flat_map(|i| (0..5).map(move |j| (i, j))) {
+            let (x, y) = (20.0 + 40.0 * i as f64 + k as f64, 30.0 + 30.0 * j as f64);
+            let sides = [([x, y], [x + 10.0, y]), ([x + 10.0, y], [x + 10.0, y + 10.0]), ([x + 10.0, y + 10.0], [x, y + 10.0]), ([x, y + 10.0], [x, y])];
+            paths.extend(sides.map(|(a, b)| line(symbol, a, b)));
+            paths.extend([([x + 1.0, y + 5.0], [x + 9.0, y + 5.0]), ([x + 5.0, y + 1.0], [x + 5.0, y + 9.0])].map(|(a, b)| line(symbol, a, b)));
+            // From the box to the right and with a corner down to the next one below.
+            paths.extend([([x + 10.0, y + 5.0], [x + 25.0, y + 5.0]), ([x + 25.0, y + 5.0], [x + 25.0, y + 20.0]), ([x + 25.0, y + 20.0], [x + 40.0, y + 20.0])].map(|(a, b)| line(conductor, a, b)));
+            paths.push(line(conductor, [x + 40.0, y + 20.0], [x + 40.0, y + 10.0]));
+        }
+        Page { width: 420.0, height: 297.0, paths, ..Page::default() }
+    };
+    (0..sheets).map(sheet).collect()
+}
+
+#[test]
+fn symbols_thicker_than_the_conductors_are_no_conductors() {
+    let found = |mut pages: Vec<Page>| {
+        mark_symbol_widths(&mut pages);
+        let paths: Vec<(usize, &Path)> = pages[0].paths.iter().enumerate().collect();
+        widths(&paths, &pages[0].symbol_widths)
+    };
+    assert_eq!(found(boxed(3, 0.25, 0.5)), BTreeSet::from([250]));
+    // Thinner symbols and those of one width need no telling apart.
+    let mut same = boxed(3, 0.25, 0.25);
+    mark_symbol_widths(&mut same);
+    assert!(same[0].symbol_widths.is_empty());
+    let mut thin = boxed(3, 0.5, 0.25);
+    mark_symbol_widths(&mut thin);
+    assert!(thin[0].symbol_widths.is_empty());
+}
