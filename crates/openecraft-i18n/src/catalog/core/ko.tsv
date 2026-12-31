@@ -2104,6 +2104,7 @@ Substation 1	변전소 1
 Substitute value	대체값
 Subsystem {} has no devices	하위 시스템 {}에 장치가 없습니다
 Suction line	흡입 라인
+Suggestion	제안
 Suitable for drag chains	케이블 체인 적합
 Sum	합계
 Sun {} h a year, {} h where it shines longest	연간 햇빛 {} h, 가장 오래 비치는 곳 {} h
@@ -2322,6 +2323,7 @@ The project name must not start with a dot	프로젝트 이름은 마침표로 �
 The property needs a name	속성에는 이름이 필요합니다
 The protective measure is SELV, PELV, electrical separation or none, not {}	보호 조치는 SELV, PELV, 전기적 분리 또는 없음이어야 합니다. {}은(는) 아닙니다
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	나란히 연결된 두 개의 자립형 외함에 설치된 펌프장: 부스바 시스템, 레일과 덕트, 도어 장치와 손잡이, 필터 팬, 조명, PE 바, 케이블 글랜드, 케이블 통로, 외함 기후 계산, 덕트 충전율 및 3D 라우팅.
+The question does not offer the answer {}	이 질문에는 답변 {}이(가) 없습니다
 The question is answered or dismissed already	이 질문은 이미 답변되었거나 무시되었습니다
 The record of the key {} has the ID {}	키 {}의 레코드 ID는 {}입니다
 The record {} belongs in {}	레코드 {}은(는) {}에 있어야 합니다

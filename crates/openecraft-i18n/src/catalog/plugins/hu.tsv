@@ -921,6 +921,7 @@ Not a colour (#RRGGBB): {}	Nem szín (#RRGGBB): {}
 Not a cross-section: {} (e.g. 1.5 mm²)	Nem keresztmetszet: {} (pl. 1.5 mm²)
 Not a name of a standard: {} (letters, digits, _ - . only)	Nem szabványnév: {} (csak betűk, számjegyek, _ - .)
 Not a valid safety function: {}	Nem érvényes biztonsági funkció: {}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	A válasz feljegyzése javaslatként válaszadás helyett: a kérdés nyitva marad, és semmi más nem változik, amíg egy személy el nem fogadja. Csak olyan válasz vehető fel, amelyet a kérdés felkínál, szimbólumnál egy funkció kulcsa
 Note, e.g. what the problem is	Megjegyzés, pl. mi a probléma
 Nothing to copy: devices are placed once	Nincs mit másolni: a készülékeket csak egyszer lehet elhelyezni
 Nothing to remove: {} {}	Nincs mit eltávolítani: {} {}
@@ -1708,6 +1709,8 @@ Wires too thin for their protective device and the voltage drop of the cables (I
 With line 0: the connection point the connection leads to, <symbol id>:<pin index>	line 0 esetén: a csatlakozási pont, ahová az összeköttetés vezet, <szimbólumazonosító>:<érintkezőindex>
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	line 0 esetén: a csatlakozási pont, ahonnan az összeköttetés indul, <szimbólumazonosító>:<érintkezőindex>
 With pages for every group: one page without rows while no group has any (default false)	Csoportonkénti oldalakkal: egy oldal sorok nélkül, amíg egyik csoportnak sincs sora (alapértelmezés: false)
+With suggest: one sentence that says why, shown with the suggestion	A suggest mellett: egy mondat, amely megmondja, miért; a javaslattal együtt jelenik meg
+With suggest: the model or agent that suggests	A suggest mellett: a javaslatot tevő modell vagy ügynök
 With the daylight factor of every point of the grid	A rács minden pontjának nappali fénytényezőjével
 Words to find in the titles, names and search terms (standards such as VDE 0100-600) of the reports	A kimutatások címében, nevében és keresőszavaiban (például VDE 0100-600 szabvány) keresendő szavak
 Working area in x, mm	Munkaterület x irányban, mm

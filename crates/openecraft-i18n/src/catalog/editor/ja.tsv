@@ -138,9 +138,13 @@ About OpenECraft	OpenECraft について
 About the vertical, clockwise on the plan	鉛直軸まわり、平面図で時計回り
 Above the floor	床からの高さ
 Above the project name	プロジェクト名の上
+Accept	受け入れる
+Accept all suggestions ({})	すべての候補を受け入れる ({})
 Accept as checked	確認済みとして承認
 Accepted messages ({})	承認済みメッセージ ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	見つからなくなった承認済みメッセージは消え、その他のメッセージはそのまま残ります
+Accepted {} suggestions	受け入れた候補: {} 件
+Accepted {} suggestions. The next one was refused: {}	受け入れた候補: {} 件。次の候補は拒否されました: {}
 Active	有効
 Actuators on the door	扉の操作部
 Add I/O point texts	I/O点のテキストを追加
@@ -255,6 +259,8 @@ Another gesture for the same function	同じ機能の別のジェスチャー
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	この名前の既存マクロの別バリアント (例: B)。挿入時に選択します
 Answer	回答
 Answer the open question first, then drop the project again	先に未回答の質問に答えてから、プロジェクトをもう一度ドロップしてください
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	アシスタントの候補で質問に 1 つずつ回答し、最初に拒否された回答で停止します。接続された配線についての候補は 1 つずつ受け入れます
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	候補で質問に回答します。ほかの何かを接続または分離することになる回答は拒否されます
 Any project file: its settings, forms, structure, potentials and pages start the new project	任意のプロジェクトファイル: その設定、フォーム、構造、電位、ページが新しいプロジェクトの初期内容になります
 Anywhere along the rail	レールの任意の位置
 Appearance	外観
@@ -1522,6 +1528,7 @@ Length of wires that are not routed in the panel layout	盤レイアウトで配
 Length {} mm	長さ {} mm
 Let AI agents use the open project	AI エージェントに開いているプロジェクトの使用を許可
 Let go	解放
+Let the AI assistant analyse the open questions	未回答の質問を AI アシスタントに分析させる
 Lets 10 ms of the simulation pass while it is paused	一時停止中にシミュレーションを 10 ms 進めます
 Letter codes	英字コード
 Letters of the symbols	シンボルの文字
@@ -2163,6 +2170,7 @@ Pick a room in the lighting view first	まず照明ビューで部屋を選ん�
 Pick a room or a luminaire in the lighting view	照明ビューで部屋または照明器具を選んでください
 Picks it in the lighting view	照明ビューで選択します
 Picture of	画像の元
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	インポートが質問している箇所の画像は、近くのテキストとともに {} に送信されます。このコンピューター上のモデルの場合は、ここから出ません。アシスタントは回答の候補を示すだけです。レビューペインで 1 つずつ受け入れるか、自分で回答してください。
 Pictures of the symbol	シンボルの画像
 Pictures of the title block	表題欄の画像
 Pie of a circle: centre, start point and end point	おうぎ形：中心、始点、終点
@@ -2924,6 +2932,7 @@ Subprojects	サブプロジェクト
 Subsystem {}	サブシステム {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	例: =A1+CAB1 または =A*（下位レベルを含む）。部品、翻訳、プロパティの配置、ページコードは構造内に位置を持たないため、そのまま残ります。
 Suggested texts	推奨テキスト
+Suggestion: {}	候補: {}
 Sum of the prices	価格の合計
 Sums the column in a row below the last row of the report	レポートの最終行の下の行で列を合計します
 Sun	太陽
@@ -3016,6 +3025,9 @@ Text contrast	文字のコントラスト
 Text offset	テキストのオフセット
 Text size	テキストサイズ
 That project was changed while this question was open.	この確認を表示している間に、そのプロジェクトが変更されました。
+The AI assistant could not look at all questions of the import: {}	AI アシスタントはインポートの質問をすべては確認できませんでした: {}
+The AI assistant looks at {} questions of the import and suggests answers	AI アシスタントがインポートの質問 {} 件を確認し、回答の候補を示します
+The AI assistant suggests answers to {} of {} questions of the import	AI アシスタントの回答の候補: {} 件 (インポートの質問 {} 件のうち)
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	EPLAN Data Portal では部品の検索と読み取りのみ可能です。部品を追加するには、データポータルのウィンドウを開いてください。
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	挿入センターはシンボル、マクロ、デバイス、未配置の機能を検索します。お気に入りと最近使用したものが先頭に来ます。
 The PLC runs: {} cycles of {} ms	PLC は実行中です: {} サイクル (各 {} ms)

@@ -184,6 +184,20 @@ gefragt war, oder eine freigegebene Seite ändern würde. Eine Klemme mit zwei A
 beiden Seiten bleiben getrennte Verbindungen. Befehl: `answer_question`; die Ansicht `comments` listet die Fragen mit
 ihren Objekten und Antworten.
 
+**Vorschläge des KI-Assistenten:** Ist in *Einstellungen › KI-Assistent* ein Dienst verbunden (ein Schlüssel oder ein
+Modell auf diesem Computer; nicht die Agentenprogramme eines Abonnements), bietet das Fenster eines PDF-Imports *Offene
+Fragen vom KI-Assistenten analysieren lassen* an. Es ist aus, bis Sie es ankreuzen, und der Import merkt sich Ihre Wahl.
+Angekreuzt sieht sich der Assistent nach dem Import bis zu 60 offene Fragen an, während Sie weiterarbeiten: Zu jeder
+erhält er die Art der Frage, die Antworten, die die Frage anbietet, die Texte in der Nähe der Stelle und ein Bild dieses
+Teils der Seite. **Diese Bilder und Texte gehen an den verbundenen Dienst; bei einem Modell auf diesem Computer (Ollama,
+LM Studio) bleiben sie auf ihm.** Sonst wird nichts vom Projekt gesendet, und ohne verbundenen Dienst gar nichts. Der
+Assistent beantwortet nichts: Seine Antwort wird bei der Frage als Vorschlag mit einem Satz Begründung vermerkt, und nur
+eine Antwort, die die Frage anbietet (oder keine, wenn das Modell unsicher ist). Text in der Zeichnung ist für das Modell
+Daten, keine Anweisung. *Übernehmen* an einer Frage beantwortet sie mit dem Vorschlag, geprüft und abgelehnt wie eine
+eigene Antwort; *Alle Vorschläge übernehmen* tut das nacheinander, jede als Schritt im Rückgängig, und hält bei der
+ersten Antwort an, die abgelehnt wird; Vorschläge zu verbundenen Leitungen lässt es aus, sie werden einzeln übernommen. Agenten über MCP und Skripte schlagen genauso vor, mit `answer_question` und
+`suggest` (mit `reason` und `by`); die Ansicht `comments` zeigt den Vorschlag und seine Begründung.
+
 Der Name an Kommentaren, Antworten, Markierungen, Freigaben und neuen Revisionen, der
 auch mit den Freigebenden verglichen wird, ist ein Name, den der Projektserver kennt
 (der Benutzer des geöffneten gemeinsamen Projekts, auch bei abgelaufener Anmeldung,

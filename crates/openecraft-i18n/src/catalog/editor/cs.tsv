@@ -139,9 +139,13 @@ About OpenECraft	O aplikaci OpenECraft
 About the vertical, clockwise on the plan	Kolem svislice, ve směru hodinových ručiček v plánu
 Above the floor	Nad podlahou
 Above the project name	Nad názvem projektu
+Accept	Přijmout
+Accept all suggestions ({})	Přijmout všechny návrhy ({})
 Accept as checked	Přijmout jako zkontrolované
 Accepted messages ({})	Přijatá hlášení ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Přijatá hlášení, která již nejsou nalezena, zmizí; ostatní hlášení zůstanou beze změny
+Accepted {} suggestions	Přijaté návrhy: {}
+Accepted {} suggestions. The next one was refused: {}	Přijaté návrhy: {}. Další byl odmítnut: {}
 Active	Aktivní
 Actuators on the door	Ovládací prvky na dveřích
 Add I/O point texts	Přidat texty bodu V/V
@@ -262,6 +266,8 @@ Another tab of the browser holds the folder	Složku drží jiná karta prohlíž
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Další varianta existujícího makra s tímto názvem (např. B), volitelná při vkládání
 Answer	Odpovědět
 Answer the open question first, then drop the project again	Nejprve odpovězte na otevřenou otázku, potom projekt přetáhněte znovu
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Odpoví na každou otázku návrhem asistenta, jednu po druhé, a zastaví se u první odmítnuté odpovědi. Návrhy o spojených vodičích se přijímají jednotlivě
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Odpoví na otázku návrhem. Odpověď, která by spojila nebo rozdělila cokoli jiného, je odmítnuta
 Any project file: its settings, forms, structure, potentials and pages start the new project	Libovolný projektový soubor: jeho nastavení, formuláře, struktura, potenciály a stránky tvoří základ nového projektu
 Anywhere along the rail	Kdekoli na liště
 Appearance	Vzhled
@@ -1564,6 +1570,7 @@ Length of wires that are not routed in the panel layout	Délka vodičů, které 
 Length {} mm	Délka {} mm
 Let AI agents use the open project	Nechat agenty AI používat otevřený projekt
 Let go	Uvolnit
+Let the AI assistant analyse the open questions	Nechat asistenta AI analyzovat otevřené otázky
 Lets 10 ms of the simulation pass while it is paused	Nechá uplynout 10 ms simulace, když je pozastavena
 Letter codes	Písmenné kódy
 Letters of the symbols	Písmena symbolů
@@ -2228,6 +2235,7 @@ Pick a room in the lighting view first	Nejprve vyberte místnost v zobrazení os
 Pick a room or a luminaire in the lighting view	Vyberte místnost nebo svítidlo v zobrazení osvětlení
 Picks it in the lighting view	Vybere ho v zobrazení osvětlení
 Picture of	Obrázek z
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Obrázky míst, na která se import ptá, se s texty v jejich blízkosti odesílají do {}; model na tomto počítači je ponechá zde. Asistent odpovědi pouze navrhuje: každou přijmete v panelu Komentáře, nebo odpovíte sami.
 Pictures of the symbol	Obrázky symbolu
 Pictures of the title block	Obrázky razítka
 Pie of a circle: centre, start point and end point	Kruhová výseč: střed, počáteční bod a koncový bod
@@ -3018,6 +3026,7 @@ Subprojects	Podprojekty
 Subsystem {}	Subsystém {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Například =A1+CAB1 nebo =A*, včetně nižších úrovní. Díly, překlady, uspořádání vlastností a kódy stránek nemají ve struktuře místo, a proto zůstanou.
 Suggested texts	Navržené texty
+Suggestion: {}	Návrh: {}
 Sum of the prices	Součet cen
 Sums the column in a row below the last row of the report	Sečte sloupec v řádku pod posledním řádkem sestavy
 Sun	Slunce
@@ -3113,6 +3122,9 @@ Text offset	Posun textu
 Text size	Velikost textu
 Texts in the page scale	Texty v měřítku stránky
 That project was changed while this question was open.	Tento projekt byl změněn, zatímco byla tato otázka otevřená.
+The AI assistant could not look at all questions of the import: {}	Asistent AI nemohl projít všechny otázky importu: {}
+The AI assistant looks at {} questions of the import and suggests answers	Asistent AI prochází otázky importu (počet: {}) a navrhuje odpovědi
+The AI assistant suggests answers to {} of {} questions of the import	Asistent AI navrhuje odpovědi na {} z {} otázek importu
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	EPLAN Data Portal nabízí pouze vyhledávání a čtení artiklů: chcete-li jeho artikly přidat, otevřete okno datového portálu.
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	Centrum vkládání najde symboly, makra, přístroje a neumístěné funkce; oblíbené a naposledy použité jsou první.
 The PLC runs: {} cycles of {} ms	PLC běží: počet cyklů {}, doba cyklu {} ms

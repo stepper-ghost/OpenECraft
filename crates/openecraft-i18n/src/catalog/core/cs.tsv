@@ -2199,6 +2199,7 @@ Substation 1	Transformovna 1
 Substitute value	Náhradní hodnota
 Subsystem {} has no devices	Subsystém {} nemá žádné přístroje
 Suction line	Sací vedení
+Suggestion	Návrh
 Suitable for drag chains	Vhodný pro energetické řetězy
 Sum	Součet
 Sun {} h a year, {} h where it shines longest	Slunce {} h ročně, {} h tam, kde svítí nejdéle
@@ -2441,6 +2442,7 @@ The project was written by a newer version (file layout {})	Projekt byl zapsán 
 The property needs a name	Vlastnost potřebuje název
 The protective measure is SELV, PELV, electrical separation or none, not {}	Ochranné opatření je SELV, PELV, elektrické oddělení nebo žádné, ne {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Čerpací stanice vestavěná do dvou řazených stojanových skříní: přípojnicový systém, lišty a kabelové žlaby, přístroje ve dveřích a rukojeti, ventilátor s filtrem, osvětlení, přípojnice PE, kabelové vývodky, kabelová průchodka, výpočet klimatizace, zaplnění žlabů a 3D trasování.
+The question does not offer the answer {}	Otázka nenabízí odpověď {}
 The question is answered or dismissed already	Otázka už je zodpovězena nebo zahozena
 The record of the key {} has the ID {}	Záznam klíče {} má ID {}
 The record {} belongs in {}	Záznam {} patří do {}

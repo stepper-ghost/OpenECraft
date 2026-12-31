@@ -128,6 +128,9 @@ pub static CTX_COMMANDS: &[CtxSpec] = &[
             param("id", Kind::Int, tr_const!("Id of the comment")),
             optional("answer", Kind::Str, tr_const!("symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all")),
             optional("dismiss", Kind::Bool, tr_const!("Close the question without an answer: the drawing stays as it is")),
+            optional("suggest", Kind::Bool, tr_const!("Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function")),
+            optional("reason", Kind::Str, tr_const!("With suggest: one sentence that says why, shown with the suggestion")),
+            optional("by", Kind::Str, tr_const!("With suggest: the model or agent that suggests")),
         ],
         run: |c, a| c.edit(|p| answer_question(p, a)),
     },
@@ -2660,12 +2663,17 @@ fn answer_question(prj: &mut Project, a: &Args) -> Result<Value, String> {
     if !prj.review.live_comments().any(|c| c.id == id) {
         return Err(crate::coded(crate::ErrorKind::NotFound, tr_fmt!("No comment with id {}", id)));
     }
-    match (a.str("answer"), a.flag("dismiss")) {
-        (Some(answer), false) => {
+    match (a.str("answer"), a.flag("dismiss"), a.flag("suggest")) {
+        (Some(answer), false, true) => {
+            let text = |name: &str| a.str(name).unwrap_or_default().to_string();
+            questions::suggest(prj, id, openecraft_core::review::Suggestion { answer: answer.to_string(), reason: text("reason"), by: text("by") })?;
+            Ok(json!({ "id": id, "status": "open", "suggestion": answer.trim() }))
+        }
+        (Some(answer), false, false) => {
             let done = questions::answer(prj, id, answer)?;
             Ok(json!({ "id": id, "status": "resolved", "places": done.places, "notes": done.notes, "also_resolved": done.also }))
         }
-        (None, true) => {
+        (None, true, false) => {
             questions::dismiss(prj, id)?;
             Ok(json!({ "id": id, "status": "rejected" }))
         }

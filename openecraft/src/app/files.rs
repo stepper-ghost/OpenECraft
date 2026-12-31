@@ -1961,14 +1961,21 @@ impl App {
         let Some(importer) = self.plugins.importer_for(name).cloned() else {
             return self.notify_error(ctx, tr_fmt!("No importer reads {}", name));
         };
-        if importer.params.is_empty() {
+        if importer.params.is_empty() && !self.offers_analysis(name) {
             self.run_importer(ctx, &importer, name, &loaded.bytes, Map::new());
         } else {
             let texts = importer.params.iter().map(|_| String::new()).collect();
             // A file the importer cannot read says so when it is imported.
             let notes = importer.notes_of(&loaded.bytes).unwrap_or_default();
-            self.import_form = Some(ImportForm { importer, name: name.to_string(), bytes: loaded.bytes.clone(), texts, notes });
+            let analyse = self.assistant.settings.analyse_questions;
+            self.import_form = Some(ImportForm { importer, name: name.to_string(), bytes: loaded.bytes.clone(), texts, notes, analyse });
         }
+    }
+
+    /// Whether the import of the file of the name offers that the AI assistant looks at the questions it leaves: a
+    /// drawing printed to PDF, with a service connected that takes pictures.
+    fn offers_analysis(&self, name: &str) -> bool {
+        name.to_lowercase().ends_with(".pdf") && self.assistant.analyst().is_some()
     }
 
     /// A file of another system read for the import preview: the import that reads it is
@@ -2009,7 +2016,8 @@ impl App {
 
     /// The window with the parameters of an import.
     pub(super) fn import_form_window(&mut self, ctx: &egui::Context) {
-        let Some(ImportForm { importer, name, bytes, mut texts, notes }) = self.import_form.take() else { return };
+        let Some(ImportForm { importer, name, bytes, mut texts, notes, mut analyse }) = self.import_form.take() else { return };
+        let service = self.assistant.analyst().filter(|_| self.offers_analysis(&name)).map(|p| p.name.clone());
         let (window, esc) = self.dialogs.window(ctx, text(&importer.title).to_string(), "import_parameters", None);
         let mut open = !esc;
         let mut run = false;
@@ -2035,6 +2043,10 @@ impl App {
             for (p, t) in importer.params.iter().zip(texts.iter_mut()) {
                 super::plugins_ui::param_row(ui, p, t);
             }
+            if let Some(service) = &service {
+                ui.checkbox(&mut analyse, tr("Let the AI assistant analyse the open questions"));
+                ui.weak(tr_fmt!("Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.", service));
+            }
             ui.horizontal(|ui| {
                 run = icons::text_button(ui, Icon::Download, tr("Import")).clicked();
                 cancel = ui.button(tr("Cancel")).clicked();
@@ -2042,12 +2054,20 @@ impl App {
         });
         if run {
             match super::plugins_ui::form_args(&importer.params, &texts) {
-                Ok(args) => return self.run_importer(ctx, &importer, &name, &bytes, args),
+                Ok(args) => {
+                    if service.is_some() {
+                        self.assistant.settings.analyse_questions = analyse;
+                    }
+                    if self.run_importer(ctx, &importer, &name, &bytes, args) && analyse && service.is_some() {
+                        self.analyse_questions(ctx);
+                    }
+                    return;
+                }
                 Err(err) => self.notify_error(ctx, err),
             }
         }
         if open && !cancel {
-            self.import_form = Some(ImportForm { importer, name, bytes, texts, notes });
+            self.import_form = Some(ImportForm { importer, name, bytes, texts, notes, analyse });
         }
     }
 
@@ -2085,7 +2105,8 @@ impl App {
         self.macro_lib.merge(openecraft_core::macros::MacroLibrary { macros })
     }
 
-    fn run_importer(&mut self, ctx: &egui::Context, importer: &openecraft_api::Importer, name: &str, bytes: &[u8], args: Map<String, serde_json::Value>) {
+    /// Imports the file as the open project. False: it could not be imported and the project stays.
+    fn run_importer(&mut self, ctx: &egui::Context, importer: &openecraft_api::Importer, name: &str, bytes: &[u8], args: Map<String, serde_json::Value>) -> bool {
         match (importer.run)(bytes, &Args(&args)) {
             Ok(got) => {
                 self.opened = None;
@@ -2098,8 +2119,23 @@ impl App {
                     self.show_tab(LeftTab::Review);
                 }
                 self.notify_ok(ctx, note);
+                true
             }
-            Err(e) => self.notify_failure(ctx, tr_fmt!("{} could not be imported.", name), e),
+            Err(e) => {
+                self.notify_failure(ctx, tr_fmt!("{} could not be imported.", name), e);
+                false
+            }
+        }
+    }
+
+    /// Lets the connected AI service look at the questions the import left, beside the window. It suggests answers
+    /// and changes nothing; without a service or a question nothing happens.
+    pub(super) fn analyse_questions(&mut self, ctx: &egui::Context) {
+        let Some(provider) = self.assistant.analyst().cloned() else { return };
+        let key = self.assistant.key(&provider.id).to_string();
+        let asked = self.assistant.questions.start(ctx, self.current, &self.session.prj, provider, key);
+        if asked > 0 {
+            self.notify_ok(ctx, tr_fmt!("The AI assistant looks at {} questions of the import and suggests answers", asked));
         }
     }
 

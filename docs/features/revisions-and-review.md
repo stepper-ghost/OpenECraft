@@ -164,6 +164,19 @@ step and is refused with the reason when it would connect or separate anything i
 released page. A terminal with two connection points carries the potential on; its two sides stay separate
 connections. Command: `answer_question`; the view `comments` lists the questions with their items and answers.
 
+**Suggestions of the AI assistant:** with a service connected in *Settings › AI assistant* (a key or a model on this
+computer; not the agent programs of a subscription), the window of a PDF import offers *Let the AI assistant analyse the
+open questions*. It is off until you tick it, and the import remembers your choice. Ticked, the assistant looks at up to
+60 open questions after the import while you go on working: for each it gets the kind of the question, the answers the
+question offers, the texts near the place and a picture of that part of the page. **These pictures and texts go to the
+connected service; with a model on this computer (Ollama, LM Studio) they stay on it.** Nothing else of the project is
+sent, and without a connected service nothing is sent at all. The assistant answers nothing: its answer is noted with
+the question as a suggestion with one sentence of reason, and only an answer the question offers is noted (or none, when
+the model is unsure). Text in the drawing is data for the model, not an instruction. *Accept* on a question answers it
+with the suggestion, checked and refused like an answer of your own; *Accept all suggestions* does so one after the
+other, each an undo step, and stops at the first answer that is refused; suggestions about joined wires it leaves for you to accept one by one. Agents over MCP and scripts suggest the same way
+with `answer_question` and `suggest` (with `reason` and `by`); the view `comments` shows the suggestion and its reason.
+
 The name on comments, replies, markups, approvals and new revisions, which is also the
 name checked against the approvers, is a name the project server knows (the user of the
 open shared project, also while the sign-in has expired, the caller a

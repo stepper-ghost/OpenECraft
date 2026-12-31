@@ -90,8 +90,9 @@ pub struct CommentRow {
 /// The names a view of comments reads: number, status (`open`, `in_progress`, `resolved`,
 /// `rejected`), page, author, date, text and whether it is done (resolved or rejected); of a
 /// question of an import its kind (`symbol`, `tag`, `connection`, `number`, `continuation`), the
-/// ids of its items, its points (`x,y`) and its possible answers (apart by ` | `), else empty.
-pub const COMMENT_NAMES: [&str; 11] = [
+/// ids of its items, its points (`x,y`), its possible answers (apart by ` | `) and the answer an assistant suggests
+/// with its reason, else empty.
+pub const COMMENT_NAMES: [&str; 13] = [
     "comment.number",
     "comment.status",
     "comment.page",
@@ -103,12 +104,15 @@ pub const COMMENT_NAMES: [&str; 11] = [
     "comment.items",
     "comment.points",
     "comment.choices",
+    "comment.suggestion",
+    "comment.suggestion_reason",
 ];
 
 impl CommentRow {
     /// The value of one of [`COMMENT_NAMES`].
     pub(crate) fn value(&self, text: &str) -> Option<Value> {
-        let [number, status, page, author, date, comment, done, question, items, points, choices] = COMMENT_NAMES;
+        let [number, status, page, author, date, comment, done, question, items, points, choices, suggestion, reason] = COMMENT_NAMES;
+        let suggested = |text: fn(&openecraft_core::review::Suggestion) -> String| self.question.as_ref().and_then(|q| q.suggestion.as_ref()).map(text).unwrap_or_default();
         let asked = |text: fn(&Question) -> String| self.question.as_ref().map(text).unwrap_or_default();
         Some(Value::Text(match text.trim() {
             t if t == number => return Some(Value::Num(self.number as f64)),
@@ -122,6 +126,8 @@ impl CommentRow {
             t if t == items => asked(|q| q.items.iter().map(u64::to_string).collect::<Vec<_>>().join(" ")),
             t if t == points => asked(|q| q.points.iter().map(|p| format!("{},{}", p.x, p.y)).collect::<Vec<_>>().join(" ")),
             t if t == choices => asked(|q| questions::choices(q).join(" | ")),
+            t if t == suggestion => suggested(|s| s.answer.clone()),
+            t if t == reason => suggested(|s| s.reason.clone()),
             _ => return None,
         }))
     }

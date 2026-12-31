@@ -2215,6 +2215,7 @@ Substation 1	Podstacja 1
 Substitute value	Wartość zastępcza
 Subsystem {} has no devices	Podsystem {} nie ma urządzeń
 Suction line	Przewód ssawny
+Suggestion	Propozycja
 Suitable for drag chains	Do prowadników kablowych
 Sum	Suma
 Sun {} h a year, {} h where it shines longest	Słońce {} h w roku, {} h tam, gdzie świeci najdłużej
@@ -2459,6 +2460,7 @@ The project was written by a newer version (file layout {})	Projekt został zapi
 The property needs a name	Właściwość wymaga nazwy
 The protective measure is SELV, PELV, electrical separation or none, not {}	Środek ochrony to SELV, PELV, separacja elektryczna lub brak, nie {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Przepompownia zabudowana w dwóch szeregowanych szafach stojących: system szyn zbiorczych, szyny i korytka, urządzenia na drzwiach i uchwyty, wentylator z filtrem, oświetlenie, szyna PE, dławnice kablowe, przepust kablowy, obliczenia klimatyzacji, zapełnienie korytek i trasowanie 3D.
+The question does not offer the answer {}	Pytanie nie oferuje odpowiedzi {}
 The question is answered or dismissed already	Na pytanie już odpowiedziano lub je odrzucono
 The record of the key {} has the ID {}	Rekord klucza {} ma ID {}
 The record {} belongs in {}	Rekord {} należy do {}

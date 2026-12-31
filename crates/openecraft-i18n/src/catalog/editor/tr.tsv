@@ -139,9 +139,13 @@ About OpenECraft	OpenECraft hakkında
 About the vertical, clockwise on the plan	Düşey eksen etrafında, planda saat yönünde
 Above the floor	Zeminin üstünde
 Above the project name	Proje adının üstünde
+Accept	Kabul et
+Accept all suggestions ({})	Tüm önerileri kabul et ({})
 Accept as checked	Kontrol edildi olarak kabul et
 Accepted messages ({})	Kabul edilen mesajlar ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Artık bulunmayan kabul edilmiş mesajlar kaybolur; diğer mesajlar olduğu gibi kalır
+Accepted {} suggestions	Kabul edilen öneriler: {}
+Accepted {} suggestions. The next one was refused: {}	Kabul edilen öneriler: {}. Sonraki reddedildi: {}
 Active	Etkin
 Actuators on the door	Kapıdaki kumanda elemanları
 Add I/O point texts	G/Ç noktası metinlerini ekle
@@ -264,6 +268,8 @@ Another tab of the browser holds the folder	Klasör tarayıcının başka bir se
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Bu ada sahip mevcut bir makronun başka bir varyantı (ör. B), ekleme sırasında seçilir
 Answer	Yanıtla
 Answer the open question first, then drop the project again	Önce açık soruyu yanıtlayın, ardından projeyi yeniden bırakın
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Her soruyu asistanın önerisiyle sırayla yanıtlar ve reddedilen ilk yanıtta durur. Bağlı tellerle ilgili öneriler tek tek kabul edilir
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Soruyu öneriyle yanıtlar. Başka herhangi bir şeyi bağlayacak veya ayıracak bir yanıt reddedilir
 Any project file: its settings, forms, structure, potentials and pages start the new project	Herhangi bir proje dosyası: ayarları, formları, yapısı, potansiyelleri ve sayfaları yeni projenin başlangıcını oluşturur
 Anywhere along the rail	Ray üzerinde herhangi bir yer
 Appearance	Görünüş
@@ -1579,6 +1585,7 @@ Length of wires that are not routed in the panel layout	Pano yerleşiminde yönl
 Length {} mm	Uzunluk {} mm
 Let AI agents use the open project	Yapay zeka ajanlarının açık projeyi kullanmasına izin ver
 Let go	Serbest bırak
+Let the AI assistant analyse the open questions	Açık soruları yapay zeka asistanı analiz etsin
 Lets 10 ms of the simulation pass while it is paused	Duraklatılmış simülasyonu 10 ms ilerletir
 Letter codes	Harf kodları
 Letters of the symbols	Sembollerin harfleri
@@ -2244,6 +2251,7 @@ Pick a room in the lighting view first	Önce aydınlatma görünümünde bir oda
 Pick a room or a luminaire in the lighting view	Aydınlatma görünümünde bir oda veya armatür seçin
 Picks it in the lighting view	Onu aydınlatma görünümünde seçer
 Picture of	Resmin kaynağı
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	İçe aktarmanın sorduğu yerlerin görüntüleri, yakınlarındaki metinlerle birlikte {} hizmetine gönderilir; bu bilgisayardaki bir model onları burada tutar. Asistan yalnızca yanıt önerir: her birini İnceleme panelinde kabul eder veya kendiniz yanıtlarsınız.
 Pictures of the symbol	Sembolün resimleri
 Pictures of the title block	Antetin resimleri
 Pie of a circle: centre, start point and end point	Daire dilimi: merkez, başlangıç noktası ve bitiş noktası
@@ -3040,6 +3048,7 @@ Subprojects	Alt projeler
 Subsystem {}	Alt sistem {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Örneğin =A1+CAB1 veya =A*, alt düzeylerle birlikte. Parçaların, çevirilerin, özellik düzenlerinin ve sayfa kodlarının yapıda yeri yoktur, bu yüzden kalırlar.
 Suggested texts	Önerilen metinler
+Suggestion: {}	Öneri: {}
 Sum of the prices	Fiyatların toplamı
 Sums the column in a row below the last row of the report	Sütunu raporun son satırının altındaki bir satırda toplar
 Sun	Güneş
@@ -3137,6 +3146,9 @@ Text size	Metin boyutu
 Texts in UTF-8 (AutoCAD 2007)	UTF-8 metinler (AutoCAD 2007)
 Texts in the page scale	Metinler sayfa ölçeğinde
 That project was changed while this question was open.	Bu soru açıkken o proje değiştirildi.
+The AI assistant could not look at all questions of the import: {}	Yapay zeka asistanı içe aktarma sorularının tümüne bakamadı: {}
+The AI assistant looks at {} questions of the import and suggests answers	Yapay zeka asistanı {} içe aktarma sorusuna bakıyor ve yanıt öneriyor
+The AI assistant suggests answers to {} of {} questions of the import	Yapay zeka asistanı {} soru için yanıt öneriyor (içe aktarma soruları: {})
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	EPLAN Data Portal yalnızca parça arama ve okuma sunar: parçalarını eklemek için veri portalı penceresini açın.
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	Ekleme merkezi sembolleri, makroları, cihazları ve yerleştirilmemiş fonksiyonları bulur; favoriler ve son kullanılanlar önce gelir.
 The PLC runs: {} cycles of {} ms	PLC çalışıyor: {1} ms'lik {0} çevrim

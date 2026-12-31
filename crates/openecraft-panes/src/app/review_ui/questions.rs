@@ -1,5 +1,6 @@
 //! The questions of an import in the Review pane: the picture of a symbol with the functions it can have, the possible
-//! tags, numbers and ends, and the step that answers. After an answer the next question is shown.
+//! tags, numbers and ends, and the step that answers. After an answer the next question is shown. What an assistant
+//! suggests is shown with its reason; accepted, it is the answer of the person who clicked, checked like any other.
 
 use super::{edit_copy, ReviewOut, ReviewUi};
 use crate::editor::{symbol_icon, Editor};
@@ -81,6 +82,53 @@ pub fn answer_step(session: &mut Session, id: u64, answer: Option<&str>) -> Resu
     Ok(done)
 }
 
+/// What accepting the suggestions did.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Accepted {
+    pub done: usize,
+    pub notes: Vec<String>,
+    /// The comment whose suggestion was refused, and why: the ones after it were not tried.
+    pub refused: Option<(u64, String)>,
+}
+
+/// Whether the suggestion may be accepted with others at once. One that joins wires a person reads by itself: a wrong
+/// connection is worse than an open question.
+pub fn at_once(q: &Question) -> bool {
+    q.suggestion.is_some() && !matches!(q.kind, QuestionKind::Connection | QuestionKind::Continuation)
+}
+
+/// Answers the open questions with their suggestions in the order of the list, but for those about joined wires. Each
+/// is a step of its own, and the first answer that is refused ends it.
+pub fn accept_all(session: &mut Session) -> Accepted {
+    let mut out = Accepted::default();
+    loop {
+        // An answer can settle further questions: the next one is looked up anew.
+        let next = questions::open(&session.prj).filter(|(_, q)| at_once(q)).find_map(|(c, q)| Some((c.id, q.suggestion.as_ref()?.answer.clone())));
+        let Some((id, answer)) = next else { return out };
+        match answer_step(session, id, Some(&answer)) {
+            Ok(done) => {
+                out.done += 1;
+                out.notes.extend(done.notes);
+            }
+            Err(e) => {
+                out.refused = Some((id, e));
+                return out;
+            }
+        }
+    }
+}
+
+/// An answer as the pane names it: a function by its name, the answers of a connection and of all ends in words.
+fn shown_answer(q: &Question, answer: &str) -> String {
+    match q.kind {
+        QuestionKind::Symbol => questions::offered().into_iter().find(|d| d.key == answer).map_or_else(|| answer.to_string(), |d| d.title()),
+        QuestionKind::Connection if answer == questions::JOINED => tr("Joined").to_string(),
+        QuestionKind::Connection if answer == questions::NOT_JOINED => tr("Not joined").to_string(),
+        QuestionKind::Continuation if answer == questions::ALL => tr("All of them").to_string(),
+        _ => answer.to_string(),
+    }
+}
+
 /// Shows a place on the pages.
 fn go(editor: &mut Editor, out: &mut ReviewOut, place: Place) {
     (out.page, out.item) = (Some(place.page), place.item);
@@ -110,6 +158,20 @@ pub(super) fn question_card(session: &mut Session, editor: &mut Editor, st: &mut
             ui.weak(tr_fmt!("Places it settles: {}", questions::places(&session.prj, q)));
         });
         ui.add_space(4.0);
+        let mut accepted = None;
+        if let Some(s) = &q.suggestion {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(tr_fmt!("Suggestion: {}", shown_answer(q, &s.answer)));
+                if ui.button(tr("Accept")).on_hover_text(tr("Answers the question with the suggestion. An answer that would connect or separate anything else is refused")).clicked() {
+                    accepted = Some(s.answer.clone());
+                }
+            });
+            let why: Vec<&str> = [s.by.as_str(), s.reason.as_str()].into_iter().filter(|text| !text.is_empty()).collect();
+            if !why.is_empty() {
+                ui.weak(why.join(": "));
+            }
+            ui.add_space(4.0);
+        }
         answer = match q.kind {
             QuestionKind::Symbol => functions(&session.prj, q, form, ui),
             QuestionKind::Tag => typed(q, form, tr("Device tag"), ui),
@@ -117,6 +179,7 @@ pub(super) fn question_card(session: &mut Session, editor: &mut Editor, st: &mut
             QuestionKind::Connection => connection(ui),
             QuestionKind::Continuation => ends(&session.prj, editor, q, out, ui),
         };
+        answer = accepted.or(answer.take());
         openecraft_ui::ui_kit::hairline(ui);
         dismiss = icons::text_button(ui, Icon::Delete, tr("Dismiss")).on_hover_text(tr("Closes the question; the drawing stays as it is")).clicked();
     });

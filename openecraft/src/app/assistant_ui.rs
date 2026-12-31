@@ -280,6 +280,34 @@ impl App {
         self.endpoint_frame(ctx, &mut view);
         self.program_frame(ctx, &mut view);
         self.programs_frame(ctx, &mut view);
+        self.questions_frame(ctx);
+    }
+
+    /// The analysis of the questions of an import: its next step, and what the model suggests noted with the
+    /// questions as one step, while their project is in front. A suggestion answers nothing: a person accepts it in
+    /// the Review pane.
+    fn questions_frame(&mut self, ctx: &egui::Context) {
+        if self.assistant.questions.project() != Some(self.current) {
+            return;
+        }
+        let analysis = self.session.analysis_current().then_some(&self.session.analysis);
+        self.assistant.questions.poll(ctx, &self.session.prj, analysis);
+        let found: Vec<_> = self.assistant.questions.take_found().into_iter().filter(|n| n.fits(&self.session.prj)).collect();
+        if !found.is_empty() {
+            let noted = super::edit_copy(&mut self.session, "answer_question", |prj| {
+                found.iter().try_for_each(|n| openecraft_core::questions::suggest(prj, n.id, n.suggestion.clone()))
+            });
+            match noted {
+                Ok(()) => self.assistant.questions.noted += found.len(),
+                Err(e) => self.notify_error(ctx, e),
+            }
+        }
+        if let Some(done) = self.assistant.questions.take_outcome() {
+            match done.error {
+                Some(e) => self.notify_error(ctx, tr_fmt!("The AI assistant could not look at all questions of the import: {}", e)),
+                None => self.notify_ok(ctx, tr_fmt!("The AI assistant suggests answers to {} of {} questions of the import", done.noted, done.asked)),
+            }
+        }
     }
 
     /// The tools changed the project or want to show something, close page tabs or save the project.

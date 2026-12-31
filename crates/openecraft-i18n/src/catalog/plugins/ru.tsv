@@ -921,6 +921,7 @@ Not a colour (#RRGGBB): {}	Не цвет (#RRGGBB): {}
 Not a cross-section: {} (e.g. 1.5 mm²)	Не является сечением: {} (например 1.5 mm²)
 Not a name of a standard: {} (letters, digits, _ - . only)	Не имя стандарта: {} (только буквы, цифры, _ - .)
 Not a valid safety function: {}	Недопустимая функция безопасности: {}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	Записать ответ как предложение вместо ответа: вопрос остаётся открытым, и больше ничего не меняется, пока человек его не примет. Принимается только ответ, который предлагает вопрос, для символа ключ функции
 Note, e.g. what the problem is	Примечание, например в чём проблема
 Nothing to copy: devices are placed once	Нечего копировать: устройства размещаются только один раз
 Nothing to remove: {} {}	Нечего удалять: {} {}
@@ -1708,6 +1709,8 @@ Wires too thin for their protective device and the voltage drop of the cables (I
 With line 0: the connection point the connection leads to, <symbol id>:<pin index>	При line 0: точка подключения, к которой ведёт соединение, <id символа>:<индекс вывода>
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	При line 0: точка подключения, от которой идёт соединение, <id символа>:<индекс вывода>
 With pages for every group: one page without rows while no group has any (default false)	С листами для каждой группы: один лист без строк, пока ни в одной группе их нет (по умолчанию false)
+With suggest: one sentence that says why, shown with the suggestion	С suggest: одно предложение, объясняющее почему; показывается вместе с предложенным ответом
+With suggest: the model or agent that suggests	С suggest: модель или агент, который предлагает
 With the daylight factor of every point of the grid	С коэффициентом естественной освещённости каждой точки сетки
 Words to find in the titles, names and search terms (standards such as VDE 0100-600) of the reports	Слова для поиска в названиях, именах и ключевых словах (стандартах, например VDE 0100-600) отчётов
 Working area in x, mm	Рабочая зона по x, мм

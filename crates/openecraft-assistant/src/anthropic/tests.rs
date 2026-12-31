@@ -76,3 +76,12 @@ fn errors_refusals_and_tools_without_input() {
     assert_eq!(reply.stop, Stop::Refusal("No.".into()));
     assert_eq!(reply.blocks[0], Block::ToolUse { id: "t".into(), name: "list_pages".into(), input: json!({}) });
 }
+
+#[test]
+fn a_picture_is_an_image_block_between_the_texts() {
+    let messages = [Message { role: Role::User, blocks: vec![Block::Text { text: "Question 7".into() }, Block::Image { media: "image/png".into(), data: "iVBOR".into() }, Block::Text { text: "Answer".into() }] }];
+    let b = body(&Request { model: "m", system: "", tools: &[], messages: &messages });
+    let content = b["messages"][0]["content"].as_array().unwrap();
+    assert_eq!(content.iter().map(|c| c["type"].as_str().unwrap()).collect::<Vec<_>>(), ["text", "image", "text"]);
+    assert_eq!(content[1]["source"], json!({ "type": "base64", "media_type": "image/png", "data": "iVBOR" }));
+}

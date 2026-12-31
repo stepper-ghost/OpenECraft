@@ -922,6 +922,7 @@ Not a colour (#RRGGBB): {}	Geen kleur (#RRGGBB): {}
 Not a cross-section: {} (e.g. 1.5 mm²)	Geen doorsnede: {} (bijv. 1.5 mm²)
 Not a name of a standard: {} (letters, digits, _ - . only)	Geen naam van een norm: {} (alleen letters, cijfers, _ - .)
 Not a valid safety function: {}	Geen geldige veiligheidsfunctie: {}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	Het antwoord als voorstel noteren in plaats van te antwoorden: de vraag blijft open en er verandert niets anders totdat een persoon het accepteert. Alleen een antwoord dat de vraag aanbiedt wordt overgenomen, voor een symbool de sleutel van een functie
 Note, e.g. what the problem is	Notitie, bijv. wat het probleem is
 Nothing to copy: devices are placed once	Niets te kopiëren: apparaten worden maar één keer geplaatst
 Nothing to remove: {} {}	Niets te verwijderen: {} {}
@@ -1709,6 +1710,8 @@ Wires too thin for their protective device and the voltage drop of the cables (I
 With line 0: the connection point the connection leads to, <symbol id>:<pin index>	Met line 0: het aansluitpunt waar de verbinding naartoe loopt, <symbool-id>:<pinindex>
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	Met line 0: het aansluitpunt waar de verbinding begint, <symbool-id>:<pinindex>
 With pages for every group: one page without rows while no group has any (default false)	Met pagina's voor elke groep: één pagina zonder rijen zolang geen groep er heeft (standaard false)
+With suggest: one sentence that says why, shown with the suggestion	Met suggest: één zin die zegt waarom, getoond bij het voorstel
+With suggest: the model or agent that suggests	Met suggest: het model of de agent die voorstelt
 With the daylight factor of every point of the grid	Met de daglichtfactor van elk punt van het raster
 Words to find in the titles, names and search terms (standards such as VDE 0100-600) of the reports	Woorden om te zoeken in de titels, namen en zoektermen (normen zoals VDE 0100-600) van de rapporten
 Working area in x, mm	Werkbereik in x, mm

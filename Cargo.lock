@@ -4238,6 +4238,7 @@ dependencies = [
 name = "openecraft-assistant"
 version = "0.1.8"
 dependencies = [
+ "base64",
  "openecraft-api",
  "openecraft-codemode",
  "openecraft-core",

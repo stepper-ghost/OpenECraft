@@ -1,12 +1,13 @@
 //! Answers to what an import could not tell ([`Question`]): what a symbol is, the tag of a device, the number of a
 //! wire, whether conductors are joined and where a line goes on. An answer changes what was asked and nothing else: the
-//! nets before and after are compared, and one that would connect or separate anything besides is refused.
+//! nets before and after are compared, and one that would connect or separate anything besides is refused. An assistant
+//! may propose an answer ([`suggest`]); that changes nothing until a person answers with it.
 
 use crate::conndef;
 use crate::functions::{self, FnCategory, FunctionDef};
 use crate::geom::{p, P};
 use crate::model::released::Refusal;
-use crate::model::review::{Comment, Question, QuestionKind, Status};
+use crate::model::review::{Comment, Question, QuestionKind, Status, Suggestion};
 use crate::model::{Junction, JunctionKind, Page, Project, SymbolInst, Wire};
 use crate::netlist::{junctions, Netlist};
 use crate::ops::check_tag_in;
@@ -79,6 +80,35 @@ pub fn choices(q: &Question) -> Vec<String> {
             ends.chain((q.items.len() > 2).then(|| ALL.to_string())).collect()
         }
     }
+}
+
+/// The answers that can be suggested for a question: its [`choices`], for a symbol the keys of the functions
+/// [`offered`]. A tag or a number that does not stand in the drawing is typed by a person, never suggested.
+pub fn suggestible(q: &Question) -> Vec<String> {
+    match q.kind {
+        QuestionKind::Symbol => offered().iter().map(|d| d.key.clone()).collect(),
+        _ => choices(q),
+    }
+}
+
+/// Notes what an assistant proposes as the answer to the question of the comment `id`. Nothing else changes: the
+/// question stays open until a person accepts the suggestion or answers otherwise. An answer the question does not
+/// offer is refused.
+pub fn suggest(prj: &mut Project, id: u64, suggestion: Suggestion) -> Result<(), String> {
+    let q = asked(prj, id)?.question.clone().unwrap_or_default();
+    let answer = suggestion.answer.trim().to_string();
+    if !suggestible(&q).contains(&answer) {
+        return Err(tr_fmt!("The question does not offer the answer {}", answer));
+    }
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let noted = Suggestion { answer, reason: one_line(&suggestion.reason), by: one_line(&suggestion.by) };
+    if let Some(c) = prj.review.comments.iter_mut().find(|c| c.id == id && !c.deleted) {
+        if let Some(q) = c.question.as_mut().filter(|q| q.suggestion.as_ref() != Some(&noted)) {
+            q.suggestion = Some(noted);
+            c.rev += 1;
+        }
+    }
+    Ok(())
 }
 
 /// How many places an answer to `q` settles: all placements of its symbols, else its items or points.

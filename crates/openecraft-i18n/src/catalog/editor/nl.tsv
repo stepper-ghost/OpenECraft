@@ -139,9 +139,13 @@ About OpenECraft	Over OpenECraft
 About the vertical, clockwise on the plan	Om de verticaal, rechtsom op de plattegrond
 Above the floor	Boven de vloer
 Above the project name	Boven de projectnaam
+Accept	Accepteren
+Accept all suggestions ({})	Alle voorstellen accepteren ({})
 Accept as checked	Accepteren als gecontroleerd
 Accepted messages ({})	Geaccepteerde meldingen ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Geaccepteerde meldingen die niet meer gevonden worden verdwijnen; de andere meldingen blijven zoals ze zijn
+Accepted {} suggestions	{} voorstellen geaccepteerd
+Accepted {} suggestions. The next one was refused: {}	{} voorstellen geaccepteerd. Het volgende is geweigerd: {}
 Active	Actief
 Actuators on the door	Bedieningselementen in de deur
 Add I/O point texts	Teksten van een I/O-punt toevoegen
@@ -262,6 +266,8 @@ Another tab of the browser holds the folder	Een ander tabblad van de browser hou
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Een andere variant van een bestaande macro met deze naam (bijv. B), te kiezen bij het invoegen
 Answer	Beantwoorden
 Answer the open question first, then drop the project again	Beantwoord eerst de openstaande vraag en zet het project daarna opnieuw neer
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Beantwoordt elke vraag met het voorstel van de assistent, de ene na de andere, en stopt bij het eerste antwoord dat wordt geweigerd. Voorstellen over verbonden draden worden één voor één geaccepteerd
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Beantwoordt de vraag met het voorstel. Een antwoord dat iets anders zou verbinden of scheiden, wordt geweigerd
 Any project file: its settings, forms, structure, potentials and pages start the new project	Elk projectbestand: de instellingen, formulieren, structuur, potentialen en pagina's ervan vormen het begin van het nieuwe project
 Anywhere along the rail	Overal op de rail
 Appearance	Weergave
@@ -1564,6 +1570,7 @@ Length of wires that are not routed in the panel layout	Lengte van draden die ni
 Length {} mm	Lengte {} mm
 Let AI agents use the open project	AI-agents het geopende project laten gebruiken
 Let go	Vrijgeven
+Let the AI assistant analyse the open questions	Laat de AI-assistent de open vragen analyseren
 Lets 10 ms of the simulation pass while it is paused	Laat 10 ms van de simulatie verstrijken terwijl deze gepauzeerd is
 Letter codes	Lettercodes
 Letters of the symbols	Letters van de symbolen
@@ -2228,6 +2235,7 @@ Pick a room in the lighting view first	Kies eerst een ruimte in de verlichtingsw
 Pick a room or a luminaire in the lighting view	Kies een ruimte of een armatuur in de verlichtingsweergave
 Picks it in the lighting view	Kiest het in de verlichtingsweergave
 Picture of	Afbeelding van
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Afbeeldingen van de plaatsen waarnaar de import vraagt, gaan met de teksten in de buurt naar {}; een model op deze computer houdt ze hier. De assistent stelt alleen antwoorden voor: u accepteert elk antwoord in het paneel Review of antwoordt zelf.
 Pictures of the symbol	Afbeeldingen van het symbool
 Pictures of the title block	Afbeeldingen van het titelblok
 Pie of a circle: centre, start point and end point	Cirkelsector: middelpunt, beginpunt en eindpunt
@@ -3018,6 +3026,7 @@ Subprojects	Deelprojecten
 Subsystem {}	Subsysteem {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Bijvoorbeeld =A1+CAB1 of =A*, met de niveaus eronder. Artikelen, vertalingen, eigenschapsindelingen en paginacodes hebben geen plaats in de structuur en blijven dan staan.
 Suggested texts	Voorgestelde teksten
+Suggestion: {}	Voorstel: {}
 Sum of the prices	Som van de prijzen
 Sums the column in a row below the last row of the report	Telt de kolom op in een rij onder de laatste rij van het rapport
 Sun	Zon
@@ -3113,6 +3122,9 @@ Text offset	Tekstverschuiving
 Text size	Tekstgrootte
 Texts in the page scale	Teksten in de schaal van de pagina
 That project was changed while this question was open.	Dat project is gewijzigd terwijl deze vraag openstond.
+The AI assistant could not look at all questions of the import: {}	De AI-assistent kon niet alle vragen van de import bekijken: {}
+The AI assistant looks at {} questions of the import and suggests answers	De AI-assistent bekijkt {} vragen van de import en stelt antwoorden voor
+The AI assistant suggests answers to {} of {} questions of the import	De AI-assistent stelt antwoorden voor op {} van {} vragen van de import
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	Het EPLAN Data Portal biedt alleen het zoeken en lezen van artikelen: open het venster Dataportaal om de artikelen ervan toe te voegen.
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	Het invoegcentrum vindt symbolen, macro's, apparaten en niet geplaatste functies; favorieten en recent gebruikte komen eerst.
 The PLC runs: {} cycles of {} ms	De PLC loopt: {} cycli van {} ms

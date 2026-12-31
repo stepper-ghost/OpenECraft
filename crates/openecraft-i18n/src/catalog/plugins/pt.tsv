@@ -922,6 +922,7 @@ Not a colour (#RRGGBB): {}	Não é uma cor (#RRGGBB): {}
 Not a cross-section: {} (e.g. 1.5 mm²)	Não é uma seção transversal: {} (por exemplo, 1.5 mm²)
 Not a name of a standard: {} (letters, digits, _ - . only)	Não é um nome de norma: {} (apenas letras, dígitos, _ - .)
 Not a valid safety function: {}	Não é uma função de segurança válida: {}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	Anotar a resposta como sugestão em vez de responder: a pergunta permanece aberta e nada mais muda até que uma pessoa a aceite. Só é aceita uma resposta que a pergunta oferece, para um símbolo a chave de uma função
 Note, e.g. what the problem is	Nota, por exemplo, qual é o problema
 Nothing to copy: devices are placed once	Nada para copiar: os dispositivos são posicionados uma única vez
 Nothing to remove: {} {}	Nada a remover: {} {}
@@ -1709,6 +1710,8 @@ Wires too thin for their protective device and the voltage drop of the cables (I
 With line 0: the connection point the connection leads to, <symbol id>:<pin index>	Com line 0: o ponto de conexão ao qual a conexão leva, <id do símbolo>:<índice do pino>
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	Com line 0: o ponto de conexão de onde a conexão parte, <id do símbolo>:<índice do pino>
 With pages for every group: one page without rows while no group has any (default false)	Com páginas para cada grupo: uma página sem linhas enquanto nenhum grupo tiver alguma (padrão false)
+With suggest: one sentence that says why, shown with the suggestion	Com suggest: uma frase que diz por quê, mostrada com a sugestão
+With suggest: the model or agent that suggests	Com suggest: o modelo ou agente que sugere
 With the daylight factor of every point of the grid	Com o fator de luz do dia de cada ponto da grade
 Words to find in the titles, names and search terms (standards such as VDE 0100-600) of the reports	Palavras a procurar nos títulos, nomes e termos de pesquisa (normas como VDE 0100-600) dos relatórios
 Working area in x, mm	Área de trabalho em x, mm

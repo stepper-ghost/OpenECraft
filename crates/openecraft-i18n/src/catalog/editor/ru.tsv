@@ -139,9 +139,13 @@ About OpenECraft	О программе OpenECraft
 About the vertical, clockwise on the plan	Относительно вертикали, по часовой стрелке на плане
 Above the floor	Над полом
 Above the project name	Над названием проекта
+Accept	Принять
+Accept all suggestions ({})	Принять все предложения ({})
 Accept as checked	Принять как проверенное
 Accepted messages ({})	Принятые сообщения ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Принятые сообщения, которые больше не найдены, исчезают; остальные сообщения остаются как есть
+Accepted {} suggestions	Принято предложений: {}
+Accepted {} suggestions. The next one was refused: {}	Принято предложений: {}. Следующее отклонено: {}
 Active	Активна
 Actuators on the door	Органы управления на двери
 Add I/O point texts	Добавить тексты точки ввода-вывода
@@ -262,6 +266,8 @@ Another tab of the browser holds the folder	Папка занята другой
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Ещё один вариант существующего макроса с этим именем (например, B), выбирается при вставке
 Answer	Ответить
 Answer the open question first, then drop the project again	Сначала ответьте на открытый вопрос, затем снова перетащите проект
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Отвечает на каждый вопрос предложением помощника, один за другим, и останавливается на первом отклонённом ответе. Предложения о соединённых проводах принимаются по одному
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Отвечает на вопрос предложением. Ответ, который соединил бы или разделил что-либо ещё, отклоняется
 Any project file: its settings, forms, structure, potentials and pages start the new project	Любой файл проекта: его настройки, формы, структура, потенциалы и листы становятся основой нового проекта
 Anywhere along the rail	Любое место рейки
 Appearance	Оформление
@@ -1563,6 +1569,7 @@ Length of wires that are not routed in the panel layout	Длина провод�
 Length {} mm	Длина {} мм
 Let AI agents use the open project	Разрешить ИИ-агентам использовать открытый проект
 Let go	Освободить
+Let the AI assistant analyse the open questions	Поручить ИИ-помощнику анализ открытых вопросов
 Lets 10 ms of the simulation pass while it is paused	Продвигает симуляцию на 10 ms, пока она на паузе
 Letter codes	Буквенные коды
 Letters of the symbols	Буквы символов
@@ -2227,6 +2234,7 @@ Pick a room in the lighting view first	Сначала выберите поме�
 Pick a room or a luminaire in the lighting view	Выберите помещение или светильник на виде освещения
 Picks it in the lighting view	Выбирает его на виде освещения
 Picture of	Изображение из
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Изображения мест, о которых спрашивает импорт, вместе с текстами рядом отправляются в {}; модель на этом компьютере оставляет их здесь. Помощник только предлагает ответы: каждый из них вы принимаете на панели «Рецензирование» или отвечаете сами.
 Pictures of the symbol	Изображения символа
 Pictures of the title block	Изображения основной надписи
 Pie of a circle: centre, start point and end point	Сектор круга: центр, начальная точка и конечная точка
@@ -3017,6 +3025,7 @@ Subprojects	Подпроекты
 Subsystem {}	Подсистема {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Например, =A1+CAB1 или =A*, вместе с нижними уровнями. Изделия, переводы, наборы свойств и коды страниц не имеют места в структуре и поэтому остаются.
 Suggested texts	Предлагаемые тексты
+Suggestion: {}	Предложение: {}
 Sum of the prices	Сумма цен
 Sums the column in a row below the last row of the report	Суммирует столбец в строке под последней строкой отчёта
 Sun	Солнце
@@ -3112,6 +3121,9 @@ Text offset	Смещение текста
 Text size	Размер текста
 Texts in the page scale	Тексты в масштабе страницы
 That project was changed while this question was open.	Тот проект был изменён, пока этот вопрос был открыт.
+The AI assistant could not look at all questions of the import: {}	ИИ-помощник не смог просмотреть все вопросы импорта: {}
+The AI assistant looks at {} questions of the import and suggests answers	ИИ-помощник просматривает вопросы импорта (количество: {}) и предлагает ответы
+The AI assistant suggests answers to {} of {} questions of the import	ИИ-помощник предлагает ответы на {} из {} вопросов импорта
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	EPLAN Data Portal позволяет только искать и читать изделия: откройте окно портала данных, чтобы добавить его изделия.
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	Центр вставки находит символы, макросы, устройства и неразмещённые функции; избранные и недавно использованные идут первыми.
 The PLC runs: {} cycles of {} ms	ПЛК работает: {} циклов по {} ms

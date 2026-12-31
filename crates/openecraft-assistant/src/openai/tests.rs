@@ -55,3 +55,12 @@ fn errors_in_the_stream_are_errors() {
     s.event(&json!({ "choices": [{ "delta": { "content": "Hi" }, "finish_reason": "length" }] }).to_string()).unwrap();
     assert_eq!(s.finish().stop, Stop::Length);
 }
+
+#[test]
+fn a_picture_makes_the_content_a_list_of_parts() {
+    let messages = [Message { role: Role::User, blocks: vec![Block::Text { text: "Question 7".into() }, Block::Image { media: "image/png".into(), data: "iVBOR".into() }] }, Message::user("Go on")];
+    let b = body(&Request { model: "m", system: "", tools: &[], messages: &messages });
+    let m = b["messages"].as_array().unwrap();
+    assert_eq!(m[1]["content"], json!([{ "type": "text", "text": "Question 7" }, { "type": "image_url", "image_url": { "url": "data:image/png;base64,iVBOR" } }]));
+    assert_eq!(m[2]["content"], "Go on", "a message without a picture stays a text");
+}

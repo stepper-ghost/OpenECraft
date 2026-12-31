@@ -2196,6 +2196,7 @@ Substation 1	Підстанція 1
 Substitute value	Замінне значення
 Subsystem {} has no devices	Підсистема {} не має пристроїв
 Suction line	Всмоктувальна лінія
+Suggestion	Пропозиція
 Suitable for drag chains	Придатний для кабельних ланцюгів
 Sum	Сума
 Sun {} h a year, {} h where it shines longest	Сонце {} h на рік, {} h там, де воно світить найдовше
@@ -2438,6 +2439,7 @@ The project was written by a newer version (file layout {})	Проєкт зап�
 The property needs a name	Властивості потрібна назва
 The protective measure is SELV, PELV, electrical separation or none, not {}	Захід захисту: БННН, ЗННН, електричне розділення або немає, а не {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Насосна станція у двох з'єднаних підлогових шафах: система збірних шин, рейки та кабель-канали, пристрої на дверях і ручки, вентилятор із фільтром, світильник, шина PE, кабельні вводи, кабельний прохід, розрахунок клімату, заповнення кабель-каналів і 3D-трасування.
+The question does not offer the answer {}	Запитання не пропонує відповідь {}
 The question is answered or dismissed already	На запитання вже дано відповідь, або його відхилено
 The record of the key {} has the ID {}	Запис ключа {} має ID {}
 The record {} belongs in {}	Запис {} має бути в {}

@@ -2123,6 +2123,7 @@ Substation 1	変電所 1
 Substitute value	代替値
 Subsystem {} has no devices	サブシステム {} にデバイスがありません
 Suction line	吸込ライン
+Suggestion	候補
 Suitable for drag chains	ケーブルキャリア対応
 Sum	合計
 Sun {} h a year, {} h where it shines longest	日照 年間 {} 時間、最長で {} 時間
@@ -2341,6 +2342,7 @@ The project name must not start with a dot	プロジェクト名をピリオド�
 The property needs a name	プロパティには名前が必要です
 The protective measure is SELV, PELV, electrical separation or none, not {}	保護方式は SELV、PELV、電気的分離、なしのいずれかです（{} ではありません）
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	2 台の列盤自立盤に組み込んだポンプ場：ブスバーシステム、レールと配線ダクト、扉機器とハンドル、フィルタファン、照明、PE バー、ケーブルグランド、ケーブル通路、盤内温度計算、ダクト占有率、3D 配線。
+The question does not offer the answer {}	この質問には回答 {} がありません
 The question is answered or dismissed already	この質問はすでに回答済みか破棄済みです
 The record of the key {} has the ID {}	キー {} のレコードの ID は {} です
 The record {} belongs in {}	レコード {} は {} に属します

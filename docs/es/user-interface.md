@@ -134,3 +134,6 @@ continúa la sesión del programa.
 - Los agentes de este equipo (Claude Code, VS Code, Cursor, Claude Desktop) pueden usar el
   proyecto abierto mediante el punto de acceso MCP del editor, configurado en la misma
   página de ajustes.
+- Tras una importación de PDF, el asistente puede proponer respuestas a las preguntas que dejó la importación, si lo
+  marca en la ventana de la importación: las imágenes de esos lugares se envían entonces al servicio conectado, y usted
+  acepta cada propuesta ([Revisiones, comentarios y gestión de cambios](features/revisions-and-review.md)).

@@ -227,3 +227,26 @@ fn a_tall_page_fits_the_types_with_large_sides() {
     let bmp = typed(&prj, &an, 0, Format::Bmp, 700, Some(1)).unwrap();
     assert_eq!(bmp[22..26], 70_000u32.to_le_bytes());
 }
+
+#[test]
+fn a_crop_shows_its_part_of_the_page_at_its_scale() {
+    use openecraft_core::geom::{p, R};
+    let (prj, an) = page_with(|page| {
+        page.wires.push(openecraft_core::model::Wire { id: 900, a: p(100.0, 100.0), b: p(140.0, 100.0), ..Default::default() });
+    });
+    let (w, h) = openecraft_core::frame::of_page(&prj, 0).size();
+    let around = R::from_points(p(90.0, 90.0), p(150.0, 110.0));
+    let empty = R::from_points(p(w + 10.0, 10.0), p(w + 50.0, 50.0));
+    let edge = R::from_points(p(w - 10.0, h - 10.0), p(w + 30.0, h + 30.0));
+    let huge = R::from_points(p(0.0, 0.0), p(w, h));
+    let got = crops(&prj, &an, 0, &[around, empty, edge, huge], 8.0).unwrap();
+    assert!(got[1].is_none() && got[3].is_none(), "outside the sheet, too large");
+    let (width, height, pixels) = decoded(got[0].as_ref().unwrap());
+    assert_eq!((width, height), (480, 160));
+    // The wire runs through the middle row, from 10 mm to 50 mm of the crop.
+    let dark = |x: u32, y: u32| pixels[(y * width + x) as usize].iter().any(|c| *c < 200);
+    assert!((100..380).step_by(20).all(|x| (78..=82).any(|y| dark(x, y))), "the wire");
+    assert!(!(70..=90).any(|y| dark(40, y)) && !(70..=90).any(|y| dark(440, y)), "nothing before and after it");
+    let (width, height, _) = decoded(got[2].as_ref().unwrap());
+    assert_eq!((width, height), (80, 80), "cut at the edge of the sheet");
+}

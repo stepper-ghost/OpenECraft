@@ -18,7 +18,7 @@ use openecraft_ui::row_menu::{self, Offered};
 use egui::{Color32, RichText};
 
 mod questions;
-pub use questions::{answer_step, places, Place, QuestionUi};
+pub use questions::{accept_all, answer_step, at_once, places, Accepted, Place, QuestionUi};
 
 #[derive(Default)]
 pub struct ReviewUi {
@@ -338,6 +338,22 @@ fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi,
             }
         });
     });
+    let suggested = openecraft_core::questions::open(&session.prj).filter(|(_, q)| at_once(q)).count();
+    if st.questions && suggested > 0 {
+        let all = ui.button(tr_fmt!("Accept all suggestions ({})", suggested));
+        if all.on_hover_text(tr("Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one")).clicked() {
+            let done = accept_all(session);
+            out.notes.extend(done.notes);
+            match done.refused {
+                Some((id, why)) => {
+                    st.select(Some(Hit::Comment(id)));
+                    out.errors.push(tr_fmt!("Accepted {} suggestions. The next one was refused: {}", done.done, why));
+                }
+                None => out.notes.push(tr_fmt!("Accepted {} suggestions", done.done)),
+            }
+        }
+        ui.add_space(6.0);
+    }
     if let Tool::Markup(MarkupKind::Text, _) = editor.tool {
         openecraft_ui::ui_kit::card(ui, |ui| {
             ui.add(egui::TextEdit::multiline(&mut st.markup_text).hint_text(tr("Markup text")).desired_rows(2).desired_width(f32::INFINITY));

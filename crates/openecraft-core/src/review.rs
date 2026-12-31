@@ -12,7 +12,7 @@ use crate::symbols::Anchor;
 use openecraft_i18n::{tr, tr_fmt};
 use openecraft_parts::{csv_escape, parse_csv};
 use serde::{Deserialize, Serialize};
-pub use crate::model::review::{Approval, ChangeRequest, Comment, Markup, MarkupKind, Pen, Priority, Question, QuestionKind, Reply, RequestStatus, Review, Status};
+pub use crate::model::review::{Approval, ChangeRequest, Comment, Markup, MarkupKind, Pen, Priority, Question, QuestionKind, Reply, RequestStatus, Review, Status, Suggestion};
 
 /// A record merged by id and edit counter.
 pub trait Record: Clone {

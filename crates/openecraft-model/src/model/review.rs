@@ -58,6 +58,22 @@ pub struct Question {
     /// Possible answers found in the drawing (tags, wire numbers); empty when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// The answer an assistant proposes. It changes nothing: a person accepts it or answers otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<Suggestion>,
+}
+
+/// An answer proposed for a [`Question`], one of those it offers.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Suggestion {
+    pub answer: String,
+    /// Why, in a sentence.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub reason: String,
+    /// The model or agent that proposes it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -8,6 +8,8 @@
 //!   program of a subscription (Claude Code, Codex, Gemini CLI) instead.
 //! - [`chat`]: the conversation in a form of its own, written in either format;
 //!   [`context`]: what the editor adds to a request (page, selection, check).
+//! - [`questions`]: the questions of an import for a model, each with a picture of its place, and the suggestions
+//!   read from its answer. A suggestion changes nothing: a person accepts it.
 //! - [`agent`]: the loop of a request: the model asks for tools, the host runs them
 //!   (changes only once the user allowed them), the results go back to the model.
 //! - [`host`]: the tools of a project for AI agents and the meta tools that reach the
@@ -25,4 +27,5 @@ pub mod mcp;
 pub mod openai;
 pub mod program;
 pub mod provider;
+pub mod questions;
 pub mod sse;

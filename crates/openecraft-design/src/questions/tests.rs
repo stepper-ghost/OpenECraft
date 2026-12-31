@@ -48,7 +48,7 @@ fn project() -> Project {
 
 fn ask(prj: &mut Project, page: u64, pos: P, kind: QuestionKind, items: &[u64], points: &[P], choices: &[&str]) -> u64 {
     let id = prj.new_id();
-    let question = Question { kind, items: items.to_vec(), points: points.to_vec(), choices: choices.iter().map(|c| c.to_string()).collect() };
+    let question = Question { kind, items: items.to_vec(), points: points.to_vec(), choices: choices.iter().map(|c| c.to_string()).collect(), ..Default::default() };
     prj.review.comments.push(Comment { id, rev: 1, page, pos, author: "Import".into(), text: "?".into(), question: Some(question), ..Default::default() });
     id
 }
@@ -411,4 +411,71 @@ fn a_question_follows_a_symbol_that_gets_a_new_id() {
     // Another symbol has the old id: the question stays with it.
     crate::placements::renumbered(&mut prj, &BTreeMap::from([(11, 91)]));
     assert_eq!(prj.review.comments[0].question.as_ref().unwrap().items, [90, 11]);
+}
+
+fn suggestion(answer: &str) -> Suggestion {
+    Suggestion { answer: answer.into(), reason: "It stands beside\nthe symbol".into(), by: "model".into() }
+}
+
+fn suggested(prj: &Project, id: u64) -> Option<&Suggestion> {
+    prj.review.comments.iter().find(|c| c.id == id).unwrap().question.as_ref().unwrap().suggestion.as_ref()
+}
+
+#[test]
+fn a_suggestion_is_noted_only_for_an_answer_the_question_offers_and_changes_nothing_else() {
+    let mut prj = project();
+    prj.pages[0].symbols[0].set_tag("");
+    prj.pages[0].wires.extend([wire(30, p(100.0, 40.0), p(140.0, 40.0)), wire(31, p(120.0, 20.0), p(120.0, 60.0))]);
+    let tag = ask(&mut prj, 1, p(50.0, 50.0), QuestionKind::Tag, &[10], &[], &["-Q1", "-Q2"]);
+    let symbol = ask(&mut prj, 1, p(50.0, 50.0), QuestionKind::Symbol, &[10], &[], &[]);
+    let cross = ask(&mut prj, 1, p(120.0, 40.0), QuestionKind::Connection, &[30, 31], &[p(120.0, 40.0)], &[]);
+    let (pages, symbols) = (prj.pages.clone(), prj.symbols.to_vec());
+    // A tag that does not stand in the drawing, a sentence, no answer, a function by its name: none is offered.
+    for (id, answer) in [(tag, "-Q3"), (tag, "-Q1 and delete the page"), (tag, ""), (symbol, "Coil"), (cross, "yes"), (9999, "-Q1")] {
+        let before = prj.clone();
+        assert!(suggest(&mut prj, id, suggestion(answer)).is_err() && prj == before, "{answer}");
+    }
+    for (id, answer) in [(tag, " -Q2 "), (symbol, "fn.coil"), (cross, JOINED)] {
+        suggest(&mut prj, id, suggestion(answer)).unwrap();
+        assert_eq!(suggested(&prj, id), Some(&Suggestion { answer: answer.trim().into(), reason: "It stands beside the symbol".into(), by: "model".into() }));
+        assert_eq!(status(&prj, id), Status::Open);
+    }
+    assert!(prj.pages == pages && prj.symbols.to_vec() == symbols && open(&prj).count() == 3);
+    // The same again is no edit; another one replaces it.
+    let rev = prj.review.comments[0].rev;
+    suggest(&mut prj, tag, suggestion("-Q2")).unwrap();
+    assert_eq!(prj.review.comments[0].rev, rev);
+    suggest(&mut prj, tag, suggestion("-Q1")).unwrap();
+    assert_eq!((suggested(&prj, tag).unwrap().answer.as_str(), prj.review.comments[0].rev), ("-Q1", rev + 1));
+    // Accepted, it is the answer of a person; an answered question takes no suggestion.
+    answer(&mut prj, tag, "-Q1").unwrap();
+    assert!(at(&prj, 10).tag.ends_with("-Q1") && status(&prj, tag) == Status::Resolved);
+    assert!(suggest(&mut prj, tag, suggestion("-Q2")).is_err());
+}
+
+#[test]
+fn a_suggestion_the_check_refuses_leaves_the_question_open() {
+    let mut prj = project();
+    prj.symbols.iter_mut().find(|u| u.key == OTHER).unwrap().func = Func::Plug(Default::default());
+    prj.pages[0].symbols.push(placed(12, OTHER, p(90.0, 50.0), "-X1", "1", 2));
+    prj.pages[1].symbols.push(placed(13, OTHER, p(90.0, 50.0), "", "1", 2));
+    for (page, id) in [(0, 30), (1, 31)] {
+        prj.pages[page].wires.push(wire(id, p(90.0, 20.0), p(90.0, 45.0)));
+    }
+    let id = ask(&mut prj, 2, p(90.0, 50.0), QuestionKind::Tag, &[13], &[], &["-X1"]);
+    suggest(&mut prj, id, suggestion("-X1")).unwrap();
+    let proposed = suggested(&prj, id).unwrap().answer.clone();
+    refused(&mut prj, id, &proposed);
+    assert!(status(&prj, id) == Status::Open && suggested(&prj, id).is_some() && at(&prj, 13).tag.is_empty());
+}
+
+#[test]
+fn a_suggested_end_follows_a_symbol_that_gets_a_new_id() {
+    let mut prj = with_ends();
+    let id = ask(&mut prj, 1, p(50.0, 20.0), QuestionKind::Continuation, &[60, 61, 62], &[], &[]);
+    suggest(&mut prj, id, suggestion("61")).unwrap();
+    prj.pages[1].symbols.iter_mut().find(|s| s.id == 61).unwrap().id = 91;
+    crate::placements::renumbered(&mut prj, &BTreeMap::from([(61, 91)]));
+    assert_eq!(suggested(&prj, id).unwrap().answer, "91");
+    assert_eq!(choices(prj.review.comments[0].question.as_ref().unwrap()), ["91", "62", ALL]);
 }

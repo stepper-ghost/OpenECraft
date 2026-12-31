@@ -2204,6 +2204,7 @@ Substation 1	Trafo merkezi 1
 Substitute value	İkame değer
 Subsystem {} has no devices	Alt sistem {} içinde cihaz yok
 Suction line	Emme hattı
+Suggestion	Öneri
 Suitable for drag chains	Enerji zincirine uygun
 Sum	Toplam
 Sun {} h a year, {} h where it shines longest	Güneş yılda {} sa, en uzun parladığı yerde {} sa
@@ -2449,6 +2450,7 @@ The project was written by a newer version (file layout {})	Proje daha yeni bir 
 The property needs a name	Özellik için bir ad gerekli
 The protective measure is SELV, PELV, electrical separation or none, not {}	Koruma önlemi SELV, PELV, elektriksel ayırma veya yok olmalı, {} değil
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	İki yan yana zemin panosuna kurulmuş pompa istasyonu: bara sistemi, raylar ve kablo kanalları, kapı cihazları ve kollar, filtreli fan, aydınlatma, PE barası, kablo rakorları, bir kablo geçişi, iklimlendirme hesabı, kanal doluluğu ve 3D yönlendirme.
+The question does not offer the answer {}	Soru {} yanıtını sunmuyor
 The question is answered or dismissed already	Soru zaten yanıtlanmış veya yok sayılmış
 The record of the key {} has the ID {}	{} anahtarının kaydının kimliği {}
 The record {} belongs in {}	{} kaydı {} dosyasına aittir

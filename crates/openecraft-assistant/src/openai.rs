@@ -27,9 +27,19 @@ fn message(m: &Message) -> Vec<Value> {
     let mut out = Vec::new();
     let mut text = Vec::new();
     let mut calls = Vec::new();
+    // With a picture the content of a message is its parts in their order.
+    let mut parts = Vec::new();
+    let mut pictures = false;
     for b in &m.blocks {
         match b {
-            Block::Text { text: t } | Block::Context { text: t } if !t.trim().is_empty() => text.push(t.clone()),
+            Block::Text { text: t } | Block::Context { text: t } if !t.trim().is_empty() => {
+                text.push(t.clone());
+                parts.push(json!({ "type": "text", "text": t }));
+            }
+            Block::Image { media, data } => {
+                pictures = true;
+                parts.push(json!({ "type": "image_url", "image_url": { "url": format!("data:{media};base64,{data}") } }));
+            }
             Block::ToolUse { id, name, input } => {
                 let arguments = if input.is_object() { input.to_string() } else { input.as_str().unwrap_or_default().to_string() };
                 calls.push(json!({ "id": id, "type": "function", "function": { "name": name, "arguments": arguments } }));
@@ -39,6 +49,7 @@ fn message(m: &Message) -> Vec<Value> {
         }
     }
     match m.role {
+        Role::User if pictures => out.push(json!({ "role": "user", "content": parts })),
         Role::User if !text.is_empty() => out.push(json!({ "role": "user", "content": text.join("\n\n") })),
         Role::User => {}
         // Only tools an agent program ran: nothing for the model.

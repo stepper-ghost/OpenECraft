@@ -922,6 +922,7 @@ Not a colour (#RRGGBB): {}	Ikke en farve (#RRGGBB): {}
 Not a cross-section: {} (e.g. 1.5 mm²)	Ikke et tværsnit: {} (f.eks. 1.5 mm²)
 Not a name of a standard: {} (letters, digits, _ - . only)	Ikke et navn på en standard: {} (kun bogstaver, cifre, _ - .)
 Not a valid safety function: {}	Ikke en gyldig sikkerhedsfunktion: {}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	Notér svaret som et forslag i stedet for at svare: spørgsmålet forbliver åbent, og intet andet ændres, før en person accepterer det. Kun et svar, som spørgsmålet tilbyder, tages, for et symbol nøglen til en funktion
 Note, e.g. what the problem is	Bemærkning, f.eks. hvad problemet er
 Nothing to copy: devices are placed once	Intet at kopiere: enheder placeres kun én gang
 Nothing to remove: {} {}	Intet at fjerne: {} {}
@@ -1709,6 +1710,8 @@ Wires too thin for their protective device and the voltage drop of the cables (I
 With line 0: the connection point the connection leads to, <symbol id>:<pin index>	Med line 0: tilslutningspunktet, forbindelsen fører til, <symbol-id>:<benindeks>
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	Med line 0: tilslutningspunktet, forbindelsen udgår fra, <symbol-id>:<benindeks>
 With pages for every group: one page without rows while no group has any (default false)	Med sider for hver gruppe: en side uden rækker, så længe ingen gruppe har nogen (standard false)
+With suggest: one sentence that says why, shown with the suggestion	Med suggest: en sætning, der siger hvorfor, vist sammen med forslaget
+With suggest: the model or agent that suggests	Med suggest: den model eller agent, der foreslår
 With the daylight factor of every point of the grid	Med dagslysfaktoren for hvert punkt i gitteret
 Words to find in the titles, names and search terms (standards such as VDE 0100-600) of the reports	Ord at søge efter i rapporternes titler, navne og søgeord (standarder som VDE 0100-600)
 Working area in x, mm	Arbejdsområde i x, mm

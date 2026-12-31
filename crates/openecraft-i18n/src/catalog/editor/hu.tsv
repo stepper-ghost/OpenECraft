@@ -140,9 +140,13 @@ About OpenECraft	Az OpenECraft névjegye
 About the vertical, clockwise on the plan	A függőleges körül, az alaprajzon az óramutató járásával megegyezően
 Above the floor	A padló felett
 Above the project name	A projekt neve fölött
+Accept	Elfogadás
+Accept all suggestions ({})	Összes javaslat elfogadása ({})
 Accept as checked	Elfogadás ellenőrzöttként
 Accepted messages ({})	Elfogadott üzenetek ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	A már nem található elfogadott üzenetek eltűnnek; a többi üzenet változatlan marad
+Accepted {} suggestions	Elfogadott javaslatok: {}
+Accepted {} suggestions. The next one was refused: {}	Elfogadott javaslatok: {}. A következő elutasításra került: {}
 Active	Aktív
 Actuators on the door	Kezelőelemek az ajtón
 Add I/O point texts	I/O pont szövegeinek hozzáadása
@@ -263,6 +267,8 @@ Another tab of the browser holds the folder	A mappát a böngésző egy másik l
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Egy meglévő, ilyen nevű makró további változata (pl. B), beszúráskor választható
 Answer	Válasz
 Answer the open question first, then drop the project again	Először válaszoljon a nyitott kérdésre, majd húzza ide újra a projektet
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Minden kérdésre az asszisztens javaslatával válaszol, egymás után, és megáll az első elutasított válasznál. Az összekötött vezetékekről szóló javaslatok egyenként fogadhatók el
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	A javaslattal válaszol a kérdésre. Az a válasz, amely bármi mást összekötne vagy szétválasztana, elutasításra kerül
 Any project file: its settings, forms, structure, potentials and pages start the new project	Bármely projektfájl: a beállításai, űrlapjai, struktúrája, potenciáljai és oldalai képezik az új projekt kiindulópontját
 Anywhere along the rail	Bárhol a sínen
 Appearance	Megjelenés
@@ -1567,6 +1573,7 @@ Length of wires that are not routed in the panel layout	A szekrényelrendezésbe
 Length {} mm	Hossz: {} mm
 Let AI agents use the open project	MI-ügynökök használhatják a megnyitott projektet
 Let go	Felszabadítás
+Let the AI assistant analyse the open questions	Az MI-asszisztens elemezze a nyitott kérdéseket
 Lets 10 ms of the simulation pass while it is paused	A szüneteltetett szimulációt 10 ms-mal lépteti tovább
 Letter codes	Betűkódok
 Letters of the symbols	A szimbólumok betűi
@@ -2233,6 +2240,7 @@ Pick a room in the lighting view first	Először válasszon helyiséget a világ
 Pick a room or a luminaire in the lighting view	Válasszon helyiséget vagy lámpatestet a világítási nézetben
 Picks it in the lighting view	Kiválasztja a világítási nézetben
 Picture of	Kép forrása
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Azoknak a helyeknek a képei, amelyekre az importálás rákérdez, a közelükben lévő szövegekkel együtt ide kerülnek: {}; az ezen a számítógépen futó modell itt tartja őket. Az asszisztens csak javasol válaszokat: mindegyiket Ön fogadja el a Véleményezés panelen, vagy saját maga válaszol.
 Pictures of the symbol	A szimbólum képei
 Pictures of the title block	A szövegmező képei
 Pie of a circle: centre, start point and end point	Körcikk: középpont, kezdőpont és végpont
@@ -3023,6 +3031,7 @@ Subprojects	Alprojektek
 Subsystem {}	{} alrendszer
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Például =A1+CAB1 vagy =A*, az alsóbb szintekkel együtt. Az alkatrészeknek, fordításoknak, tulajdonság-elrendezéseknek és oldalkódoknak nincs helyük a struktúrában, ezért megmaradnak.
 Suggested texts	Javasolt szövegek
+Suggestion: {}	Javaslat: {}
 Sum of the prices	Árak összege
 Sums the column in a row below the last row of the report	Összegzi az oszlopot a jelentés utolsó sora alatti sorban
 Sun	Nap
@@ -3118,6 +3127,9 @@ Text offset	Szöveg eltolása
 Text size	Szövegméret
 Texts in the page scale	Szövegek az oldal méretarányában
 That project was changed while this question was open.	Az a projekt megváltozott, amíg ez a kérdés nyitva volt.
+The AI assistant could not look at all questions of the import: {}	Az MI-asszisztens nem tudta megnézni az importálás összes kérdését: {}
+The AI assistant looks at {} questions of the import and suggests answers	Az MI-asszisztens megnézi az importálás {} kérdését, és válaszokat javasol
+The AI assistant suggests answers to {} of {} questions of the import	Az MI-asszisztens {} kérdésre javasol választ az importálás {} kérdéséből
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	Az EPLAN Data Portal csak alkatrészek keresését és olvasását kínálja: alkatrészeinek hozzáadásához nyissa meg az adatportál ablakát.
 The EPLAN master data could not be read: {}	Az EPLAN-törzsadatok nem olvashatók: {}
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	A beszúrási központ szimbólumokat, makrókat, készülékeket és el nem helyezett funkciókat talál; a kedvencek és a legutóbb használtak kerülnek előre.

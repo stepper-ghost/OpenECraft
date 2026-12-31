@@ -906,6 +906,7 @@ Not a colour (#RRGGBB): {}	不是颜色（#RRGGBB）：{}
 Not a cross-section: {} (e.g. 1.5 mm²)	不是截面积：{}（例如 1.5 mm²）
 Not a name of a standard: {} (letters, digits, _ - . only)	不是标准名称：{}（仅限字母、数字、_ - .）
 Not a valid safety function: {}	不是有效的安全功能：{}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	将回答记为建议而不是直接回答：问题保持待完成状态，在有人接受之前不会更改其他任何内容。只接受问题提供的回答，对于符号则为功能的键
 Note, e.g. what the problem is	注释，例如问题是什么
 Nothing to copy: devices are placed once	没有可复制的内容：设备只放置一次
 Nothing to remove: {} {}	没有可删除的内容：{} {}
@@ -1683,6 +1684,8 @@ Wires too thin for their protective device and the voltage drop of the cables (I
 With line 0: the connection point the connection leads to, <symbol id>:<pin index>	line 为 0 时：连接通往的连接点，<符号 ID>:<引脚索引>
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	line 为 0 时：连接起始的连接点，<符号 ID>:<引脚索引>
 With pages for every group: one page without rows while no group has any (default false)	每个组使用新页时：所有组都没有行时保留一个空页（默认 false）
+With suggest: one sentence that says why, shown with the suggestion	与 suggest 一起使用：简短说明原因的一段话，与建议一起显示
+With suggest: the model or agent that suggests	与 suggest 一起使用：提出建议的模型或代理
 With the daylight factor of every point of the grid	含网格每个点的采光系数
 Words to find in the titles, names and search terms (standards such as VDE 0100-600) of the reports	在报表的标题、名称和搜索词（如 VDE 0100-600 等标准）中查找的词
 Working area in x, mm	x 方向加工区域，mm

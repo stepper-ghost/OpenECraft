@@ -148,3 +148,25 @@ fn the_models_and_the_chat_of_an_own_service_trust_the_same_certificate() {
     }
     assert!(own_service(&site));
 }
+
+#[test]
+fn the_questions_of_an_import_go_only_to_a_ready_service_that_takes_pictures_and_only_when_chosen() {
+    let old: Settings = serde_json::from_str(r#"{"consent": true}"#).unwrap();
+    assert!(!old.analyse_questions && !Settings::default().analyse_questions, "off until it is chosen in the import");
+    let mut a = Assistant::new(old);
+    assert!(a.analyst().is_none(), "no service");
+    a.settings.add(Kind::Ollama);
+    a.settings.providers[0].model = String::new();
+    assert!(a.analyst().is_none(), "no model");
+    a.settings.providers[0].model = "vision".into();
+    assert!(a.analyst().is_some_and(|p| p.model == "vision"));
+    a.settings.consent = false;
+    assert!(a.analyst().is_none(), "requests were not agreed to");
+    a.settings.consent = true;
+    a.settings.add(Kind::ClaudeCode);
+    assert!(a.analyst().is_none(), "an agent program takes no pictures");
+    // The choice is kept with the settings.
+    a.settings.analyse_questions = true;
+    let kept: Settings = serde_json::from_str(&serde_json::to_string(&a.settings).unwrap()).unwrap();
+    assert!(kept.analyse_questions);
+}

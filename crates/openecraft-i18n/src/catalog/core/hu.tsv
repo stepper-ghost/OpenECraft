@@ -2196,6 +2196,7 @@ Substation 1	1. alállomás
 Substitute value	Helyettesítő érték
 Subsystem {} has no devices	A(z) {} alrendszernek nincsenek készülékei
 Suction line	Szívóvezeték
+Suggestion	Javaslat
 Suitable for drag chains	Energialáncba alkalmas
 Sum	Összeg
 Sun {} h a year, {} h where it shines longest	Nap {} óra évente, {} óra ott, ahol a legtovább süt
@@ -2438,6 +2439,7 @@ The project was written by a newer version (file layout {})	A projektet egy úja
 The property needs a name	A tulajdonsághoz név szükséges
 The protective measure is SELV, PELV, electrical separation or none, not {}	A védelmi intézkedés SELV, PELV, villamos elválasztás vagy nincs, nem {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	A szivattyútelep két sorolt álló szekrényben: gyűjtősín-rendszer, sínek és kábelcsatornák, ajtókészülékek és fogantyúk, szűrős ventilátor, lámpa, PE-sín, kábeltömszelencék, kábelátvezetés, klimatizálási számítás, csatornatöltöttség és 3D-útvonaltervezés.
+The question does not offer the answer {}	A kérdés nem kínálja fel ezt a választ: {}
 The question is answered or dismissed already	A kérdést már megválaszolták vagy elvetették
 The record of the key {} has the ID {}	A(z) {} kulcs rekordjának azonosítója {}
 The record {} belongs in {}	A(z) {} rekord helye: {}

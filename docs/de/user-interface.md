@@ -134,3 +134,6 @@ Programms fort.
 - Agenten auf diesem Computer (Claude Code, VS Code, Cursor, Claude Desktop) können das
   geöffnete Projekt über den MCP-Endpunkt des Editors nutzen, eingerichtet auf derselben
   Einstellungsseite.
+- Nach einem PDF-Import kann der Assistent Antworten auf die Fragen vorschlagen, die der Import offen ließ, wenn Sie es
+  im Fenster des Imports ankreuzen: Bilder dieser Stellen gehen dann an den verbundenen Dienst, und Sie übernehmen jeden
+  Vorschlag selbst ([Revisionen, Kommentierung und Änderungsmanagement](features/revisions-and-review.md)).

@@ -4003,4 +4003,12 @@ fn a_question_of_an_import_is_answered_in_one_typed_step() {
     for args in [json!({"id": tag}), json!({"id": tag, "answer": "-K10", "dismiss": true}), json!({"id": tag, "answer": ""}), json!({"id": other, "answer": "fn.coil"}), json!({"id": plain, "answer": "yes"}), json!({"id": 1, "answer": "yes"})] {
         refused(&p, &drawn, "answer_question", args);
     }
+    // A suggestion is noted with the question and changes nothing else; one the question does not offer is refused.
+    let noted = step(&p, &drawn, "answer_question", json!({"id": tag, "answer": "-K10", "suggest": true, "reason": "Stands beside it", "by": "agent"}), true, &[]);
+    let asked = noted.review.comments.iter().find(|c| c.id == tag).unwrap();
+    assert_eq!(asked.question.as_ref().unwrap().suggestion, Some(openecraft_core::review::Suggestion { answer: "-K10".into(), reason: "Stands beside it".into(), by: "agent".into() }));
+    assert_eq!((asked.status, noted.pages[0].symbols.iter().find(|s| s.id == symbol).unwrap().tag.as_str()), (Status::Open, "-K9"));
+    for args in [json!({"id": tag, "answer": "-K11", "suggest": true}), json!({"id": tag, "suggest": true}), json!({"id": tag, "dismiss": true, "suggest": true}), json!({"id": plain, "answer": "yes", "suggest": true})] {
+        refused(&p, &drawn, "answer_question", args);
+    }
 }

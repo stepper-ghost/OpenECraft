@@ -139,9 +139,13 @@ About OpenECraft	Sobre o OpenECraft
 About the vertical, clockwise on the plan	Em torno da vertical, no sentido horário na planta
 Above the floor	Acima do piso
 Above the project name	Acima do nome do projeto
+Accept	Aceitar
+Accept all suggestions ({})	Aceitar todas as sugestões ({})
 Accept as checked	Aceitar como verificada
 Accepted messages ({})	Mensagens aceitas ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	As mensagens aceitas que não são mais encontradas desaparecem; as outras mensagens ficam como estão
+Accepted {} suggestions	{} sugestões aceitas
+Accepted {} suggestions. The next one was refused: {}	{} sugestões aceitas. A seguinte foi recusada: {}
 Active	Ativa
 Actuators on the door	Atuadores na porta
 Add I/O point texts	Adicionar textos de um ponto de E/S
@@ -262,6 +266,8 @@ Another tab of the browser holds the folder	Outra aba do navegador está usando 
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Outra variante de uma macro existente com este nome (por exemplo, B), escolhida ao inserir
 Answer	Responder
 Answer the open question first, then drop the project again	Responda primeiro à pergunta em aberto e depois solte o projeto novamente
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Responde a cada pergunta com a sugestão do assistente, uma após a outra, e para na primeira resposta recusada. As sugestões sobre fios ligados são aceites uma a uma
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Responde à pergunta com a sugestão. Uma resposta que conectaria ou separaria qualquer outra coisa é recusada
 Any project file: its settings, forms, structure, potentials and pages start the new project	Qualquer arquivo de projeto: suas configurações, formulários, estrutura, potenciais e páginas iniciam o novo projeto
 Anywhere along the rail	Em qualquer lugar do trilho
 Appearance	Aparência
@@ -1564,6 +1570,7 @@ Length of wires that are not routed in the panel layout	Comprimento dos fios que
 Length {} mm	Comprimento {} mm
 Let AI agents use the open project	Permitir que agentes de IA usem o projeto aberto
 Let go	Liberar
+Let the AI assistant analyse the open questions	Deixar o assistente de IA analisar as perguntas abertas
 Lets 10 ms of the simulation pass while it is paused	Deixa passar 10 ms da simulação enquanto ela está em pausa
 Letter codes	Códigos de letras
 Letters of the symbols	Letras dos símbolos
@@ -2228,6 +2235,7 @@ Pick a room in the lighting view first	Escolha primeiro uma sala na vista de ilu
 Pick a room or a luminaire in the lighting view	Escolha uma sala ou uma luminária na vista de iluminação
 Picks it in the lighting view	Escolhe-o na vista de iluminação
 Picture of	Imagem de
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	As imagens dos locais sobre os quais a importação pergunta, com os textos próximos, são enviadas para {}; um modelo neste computador as mantém aqui. O assistente apenas sugere respostas: você aceita cada uma no painel Comentários ou responde por conta própria.
 Pictures of the symbol	Imagens do símbolo
 Pictures of the title block	Imagens da legenda
 Pie of a circle: centre, start point and end point	Setor de círculo: centro, ponto inicial e ponto final
@@ -3018,6 +3026,7 @@ Subprojects	Subprojetos
 Subsystem {}	Subsistema {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Por exemplo =A1+CAB1 ou =A*, com os níveis abaixo. Os artigos, traduções, disposições de propriedades e códigos de página não têm lugar na estrutura e então permanecem.
 Suggested texts	Textos sugeridos
+Suggestion: {}	Sugestão: {}
 Sum of the prices	Soma dos preços
 Sums the column in a row below the last row of the report	Soma a coluna em uma linha abaixo da última linha do relatório
 Sun	Sol
@@ -3113,6 +3122,9 @@ Text offset	Deslocamento do texto
 Text size	Tamanho do texto
 Texts in the page scale	Textos na escala da página
 That project was changed while this question was open.	Esse projeto foi alterado enquanto esta pergunta estava aberta.
+The AI assistant could not look at all questions of the import: {}	O assistente de IA não pôde examinar todas as perguntas da importação: {}
+The AI assistant looks at {} questions of the import and suggests answers	O assistente de IA examina {} perguntas da importação e sugere respostas
+The AI assistant suggests answers to {} of {} questions of the import	O assistente de IA sugere respostas para {} de {} perguntas da importação
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	O EPLAN Data Portal oferece somente pesquisa e leitura de peças: abra a janela do portal de dados para adicionar suas peças.
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	A central de inserção encontra símbolos, macros, dispositivos e funções não posicionadas; favoritos e usados recentemente vêm primeiro.
 The PLC runs: {} cycles of {} ms	O CLP está em execução: {} ciclos de {} ms

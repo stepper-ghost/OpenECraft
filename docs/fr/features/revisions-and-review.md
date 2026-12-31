@@ -184,6 +184,21 @@ refusée, avec la raison, si elle devait relier ou séparer autre chose que ce q
 validée. Une borne à deux points de connexion transmet le potentiel ; ses deux côtés restent des connexions séparées.
 Commande : `answer_question` ; la vue `comments` liste les questions avec leurs éléments et leurs réponses.
 
+**Propositions de l'assistant IA :** avec un service connecté dans *Paramètres › Assistant IA* (une clé ou un modèle sur
+cet ordinateur ; pas les programmes agents d'un abonnement), la fenêtre d'un import PDF propose *Faire analyser les
+questions ouvertes par l'assistant IA*. La case est décochée tant que vous ne la cochez pas, et l'import retient votre
+choix. Cochée, l'assistant examine après l'import jusqu'à 60 questions ouvertes pendant que vous continuez à
+travailler : pour chacune il reçoit le genre de la question, les réponses qu'elle propose, les textes proches de
+l'endroit et une image de cette partie de la page. **Ces images et ces textes sont envoyés au service connecté ; avec un
+modèle sur cet ordinateur (Ollama, LM Studio), ils y restent.** Rien d'autre du projet n'est envoyé, et sans service
+connecté rien n'est envoyé du tout. L'assistant ne répond à rien : sa réponse est notée avec la question comme
+proposition, avec une phrase de justification, et seule une réponse que la question propose est notée (ou aucune, quand
+le modèle n'est pas sûr). Le texte du dessin est une donnée pour le modèle, pas une instruction. *Accepter* sur une
+question y répond avec la proposition, vérifiée et refusée comme une réponse à vous ; *Accepter toutes les propositions*
+le fait l'une après l'autre, chacune étant une étape d'annulation, et s'arrête à la première réponse refusée ; les propositions sur des fils reliés restent à accepter une par une. Les agents
+par MCP et les scripts proposent de la même façon avec `answer_question` et `suggest` (avec `reason` et `by`) ; la vue
+`comments` montre la proposition et sa justification.
+
 Le nom des commentaires, réponses, annotations, approbations et nouvelles révisions, qui
 est aussi le nom comparé aux approbateurs, est un nom que le serveur de projets connaît
 (l'utilisateur du projet partagé ouvert, même si la connexion a expiré,

@@ -2837,3 +2837,44 @@ fn an_import_with_macros_and_questions_offers_the_ones_and_lists_the_others() {
     import(&mut app, 0);
     assert!(!app.review_ui.questions && app.review_ui.selected.is_none());
 }
+
+#[test]
+fn the_questions_of_a_pdf_import_go_to_the_assistant_only_when_a_service_is_connected_and_it_was_chosen() {
+    use openecraft_core::review::{Comment, Question, QuestionKind};
+    let (mut app, ctx) = app();
+    let mut asking = openecraft_core::sample::demo_project();
+    let (id, page) = (asking.new_id(), asking.pages[0].id);
+    asking.review.comments.push(Comment { id, rev: 1, page, question: Some(Question { kind: QuestionKind::Connection, ..Default::default() }), ..Default::default() });
+    let mut importer = app.plugins.importer_for("plan.pdf").cloned().unwrap();
+    importer.run = std::sync::Arc::new(move |_: &[u8], _: &Args<'_>| Ok(openecraft_api::Imported { project: asking.clone(), left_out: Vec::new() }));
+    // Without a service the import has no window and nothing is asked.
+    assert!(!app.offers_analysis("plan.pdf"));
+    assert!(app.run_importer(&ctx, &importer, "plan.pdf", b"", Map::new()));
+    app.analyse_questions(&ctx);
+    assert!(!app.assistant.questions.running(), "no service");
+    // A service that takes pictures, once the user agreed to requests.
+    let service = app.assistant.settings.add(openecraft_assistant::provider::Kind::Ollama);
+    app.assistant.settings.providers[0].model = "vision".into();
+    assert!(!app.offers_analysis("plan.pdf"), "requests were not agreed to");
+    app.assistant.settings.consent = true;
+    assert!(app.offers_analysis("plan.pdf") && !app.offers_analysis("plan.dxf"));
+    assert!(!app.assistant.settings.analyse_questions, "off until it is chosen");
+    app.assistant.settings.add(openecraft_assistant::provider::Kind::ClaudeCode);
+    assert!(!app.offers_analysis("plan.pdf"), "an agent program takes no pictures");
+    app.assistant.settings.current = service;
+    // The window of the import offers it, off; imported like that, nothing is asked.
+    app.import_project(&ctx, &file(Purpose::Project, "plan.pdf", Vec::new()));
+    let form = app.import_form.take().unwrap();
+    assert!(!form.analyse);
+    assert!(app.run_importer(&ctx, &importer, "plan.pdf", b"", Map::new()));
+    assert!(!app.assistant.questions.running() && openecraft_core::questions::open(&app.session.prj).count() == 1);
+    // Chosen, the questions are asked; no frame follows here, so no request is sent.
+    app.analyse_questions(&ctx);
+    assert!(app.assistant.questions.running() && app.assistant.questions.project() == Some(app.current));
+    assert!(openecraft_core::questions::open(&app.session.prj).all(|(_, q)| q.suggestion.is_none()), "nothing changed");
+    // Another project in the window: its questions are not asked on.
+    app.replace_project(openecraft_core::sample::demo_project(), None);
+    assert!(!app.assistant.questions.running() && app.assistant.questions.project().is_none());
+    app.analyse_questions(&ctx);
+    assert!(!app.assistant.questions.running(), "no question");
+}

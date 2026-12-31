@@ -921,6 +921,7 @@ Not a colour (#RRGGBB): {}	Не колір (#RRGGBB): {}
 Not a cross-section: {} (e.g. 1.5 mm²)	Не є перерізом: {} (напр. 1.5 mm²)
 Not a name of a standard: {} (letters, digits, _ - . only)	Не назва стандарту: {} (лише літери, цифри, _ - .)
 Not a valid safety function: {}	Недійсна функція безпеки: {}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	Записати відповідь як пропозицію замість відповіді: запитання залишається відкритим, і більше нічого не змінюється, доки людина її не прийме. Приймається лише відповідь, яку пропонує запитання, для символу ключ функції
 Note, e.g. what the problem is	Примітка, напр. у чому полягає проблема
 Nothing to copy: devices are placed once	Нічого копіювати: пристрої розміщуються лише один раз
 Nothing to remove: {} {}	Нічого вилучати: {} {}
@@ -1708,6 +1709,8 @@ Wires too thin for their protective device and the voltage drop of the cables (I
 With line 0: the connection point the connection leads to, <symbol id>:<pin index>	За line 0: точка підключення, до якої веде з'єднання, <id символу>:<індекс виводу>
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	За line 0: точка підключення, від якої йде з'єднання, <id символу>:<індекс виводу>
 With pages for every group: one page without rows while no group has any (default false)	Зі сторінками для кожної групи: одна сторінка без рядків, поки в жодній групі їх немає (за замовчуванням false)
+With suggest: one sentence that says why, shown with the suggestion	Із suggest: одне речення, яке пояснює чому; показується разом із пропозицією
+With suggest: the model or agent that suggests	Із suggest: модель або агент, що пропонує
 With the daylight factor of every point of the grid	З коефіцієнтом денного світла кожної точки сітки
 Words to find in the titles, names and search terms (standards such as VDE 0100-600) of the reports	Слова для пошуку в назвах, іменах і ключових словах (стандартах, наприклад VDE 0100-600) звітів
 Working area in x, mm	Робоча зона за x, мм

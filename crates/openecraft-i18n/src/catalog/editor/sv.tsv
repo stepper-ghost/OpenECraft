@@ -139,9 +139,13 @@ About OpenECraft	Om OpenECraft
 About the vertical, clockwise on the plan	Runt lodlinjen, medurs i planen
 Above the floor	Över golvet
 Above the project name	Ovanför projektnamnet
+Accept	Godkänn
+Accept all suggestions ({})	Godkänn alla förslag ({})
 Accept as checked	Godkänn som kontrollerat
 Accepted messages ({})	Godkända meddelanden ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Godkända meddelanden som inte längre hittas försvinner; de andra meddelandena förblir som de är
+Accepted {} suggestions	{} förslag godkända
+Accepted {} suggestions. The next one was refused: {}	{} förslag godkända. Nästa avvisades: {}
 Active	Aktiv
 Actuators on the door	Manöverdon i dörren
 Add I/O point texts	Lägg till texter för en I/O-punkt
@@ -262,6 +266,8 @@ Another tab of the browser holds the folder	En annan flik i webbläsaren håller
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Ytterligare en variant av ett befintligt makro med det här namnet (t.ex. B), väljs vid infogning
 Answer	Svara
 Answer the open question first, then drop the project again	Besvara den öppna frågan först och släpp sedan projektet igen
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Besvarar varje fråga med assistentens förslag, en i taget, och stannar vid det första svaret som avvisas. Förslag om förbundna ledare godkänns ett i taget
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Besvarar frågan med förslaget. Ett svar som skulle ansluta eller skilja något annat avvisas
 Any project file: its settings, forms, structure, potentials and pages start the new project	Valfri projektfil: dess inställningar, formulär, struktur, potentialer och sidor blir början på det nya projektet
 Anywhere along the rail	Var som helst på skenan
 Appearance	Utseende
@@ -1564,6 +1570,7 @@ Length of wires that are not routed in the panel layout	Längd på ledningar som
 Length {} mm	Längd {} mm
 Let AI agents use the open project	Låt AI-agenter använda det öppna projektet
 Let go	Frigör
+Let the AI assistant analyse the open questions	Låt AI-assistenten analysera de öppna frågorna
 Lets 10 ms of the simulation pass while it is paused	Låter 10 ms av simuleringen gå medan den är pausad
 Letter codes	Bokstavskoder
 Letters of the symbols	Symbolernas bokstäver
@@ -2228,6 +2235,7 @@ Pick a room in the lighting view first	Välj först ett rum i belysningsvyn
 Pick a room or a luminaire in the lighting view	Välj ett rum eller en armatur i belysningsvyn
 Picks it in the lighting view	Väljer den i belysningsvyn
 Picture of	Bild av
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Bilder av de ställen som importen frågar om skickas med texterna i närheten till {}; en modell på den här datorn behåller dem här. Assistenten föreslår bara svar: du godkänner vart och ett i panelen Granskning eller svarar själv.
 Pictures of the symbol	Symbolens bilder
 Pictures of the title block	Ritningshuvudets bilder
 Pie of a circle: centre, start point and end point	Cirkelsektor: mittpunkt, startpunkt och slutpunkt
@@ -3018,6 +3026,7 @@ Subprojects	Delprojekt
 Subsystem {}	Delsystem {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Till exempel =A1+CAB1 eller =A*, med nivåerna under. Artiklar, översättningar, egenskapsuppställningar och sidkoder har ingen plats i strukturen och blir då kvar.
 Suggested texts	Föreslagna texter
+Suggestion: {}	Förslag: {}
 Sum of the prices	Summa av priserna
 Sums the column in a row below the last row of the report	Summerar kolumnen i en rad under rapportens sista rad
 Sun	Sol
@@ -3113,6 +3122,9 @@ Text offset	Textförskjutning
 Text size	Textstorlek
 Texts in the page scale	Texter i sidans skala
 That project was changed while this question was open.	Det projektet ändrades medan den här frågan var öppen.
+The AI assistant could not look at all questions of the import: {}	AI-assistenten kunde inte gå igenom alla frågor från importen: {}
+The AI assistant looks at {} questions of the import and suggests answers	AI-assistenten går igenom {} frågor från importen och föreslår svar
+The AI assistant suggests answers to {} of {} questions of the import	AI-assistenten föreslår svar på {} av {} frågor från importen
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	EPLAN Data Portal erbjuder endast sökning och läsning av artiklar: öppna dataportalfönstret för att lägga till dess artiklar.
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	Infogningscentret hittar symboler, makron, apparater och oplacerade funktioner; favoriter och senast använda kommer först.
 The PLC runs: {} cycles of {} ms	PLC:n kör: {} cykler på {} ms

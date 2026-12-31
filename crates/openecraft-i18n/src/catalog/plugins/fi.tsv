@@ -1780,6 +1780,7 @@ Not an index: {}	Ei indeksi: {}
 Not cables or wires: {}	Ei cables eikä wires: {}
 Not six numbers x1,y1,z1,x2,y2,z2: {}	Ei ole kuusi lukua x1,y1,z1,x2,y2,z2: {}
 Not two numbers x,y: {}	Ei ole kaksi lukua x,y: {}
+Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function	Merkitse vastaus ehdotukseksi vastaamisen sijaan: kysymys pysyy avoimena eikä mikään muu muutu, ennen kuin henkilö hyväksyy sen. Vain kysymyksen tarjoama vastaus otetaan, symbolille funktion avain
 Note, e.g. what the problem is	Huomautus, esim. mikä ongelma on
 Note; empty removes that of the language	Huomautus; tyhjä poistaa kyseisen kielen huomautuksen
 Nothing to copy: devices are placed once	Ei kopioitavaa: laitteet sijoitetaan vain kerran
@@ -3289,6 +3290,8 @@ With line 0: the connection point the connection leads to, <symbol id>:<pin inde
 With line 0: the connection point the connection starts from, <symbol id>:<pin index>	Kun line on 0: liitäntäpiste, josta yhteys lähtee, <symbolin tunnus>:<nastan indeksi>
 With pages for every group: one page without rows while no group has any (default false)	Kun joka ryhmällä on omat sivut: yksi sivu ilman rivejä, kun missään ryhmässä ei ole rivejä (oletus false)
 With property: operator and value in a unit of the property instead of the text, e.g. \"> 2 kW\"	Parametrin property kanssa: operaattori ja arvo ominaisuuden yksikössä tekstin sijaan, esim. \"> 2 kW\"
+With suggest: one sentence that says why, shown with the suggestion	Kun suggest on käytössä: yksi lause, joka kertoo syyn ja näytetään ehdotuksen kanssa
+With suggest: the model or agent that suggests	Kun suggest on käytössä: malli tai agentti, joka ehdottaa
 With the daylight factor of every point of the grid	Ruudukon jokaisen pisteen päivänvalokertoimen kanssa
 With the way of each corner by corner, as show_route gives it	Kunkin reitti kulma kulmalta siten kuin show_route sen antaa
 Without symbols: also read the project's definitions again, replacing them	Ilman symbols-parametria: lue myös projektin omat määritykset uudelleen ja korvaa ne

@@ -29,6 +29,8 @@ pub enum Block {
     /// What the editor adds to a request of the user (the page shown, the selection,
     /// the messages of the check): sent as text, shown apart.
     Context { text: String },
+    /// A picture for the model: its media type (`image/png`) and its bytes in base64.
+    Image { media: String, data: String },
     ToolUse { id: String, name: String, input: Value },
     ToolResult { id: String, content: String, is_error: bool },
     /// A block of the provider passed back as it came, in the format `wire` (the

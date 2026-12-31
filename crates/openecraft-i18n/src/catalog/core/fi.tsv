@@ -3089,6 +3089,7 @@ Substation 1	Sähköasema 1
 Substitute value	Korvausarvo
 Subsystem {} has no devices	Osajärjestelmässä {} ei ole laitteita
 Suction line	Imulinja
+Suggestion	Ehdotus
 Suitable for drag chains	Soveltuu kaapelinvetoketjuihin
 Sum	Summa
 Sun {} h a year, {} h where it shines longest	Aurinko {} h vuodessa, {} h siellä, missä se paistaa pisimpään
@@ -3642,6 +3643,7 @@ The pull was cancelled, but not every file could be put back: {}	Pull peruutetti
 The pump room in a plant of two buildings: the main building with the electrical room on its ground level and the control room above, joined by a shaft; the pump house with pump motor 2, linked by a cable trench between the building entries through which its motor cable is routed; façade lights on the outside walls and a weather station on the roof.	Pumppuhuone kahden rakennuksen laitoksessa: päärakennus, jonka pohjakerroksessa on sähkötila ja yläpuolella valvomo kuilulla yhdistettyinä; pumppaamorakennus pumppumoottoreineen 2, johon johtaa rakennusten läpivientien välinen kaapelikanaali moottorikaapelille; julkisivuvalaisimet ulkoseinillä ja sääasema katolla.
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Pumppaamo kahteen rinnakkain liitettyyn lattiakaappiin rakennettuna: kiskojärjestelmä, kiskot ja johtokanavat, ovilaitteet ja kahvat, suodatintuuletin, valaisin, PE-kisko, kaapeliläpiviennit, kaapeliläpivienti kaappien välillä, ilmastointilaskenta, kanavien täyttöaste ja 3D-reititys.
 The quality of a JPG picture is {} to {}, not {}	JPG-kuvan laatu on {}–{}, ei {}
+The question does not offer the answer {}	Kysymys ei tarjoa vastausta {}
 The question is answered or dismissed already	Kysymykseen on jo vastattu tai se on hylätty
 The quote in the pattern {} is not closed	Mallin {} lainausmerkkiä ei ole suljettu
 The ratings declared for the assembly do not fit its supply, its incoming devices, its outgoing circuits or the short-circuit current at its terminals, or no short-circuit rating is declared. Fix: correct the declared ratings, choose an incoming device that limits the current, or build the assembly for the higher rating.	Keskukselle ilmoitetut nimellisarvot eivät vastaa sen syöttöä, tulolaitteita, lähtöpiirejä tai liittimien oikosulkuvirtaa, tai oikosulkukestoisuutta ei ole ilmoitettu. Korjaus: korjaa ilmoitetut nimellisarvot, valitse virtaa rajoittava tulolaite tai mitoita keskus suuremmalle arvolle.

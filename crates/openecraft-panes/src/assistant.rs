@@ -3,8 +3,10 @@
 //! subscriptions with their own endpoint, the chats of the project and the MCP
 //! endpoint for other agents. The loop of a request is
 //! `openecraft_assistant::agent`, the tools are `openecraft_assistant::host`.
+//! [`questions`] asks the model about the questions of an import.
 
 pub mod programs;
+pub mod questions;
 
 use openecraft_assistant::agent::{Agent, Approvals, Mode};
 use openecraft_assistant::chat::Message;
@@ -63,6 +65,9 @@ pub struct Settings {
     pub port: u16,
     /// Changes of agents through the endpoint run without asking.
     pub endpoint_trusted: bool,
+    /// The model looks at the questions of an import and suggests answers: the choice made last in the window of
+    /// an import. Pictures of the drawing go to the service, so it starts off.
+    pub analyse_questions: bool,
     next_id: u64,
 }
 
@@ -78,6 +83,7 @@ impl Default for Settings {
             endpoint: false,
             port: DEFAULT_PORT,
             endpoint_trusted: false,
+            analyse_questions: false,
             next_id: 1,
         }
     }
@@ -184,6 +190,8 @@ pub struct Assistant {
     /// Programs being checked, and what the check found.
     pub checking: BTreeSet<String>,
     pub versions: HashMap<String, Result<String, String>>,
+    /// The analysis of the questions of an import.
+    pub questions: questions::Analyst,
 }
 
 impl Assistant {
@@ -221,7 +229,14 @@ impl Assistant {
             programs: Default::default(),
             checking: BTreeSet::new(),
             versions: HashMap::new(),
+            questions: Default::default(),
         }
+    }
+
+    /// The service that can look at the questions of an import: the one in use, once the user agreed to requests, when
+    /// it is ready and takes pictures (the agent program of a subscription takes none).
+    pub fn analyst(&self) -> Option<&Provider> {
+        self.settings.provider().filter(|p| self.settings.consent && p.problem().is_none() && p.kind.program().is_none())
     }
 
     /// Reads the kept keys and the token of the endpoint (in the background: the

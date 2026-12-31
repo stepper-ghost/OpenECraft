@@ -2097,6 +2097,7 @@ Substation 1	变电站 1
 Substitute value	替代值
 Subsystem {} has no devices	子系统 {} 没有设备
 Suction line	吸入管路
+Suggestion	建议
 Suitable for drag chains	适用于拖链
 Sum	总和
 Sun {} h a year, {} h where it shines longest	全年日照 {} h，最长处 {} h
@@ -2315,6 +2316,7 @@ The project name must not start with a dot	项目名称不得以点开头
 The property needs a name	属性需要名称
 The protective measure is SELV, PELV, electrical separation or none, not {}	保护措施应为 SELV、PELV、电气隔离或无，而不是 {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	安装在两台并柜落地柜中的泵站：母线系统、导轨和线槽、柜门设备和把手、过滤风扇、照明灯、PE 排、电缆密封接头、电缆通道、柜内温控计算、线槽填充率和三维布线。
+The question does not offer the answer {}	该问题不提供回答 {}
 The question is answered or dismissed already	该问题已回答或已放弃
 The record of the key {} has the ID {}	键 {} 的记录的 ID 为 {}
 The record {} belongs in {}	记录 {} 应位于 {}

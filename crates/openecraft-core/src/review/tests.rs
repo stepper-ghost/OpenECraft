@@ -260,3 +260,23 @@ fn the_marker_of_a_question_is_there_only_while_questions_are_listed() {
     let c = &prj.review.comments[0];
     assert!(marked(c, None, true) && marked(c, Some(Hit::Comment(id)), false) && !marked(c, Some(Hit::Markup(id)), false));
 }
+
+#[test]
+fn a_suggestion_is_stored_with_its_question_and_a_file_without_one_is_read() {
+    let suggestion = Suggestion { answer: "6".into(), reason: "Both ends are named L1".into(), by: "model".into() };
+    let question = Question { kind: QuestionKind::Continuation, items: vec![4, 6], suggestion: Some(suggestion), ..Default::default() };
+    let mut prj = Project::default();
+    prj.review.comments.push(Comment { id: 7, rev: 1, question: Some(question.clone()), ..Default::default() });
+    let stored = serde_json::to_string(&prj).unwrap();
+    assert!(stored.contains(r#""question":{"kind":"continuation","items":[4,6],"suggestion":{"answer":"6","reason":"Both ends are named L1","by":"model"}}"#), "{stored}");
+    let read: Project = serde_json::from_str(&stored).unwrap();
+    assert_eq!(read.review.comments[0].question, Some(question.clone()));
+    // A question as it was stored before suggestions.
+    let old: Comment = serde_json::from_str(r#"{"id":7,"rev":1,"question":{"kind":"continuation","items":[4,6]}}"#).unwrap();
+    assert_eq!(old.question, Some(Question { suggestion: None, ..question }));
+    // The suggestion is an edit of the comment as any other.
+    let asked = Comment { id: 7, rev: 1, question: old.question.clone(), ..Default::default() };
+    let noted = prj.review.comments[0].clone();
+    assert!(!asked.same(&noted));
+    assert_eq!(merge_records(&[asked], &[Comment { rev: 2, ..noted.clone() }]), [Comment { rev: 2, ..noted }]);
+}

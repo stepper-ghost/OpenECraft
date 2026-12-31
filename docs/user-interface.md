@@ -127,3 +127,6 @@ switched off or read only. A chat goes on with the session of the program.
   message of the check and of the selection on the page hands them to the assistant.
 - Agents on this computer (Claude Code, VS Code, Cursor, Claude Desktop) can use the open
   project through the MCP endpoint of the editor, set up on the same settings page.
+- After a PDF import the assistant can suggest answers to the questions the import left, when you tick it in the
+  window of the import: pictures of those places then go to the connected service, and you accept each suggestion
+  yourself ([Revisions and review](features/revisions-and-review.md)).

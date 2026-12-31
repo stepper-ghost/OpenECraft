@@ -468,6 +468,8 @@ pub struct ImportForm {
     pub bytes: Vec<u8>,
     pub texts: Vec<String>,
     pub notes: Vec<String>,
+    /// The AI assistant looks at the questions the import leaves.
+    pub analyse: bool,
 }
 
 /// Changes the project by `f` on a copy of the committed one as one undo step named `command`, made of the typed ops of

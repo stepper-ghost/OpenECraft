@@ -2200,6 +2200,7 @@ Substation 1	Transformerstation 1
 Substitute value	Erstatningsværdi
 Subsystem {} has no devices	Delsystemet {} har ingen enheder
 Suction line	Sugeledning
+Suggestion	Forslag
 Suitable for drag chains	Egnet til slæbekæder
 Sum	Sum
 Sun {} h a year, {} h where it shines longest	Sol {} h om året, {} h, hvor den skinner længst
@@ -2442,6 +2443,7 @@ The project was written by a newer version (file layout {})	Projektet er skrevet
 The property needs a name	Egenskaben skal have et navn
 The protective measure is SELV, PELV, electrical separation or none, not {}	Beskyttelsesforanstaltningen er SELV, PELV, elektrisk adskillelse eller ingen, ikke {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Pumpestationen bygget ind i to sammenbyggede gulvskabe: skinnesystem, skinner og kabelkanaler, dørkomponenter og greb, filterventilator, lys, PE-skinne, kabelforskruninger, en kabelgennemføring, klimaberegning, kanalfyldning og 3D-føring.
+The question does not offer the answer {}	Spørgsmålet tilbyder ikke svaret {}
 The question is answered or dismissed already	Spørgsmålet er allerede besvaret eller afvist
 The record of the key {} has the ID {}	Posten for nøglen {} har ID {}
 The record {} belongs in {}	Posten {} hører til i {}

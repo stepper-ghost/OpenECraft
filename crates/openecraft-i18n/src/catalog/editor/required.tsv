@@ -220,6 +220,8 @@ About the vertical, clockwise on the plan	Um die Senkrechte, im Plan im Uhrzeige
 Above / left of the definition line	Oberhalb / links der Definitionslinie	Au-dessus / à gauche de la ligne de définition	Encima / a la izquierda de la línea de definición
 Above the floor	Über dem Boden	Au-dessus du sol	Sobre el suelo
 Above the project name	Über dem Projektnamen	Au-dessus du nom du projet	Encima del nombre del proyecto
+Accept	Übernehmen	Accepter	Aceptar
+Accept all suggestions ({})	Alle Vorschläge übernehmen ({})	Accepter toutes les propositions ({})	Aceptar todas las propuestas ({})
 Accept as checked	Als geprüft akzeptieren	Accepter comme vérifié	Aceptar como revisado
 Accept with a reason	Mit Begründung akzeptieren	Accepter avec une raison	Aceptar con un motivo
 Accepted ({})	Akzeptiert ({})	Acceptés ({})	Aceptados ({})
@@ -229,6 +231,8 @@ Accepted as checked by {} on {}	Als geprüft akzeptiert von {} am {}	Accepté co
 Accepted as checked on {}	Als geprüft akzeptiert am {}	Accepté comme vérifié le {}	Aceptado como revisado el {}
 Accepted messages ({})	Akzeptierte Meldungen ({})	Messages acceptés ({})	Mensajes aceptados ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Akzeptierte Meldungen, die nicht mehr gefunden werden, verschwinden; die anderen Meldungen bleiben, wie sie sind	Les messages acceptés qui ne sont plus trouvés disparaissent ; les autres messages restent tels quels	Los mensajes aceptados que ya no se encuentran desaparecen; los demás mensajes quedan como están
+Accepted {} suggestions	{} Vorschläge übernommen	{} propositions acceptées	{} propuestas aceptadas
+Accepted {} suggestions. The next one was refused: {}	{} Vorschläge übernommen. Der nächste wurde abgelehnt: {}	{} propositions acceptées. La suivante a été refusée : {}	{} propuestas aceptadas. La siguiente fue rechazada: {}
 Acquiring locks for the cable rename…	Sperren zum Umbenennen des Kabels werden angefordert…	Acquisition des verrous pour renommer le câble…	Solicitando bloqueos para renombrar el cable…
 Active	Aktiv	Active	Activa
 Actuators on the door	Bedienteile in der Tür	Organes de commande sur la porte	Actuadores en la puerta
@@ -411,6 +415,8 @@ Another tab of the browser holds the folder	Ein anderer Tab des Browsers hält d
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Weitere Variante eines vorhandenen Makros mit diesem Namen (z. B. B), beim Einfügen wählbar	Autre variante d'une macro existante de ce nom (p. ex. B), choisie à l'insertion	Otra variante de una macro existente con este nombre (p. ej. B), elegida al insertar
 Answer	Antworten	Répondre	Responder
 Answer the open question first, then drop the project again	Beantworten Sie zuerst die offene Frage und ziehen Sie das Projekt dann erneut hierher	Répondez d'abord à la question ouverte, puis déposez de nouveau le projet	Responda primero a la pregunta abierta y suelte de nuevo el proyecto
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Beantwortet jede Frage mit dem Vorschlag des Assistenten, eine nach der anderen, und hält bei der ersten Antwort an, die abgelehnt wird. Vorschläge zu verbundenen Leitungen werden einzeln übernommen	Répond à chaque question avec la proposition de l'assistant, l'une après l'autre, et s'arrête à la première réponse refusée. Les propositions sur des fils reliés s'acceptent une par une	Responde a cada pregunta con lo que propone el asistente, una tras otra, y se detiene en la primera respuesta rechazada. Las propuestas sobre hilos conectados se aceptan una por una
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Beantwortet die Frage mit dem Vorschlag. Eine Antwort, die etwas anderes verbinden oder trennen würde, wird abgelehnt	Répond à la question avec la proposition. Une réponse qui relierait ou séparerait autre chose est refusée	Responde a la pregunta con la propuesta. Se rechaza una respuesta que conectara o separara cualquier otra cosa
 Answer…	Antworten…	Répondre…	Responder…
 Any	Beliebig	Toutes	Cualquiera
 Any project file: its settings, forms, structure, potentials and pages start the new project	Jede Projektdatei: ihre Einstellungen, Formulare, Struktur, Potenziale und Seiten beginnen das neue Projekt	Tout fichier projet : ses réglages, formulaires, structure, potentiels et pages démarrent le nouveau projet	Cualquier archivo de proyecto: sus ajustes, formularios, estructura, potenciales y páginas inician el nuevo proyecto
@@ -2318,6 +2324,7 @@ Let AI agents use the open project	KI-Agenten das geöffnete Projekt nutzen lass
 Let a script run by itself?	Ein Skript von selbst laufen lassen?	Laisser un script s'exécuter de lui-même ?	¿Dejar que un script se ejecute solo?
 Let go	Freigeben	Libérer	Liberar
 Let it run	Laufen lassen	Le laisser s'exécuter	Dejar que se ejecute
+Let the AI assistant analyse the open questions	Offene Fragen vom KI-Assistenten analysieren lassen	Faire analyser les questions ouvertes par l'assistant IA	Dejar que el asistente de IA analice las preguntas abiertas
 Lets 10 ms of the simulation pass while it is paused	Lässt 10 ms der Simulation vergehen, während sie pausiert	Laisse passer 10 ms de la simulation pendant qu'elle est en pause	Deja pasar 10 ms de la simulación mientras está en pausa
 Letter codes	Kennbuchstaben	Codes lettres	Códigos de letras
 Letters of the symbols	Buchstaben der Symbole	Lettres des symboles	Letras de los símbolos
@@ -3247,6 +3254,7 @@ Pick a room or a luminaire in the lighting view	Wählen Sie in der Beleuchtungsa
 Picks it in the lighting view	Wählt es in der Beleuchtungsansicht	Le choisit dans la vue d'éclairage	Lo elige en la vista de iluminación
 Picture of	Bild von	Image de	Imagen de
 Pictures of the changed pages	Bilder der geänderten Seiten	Images des pages modifiées	Imágenes de las páginas cambiadas
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Bilder der Stellen, nach denen der Import fragt, gehen mit den Texten in ihrer Nähe an {}; ein Modell auf diesem Computer behält sie hier. Der Assistent schlägt Antworten nur vor: Sie übernehmen jede einzeln im Bereich Kommentare oder antworten selbst.	Des images des endroits sur lesquels l'import pose des questions, avec les textes proches, sont envoyées à {} ; un modèle sur cet ordinateur les garde ici. L'assistant ne fait que proposer des réponses : vous acceptez chacune dans le volet Révision ou vous répondez vous-même.	Las imágenes de los lugares por los que pregunta la importación, con los textos cercanos, se envían a {}; un modelo en este equipo las mantiene aquí. El asistente solo propone respuestas: usted acepta cada una en el panel Comentarios o responde por su cuenta.
 Pictures of the symbol	Bilder des Symbols	Images du symbole	Imágenes del símbolo
 Pictures of the title block	Bilder des Schriftfelds	Images du cartouche	Imágenes del cajetín
 Pie of a circle: centre, start point and end point	Kreissektor: Mittelpunkt, Startpunkt und Endpunkt	Secteur de cercle : centre, point de départ et point d'arrivée	Sector circular: centro, punto inicial y punto final
@@ -4389,6 +4397,7 @@ Subprojects	Teilprojekte	Sous-projets	Subproyectos
 Subsystem {}	Teilsystem {}	Sous-système {}	Subsistema {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Zum Beispiel =A1+CAB1 oder =A*, mit den Ebenen darunter. Artikel, Übersetzungen, Eigenschaftsanordnungen und Seitenkennungen haben keinen Platz in der Struktur und bleiben dann.	Par exemple =A1+CAB1 ou =A*, avec les niveaux inférieurs. Les articles, traductions, dispositions des propriétés et codes de page n'ont pas de place dans la structure et restent alors.	Por ejemplo =A1+CAB1 o =A*, con los niveles inferiores. Los artículos, traducciones, disposiciones de propiedades y códigos de página no tienen lugar en la estructura y entonces se quedan.
 Suggested texts	Vorgeschlagene Texte	Textes suggérés	Textos sugeridos
+Suggestion: {}	Vorschlag: {}	Proposition : {}	Propuesta: {}
 Suggestions ({})	Vorschläge ({})	Propositions ({})	Propuestas ({})
 Sum of the prices	Summe der Preise	Somme des prix	Suma de los precios
 Sums the column in a row below the last row of the report	Summiert die Spalte in einer Zeile unter der letzten Zeile der Auswertung	Additionne la colonne dans une ligne sous la dernière ligne du rapport	Suma la columna en una fila bajo la última fila del informe
@@ -4534,6 +4543,9 @@ Texts in the page scale	Texte im Seitenmaßstab	Textes à l'échelle de la page	
 Texts that are not translated ({})	Texte, die nicht übersetzt werden ({})	Textes qui ne sont pas traduits ({})	Textos que no se traducen ({})
 That of the symbol	Die des Symbols	Celle du symbole	La del símbolo
 That project was changed while this question was open.	Jenes Projekt wurde geändert, während diese Frage offen war.	Ce projet a été modifié pendant que cette question était ouverte.	Ese proyecto se modificó mientras esta pregunta estaba abierta.
+The AI assistant could not look at all questions of the import: {}	Der KI-Assistent konnte sich nicht alle Fragen des Imports ansehen: {}	L'assistant IA n'a pas pu examiner toutes les questions de l'import : {}	El asistente de IA no pudo examinar todas las preguntas de la importación: {}
+The AI assistant looks at {} questions of the import and suggests answers	Der KI-Assistent sieht sich {} Fragen des Imports an und schlägt Antworten vor	L'assistant IA examine {} questions de l'import et propose des réponses	El asistente de IA examina {} preguntas de la importación y propone respuestas
+The AI assistant suggests answers to {} of {} questions of the import	Der KI-Assistent schlägt Antworten für {} von {} Fragen des Imports vor	L'assistant IA propose des réponses pour {} des {} questions de l'import	El asistente de IA propone respuestas para {} de {} preguntas de la importación
 The CSV and Excel files hold only the rows of this working section	Die CSV- und Excel-Dateien enthalten nur die Zeilen dieses Arbeitsabschnitts	Les fichiers CSV et Excel ne contiennent que les lignes de cette section de travail	Los archivos CSV y Excel contienen solo las filas de esta sección de trabajo
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	Das EPLAN Data Portal bietet nur das Suchen und Lesen von Artikeln: Öffnen Sie das Datenportal-Fenster, um seine Artikel zu übernehmen.	L'EPLAN Data Portal permet seulement de rechercher et de lire des articles : ouvrez la fenêtre du portail de données pour ajouter ses articles.	El EPLAN Data Portal solo permite buscar y leer artículos: abra la ventana del portal de datos para añadir sus artículos.
 The EPLAN master data could not be read: {}	Die EPLAN-Stammdaten konnten nicht gelesen werden: {}	Les données de base EPLAN n'ont pas pu être lues : {}	No se pudieron leer los datos maestros de EPLAN: {}

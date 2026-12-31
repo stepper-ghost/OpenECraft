@@ -139,9 +139,13 @@ About OpenECraft	Despre OpenECraft
 About the vertical, clockwise on the plan	În jurul verticalei, în sens orar pe plan
 Above the floor	Deasupra podelei
 Above the project name	Deasupra numelui proiectului
+Accept	Acceptă
+Accept all suggestions ({})	Acceptă toate propunerile ({})
 Accept as checked	Acceptare ca verificat
 Accepted messages ({})	Mesaje acceptate ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Mesajele acceptate care nu mai sunt găsite dispar; celelalte mesaje rămân cum sunt
+Accepted {} suggestions	Propuneri acceptate: {}
+Accepted {} suggestions. The next one was refused: {}	Propuneri acceptate: {}. Următoarea a fost refuzată: {}
 Active	Activă
 Actuators on the door	Elemente de acționare pe ușă
 Add I/O point texts	Adaugă textele unui punct I/O
@@ -262,6 +266,8 @@ Another tab of the browser holds the folder	O altă filă a browserului foloseș
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	O altă variantă a unui macro existent cu acest nume (de ex. B), aleasă la inserare
 Answer	Răspunde
 Answer the open question first, then drop the project again	Răspundeți mai întâi la întrebarea deschisă, apoi plasați din nou proiectul
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Răspunde la fiecare întrebare cu propunerea asistentului, una după alta, și se oprește la primul răspuns refuzat. Propunerile despre firele conectate se acceptă una câte una
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Răspunde la întrebare cu propunerea. Un răspuns care ar conecta sau ar separa altceva este refuzat
 Any project file: its settings, forms, structure, potentials and pages start the new project	Orice fișier de proiect: setările, formularele, structura, potențialele și paginile sale stau la baza noului proiect
 Anywhere along the rail	Oriunde pe șină
 Appearance	Aspect
@@ -1564,6 +1570,7 @@ Length of wires that are not routed in the panel layout	Lungimea conductoarelor 
 Length {} mm	Lungime {} mm
 Let AI agents use the open project	Permite agenților IA să folosească proiectul deschis
 Let go	Eliberare
+Let the AI assistant analyse the open questions	Lasă asistentul IA să analizeze întrebările deschise
 Lets 10 ms of the simulation pass while it is paused	Lasă să treacă 10 ms din simulare cât timp este în pauză
 Letter codes	Coduri de litere
 Letters of the symbols	Literele simbolurilor
@@ -2228,6 +2235,7 @@ Pick a room in the lighting view first	Alegeți mai întâi o încăpere în viz
 Pick a room or a luminaire in the lighting view	Alegeți o încăpere sau un corp de iluminat în vizualizarea iluminatului
 Picks it in the lighting view	Îl alege în vizualizarea iluminatului
 Picture of	Imaginea din
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Imaginile locurilor despre care întreabă importul, împreună cu textele din apropiere, sunt trimise către {}; un model de pe acest computer le păstrează aici. Asistentul doar propune răspunsuri: acceptați fiecare răspuns în panoul Comentarii sau răspundeți singur.
 Pictures of the symbol	Imaginile simbolului
 Pictures of the title block	Imaginile indicatorului
 Pie of a circle: centre, start point and end point	Sector de cerc: centru, punct de început și punct de sfârșit
@@ -3018,6 +3026,7 @@ Subprojects	Subproiecte
 Subsystem {}	Subsistemul {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	De exemplu =A1+CAB1 sau =A*, cu nivelurile inferioare. Articolele, traducerile, aranjamentele de proprietăți și codurile de pagină nu au loc în structură și atunci rămân.
 Suggested texts	Texte sugerate
+Suggestion: {}	Propunere: {}
 Sum of the prices	Suma prețurilor
 Sums the column in a row below the last row of the report	Însumează coloana într-un rând sub ultimul rând al raportului
 Sun	Soare
@@ -3113,6 +3122,9 @@ Text offset	Decalaj text
 Text size	Dimensiune text
 Texts in the page scale	Texte la scara paginii
 That project was changed while this question was open.	Acel proiect a fost modificat în timp ce această întrebare era deschisă.
+The AI assistant could not look at all questions of the import: {}	Asistentul IA nu a putut examina toate întrebările importului: {}
+The AI assistant looks at {} questions of the import and suggests answers	Asistentul IA examinează {} întrebări ale importului și propune răspunsuri
+The AI assistant suggests answers to {} of {} questions of the import	Asistentul IA propune răspunsuri pentru {} din {} întrebări ale importului
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	EPLAN Data Portal oferă numai căutarea și citirea articolelor: deschideți fereastra portalului de date pentru a adăuga articolele sale.
 The Insert center finds symbols, macros, devices and unplaced functions; favorites and recently used ones come first.	Centrul de inserare găsește simboluri, macro-uri, dispozitive și funcții neplasate; favoritele și cele folosite recent apar primele.
 The PLC runs: {} cycles of {} ms	PLC-ul rulează: {} cicluri de {} ms

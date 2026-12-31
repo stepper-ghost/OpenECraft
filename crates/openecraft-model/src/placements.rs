@@ -581,6 +581,13 @@ pub fn renumbered(prj: &mut Project, new: &BTreeMap<u64, u64>) {
         for id in q.items.iter_mut().filter(|id| !taken.contains(id)) {
             *id = new.get(id).copied().unwrap_or(*id);
         }
+        // A suggested end of a line is named by its id.
+        let end = q.kind == crate::model::review::QuestionKind::Continuation;
+        if let Some(s) = q.suggestion.as_mut().filter(|_| end) {
+            if let Some(to) = s.answer.parse::<u64>().ok().filter(|id| !taken.contains(id)).and_then(|id| new.get(&id)) {
+                s.answer = to.to_string();
+            }
+        }
         c.rev += 1;
     }
     // A link the paste of a macro made again beside the one that now names the new id is there once.

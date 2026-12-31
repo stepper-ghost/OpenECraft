@@ -63,6 +63,7 @@ fn block(b: &Block) -> Option<Value> {
     Some(match b {
         Block::Text { text } | Block::Context { text } if text.trim().is_empty() => return None,
         Block::Text { text } | Block::Context { text } => json!({ "type": "text", "text": text }),
+        Block::Image { media, data } => json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": data } }),
         Block::ToolUse { id, name, input } => json!({ "type": "tool_use", "id": id, "name": name, "input": input }),
         Block::ToolResult { id, content, is_error } => json!({ "type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error }),
         Block::Opaque { wire: Wire::Anthropic, raw } => raw.clone(),

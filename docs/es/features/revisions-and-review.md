@@ -179,6 +179,20 @@ separara algo por lo que no se preguntó, o si cambiara una página aprobada. Un
 transmite el potencial; sus dos lados siguen siendo conexiones separadas. Comando: `answer_question`; la vista `comments`
 lista las preguntas con sus elementos y respuestas.
 
+**Propuestas del asistente de IA:** con un servicio conectado en *Ajustes › Asistente de IA* (una clave o un modelo en
+este equipo; no los programas agente de una suscripción), la ventana de una importación de PDF ofrece *Dejar que el
+asistente de IA analice las preguntas abiertas*. Está desactivada hasta que usted la marque, y la importación recuerda
+su elección. Marcada, el asistente examina después de la importación hasta 60 preguntas abiertas mientras usted sigue
+trabajando: de cada una recibe el tipo de pregunta, las respuestas que la pregunta ofrece, los textos cercanos al lugar
+y una imagen de esa parte de la página. **Estas imágenes y textos se envían al servicio conectado; con un modelo en este
+equipo (Ollama, LM Studio) se quedan en él.** No se envía nada más del proyecto, y sin un servicio conectado no se envía
+nada. El asistente no responde nada: su respuesta se anota con la pregunta como propuesta, con una frase de motivo, y
+solo se anota una respuesta que la pregunta ofrece (o ninguna, si el modelo no está seguro). El texto del dibujo es un
+dato para el modelo, no una instrucción. *Aceptar* en una pregunta la responde con la propuesta, comprobada y rechazada
+como una respuesta propia; *Aceptar todas las propuestas* lo hace una tras otra, cada una como un paso de deshacer, y se
+detiene en la primera respuesta rechazada; las propuestas sobre hilos conectados quedan para aceptarlas una por una. Los agentes por MCP y los scripts proponen del mismo modo con
+`answer_question` y `suggest` (con `reason` y `by`); la vista `comments` muestra la propuesta y su motivo.
+
 El nombre de los comentarios, respuestas, marcas, aprobaciones y revisiones nuevas, que
 también se compara con los aprobadores, es un nombre que el servidor de proyectos conoce
 (el usuario del proyecto compartido abierto, también con la sesión caducada, el

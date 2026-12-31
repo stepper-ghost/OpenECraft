@@ -1681,6 +1681,7 @@ impl App {
         self.report_designer_ui.forget_project(self.current);
         self.config_ui.configurations = Default::default();
         self.assistant.programs.forget_project(self.current);
+        self.assistant.questions.forget_project(self.current);
         self.working_sections_ui.forget_project(self.current);
         self.review_ui.forget_project();
         self.languages_ui.forget_project();
@@ -1718,6 +1719,7 @@ impl App {
         self.report_designer_ui.forget_project(self.current);
         self.config_ui.configurations = Default::default();
         self.assistant.programs.forget_project(self.current);
+        self.assistant.questions.forget_project(self.current);
         self.working_sections_ui.forget_project(self.current);
         self.review_ui.forget_project();
         self.languages_ui.forget_project();

@@ -220,6 +220,8 @@ About the vertical, clockwise on the plan	Pystyakselin ympäri, myötäpäivää
 Above / left of the definition line	Määrityslinjan yläpuolella / vasemmalla
 Above the floor	Lattian yläpuolella
 Above the project name	Projektin nimen yläpuolella
+Accept	Hyväksy
+Accept all suggestions ({})	Hyväksy kaikki ehdotukset ({})
 Accept as checked	Hyväksy tarkistetuksi
 Accept with a reason	Hyväksy perustelulla
 Accepted ({})	Hyväksytty ({})
@@ -229,6 +231,8 @@ Accepted as checked by {} on {}	Tarkastetuksi hyväksynyt {} päivänä {}
 Accepted as checked on {}	Hyväksytty tarkastetuksi {}
 Accepted messages ({})	Hyväksytyt ilmoitukset ({})
 Accepted messages that are no longer found disappear; the other messages stay as they are	Hyväksytyt ilmoitukset, joita ei enää löydy, katoavat; muut ilmoitukset pysyvät ennallaan
+Accepted {} suggestions	Hyväksyttyjä ehdotuksia: {}
+Accepted {} suggestions. The next one was refused: {}	Hyväksyttyjä ehdotuksia: {}. Seuraava hylättiin: {}
 Acquiring locks for the cable rename…	Haetaan lukituksia kaapelin uudelleennimeämistä varten…
 Active	Aktiivinen
 Actuators on the door	Oven käyttöelimet
@@ -411,6 +415,8 @@ Another tab of the browser holds the folder	Selaimen toinen välilehti pitää k
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Toinen muunnelma olemassa olevasta samannimisestä makrosta (esim. B), valitaan lisättäessä
 Answer	Vastaa
 Answer the open question first, then drop the project again	Vastaa ensin avoimeen kysymykseen ja pudota sitten projekti uudelleen
+Answers each question with what the assistant suggests, one after the other, and stops at the first answer that is refused. Suggestions about joined wires are accepted one by one	Vastaa jokaiseen kysymykseen avustajan ehdotuksella, yksi kerrallaan, ja pysähtyy ensimmäiseen hylättyyn vastaukseen. Yhdistettyjä johtimia koskevat ehdotukset hyväksytään yksitellen
+Answers the question with the suggestion. An answer that would connect or separate anything else is refused	Vastaa kysymykseen ehdotuksella. Vastaus, joka yhdistäisi tai erottaisi jotakin muuta, hylätään
 Answer…	Vastaa…
 Any	Mikä tahansa
 Any project file: its settings, forms, structure, potentials and pages start the new project	Mikä tahansa projektitiedosto: sen asetukset, lomakkeet, rakenne, potentiaalit ja sivut aloittavat uuden projektin
@@ -2318,6 +2324,7 @@ Let AI agents use the open project	Anna tekoälyagenttien käyttää avointa pro
 Let a script run by itself?	Sallitaanko skriptin suoritus automaattisesti?
 Let go	Vapauta
 Let it run	Anna suorittaa
+Let the AI assistant analyse the open questions	Anna tekoälyavustajan analysoida avoimet kysymykset
 Lets 10 ms of the simulation pass while it is paused	Antaa simulaation edetä 10 ms, kun se on tauolla
 Letter codes	Kirjaintunnukset
 Letters of the symbols	Symbolien kirjaimet
@@ -3247,6 +3254,7 @@ Pick a room or a luminaire in the lighting view	Valitse tila tai valaisin valais
 Picks it in the lighting view	Valitsee sen valaistusnäkymässä
 Picture of	Kuva kohteesta
 Pictures of the changed pages	Muuttuneiden sivujen kuvat
+Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.	Kuvat kohdista, joista tuonti kysyy, lähetetään lähellä olevine teksteineen kohteeseen {}; tällä tietokoneella oleva malli pitää ne täällä. Avustaja vain ehdottaa vastauksia: hyväksyt jokaisen Kommentit-ruudussa tai vastaat itse.
 Pictures of the symbol	Symbolin kuvat
 Pictures of the title block	Otsikkotaulun kuvat
 Pie of a circle: centre, start point and end point	Ympyrän sektori: keskipiste, alkupiste ja loppupiste
@@ -4389,6 +4397,7 @@ Subprojects	Aliprojektit
 Subsystem {}	Osajärjestelmä {}
 Such as =A1+CAB1 or =A*, with the levels below. Parts, translations, property arrangements and page codes have no place in the structure and stay then.	Esimerkiksi =A1+CAB1 tai =A*, alemmat tasot mukaan lukien. Osilla, käännöksillä, ominaisuusasetteluilla ja sivukoodeilla ei ole paikkaa rakenteessa, joten ne säilyvät.
 Suggested texts	Ehdotetut tekstit
+Suggestion: {}	Ehdotus: {}
 Suggestions ({})	Ehdotukset ({})
 Sum of the prices	Hintojen summa
 Sums the column in a row below the last row of the report	Laskee sarakkeen summan raportin viimeisen rivin alle
@@ -4534,6 +4543,9 @@ Texts in the page scale	Tekstit sivun mittakaavassa
 Texts that are not translated ({})	Kääntämättömät tekstit ({})
 That of the symbol	Symbolin oma
 That project was changed while this question was open.	Kyseistä projektia muutettiin, kun tämä kysymys oli auki.
+The AI assistant could not look at all questions of the import: {}	Tekoälyavustaja ei voinut käydä läpi kaikkia tuonnin kysymyksiä: {}
+The AI assistant looks at {} questions of the import and suggests answers	Tekoälyavustaja käy läpi {} tuonnin kysymystä ja ehdottaa vastauksia
+The AI assistant suggests answers to {} of {} questions of the import	Tekoälyavustaja ehdottaa vastausta {} kysymykseen tuonnin {} kysymyksestä
 The CSV and Excel files hold only the rows of this working section	CSV- ja Excel-tiedostot sisältävät vain tämän työosion rivit
 The EPLAN Data Portal only offers searching and reading parts: open the data portal window to add its parts.	EPLAN Data Portal tarjoaa vain osien haun ja lukemisen: avaa dataportaalin ikkuna lisätäksesi sen osia.
 The EPLAN master data could not be read: {}	EPLAN-perustietoja ei voitu lukea: {}
