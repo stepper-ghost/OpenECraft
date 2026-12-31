@@ -150,6 +150,42 @@ fn a_conductor_from_the_foot_of_a_blade_to_a_terminal_is_one() {
     assert!(!real([28.3, 36.0], [28.3, 30.0, 30.0, 36.0], true));
 }
 
+#[test]
+fn a_conductor_from_a_blade_without_a_connection_to_a_terminal_is_one() {
+    let foot = [30.0, 30.0];
+    let real = |blade: Point, frame: Rect, own: bool, terminal: bool| {
+        let circle = Path { segments: vec![Segment::Circle { c: [30.0, 60.7], r: 0.7 }], ..line(200, foot, foot) };
+        let page = Page { width: 200.0, height: 100.0, paths: vec![line(0, blade, foot), line(100, foot, [30.0, 60.0]), circle], ..Page::default() };
+        let wiring = wires::recognise(&[(1, &page.paths[1])], &[], &BTreeSet::from([250]), &HashSet::new());
+        let mut groups = vec![Group { frame, paths: if own { vec![0] } else { Vec::new() }, ..Group::default() }];
+        if terminal {
+            groups.push(Group { frame: [29.3, 60.0, 30.7, 61.4], paths: vec![2], pins: vec![Pin { at: [30.0, 60.0], wire: Some(0), dir: Some(Dir::Up) }], mark: false });
+        }
+        let mut d = Drawing { groups, wiring, ..Drawing::default() };
+        take_over(&mut d, &page, &HashSet::new(), &HashSet::new());
+        assert_eq!(d.wiring.nets.len(), 1);
+        d.wiring.nets[0].real
+    };
+    let up = ([28.3, 24.0], [28.3, 24.0, 30.0, 30.0]);
+    assert!(real(up.0, up.1, true, true));
+    // The slanted line belongs to no symbol, the conductor leads to nothing else or runs along the symbol.
+    assert!(!real(up.0, up.1, false, true));
+    assert!(!real(up.0, up.1, true, false));
+    assert!(!real([28.3, 36.0], [28.3, 30.0, 30.0, 36.0], true, true));
+}
+
+#[test]
+fn a_line_between_slanted_lines_alone_is_no_conductor() {
+    // As a bus between the lines that lead into it.
+    let (from, to) = ([30.0, 30.0], [30.0, 60.0]);
+    let page = Page { width: 200.0, height: 100.0, paths: vec![line(0, [28.3, 24.0], from), line(100, from, to), line(200, to, [28.3, 66.0])], ..Page::default() };
+    let wiring = wires::recognise(&[(1, &page.paths[1])], &[], &BTreeSet::from([250]), &HashSet::new());
+    let groups = vec![Group { frame: [28.3, 24.0, 30.0, 30.0], paths: vec![0], ..Group::default() }, Group { frame: [28.3, 60.0, 30.0, 66.0], paths: vec![2], ..Group::default() }];
+    let mut d = Drawing { groups, wiring, ..Drawing::default() };
+    take_over(&mut d, &page, &HashSet::new(), &HashSet::new());
+    assert!(!d.wiring.nets[0].real);
+}
+
 /// A body from 27.3 to 32.7 with a line through it.
 fn fuse(half: f64, from: f64, to: f64) -> Vec<Path> {
     let c = [[30.0 - half, 27.3], [30.0 + half, 27.3], [30.0 + half, 32.7], [30.0 - half, 32.7]];

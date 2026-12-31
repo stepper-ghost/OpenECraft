@@ -2093,16 +2093,18 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     };
     // The symbol with a connection at the end of a conductor.
     let symbol_at = |e: &End| d.groups.iter().position(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| w.net_of[k] == w.net_of[e.wire]) && dist(p.at, e.at) <= TOUCH));
-    let leads_away = |e: &End| {
+    let behind = |e: &End, g: usize| {
         let v = e.dir.vector();
         let k = usize::from(v[0] == 0.0);
-        symbol_at(e).is_some_and(|g| {
-            let r = d.groups[g].frame;
-            let (before, after) = (e.at[k] - r[k], r[k + 2] - e.at[k]);
-            let (back, beyond) = if v[k] > 0.0 { (before, after) } else { (after, before) };
-            back >= BACK && beyond <= BEYOND * back
-        })
+        let r = d.groups[g].frame;
+        let (before, after) = (e.at[k] - r[k], r[k + 2] - e.at[k]);
+        let (back, beyond) = if v[k] > 0.0 { (before, after) } else { (after, before) };
+        back >= BACK && beyond <= BEYOND * back
     };
+    // Or the one that draws the slanted line there, as the blade of a breaker without a leg, and lies behind the end.
+    let at_slant = |e: &End| near(e.at).filter(|m| m.net.is_none() && m.slant && dist(e.at, m.a).min(dist(e.at, m.b)) <= TOUCH).find_map(|m| d.groups.iter().position(|g| g.paths.contains(&m.path)));
+    let symbol = |e: &End| symbol_at(e).or_else(|| at_slant(e).filter(|g| behind(e, *g)));
+    let leads_away = |e: &End| symbol(e).is_some_and(|g| behind(e, g));
     let (mut inner, mut held, mut goes_on) = (HashSet::new(), HashSet::new(), HashSet::new());
     let mut from_slant = HashSet::new();
     for (k, e) in w.ends.iter().enumerate() {
@@ -2158,8 +2160,10 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     }
     // From the slanted line of a symbol, as the blade of a switch, a conductor leads to other symbols with all its ends.
     for n in from_slant {
-        let at: Vec<Option<usize>> = by[n].iter().map(|k| symbol_at(&w.ends[*k])).collect();
-        if at.contains(&None) || at.iter().all(|g| *g == at[0]) {
+        let at: Vec<Option<usize>> = by[n].iter().map(|k| symbol(&w.ends[*k])).collect();
+        // Between slanted lines alone runs the line of a bus or a wall.
+        let connected = by[n].iter().any(|k| symbol_at(&w.ends[*k]).is_some());
+        if !connected || at.contains(&None) || at.iter().all(|g| *g == at[0]) {
             inner.insert(n);
         }
     }
