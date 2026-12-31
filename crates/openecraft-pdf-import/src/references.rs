@@ -33,6 +33,8 @@ const PROOF: usize = 3;
 const LINK_TARGET: f64 = 3.0;
 /// How close to the edge of the sheet the frame of a link ends that was moved or cut to stay on it.
 const LINK_EDGE: f64 = 0.5;
+/// Farthest the other side of an arrow is from the end of the conductor.
+const ARROW: f64 = 8.0;
 /// The reference of an end that only its link pairs.
 const LINKED: usize = usize::MAX;
 
@@ -368,6 +370,8 @@ struct End<'a> {
     page: usize,
     index: usize,
     of: &'a Interruption,
+    /// The far side of its arrow: some programs name the place of the arrow and not that of the end.
+    far: Point,
     /// The pages and the places there it refers to.
     to: Vec<(usize, Place)>,
 }
@@ -376,6 +380,13 @@ impl End<'_> {
     fn name(&self) -> &str {
         self.of.name.as_deref().unwrap_or_default()
     }
+}
+
+/// The side of the arrow of an end that is farthest from it, in the row or the column of the end.
+fn far_side(page: &Page, of: &Interruption) -> Point {
+    let [x, y] = of.at;
+    let Some(r) = page.paths.get(of.path).and_then(crate::page::Path::bounds) else { return of.at };
+    [[r[0], y], [r[2], y], [x, r[1]], [x, r[3]]].into_iter().max_by(|a, b| crate::page::dist(*a, of.at).total_cmp(&crate::page::dist(*b, of.at))).filter(|p| crate::page::dist(*p, of.at) <= ARROW).unwrap_or(of.at)
 }
 
 /// The ends that refer to each other when the sheets have these numbers.
@@ -442,12 +453,17 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
                 }
                 None
             }).collect();
-            ends.push(End { page, index, of, to });
+            ends.push(End { page, index, of, far: far_side(&doc.pages[page], of), to });
         }
     }
-    let leads = |to: &(usize, Place), b: &End| to.0 == b.page && grids[b.page].holds(&to.1, b.of.at);
-    // All of a reference is on the sheet once: no other end can be meant, also none that was not recognised.
-    let only = |e: &End| matches!(&e.to[..], [(_, to)] if !to.row.is_empty()) && !grids[e.page].columns.is_empty() && !grids[e.page].rows.is_empty() && grids[e.page].targets.get(e.of.target.trim()) == Some(&1);
+    let leads = |to: &(usize, Place), b: &End, arrow: bool| to.0 == b.page && (grids[b.page].holds(&to.1, b.of.at) || arrow && grids[b.page].holds(&to.1, b.far));
+    let mut referring: HashMap<(usize, &str), usize> = HashMap::new();
+    for e in &ends {
+        *referring.entry((e.page, e.of.target.trim())).or_default() += 1;
+    }
+    // The reference stands on the sheet at recognised ends only: no other end can be meant, also none that was not
+    // recognised.
+    let only = |e: &End| matches!(&e.to[..], [(_, to)] if !to.row.is_empty()) && !grids[e.page].columns.is_empty() && !grids[e.page].rows.is_empty() && grids[e.page].targets.get(e.of.target.trim()) == referring.get(&(e.page, e.of.target.trim()));
     let nameless = |a: &End, b: &End| a.name().is_empty() || b.name().is_empty();
     let same = |a: &End, b: &End| if nameless(a, b) { only(a) && only(b) } else { same_name(a.name(), b.name()) };
     // Nothing is left to find for an end with one reference and the other end by its link.
@@ -456,8 +472,12 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     let mut pairs: Vec<[(usize, usize); 2]> = (0..ends.len()).filter_map(|i| by_link(i).filter(|j| i < *j).map(|j| [(i, LINKED), (j, LINKED)])).collect();
     for (i, a) in ends.iter().enumerate().filter(|e| !settled(e.0)) {
         for (k, to) in a.to.iter().enumerate() {
-            let others = ends.iter().enumerate().filter(|(j, b)| *j != i && !settled(*j) && leads(to, b) && same(a, b));
-            let back: Vec<(usize, usize)> = others.flat_map(|(j, b)| b.to.iter().enumerate().filter(|(_, t)| leads(t, a)).map(move |(n, _)| (j, n))).collect();
+            // Without names all that may be meant count, with them the arrows only when no end is at the place.
+            let there = |arrow: bool| -> Vec<(usize, usize)> {
+                let others = ends.iter().enumerate().filter(|(j, b)| *j != i && !settled(*j) && leads(to, b, arrow || nameless(a, b)) && same(a, b));
+                others.flat_map(|(j, b)| b.to.iter().enumerate().filter(move |(_, t)| leads(t, a, arrow || nameless(a, b))).map(move |(n, _)| (j, n))).collect()
+            };
+            let back = Some(there(false)).filter(|b| !b.is_empty()).unwrap_or_else(|| there(true));
             let mut found: Vec<(usize, usize)> = back.iter().copied().filter(|(j, _)| ends[*j].of.leaves != a.of.leaves).collect();
             if found.is_empty() {
                 // Some plans draw both arrows into the conductor: with names, the references that agree tell enough.

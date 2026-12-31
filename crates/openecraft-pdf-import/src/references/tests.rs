@@ -195,3 +195,48 @@ fn the_link_of_an_end_may_lie_on_its_text() {
     // That over the arrow counts first.
     assert_eq!(found(vec![link(110.0, 1), link(130.0, 2), link(97.0, 3)]), Some(3));
 }
+
+/// Two sheets with columns and rows and ends without a name: for each the place of the end, how far its arrow goes on
+/// from there, its reference, and whether it leaves. Which ends are joined.
+fn nameless(ends: [&[(Point, f64, &str, bool)]; 2], more: &[&str]) -> Vec<Vec<(usize, usize)>> {
+    let text = |s: &str, at: Point| Text { text: s.to_string(), at, width: 1.0, size: 2.0, ..Text::default() };
+    let mut doc = Document { bookmarks: (0..2).map(|k| Bookmark { title: format!("=A+P/{} Drive", k + 1), page: Some(k), level: 0 }).collect(), ..Document::default() };
+    let mut drawings = Vec::new();
+    for all in ends {
+        let mut page = Page { width: 420.0, height: 297.0, ..Page::default() };
+        page.texts.extend((0..10).map(|k| text(&k.to_string(), [20.0 + 40.0 * f64::from(k), 5.0])));
+        page.texts.extend(["A", "B", "C", "D"].iter().enumerate().map(|(k, s)| text(s, [5.0, 41.0 + 40.0 * k as f64])));
+        page.texts.extend(all.iter().map(|e| e.2).chain(more.iter().copied()).enumerate().map(|(k, s)| text(s, [200.0, 200.0 + 5.0 * k as f64])));
+        page.paths = all.iter().map(|(at, arrow, ..)| crate::page::Path { segments: vec![crate::page::Segment::Line(*at, [at[0] + arrow, at[1]])], ..Default::default() }).collect();
+        doc.pages.push(page);
+        drawings.push(Some(Drawing { interruptions: all.iter().enumerate().map(|(k, (at, _, to, leaves))| Interruption { at: *at, target: to.to_string(), more: Vec::new(), name: None, net: k, leaves: *leaves, path: k, texts: Vec::new() }).collect(), ..Drawing::default() }));
+    }
+    let mut by: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
+    for (end, name) in join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit]).names {
+        by.entry(name).or_default().push(end);
+    }
+    by.into_values().collect()
+}
+
+#[test]
+fn ends_without_a_name_are_told_apart_by_the_place_of_the_other_end() {
+    // The first two leave to the same field and come from different rows.
+    let (a, b) = (([375.0, 50.0], 4.0, "2.0/A", true), ([375.0, 70.0], 4.0, "2.0/A", true));
+    let (c, d) = (([22.0, 40.0], -4.0, "1.9/A", false), ([22.0, 50.0], -4.0, "1.9/B", false));
+    let mut found = nameless([&[a, b], &[c, d]], &[]);
+    found.sort();
+    assert_eq!(found, [[(0, 0), (1, 0)], [(0, 1), (1, 1)]]);
+    // Both come from one row: nothing tells which is which.
+    assert!(nameless([&[a, b], &[c, ([22.0, 50.0], -4.0, "1.9/A", false)]], &[]).len() < 2);
+    assert!(nameless([&[a, ([375.0, 45.0], 4.0, "2.0/A", true)], &[c, ([22.0, 50.0], -4.0, "1.9/A", false)]], &[]).is_empty());
+    // The same reference once more at something that is no recognised end.
+    assert!(nameless([&[a], &[c]], &["2.0/A"]).is_empty());
+}
+
+#[test]
+fn a_reference_may_name_the_place_of_the_arrow() {
+    // The line between the columns 0 and 1 is at x = 40.5, that between 8 and 9 at x = 360.5.
+    let ends = |arrow: f64| nameless([&[([358.0, 50.0], arrow, "2.0/A", true)], &[([43.0, 40.0], -arrow, "1.9/A", false)]], &[]);
+    assert_eq!(ends(4.0), [[(0, 0), (1, 0)]]);
+    assert!(ends(1.0).is_empty());
+}
