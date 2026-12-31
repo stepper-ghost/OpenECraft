@@ -1219,10 +1219,18 @@ fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> HashSet<(usize, 
     out
 }
 
-/// Where a conductor drawn as one path begins and ends; none when it has branches or curves.
+/// Where a conductor drawn as one path begins and ends; none when it has branches or curves. A line the path goes back and
+/// forth on is one.
 fn both_ends(path: &Path) -> Option<[Point; 2]> {
     let lines: Option<Vec<[Point; 2]>> = path.segments.iter().map(|s| if let Segment::Line(a, b) = s { Some([*a, *b]) } else { None }).collect();
-    let all: Vec<Point> = lines?.concat();
+    let mut single: Vec<[Point; 2]> = Vec::new();
+    for [a, b] in lines? {
+        let again = single.iter().any(|[c, d]| dist(a, *c).max(dist(b, *d)) <= TOUCH || dist(a, *d).max(dist(b, *c)) <= TOUCH);
+        if !again {
+            single.push([a, b]);
+        }
+    }
+    let all: Vec<Point> = single.concat();
     let once: Vec<Point> = all.iter().copied().filter(|p| all.iter().filter(|q| dist(*p, **q) <= TOUCH).count() == 1).collect();
     <[Point; 2]>::try_from(once).ok()
 }

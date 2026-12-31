@@ -1117,3 +1117,41 @@ fn conductors_without_a_row_of_strokes_are_joined() {
     assert_eq!(with(&|x| path(vec![Segment::Line([x - 0.9, 33.1], [x + 0.9, 34.9])], [0; 3]), 4).2, 0);
     assert_eq!(with(&|x| path(vec![Segment::Circle { c: [x, 34.0], r: 0.8 }], [0; 3]), 4).2, 0);
 }
+
+/// Conductors from a row of terminals at y = 25 up to y = 20 and to the right to a second row, all on top of each other from
+/// there on, each with a dot where it turns, the leg of a device from above, and a line from the leg to the terminal.
+fn turning_in_a_row(second: impl Fn(f64) -> Path) -> Vec<Path> {
+    let way = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    [10.0, 15.0, 20.0].into_iter().flat_map(|x| {
+        let dot = Path { segments: vec![Segment::Circle { c: [x, 20.0], r: 0.4 }], fill: Some([0; 3]), ..Path::default() };
+        [way(&[[x, 25.0], [x, 20.0], [x + 40.0, 20.0], [x + 40.0, 25.0]]), way(&[[x, 15.0], [x, 20.0]]), second(x), dot]
+    }).collect()
+}
+
+/// The nets at the terminals of the first row, and whether each of them has the leg above it.
+fn in_a_row(all: &[Path]) -> (usize, bool) {
+    let w = wiring(all);
+    let of = |p: Point| w.wires.iter().position(|l| l.a == p || l.b == p).map(|k| w.net_of[k]).unwrap();
+    let xs = [10.0, 15.0, 20.0];
+    (xs.iter().map(|x| of([*x, 25.0])).collect::<BTreeSet<_>>().len(), xs.iter().all(|x| of([*x, 25.0]) == of([*x, 15.0])))
+}
+
+#[test]
+fn a_conductor_drawn_back_and_forth_on_one_line_has_two_ends() {
+    let way = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let forth = way(&[[10.0, 25.0], [10.0, 20.0], [10.0, 25.0], [10.0, 20.0]]);
+    assert!(both_ends(&forth).is_some_and(|e| e.contains(&[10.0, 25.0]) && e.contains(&[10.0, 20.0])));
+    // One with a branch has none.
+    assert!(both_ends(&way(&[[10.0, 25.0], [10.0, 20.0], [10.0, 10.0], [10.0, 20.0], [30.0, 20.0]])).is_none());
+    // It keeps the conductors on top of each other apart as one drawn once does.
+    assert_eq!(in_a_row(&turning_in_a_row(|x| way(&[[x, 25.0], [x, 20.0]]))), (3, true));
+    assert_eq!(in_a_row(&turning_in_a_row(|x| way(&[[x, 25.0], [x, 20.0], [x, 25.0], [x, 20.0]]))), (3, true));
+}
+
+#[test]
+fn a_conductor_drawn_back_and_forth_joins_the_one_it_ends_on() {
+    let way = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    // At the first terminal it goes on to the right, where it ends on all of the others.
+    let all = turning_in_a_row(|x| if x == 10.0 { way(&[[10.0, 25.0], [10.0, 20.0], [30.0, 20.0], [10.0, 20.0]]) } else { way(&[[x, 25.0], [x, 20.0], [x, 25.0], [x, 20.0]]) });
+    assert_eq!(in_a_row(&all), (1, true));
+}
