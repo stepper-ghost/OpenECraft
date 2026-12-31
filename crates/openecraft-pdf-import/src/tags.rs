@@ -1688,7 +1688,10 @@ pub fn coils_of_contacts(page: &Page, d: &Drawing, style: Style, elsewhere: &dyn
         }
     }
     let sheet = Sheet::of(page, &d.wiring, style);
-    for row in rows.iter().filter(|r| r.len() >= ROW_COILS && r.iter().all(|g| tagged[g].tag.is_empty())) {
+    for row in rows.iter().filter(|r| r.len() >= ROW_COILS) {
+        if row.iter().any(|g| !tagged[g].tag.is_empty()) {
+            continue;
+        }
         let found = crate::places::one_each(d, row, &frames);
         let shown = found.values().filter(|k| elsewhere(names[**k].0)).count();
         let differ = found.values().map(|k| names[*k].0).collect::<BTreeSet<_>>().len() == row.len();
