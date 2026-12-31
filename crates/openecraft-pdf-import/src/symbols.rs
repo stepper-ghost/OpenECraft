@@ -1253,12 +1253,15 @@ impl Sheet<'_> {
             return None;
         }
         let near = |a: f64, b: f64| (a - b).abs() <= 0.2;
-        let (inner, legs): (Vec<_>, Vec<_>) = lines.into_iter().partition(|(_, l)| within(*l, [x0, y0, x1, y1], BOX_EDGE));
+        let (inner, outer): (Vec<_>, Vec<_>) = lines.into_iter().partition(|(_, l)| within(*l, [x0, y0, x1, y1], BOX_EDGE));
         let leg = |l: Rect| {
             let on = if l[2] - l[0] <= 0.05 { x0 < l[0] && l[0] < x1 && (near(l[1], y1) || near(l[3], y0)) } else { y0 < l[1] && l[1] < y1 && (near(l[0], x1) || near(l[2], x0)) };
             on && size(l) <= *LEG.end()
         };
-        (!legs.is_empty() && legs.iter().all(|(_, l)| leg(*l))).then(|| inner.into_iter().map(|l| l.0).collect())
+        let (legs, others): (Vec<_>, Vec<_>) = outer.into_iter().partition(|(_, l)| leg(*l));
+        // The dashes of the link to a handle are drawn next to the box, with a gap to it and to its legs.
+        let apart = |l: Rect| size(l) <= *LEG.end() && inner.iter().chain(&legs).all(|(_, o)| (0..2).any(|k| l[k] - TOUCH > o[k + 2] || o[k] - TOUCH > l[k + 2]));
+        (!legs.is_empty() && others.iter().all(|(_, l)| apart(*l))).then(|| inner.into_iter().map(|l| l.0).collect())
     }
 
     /// Adds the outlines of devices larger than a symbol, drawn in pieces: upright lines and small

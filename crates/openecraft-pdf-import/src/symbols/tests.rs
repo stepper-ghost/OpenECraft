@@ -682,3 +682,28 @@ fn conductors_beside_the_middle_of_a_motor_end_at_its_circle() {
     at.sort_by(f64::total_cmp);
     assert_eq!(at, [45.0, 50.0, 55.0]);
 }
+
+#[test]
+fn a_box_with_legs_stays_a_symbol_beside_the_dashes_of_its_handle() {
+    // The box of a motor protection switch, each line alone, its sides apart in the drawing order, three conductors through it.
+    let pins = |links: &[Stretch]| {
+        let mut lines: Vec<Stretch> = links.to_vec();
+        lines.extend([([20.0, 30.0], [20.0, 40.0]), ([40.0, 30.0], [20.0, 30.0])]);
+        for x in [25.0, 30.0, 35.0] {
+            let c = [[x, 30.0], [x, 31.2], [x + 2.5, 31.2], [x + 2.5, 33.8], [x, 33.8], [x, 35.0]];
+            lines.extend(c.windows(2).map(|p| (p[0], p[1])));
+        }
+        lines.extend([([40.0, 30.0], [40.0, 40.0]), ([40.0, 35.0], [20.0, 35.0]), ([20.0, 40.0], [40.0, 40.0])]);
+        lines.extend([25.0, 30.0, 35.0].map(|x| ([x, 40.0], [x, 44.8])));
+        let mut paths: Vec<Path> = lines.iter().enumerate().map(|(k, l)| line(k, l.0, l.1)).collect();
+        paths.extend([25.0, 30.0, 35.0].iter().enumerate().flat_map(|(k, x)| [line(100 + k, [*x, 44.8], [*x, 70.0]), line(200 + k, [*x, 10.0], [*x, 30.0])]));
+        paths.extend((0..4).map(|k| line(300 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(500, [100.0, 5.0], [130.0, 5.0]));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        d.groups.iter().find(|g| holds(g.frame, [30.0, 35.0], 0.0)).map_or(0, |g| g.pins.iter().filter(|p| [25.0, 30.0, 35.0].contains(&p.at[0])).count())
+    };
+    let link: [Stretch; 3] = [([15.0, 31.0], [15.0, 32.9]), ([15.0, 32.9], [17.0, 32.9]), ([18.0, 32.9], [20.0, 32.9])];
+    assert_eq!((pins(&[]), pins(&link)), (6, 6));
+    // A line that holds on to one of the legs is no dash beside the box.
+    assert_eq!(pins(&[link[2], ([18.0, 31.0], [18.0, 32.9])]), 0);
+}
