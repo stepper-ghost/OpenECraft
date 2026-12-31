@@ -351,7 +351,7 @@ fn fit(pages: &[(&[Upright], &[Upright])]) -> Option<Fit> {
     // In a large plan many lengths have some ratio by chance: the scale that lays the most whole lines on each other counts.
     let ratios = pairs.iter().map(|(p, q)| ((q.3 - q.2) / (p.3 - p.2), p.3 - p.2)).filter(|r| (SCALES.0..=SCALES.1).contains(&r.0));
     let whole = |fit: &Fit| -> f64 { pages.iter().map(|(a, b)| laid(fit, a, b)).sum() };
-    let tried = modes(ratios, SCALE_STEP).into_iter().take(TRIED).filter_map(|scale| fit_scale(&pairs, scale, &whole));
+    let tried = modes(ratios, SCALE_STEP).into_iter().take(TRIED).filter_map(|scale| fit_scale(&pairs, scale, whole));
     tried.map(|fit| (whole(&fit), fit)).reduce(|a, b| if b.0 > a.0 { b } else { a }).map(|f| f.1)
 }
 
