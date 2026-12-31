@@ -474,3 +474,21 @@ fn a_tag_at_the_upper_left_corner_is_that_of_the_symbol() {
     assert_eq!(read("-P1", at, &[device, [48.0, 35.0, 51.5, 45.0]], &[]), ["", ""]);
     assert_eq!(read("-P1", at, &[device], &[("-P2", [53.0, 65.0])]), [""]);
 }
+
+#[test]
+fn the_type_in_smaller_letters_below_a_tag_is_no_tag() {
+    // Even at the right with the tag above it.
+    let of = |tag: &str, x: f64, y: f64, size: f64| {
+        let text = |s: &str, at: Point, width: f64, size: f64| Text { text: s.into(), at, width, size, ..Text::default() };
+        let texts = vec![text(tag, [50.0, 50.0], 4.0, 2.5), text("KTP16", [x, y], 6.0, size)];
+        blocks(&Page { width: 420.0, height: 297.0, texts, ..Page::default() }, Style::Bare).into_iter().map(|b| b.text).collect::<Vec<_>>()
+    };
+    assert_eq!(of("Q1", 48.0, 52.5, 2.0), ["-Q1"]);
+    // The tag of a device without a class for tags alone.
+    assert!(of("U1", 48.0, 52.5, 2.0).is_empty());
+    // As large, farther below or beside it, and below another text.
+    assert_eq!(of("Q1", 48.0, 53.0, 2.5), ["-Q1", "-KTP16"]);
+    assert_eq!(of("Q1", 48.0, 57.0, 2.0), ["-Q1", "-KTP16"]);
+    assert_eq!(of("Q1", 56.0, 52.5, 2.0), ["-Q1", "-KTP16"]);
+    assert_eq!(of("400V", 48.0, 52.5, 2.0), ["-KTP16"]);
+}

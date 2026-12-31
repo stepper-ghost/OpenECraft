@@ -44,6 +44,10 @@ const CABLE_DATA: f64 = 0.5;
 const CABLE_LAPS: f64 = -0.1;
 /// The title block, from the lower edge of the sheet.
 pub const TITLE_BLOCK: f64 = 30.0;
+/// The type of a part below its tag: its letters as a part of those of the tag, how even, and the gap in heights of the tag.
+const TYPE_SIZE: f64 = 0.9;
+const TYPE_EVEN: f64 = 0.5;
+const TYPE_GAP: f64 = 0.5;
 /// A sign alone in a title block and its value.
 const SIGN_GAP: f64 = 4.0;
 /// Lines of a tag: their distance in sizes of the text, and how far apart they begin.
@@ -336,6 +340,19 @@ fn bare_tag(s: &str) -> bool {
     class && (1..=4).contains(&letters) && (1..=4).contains(&(rest.len() - end.len())) && (end.is_empty() || end.len() == 1 && end.as_bytes()[0].is_ascii_uppercase())
 }
 
+/// The type of a part in smaller letters right below its tag, both even at one side or in the middle: `OTP16` below `Q01`.
+fn type_below(t: &Text, texts: &[&Text]) -> bool {
+    let r = t.bounds();
+    texts.iter().any(|o| {
+        let s = o.text.trim();
+        let letters = s.trim_end_matches(|c: char| c.is_ascii_digit());
+        let tag = (1..=3).contains(&letters.len()) && letters.bytes().all(|b| b.is_ascii_uppercase()) && (1..=4).contains(&(s.len() - letters.len()));
+        let q = o.bounds();
+        let even = (q[0] - r[0]).abs().min((q[2] - r[2]).abs()).min((middle(q)[0] - middle(r)[0]).abs()) <= TYPE_EVEN;
+        tag && t.size <= TYPE_SIZE * o.size && even && (-TYPE_EVEN..=TYPE_GAP * o.size).contains(&(r[1] - q[3]))
+    })
+}
+
 /// The name of a connection: `13`, `A1`, `1.2`, `PE`.
 fn connection_name(s: &str) -> bool {
     if matches!(s, "PE" | "N" | "U" | "V" | "W") {
@@ -481,7 +498,7 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
         out.push(Block { text, frame, terminal: false });
     }
     if style == Style::Bare {
-        let bare = texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK && bare_tag(t.text.trim()));
+        let bare = texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK && bare_tag(t.text.trim()) && !type_below(t, &texts));
         out.extend(bare.map(|t| Block { text: format!("-{}", t.text.trim()), frame: t.bounds(), terminal: false }));
         return out;
     }
