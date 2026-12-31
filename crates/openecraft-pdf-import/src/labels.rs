@@ -18,6 +18,10 @@ const ROW_DISTANCE: f64 = 15.0;
 const PIECE_GAP: f64 = 1.5;
 /// The name on the axis of a conductor: how far from the point of the arrow.
 const AXIS_DISTANCE: f64 = 5.0;
+/// A reference right beyond the open end of a conductor that has no arrow: how far from the end it begins, and how far its
+/// middle is off the line of the conductor.
+const BEYOND_END: std::ops::RangeInclusive<f64> = -0.2..=2.5;
+const OFF_LINE: f64 = 0.35;
 /// Overlap allowed between a name and the reference beside it, in millimetres.
 const ROW_OVERLAP: f64 = 0.2;
 /// References above, below and under each other: their gap and overlap in sizes of the text.
@@ -277,6 +281,32 @@ pub fn at_arrow(p: Point, lines: &[Line], texts: &[Text], tip: Point, dir: Point
     };
     let beside = !other.target.trim_matches([' ', '/']).is_empty() && other.name.as_deref().map(str::trim).is_some_and(|n| Some(n) != own.name.as_deref() && !other.ids.iter().any(|k| texts[*k].text.contains(n) && over(k)));
     Some(if beside { own } else { other })
+}
+
+/// The reference that stands for an arrow: some programs only write `/1.8` in the line of a conductor right beyond its open
+/// end `p`, and its name beside it. `dir` leads from the end into the conductor.
+pub fn beyond_end(p: Point, lines: &[Line], texts: &[Text], dir: Point) -> Option<Label> {
+    let k = usize::from(dir[0].abs() < dir[1].abs());
+    let t = single(lines.iter().filter(|t| {
+        let s = t.text.trim();
+        if !s.starts_with('/') || !is_reference(s) {
+            return false;
+        }
+        let Some(r) = t.ids.iter().map(|i| texts[*i].bounds()).reduce(crate::page::union) else { return false };
+        let gap = if dir[k] < 0.0 { r[k] - p[k] } else { p[k] - r[k + 2] };
+        // It is written along the conductor.
+        let along = r[k + 2] - r[k] > r[3 - k] - r[1 - k];
+        along && BEYOND_END.contains(&gap) && on_line(t, k, p[1 - k])
+    }))?;
+    at_arrow(p, lines, texts, p, dir).filter(|l| l.target.trim() == t.text.trim())
+}
+
+/// The middle of the letters of an upright text is at this place across the axis `k` along which it is written.
+fn on_line(t: &Line, k: usize, at: f64) -> bool {
+    let (sin, cos) = t.angle.to_radians().sin_cos();
+    // Half their size from the baseline towards their tops.
+    let middle = [t.at[0] + sin * t.size / 2.0, t.at[1] - cos * t.size / 2.0];
+    (middle[1 - k] - at).abs() <= OFF_LINE
 }
 
 /// The texts of a page as lines: pieces on one baseline that follow closely are one text.

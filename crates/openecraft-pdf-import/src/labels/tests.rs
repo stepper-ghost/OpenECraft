@@ -72,3 +72,24 @@ fn a_field_named_by_its_row_and_column_is_a_reference() {
     assert_eq!([read("11-A1"), read("/38.C12")], ["11.1/A", "38.12/C"]);
     assert_eq!([read("1-X123"), read("-A1"), read("11-1A"), read("38.C1")], ["1-X123", "-A1", "11-1A", "38.C1"]);
 }
+
+#[test]
+fn a_reference_in_the_line_of_an_open_end_stands_for_an_arrow() {
+    let texts = |all: &[(&str, f64, f64, f64)]| -> Vec<Text> { all.iter().map(|(s, x, y, angle)| Text { text: s.to_string(), at: [*x, *y], width: 0.6 * 2.5 * s.len() as f64, size: 2.5, angle: *angle, sure: true, ..Text::default() }).collect() };
+    let read = |all: &[(&str, f64, f64, f64)], p: Point, dir: Point| {
+        let texts = texts(all);
+        beyond_end(p, &lines(&texts), &texts, dir).map(|l| (l.target, l.name.unwrap_or_default()))
+    };
+    let (right, left) = ([1.0, 0.0], [-1.0, 0.0]);
+    let says = |t: &str, n: &str| Some((t.to_string(), n.to_string()));
+    // The conductor begins at (20, 50) and leads to the right, its name is above it; the reference is 6 mm long.
+    assert_eq!(read(&[("/1.8", 12.6, 51.25, 0.0), ("L41", 21.0, 49.2, 0.0)], [20.0, 50.0], right), says("/1.8", "L41"));
+    // It ends at (80, 50) and comes from the left.
+    assert_eq!(read(&[("/2.1", 81.4, 51.25, 0.0)], [80.0, 50.0], left).map(|l| l.0), Some("/2.1".to_string()));
+    // Off the line, too far away, on the conductor itself, no reference, and one that is written across.
+    for other in [("/1.8", 12.6, 49.2, 0.0), ("/1.8", 9.0, 51.25, 0.0), ("/1.8", 21.0, 51.25, 0.0), ("L18", 12.6, 51.25, 0.0), ("1.8", 12.6, 51.25, 0.0), ("/1.8", 19.0, 53.0, -90.0)] {
+        assert_eq!(read(&[other], [20.0, 50.0], right), None, "{other:?}");
+    }
+    // Two of them: not clear which is meant.
+    assert_eq!(read(&[("/1.8", 12.6, 51.25, 0.0), ("/1.9", 12.6, 51.3, 0.0)], [20.0, 50.0], right), None);
+}

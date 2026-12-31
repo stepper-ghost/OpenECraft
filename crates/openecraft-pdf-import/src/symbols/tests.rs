@@ -369,6 +369,23 @@ fn plugged(gap: f64, order: usize) -> Page {
 }
 
 #[test]
+fn a_conductor_goes_on_at_a_reference_without_an_arrow() {
+    let sheet = |at: Point| {
+        let mut paths = vec![line(0, [20.0, 50.0], [60.0, 50.0]), line(20, [60.0, 50.0], [60.0, 80.0])];
+        paths.extend((0..4).map(|k| line(400 + 20 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(520, [100.0, 5.0], [130.0, 5.0]));
+        let text = |s: &str, at: Point| crate::page::Text { text: s.into(), at, width: 6.0, size: 2.5, sure: true, ..Default::default() };
+        recognise(&Page { width: 200.0, height: 100.0, paths, texts: vec![text("/1.8", at), text("L41", [21.0, 49.2])], ..Page::default() })
+    };
+    let d = sheet([12.6, 51.25]);
+    let [i] = &d.interruptions[..] else { panic!("{:?}", d.interruptions) };
+    assert_eq!((i.at, i.target.as_str(), i.name.as_deref()), ([20.0, 50.0], "/1.8", Some("L41")));
+    assert!(d.wiring.nets[i.net].real);
+    // Above the line of the conductor it is a remark.
+    assert!(sheet([12.6, 47.0]).interruptions.is_empty());
+}
+
+#[test]
 fn a_plug_and_its_socket_are_one_symbol() {
     let pins = |page: Page| {
         let mut n: Vec<usize> = recognise(&page).groups.iter().filter(|g| holds([48.0, 28.0, 55.0, 32.0], [g.frame[0], g.frame[1]], 0.0)).map(|g| g.pins.len()).collect();

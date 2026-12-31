@@ -50,6 +50,8 @@ const TRIANGLE: f64 = 4.0;
 const LEAD: f64 = 3.0;
 const LEAD_ORDER: usize = 2;
 const ARROW_LINE: f64 = 5.0;
+/// The shortest last piece of a conductor that ends at a reference without an arrow.
+const NO_ARROW_LONG: f64 = 2.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
 /// The least part of the radius a conductor ending at a circle leads away from its middle.
@@ -2131,6 +2133,17 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
             held.insert(k);
             goes_on.insert(net);
             d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves, path, texts: label.ids });
+            continue;
+        }
+        // Without an arrow, where nothing else is at the end. Which way it leads nothing tells, only names and references that
+        // agree join it with another one.
+        let l = &w.wires[e.wire];
+        let open = || dist(l.a, l.b) >= NO_ARROW_LONG && symbol_at(e).is_none() && !near(p).any(|m| m.net != Some(net) && from_line(p, m.a, m.b) <= TOUCH);
+        let label = if head.is_none() && open() { labels::beyond_end(p, &lines, &page.texts, dir) } else { None };
+        if let (Some(label), [path, ..]) = (label, &l.paths[..]) {
+            held.insert(k);
+            goes_on.insert(net);
+            d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves: true, path: *path, texts: label.ids });
             continue;
         }
         let q = [p[0] - dir[0] * SEARCH, p[1] - dir[1] * SEARCH];
