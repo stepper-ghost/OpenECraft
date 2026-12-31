@@ -878,6 +878,12 @@ impl Sheet {
         Sheet { unsigned: style == Style::BySheet, function: of_sheet(page, '='), place: of_sheet(page, '+'), boxes, grounds, blocks }
     }
 
+    /// The same without the tags of terminals.
+    fn devices(&self) -> Sheet {
+        let blocks = self.blocks.iter().filter(|b| !b.terminal).cloned().collect();
+        Sheet { blocks, boxes: Vec::new(), grounds: Vec::new(), function: self.function.clone(), place: self.place.clone(), unsigned: self.unsigned }
+    }
+
     /// A tag with the place and the function of the sheet.
     fn whole(&self, tag: &str) -> String {
         let tag = if tag.contains('+') { tag.to_string() } else { with_place(tag, &self.place) };
@@ -1312,6 +1318,10 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         out.remove(&g);
     }
     let strips = strips(page, style);
+    if style == Style::BySheet {
+        // The numbers of terminals are read apart.
+        own_tags(&sheet.devices(), d, &groups, &[], &mut out);
+    }
     let numbered = if style == Style::Signed { own_tags(&sheet, d, &groups, &strips, &mut out) } else { own_numbers(&sheet, d, &groups, style, &strips, &mut out) };
     let all_poles = poles(d, &groups, &out);
     out.extend(all_poles);
