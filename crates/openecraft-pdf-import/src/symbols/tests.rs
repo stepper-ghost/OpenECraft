@@ -1288,3 +1288,44 @@ fn filled_dashes_across_the_blades_of_contacts_hold_them_together() {
     // Slanted lines beside it are moved by nothing.
     assert!(!together([([24.5, 34.5], [22.5, 29.5]), ([33.5, 34.5], [31.5, 29.5])]));
 }
+
+/// A pole that is only a blade from (30, 30) to (28.5, 25.2) with a dash of its linkage over it, drawn as one symbol, and the
+/// line from `from` to (27.4, 27.25) that goes on with it at the left; one conductor ends at the root and one at the gap, if
+/// `above`. For each connection whether its conductor is upright.
+fn at_a_linked_blade(from: f64, above: bool) -> Vec<bool> {
+    let mut paths = vec![line(300, [30.0, 30.0], [28.5, 25.2]), line(301, [28.5, 27.25], [29.6, 27.25])];
+    paths.extend([line(302, [from, 27.25], [27.4, 27.25]), line(303, [30.7, 27.25], [31.8, 27.25])]);
+    paths.push(line(30, [30.0, 30.0], [30.0, 60.0]));
+    if above {
+        paths.push(line(60, [30.0, 5.0], [30.0, 25.2]));
+    }
+    paths.extend((0..4).map(|k| line(400 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(520, [100.0, 5.0], [130.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let upright = |p: &Pin| p.dir.is_some_and(|d| d.vector()[0] == 0.0);
+    d.groups.iter().filter(|g| g.paths.contains(&0)).flat_map(|g| &g.pins).map(upright).collect()
+}
+
+#[test]
+fn a_pole_with_a_dash_of_its_linkage_has_the_conductors_at_its_ends_alone() {
+    assert_eq!(at_a_linked_blade(26.3, true), [true, true]);
+}
+
+#[test]
+fn a_blade_with_one_conductor_or_a_line_that_is_no_dash_at_its_side_is_no_such_pole() {
+    assert!(!at_a_linked_blade(26.3, false).contains(&true));
+    // A line of 22 mm may be a conductor.
+    assert!(!at_a_linked_blade(5.4, true).contains(&true));
+}
+
+#[test]
+fn a_linkage_meets_the_blade_from_the_side_between_its_ends() {
+    let wire = |a: Point, b: Point, dashed: bool| wires::Wire { a, b, width: 0, color: Default::default(), dashed, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+    let wires = vec![wire([26.3, 27.0], [27.4, 27.0], false), wire([5.0, 27.0], [27.4, 27.0], true), wire([5.0, 27.0], [27.4, 27.0], false), wire([26.3, 27.0], [27.4, 27.0], false), wire([26.3, 27.0], [26.3, 60.0], false)];
+    let w = Wiring { wires, net_of: vec![0, 1, 2, 3, 3], ..Wiring::default() };
+    let meets = |wire: usize, y: f64, dir: Dir| is_linkage(&w, &Pin { at: [27.4, y], wire: Some(wire), dir: Some(dir) }, [30.0, 30.0], [28.5, 25.2], 1);
+    assert!(meets(0, 27.0, Dir::Left) && meets(1, 27.0, Dir::Left));
+    // Too long for a dash, the end of a conductor that turned off, along the contact, and at its root.
+    assert!(!meets(2, 27.0, Dir::Left) && !meets(3, 27.0, Dir::Left));
+    assert!(!meets(0, 27.0, Dir::Up) && !meets(0, 30.0, Dir::Left));
+}

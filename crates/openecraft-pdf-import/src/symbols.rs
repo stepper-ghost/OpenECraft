@@ -2214,9 +2214,22 @@ struct Blade {
     foot: Option<End>,
 }
 
+/// What meets a blade from the side between its ends is no connection when it is dashed or as short as a dash: a piece of
+/// the line that moves the blade, which runs along the other axis than `k`.
+fn is_linkage(w: &Wiring, p: &Pin, root: Point, tip: Point, k: usize) -> bool {
+    let (Some(wire), Some(dir)) = (p.wire, p.dir) else { return false };
+    let (l, way) = (&w.wires[wire], (root[k] - tip[k]).signum());
+    let between = (p.at[k] - tip[k]) * way > REACH && (root[k] - p.at[k]) * way > REACH;
+    // A conductor may end in a short piece as well: then more than this line belongs to its net.
+    let straight = |o: &wires::Wire| [o.a, o.b].iter().all(|q| (q[k] - p.at[k]).abs() <= TOUCH);
+    let alone = w.wires.iter().zip(&w.net_of).all(|(o, n)| *n != w.net_of[wire] || straight(o));
+    between && alone && dir.vector()[k] == 0.0 && (l.dashed || dist(l.a, l.b) <= SIDE_DASH)
+}
+
 /// The slanted lines of symbols with a free tip whose other end goes on to a connection of the symbol in line. A contact
-/// may be drawn as its blade alone: then the only conductor that ends at the root goes on from it in line, away from the tip.
-fn blades(page: &Page, groups: &[Group], ends: &[End]) -> Vec<Blade> {
+/// may be drawn as its blade alone, or with a dash of its linkage: then the only conductor that ends at the root goes on
+/// from it in line, away from the tip.
+fn blades(w: &Wiring, page: &Page, groups: &[Group], ends: &[End]) -> Vec<Blade> {
     let mut out = Vec::new();
     for (group, g) in groups.iter().enumerate().filter(|(_, g)| size(g.frame) <= SYMBOL_SIZE) {
         let lines: Vec<Stretch> = g.paths.iter().map(|i| &page.paths[*i]).filter(|p| p.fill.is_none()).flat_map(|p| p.segments.iter().filter_map(is_line)).collect();
@@ -2233,7 +2246,7 @@ fn blades(page: &Page, groups: &[Group], ends: &[End]) -> Vec<Blade> {
                     let taken = groups.iter().flat_map(|g| &g.pins).any(|p| dist(p.at, e.at) <= REACH);
                     (e.dir.vector()[k] * way > 0.0 && (root[k] - edge).abs() <= TOUCH && free(root) && !taken).then_some(*e)
                 };
-                let foot = if g.pins.is_empty() { foot() } else { None };
+                let foot = if g.pins.iter().all(|p| is_linkage(w, p, root, tip, k)) { foot() } else { None };
                 if (held || foot.is_some()) && free(tip) {
                     out.push(Blade { group, tip, root, axis: k, way, foot });
                 }
@@ -2313,7 +2326,7 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) -> Has
         alone.extend(groups[g].pins.iter().filter_map(|p| p.wire).chain([e.wire]));
         groups[g].pins.push(Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) });
     }
-    let blades = blades(page, groups, ends);
+    let blades = blades(w, page, groups, ends);
     if blades.is_empty() {
         return alone;
     }
@@ -2369,6 +2382,9 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) -> Has
     }
     for (k, at) in sides {
         let ([open], Some(foot)) = (&at[..], blades[k].foot) else { continue };
+        // The dashes of the linkage before and after the blade move it, they are connected with nothing.
+        let b = &blades[k];
+        groups[b.group].pins.retain(|p| !is_linkage(w, p, b.root, b.tip, b.axis));
         for e in [&foot, open] {
             groups[blades[k].group].pins.push(Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) });
             alone.insert(e.wire);
