@@ -1052,9 +1052,16 @@ fn rings(pieces: &[Piece]) -> Vec<[usize; 4]> {
     for k in (0..pieces.len()).filter(|k| !pieces[*k].level) {
         steep.entry(place(pieces[k].at)).or_default().push(k);
     }
+    // The level ones by where they begin and end, as two sides of a box do so at the same places.
+    let mut spans: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for &k in &level {
+        spans.entry((place(pieces[k].from), place(pieces[k].to))).or_default().push(k);
+    }
     let mut out = Vec::new();
-    for (n, &i) in level.iter().enumerate() {
-        for &j in &level[n + 1..] {
+    for &i in &level {
+        let mut like: Vec<usize> = around((place(pieces[i].from), place(pieces[i].to))).filter_map(|s| spans.get(&s)).flatten().copied().filter(|j| *j > i).collect();
+        like.sort_unstable();
+        for j in like {
             let (p, q) = (&pieces[i], &pieces[j]);
             if !near(p.from, q.from) || !near(p.to, q.to) || (p.at - q.at).abs() < 1.0 {
                 continue;

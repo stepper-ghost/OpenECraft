@@ -257,6 +257,21 @@ fn conductors_joined_by_dots_are_no_table() {
 }
 
 #[test]
+fn the_sides_of_a_box_are_found_a_trace_apart() {
+    let piece = |a: Point, b: Point, level: bool| Piece::new(a, b, level, &path(Vec::new(), [0; 3]), 0);
+    // The lower side begins and ends up to 0.15 mm beside the upper one, wherever on the sheet that is.
+    for k in 0..40 {
+        let x = 10.0 + 0.017 * f64::from(k);
+        for off in [-0.14, 0.0, 0.14] {
+            let all = [piece([x, 10.0], [x + 5.0, 10.0], true), piece([x, 10.0], [x, 14.0], false), piece([x + 5.0, 10.0], [x + 5.0, 14.0], false), piece([x + off, 14.0], [x + 5.0 + off, 14.0], true)];
+            assert_eq!(rings(&all), [[0, 3, 1, 2]], "{x} {off}");
+        }
+    }
+    // Sides of different length, and two lines closer than any box is high.
+    assert!(rings(&[piece([10.0, 10.0], [15.0, 10.0], true), piece([10.0, 14.0], [15.4, 14.0], true), piece([10.0, 10.0], [10.0, 14.0], false), piece([15.0, 10.0], [15.0, 14.0], false)]).is_empty());
+}
+
+#[test]
 fn the_first_of_a_group_stands_for_it() {
     let n = 60;
     let mut union = Union::new(n);
