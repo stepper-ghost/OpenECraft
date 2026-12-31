@@ -42,6 +42,8 @@ const GAP_EQUAL: f64 = 0.3;
 const GAP_LEAST: f64 = 0.15;
 /// Longest solid part a dashed line begins with.
 const SOLID: f64 = 6.0;
+/// The longest side of a device whose sides are drawn in pieces.
+const BOXED: f64 = 40.0;
 /// Shortest leg of a symbol a conductor is seen to go on as behind a crossing.
 const LEG: f64 = 1.0;
 /// Where on it a conductor behind a crossing ends, as a part of it: clearly nearer to the crossing than to the symbol.
@@ -1911,7 +1913,11 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     });
     // Conductors with a dot may go round as the sides of a box do.
     let round = |p: &Piece| p.paths.iter().any(|i| dotted.contains(i)) && dots.iter().any(|d| p.holds(d.0));
-    let boxed: HashSet<usize> = rings(&st).into_iter().filter(|r| !r.iter().any(|k| round(&st[*k]))).flatten().collect();
+    let mut boxed: HashSet<usize> = rings(&st).into_iter().filter(|r| !r.iter().any(|k| round(&st[*k]))).flatten().collect();
+    // The sides of a device may be drawn in pieces from one conductor that ends at it to the next.
+    let (sides, whole): (Vec<Vec<usize>>, Vec<Piece>) = whole_lines(&st).into_iter().map(|(l, on)| (on, l)).unzip();
+    let side = |k: &usize| whole[*k].length() <= BOXED && !dots.iter().any(|d| whole[*k].holds(d.0));
+    boxed.extend(rings(&whole).into_iter().filter(|r| r.iter().all(side)).flatten().flat_map(|k| sides[k].iter().copied()));
     let mut k = 0;
     st.retain(|p| {
         k += 1;

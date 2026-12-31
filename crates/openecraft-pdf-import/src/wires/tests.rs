@@ -704,6 +704,32 @@ fn the_heater_of_a_relay_is_no_conductor() {
 }
 
 #[test]
+fn a_box_with_sides_in_pieces_does_not_join_the_conductors_at_it() {
+    // Conductors from above and below end in the middle of its sides, where these are drawn in two pieces. The upper one
+    // is drawn in one stroke with half a side.
+    let line = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let body = |right: f64| vec![
+        line(&[[right, 50.0], [30.0, 50.0], [30.0, 5.0]]),
+        line(&[[30.0, 64.0], [30.0, 90.0]]),
+        line(&[[30.0, 50.0], [24.0, 50.0], [24.0, 64.0], [30.0, 64.0]]),
+        line(&[[30.0, 64.0], [right, 64.0]]),
+        line(&[[right, 64.0], [right, 50.0]]),
+    ];
+    let joined = |all: &[Path]| {
+        let w = wiring(all);
+        let net = |a: Point, b: Point| w.wires.iter().position(|l| l.a == a && l.b == b).map(|k| w.net_of[k]);
+        let (upper, lower) = (net([30.0, 5.0], [30.0, 50.0]), net([30.0, 64.0], [30.0, 90.0]));
+        assert!(upper.is_some() && lower.is_some());
+        upper == lower
+    };
+    assert!(!joined(&body(36.0)));
+    // With a dot on it, or as large as no device is, they are conductors.
+    let dot = Path { segments: vec![Segment::Circle { c: [30.0, 50.0], r: 0.5 }], fill: Some([0; 3]), ..Path::default() };
+    assert!(joined(&[body(36.0), vec![dot]].concat()));
+    assert!(joined(&body(80.0)));
+}
+
+#[test]
 fn a_conductor_that_goes_round_something_stays_one() {
     let way = [[30.0, 30.0], [31.5, 30.0], [31.5, 33.0], [30.0, 33.0]];
     // Another one that it goes round, a branch and a dot at a corner of it.
