@@ -2777,3 +2777,34 @@ fn a_save_while_the_files_of_others_are_read_follows_the_read() {
     drop(app);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_macro_library_takes_only_the_chosen_macros_of_an_import() {
+    use openecraft_core::macros::Macro;
+    let (mut app, ctx) = app();
+    let named = |name: &str, description: &str| Macro { name: name.into(), description: description.into(), ..Default::default() };
+    app.macro_lib.upsert(named("Starter", "mine"));
+    let project = |macros: &[&str]| {
+        let mut prj = openecraft_core::sample::demo_project();
+        prj.component_classes = macros.iter().map(|n| named(n, "imported").into()).collect();
+        prj
+    };
+    let import = |app: &mut App, macros: &[&str]| {
+        let prj = project(macros);
+        let run = move |_: &[u8], _: &Args<'_>| Ok(openecraft_api::Imported { project: prj.clone(), left_out: Vec::new() });
+        let mut importer = app.plugins.importer_for("plan.pdf").cloned().unwrap();
+        importer.run = std::sync::Arc::new(run);
+        app.run_importer(&ctx, &importer, "plan.pdf", b"", Map::new());
+    };
+    import(&mut app, &["Starter"]);
+    assert!(app.macro_offer.is_none(), "nothing new to ask about");
+    import(&mut app, &["Starter", "Pump", "Valve"]);
+    let mut offer = app.macro_offer.take().unwrap();
+    assert_eq!(offer.macros.iter().map(|m| m.0.name.as_str()).collect::<Vec<_>>(), ["Pump", "Valve"]);
+    assert_eq!(app.macro_lib.macros.len(), 1, "nothing is taken before the answer");
+    offer.macros[1].1 = false;
+    assert_eq!(app.take_macros(offer), 1);
+    assert!(app.macro_lib.get("Pump").is_some() && app.macro_lib.get("Valve").is_none());
+    assert_eq!(app.macro_lib.get("Starter").unwrap().description, "mine");
+    assert_eq!(app.session.prj.component_classes.len(), 3, "the project keeps them all");
+}

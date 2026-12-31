@@ -172,6 +172,7 @@ Add to device	장치에 추가
 Add to the pre-planning	사전 계획에 추가
 Add user	사용자 추가
 Add view	뷰 추가
+Add {} to the macro library	매크로 라이브러리에 {}개 추가
 Added to both ends of the length for the cut length (insertion depth)	절단 길이를 위해 길이의 양쪽 끝에 더해짐(삽입 깊이)
 Added to each cable end in the enclosure	외함 안의 각 케이블 끝에 더해짐
 Added {} to Vault	{}을(를) Vault에 추가했습니다
@@ -1591,6 +1592,7 @@ Macro {} saved	매크로 {} 저장됨
 Macros ({})	매크로 ({})
 Macros inserted from now on are recorded as macro boxes.	지금부터 삽입되는 매크로는 매크로 박스로 기록됩니다.
 Macros not read ({})	읽지 못한 매크로 ({})
+Macros of the imported project	가져온 프로젝트의 매크로
 Macros placed on the pages (not printed)	페이지에 배치된 매크로(인쇄되지 않음)
 Macro…	매크로…
 Main earthing busbar	주 접지 부스바
@@ -3957,6 +3959,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: {}개 변경 내용 저장됨
 {}: {} holes, {} cutouts	{}: 구멍 {}개, 컷아웃 {}개
 {}: {} is on	{}: {} 켜짐
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: 매크로 {}개를 찾았습니다. 프로젝트에 있습니다. 그중 어떤 매크로를 매크로 라이브러리에도 추가하시겠습니까?
 {}: {} slots, ports {}	{}: 슬롯 {}개, 포트 {}
 {}: {} terminals renumbered	{}: 단자 {}개 번호 다시 지정됨
 {}: {} wires, {} m wire in total	{}: 전선 {}개, 전선 총 {} m

@@ -121,6 +121,7 @@ Imports pre-planning segments and planned devices from CSV or Excel (columns Seg
 Imports the comments a reviewer made in a PDF export of the project (notes, text boxes, highlights, shapes, replies) into the review layer; comments imported before are skipped	将审阅者在项目 PDF 导出中添加的批注（注释、文本框、突出显示、形状、回复）导入审阅层；跳过之前已导入的批注
 Inserts a macro of a macro library file: on a page as a macro box, or as a new page after it if it holds a whole page	插入宏库文件中的宏：作为宏边框插入到页上；如果包含整页，则作为其后的新页插入
 Inserts an edited subproject: its pages replace the pages taken out	插入已编辑的子项目：其页替换已移出的页
+Items need the page they are on	元素需要指定其所在的页
 Keep the file checked out after the check-in	签入后保持文件签出
 Keep the pictures in the drawing with a box in place of each instead of writing them as files beside it (default false)	将图片保留在图纸中，并在每个图片的位置放一个框，而不是写为旁边的文件（默认 false）
 Kind of server: OpenECraft (parts server) or Eplan (EPLAN Data Portal: searching and reading only, the token is the personal access token of the EPLAN account)	服务器类型：OpenECraft（部件服务器）或 Eplan（EPLAN Data Portal：仅搜索和读取，令牌为 EPLAN 帐户的个人访问令牌）
@@ -194,6 +195,7 @@ Output file (JSON)	输出文件 (JSON)
 Outputs report pages as fixed pages into another project file; pages output from this project before are replaced	将报表页作为固定页输出到另一个项目文件中；之前从此项目输出的页将被替换
 PDF file with comments	带批注的 PDF 文件
 Page after which the copies are inserted (default: at the end)	副本插入在其后的页（默认：末尾）
+Page name as shown by list_pages (default: the macro of this name the project keeps)	list_pages 显示的页名（默认：项目中保留的同名宏）
 Page of the export	导出的页
 Page whose frame, placeholders and grid the guides show (default: the first)	参考线显示其图框、占位符和网格的页面（默认：第一页）
 Page {} has no embedded document	页 {} 没有嵌入的文档
@@ -247,7 +249,7 @@ Role name	角色名称
 Role of requests without sign-in; none: sign-in needed for reading	未登录请求的角色；none：读取需要登录
 Role: reader, manufacturer, editor, admin or a defined role	角色：reader, manufacturer, editor, admin 或已定义的角色
 Saves a workspace in a workspace file (created if missing): a new one, or one of the file overwritten, in the arrangement of a built-in workspace as its template	将工作区保存到工作区文件（不存在时创建）：新建或覆盖文件中的工作区，以内置工作区的布局为模板
-Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file	将页上的元素或整页连同其使用的项目数据作为宏或宏的变体保存到宏库文件中
+Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file; without a page a macro the project keeps, such as one found in an imported plan	将页上的元素或整页连同其使用的项目数据作为宏或宏的变体保存到宏库文件中；不指定页时，保存项目中保留的宏，例如在导入的原理图中找到的宏
 Saves the project as a template in the templates folder, with its parameters, formulas and page conditions; a template of the user with the name of a bundled one takes its place	将项目作为模板保存到模板文件夹中，包括其参数、公式和页条件；与内置模板同名的用户模板将取代该内置模板
 Saves the project to its file or to a new path	将项目保存到其文件或新路径
 Scale drawings down that do not fit on the page (default: true)	缩小不适合页面的图纸（默认：true）

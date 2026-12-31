@@ -76,10 +76,10 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "save_macro",
-        help: tr_const!("Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file"),
+        help: tr_const!("Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file; without a page a macro the project keeps, such as one found in an imported plan"),
         params: &[
             param("macros", Kind::Str, tr_const!("Macro library file (JSON; created if missing)")),
-            param("page", Kind::Str, tr_const!("Page name as shown by list_pages")),
+            optional("page", Kind::Str, tr_const!("Page name as shown by list_pages (default: the macro of this name the project keeps)")),
             optional("ids", Kind::Ids, tr_const!("Item ids (default: the whole page)")),
             param("name", Kind::Str, tr_const!("Macro name")),
             optional("variant", Kind::Str, tr_const!("Variant (default A): another variant of a macro of this name")),
@@ -262,10 +262,15 @@ fn save_macro(s: &mut Session, a: &Args) -> Result<Value, String> {
         return Err(tr("The macro needs a name").into());
     }
     let prj = s.project()?;
-    let i = common::page_index(prj, a.req("page"))?;
     let ids: BTreeSet<u64> = a.ids("ids").into_iter().collect();
-    let mut m = macros::capture(prj, i, (!ids.is_empty()).then_some(&ids), name)?;
-    m.category = a.str("category").unwrap_or_default().trim().to_string();
+    let mut m = match a.str("page") {
+        Some(page) => macros::capture(prj, common::page_index(prj, page)?, (!ids.is_empty()).then_some(&ids), name)?,
+        None if ids.is_empty() => prj.component_classes.iter().find(|m| m.name == name).map(|m| (**m).clone()).ok_or_else(|| tr_fmt!("No macro named {}", name))?,
+        None => return Err(tr("Items need the page they are on").into()),
+    };
+    if a.str("page").is_some() || a.str("category").is_some() {
+        m.category = a.str("category").unwrap_or_default().trim().to_string();
+    }
     if let Some(d) = a.str("description") {
         m.description = d.to_string();
     }

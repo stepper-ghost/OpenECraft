@@ -279,6 +279,7 @@ Add to the device's parts	Lisää laitteen osiin
 Add to the pre-planning	Lisää esisuunnitteluun
 Add user	Lisää käyttäjä
 Add view	Lisää näkymä
+Add {} to the macro library	Lisää {} makrokirjastoon
 Added to both ends of the length for the cut length (insertion depth)	Lisätään pituuden molempiin päihin katkaisupituutta varten (työntösyvyys)
 Added to each cable end in the enclosure	Lisätään jokaiseen kaapelin päähän kotelossa
 Added to the device with the part	Lisätään laitteeseen artikkelin mukana
@@ -2417,6 +2418,7 @@ Macros (JSON, EMA, EDZ)	Makrot (JSON, EMA, EDZ)
 Macros ({})	Makrot ({})
 Macros inserted from now on are recorded as macro boxes.	Tästä lähtien lisätyt makrot tallennetaan makrolaatikoina.
 Macros not read ({})	Lukematta jääneet makrot ({})
+Macros of the imported project	Tuodun projektin makrot
 Macros placed on the pages (not printed)	Sivuille sijoitetut makrot (ei tulosteta)
 Macro…	Makro…
 Made the pull request #{}	Luotiin pull request #{}
@@ -6042,6 +6044,7 @@ x {} mm, z {} mm	x {} mm, z {} mm
 {}: {} holes, {} cutouts	{}: {} reikää, {} aukkoa
 {}: {} is on	{}: {} on päällä
 {}: {} jumpers renumbered	{}: {} siltaa numeroitu uudelleen
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: löytyi {} makroa. Ne ovat projektissa. Mitkä niistä lisätään myös makrokirjastoon?
 {}: {} objects changed	{}: {} kohdetta muutettu
 {}: {} slots, ports {}	{}: {} korttipaikkaa, portit {}
 {}: {} stays, the file has {} (changed on both sides since the last export)	{}: {} säilyy, tiedostossa on {} (muutettu molemmin puolin viimeisimmän viennin jälkeen)

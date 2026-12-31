@@ -128,6 +128,7 @@ Imports pre-planning segments and planned devices from CSV or Excel (columns Seg
 Imports the comments a reviewer made in a PDF export of the project (notes, text boxes, highlights, shapes, replies) into the review layer; comments imported before are skipped	Importa os comentários que um revisor fez em uma exportação PDF do projeto (notas, caixas de texto, realces, formas, respostas) para a camada de análise; comentários importados antes são ignorados
 Inserts a macro of a macro library file: on a page as a macro box, or as a new page after it if it holds a whole page	Insere uma macro de um arquivo de biblioteca de macros: em uma página como caixa de macro, ou como nova página após ela se contiver uma página inteira
 Inserts an edited subproject: its pages replace the pages taken out	Insere um subprojeto editado: suas páginas substituem as páginas retiradas
+Items need the page they are on	Os itens precisam da página em que estão
 Keep the file checked out after the check-in	Manter o arquivo com check-out após o check-in
 Keep the pictures in the drawing with a box in place of each instead of writing them as files beside it (default false)	Manter as imagens no desenho, com uma caixa no lugar de cada uma, em vez de gravá-las como arquivos ao lado (padrão false)
 Kind of server: OpenECraft (parts server) or Eplan (EPLAN Data Portal: searching and reading only, the token is the personal access token of the EPLAN account)	Tipo de servidor: OpenECraft (servidor de peças) ou Eplan (EPLAN Data Portal: somente pesquisa e leitura, o token é o token de acesso pessoal da conta EPLAN)
@@ -202,6 +203,7 @@ Output file (JSON)	Arquivo de saída (JSON)
 Outputs report pages as fixed pages into another project file; pages output from this project before are replaced	Emite páginas de relatório como páginas fixas para outro arquivo de projeto; as páginas emitidas anteriormente a partir deste projeto são substituídas
 PDF file with comments	Arquivo PDF com comentários
 Page after which the copies are inserted (default: at the end)	Página após a qual as cópias são inseridas (padrão: no final)
+Page name as shown by list_pages (default: the macro of this name the project keeps)	Nome da página conforme mostrado por list_pages (padrão: a macro com este nome que o projeto mantém)
 Page of the export	Página da exportação
 Page whose frame, placeholders and grid the guides show (default: the first)	Página cuja moldura, marcadores e grade as guias mostram (padrão: a primeira)
 Page {} has no embedded document	A página {} não tem documento incorporado
@@ -258,7 +260,7 @@ Role name	Nome da função
 Role of requests without sign-in; none: sign-in needed for reading	Função das solicitações sem entrada; none: é preciso entrar para ler
 Role: reader, manufacturer, editor, admin or a defined role	Função: reader, manufacturer, editor, admin ou uma função definida
 Saves a workspace in a workspace file (created if missing): a new one, or one of the file overwritten, in the arrangement of a built-in workspace as its template	Salva um espaço de trabalho em um arquivo de espaços de trabalho (criado se não existir): um novo, ou um do arquivo sobrescrito, na disposição de um espaço de trabalho integrado como modelo
-Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file	Salva itens de uma página ou a página inteira, com os dados do projeto que usam, como macro ou como variante de uma macro em um arquivo de biblioteca de macros
+Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file; without a page a macro the project keeps, such as one found in an imported plan	Salva itens de uma página ou a página inteira, com os dados do projeto que usam, como macro ou como variante de uma macro em um arquivo de biblioteca de macros; sem página, salva uma macro que o projeto mantém, por exemplo uma encontrada em um esquema importado
 Saves the project as a template in the templates folder, with its parameters, formulas and page conditions; a template of the user with the name of a bundled one takes its place	Salva o projeto como modelo na pasta de modelos, com seus parâmetros, fórmulas e condições de página; um modelo do usuário com o nome de um incluído toma o lugar dele
 Saves the project to its file or to a new path	Salva o projeto em seu arquivo ou em um novo caminho
 Scale drawings down that do not fit on the page (default: true)	Reduzir os desenhos que não cabem na página (padrão: true)

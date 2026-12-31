@@ -174,6 +174,7 @@ Add to the device's parts	Adăugare la articolele dispozitivului
 Add to the pre-planning	Adăugare la preplanificare
 Add user	Adăugare utilizator
 Add view	Adaugă vedere
+Add {} to the macro library	Adăugare {} în biblioteca de macro-uri
 Added to both ends of the length for the cut length (insertion depth)	Se adaugă la ambele capete ale lungimii pentru lungimea de tăiere (adâncime de inserție)
 Added to each cable end in the enclosure	Se adaugă la fiecare capăt de cablu din carcasă
 Added to the device with the part	Adăugat la aparat împreună cu articolul
@@ -1639,6 +1640,7 @@ Macro {} saved	Macro-ul {} a fost salvat
 Macros ({})	Macro-uri ({})
 Macros inserted from now on are recorded as macro boxes.	Macro-urile inserate de acum înainte sunt înregistrate ca casete macro.
 Macros not read ({})	Macro-uri necitite ({})
+Macros of the imported project	Macro-urile proiectului importat
 Macros placed on the pages (not printed)	Macro-uri plasate pe pagini (netipărite)
 Macro…	Macro…
 Main earthing busbar	Bara principală de împământare
@@ -4091,6 +4093,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: {} modificări salvate
 {}: {} holes, {} cutouts	{}: {} găuri, {} decupaje
 {}: {} is on	{}: {} este activ
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: s-au găsit {} macro-uri. Sunt în proiect. Pe care dintre ele să le preia și biblioteca de macro-uri?
 {}: {} slots, ports {}	{}: {} sloturi, porturi {}
 {}: {} terminals renumbered	{}: {} borne renumerotate
 {}: {} wires, {} m wire in total	{}: {} conductoare, în total {} m de conductor

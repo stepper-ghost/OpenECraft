@@ -279,6 +279,7 @@ Add to the device's parts	Zu den Artikeln des Betriebsmittels hinzufügen	Ajoute
 Add to the pre-planning	In die Vorplanung übernehmen	Ajouter à la pré-étude	Añadir a la preplanificación
 Add user	Benutzer hinzufügen	Ajouter un utilisateur	Añadir usuario
 Add view	Ansicht hinzufügen	Ajouter une vue	Añadir vista
+Add {} to the macro library	{} in die Makrobibliothek übernehmen	Ajouter {} à la bibliothèque de macros	Añadir {} a la biblioteca de macros
 Added to both ends of the length for the cut length (insertion depth)	Wird für die Schnittlänge an beiden Enden zur Länge addiert (Einstecktiefe)	Ajoutée aux deux extrémités pour la longueur de coupe (profondeur d'insertion)	Se suma a ambos extremos para la longitud de corte (profundidad de inserción)
 Added to each cable end in the enclosure	Wird jedem Kabelende im Schrank hinzugefügt	Ajoutée à chaque extrémité de câble dans l'armoire	Se añade a cada extremo de manguera en el armario
 Added to the device with the part	Wird dem Gerät mit dem Artikel hinzugefügt	Ajouté à l'appareil avec l'article	Se añade al equipo con el artículo
@@ -2417,6 +2418,7 @@ Macros (JSON, EMA, EDZ)	Makros (JSON, EMA, EDZ)	Macros (JSON, EMA, EDZ)	Macros (
 Macros ({})	Makros ({})	Macros ({})	Macros ({})
 Macros inserted from now on are recorded as macro boxes.	Ab jetzt eingefügte Makros werden als Makrokästen erfasst.	Les macros insérées désormais sont enregistrées comme boîtes de macro.	Las macros insertadas a partir de ahora se registran como cajas de macro.
 Macros not read ({})	Nicht gelesene Makros ({})	Macros non lues ({})	Macros no leídas ({})
+Macros of the imported project	Makros des importierten Projekts	Macros du projet importé	Macros del proyecto importado
 Macros placed on the pages (not printed)	Auf den Seiten platzierte Makros (nicht gedruckt)	Macros placées sur les pages (non imprimées)	Macros colocadas en las páginas (no se imprimen)
 Macro…	Makro…	Macro…	Macro…
 Made the pull request #{}	Pull Request #{} erstellt	Pull request n° {} créée	Pull request n.º {} creado
@@ -6042,6 +6044,7 @@ x {} mm, z {} mm	x {} mm, z {} mm	x {} mm, z {} mm	x {} mm, z {} mm
 {}: {} holes, {} cutouts	{}: {} Bohrungen, {} Ausschnitte	{} : {} perçages, {} découpes	{}: {} taladros, {} recortes
 {}: {} is on	{}: {} ist an	{} : {} est actif	{}: {} está activo
 {}: {} jumpers renumbered	{}: {} Brücken neu nummeriert	{} : {} ponts renumérotés	{}: {} puentes renumerados
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: {} Makros gefunden. Sie sind im Projekt. Welche davon soll auch die Makrobibliothek übernehmen?	{} : {} macros trouvées. Elles sont dans le projet. Lesquelles la bibliothèque de macros doit-elle aussi reprendre ?	{}: se encontraron {} macros. Están en el proyecto. ¿Cuáles debe tomar también la biblioteca de macros?
 {}: {} objects changed	{}: {} Objekte geändert	{} : {} objets modifiés	{}: {} objetos cambiados
 {}: {} slots, ports {}	{}: {} Steckplätze, Ports {}	{} : {} emplacements, ports {}	{}: {} slots, puertos {}
 {}: {} stays, the file has {} (changed on both sides since the last export)	{}: {} bleibt, die Datei hat {} (seit dem letzten Export auf beiden Seiten geändert)	{} : {} reste, le fichier contient {} (modifié des deux côtés depuis le dernier export)	{}: {} se mantiene, el archivo tiene {} (cambiado en ambos lados desde la última exportación)

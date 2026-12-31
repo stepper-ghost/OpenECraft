@@ -172,6 +172,7 @@ Add to device	添加到设备
 Add to the pre-planning	添加到预规划
 Add user	添加用户
 Add view	添加视图
+Add {} to the macro library	将 {} 个宏添加到宏库
 Added to both ends of the length for the cut length (insertion depth)	计算下料长度时加到长度两端（插入深度）
 Added to each cable end in the enclosure	加到机柜内每个电缆端
 Added {} to Vault	已将 {} 添加到 Vault
@@ -1590,6 +1591,7 @@ Macro {} saved	已保存宏 {}
 Macros ({})	宏 ({})
 Macros inserted from now on are recorded as macro boxes.	此后插入的宏将被记录为宏边框。
 Macros not read ({})	未读取的宏 ({})
+Macros of the imported project	导入项目的宏
 Macros placed on the pages (not printed)	页上放置的宏（不打印）
 Macro…	宏…
 Main earthing busbar	总接地母线
@@ -3955,6 +3957,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}：已保存 {} 处更改
 {}: {} holes, {} cutouts	{}：{} 个孔，{} 个开孔
 {}: {} is on	{}：{} 已开启
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}：找到 {} 个宏。它们已在项目中。宏库还应添加其中哪些宏？
 {}: {} slots, ports {}	{}：{} 个插槽，端口 {}
 {}: {} terminals renumbered	{}：已为 {} 个端子重新编号
 {}: {} wires, {} m wire in total	{}：{} 条导线，导线总长 {} m

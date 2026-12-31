@@ -213,6 +213,7 @@ impl App {
         self.remove_layout_window(ctx);
         self.export_form_window(ctx);
         self.import_form_window(ctx);
+        self.macro_offer_window(ctx);
         self.save_layout_window(ctx);
         self.manage_layouts_window(ctx);
         self.project_properties_window(ctx);

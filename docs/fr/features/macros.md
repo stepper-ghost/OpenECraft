@@ -62,7 +62,8 @@ sans eux ils donnent les placements à mettre à jour (`placements`, `panel_macr
 **Ligne de commande et MCP** : `save_macro` enregistre des éléments d'une page (`ids`)
 ou la page entière comme macro ou autre variante (`variant`) d'une macro dans un
 fichier de bibliothèque de macros, avec les données de projet qu'elle utilise, comme
-l'éditeur ; `list_macros` et `delete_macro` affichent et suppriment les macros et les
+l'éditeur ; sans page, il enregistre la macro `name` que garde le projet, par exemple une
+macro trouvée dans un plan PDF importé ; `list_macros` et `delete_macro` affichent et suppriment les macros et les
 variantes du fichier. `insert_library_macro` insère la macro `name` du fichier dans sa
 variante (`variant`) avec les valeurs des espaces réservés (`values`) : elle est
 placée en

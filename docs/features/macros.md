@@ -53,7 +53,8 @@ without them they give the placements to update (`placements`, `panel_macros`).
 
 **Command line and MCP**: `save_macro` saves items of a page (`ids`) or the whole page
 as a macro or a further `variant` of one in a macro library file, with the project data
-it uses, as the editor does; `list_macros` and `delete_macro` show and remove macros
+it uses, as the editor does; without a page it saves the macro `name` the project keeps,
+such as one found in an imported PDF plan; `list_macros` and `delete_macro` show and remove macros
 and variants of the file. `insert_library_macro` inserts the macro `name` of the file
 in its `variant` with the placeholder `values`: it is placed at `x` / `y` as a macro
 box, or becomes a new page after `page` if it holds a whole page. Without a file,

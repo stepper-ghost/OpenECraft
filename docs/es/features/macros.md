@@ -62,7 +62,9 @@ ellos dan las colocaciones por actualizar (`placements`, `panel_macros`).
 
 **Línea de comandos y MCP**: `save_macro` guarda elementos de una página (`ids`) o la
 página entera como macro u otra variante (`variant`) de una macro en un archivo de
-biblioteca de macros, con los datos de proyecto que usa, como el editor; `list_macros`
+biblioteca de macros, con los datos de proyecto que usa, como el editor; sin página
+guarda la macro `name` que tiene el proyecto, por ejemplo una hallada en un plano PDF
+importado; `list_macros`
 y `delete_macro` muestran y eliminan macros y variantes del archivo.
 `insert_library_macro` inserta la macro `name` del archivo en su variante (`variant`)
 con los valores de los marcadores de posición (`values`): se coloca en `x` / `y`

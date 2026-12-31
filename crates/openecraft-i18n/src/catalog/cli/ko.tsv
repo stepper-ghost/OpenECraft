@@ -121,6 +121,7 @@ Imports pre-planning segments and planned devices from CSV or Excel (columns Seg
 Imports the comments a reviewer made in a PDF export of the project (notes, text boxes, highlights, shapes, replies) into the review layer; comments imported before are skipped	검토자가 프로젝트의 PDF 내보내기에 작성한 주석(메모, 텍스트 상자, 강조 표시, 도형, 회신)을 검토 레이어로 가져옵니다. 이전에 가져온 주석은 건너뜁니다
 Inserts a macro of a macro library file: on a page as a macro box, or as a new page after it if it holds a whole page	매크로 라이브러리 파일의 매크로를 삽입합니다. 페이지에 매크로 박스로 삽입하거나, 페이지 전체를 포함하면 그 뒤의 새 페이지로 삽입합니다
 Inserts an edited subproject: its pages replace the pages taken out	편집된 하위 프로젝트를 삽입합니다. 해당 페이지가 반출된 페이지를 대체합니다
+Items need the page they are on	항목에는 항목이 있는 페이지가 필요합니다
 Keep the file checked out after the check-in	체크 인 후에도 파일을 체크 아웃 상태로 유지
 Keep the pictures in the drawing with a box in place of each instead of writing them as files beside it (default false)	이미지를 옆에 파일로 저장하지 않고 상자로 표시하여 도면 안에 유지 (기본값 false)
 Kind of server: OpenECraft (parts server) or Eplan (EPLAN Data Portal: searching and reading only, the token is the personal access token of the EPLAN account)	서버 종류: OpenECraft(부품 서버) 또는 Eplan(EPLAN Data Portal: 검색 및 읽기 전용, 토큰은 EPLAN 계정의 개인 액세스 토큰)
@@ -194,6 +195,7 @@ Output file (JSON)	출력 파일(JSON)
 Outputs report pages as fixed pages into another project file; pages output from this project before are replaced	보고서 페이지를 고정 페이지로 다른 프로젝트 파일에 출력합니다. 이전에 이 프로젝트에서 출력된 페이지는 교체됩니다
 PDF file with comments	주석이 있는 PDF 파일
 Page after which the copies are inserted (default: at the end)	복사본을 삽입할 위치 앞의 페이지(기본값: 끝)
+Page name as shown by list_pages (default: the macro of this name the project keeps)	list_pages에 표시되는 페이지 이름(기본값: 프로젝트가 유지하는 이 이름의 매크로)
 Page of the export	내보낼 페이지
 Page whose frame, placeholders and grid the guides show (default: the first)	안내선이 프레임, 자리 표시자, 그리드를 표시할 페이지 (기본값: 첫 페이지)
 Page {} has no embedded document	페이지 {}에 포함된 문서가 없습니다
@@ -247,7 +249,7 @@ Role name	역할 이름
 Role of requests without sign-in; none: sign-in needed for reading	로그인하지 않은 요청의 역할. none: 읽으려면 로그인 필요
 Role: reader, manufacturer, editor, admin or a defined role	역할: reader, manufacturer, editor, admin 또는 정의된 역할
 Saves a workspace in a workspace file (created if missing): a new one, or one of the file overwritten, in the arrangement of a built-in workspace as its template	작업 공간을 작업 공간 파일에 저장합니다(없으면 새로 생성). 새로 만들거나 파일의 작업 공간을 덮어쓰며, 기본 작업 공간의 배치를 템플릿으로 사용합니다
-Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file	페이지의 항목 또는 페이지 전체를 사용하는 프로젝트 데이터와 함께 매크로 또는 매크로의 변형으로 매크로 라이브러리 파일에 저장합니다
+Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file; without a page a macro the project keeps, such as one found in an imported plan	페이지의 항목 또는 페이지 전체를 사용하는 프로젝트 데이터와 함께 매크로 또는 매크로의 변형으로 매크로 라이브러리 파일에 저장합니다. 페이지를 지정하지 않으면 가져온 회로도에서 찾은 매크로처럼 프로젝트가 유지하는 매크로를 저장합니다
 Saves the project as a template in the templates folder, with its parameters, formulas and page conditions; a template of the user with the name of a bundled one takes its place	프로젝트를 매개 변수, 수식 및 페이지 조건과 함께 템플릿 폴더에 템플릿으로 저장합니다. 기본 제공 템플릿과 이름이 같은 사용자 템플릿은 그 템플릿을 대신합니다
 Saves the project to its file or to a new path	프로젝트를 해당 파일 또는 새 경로에 저장합니다
 Scale drawings down that do not fit on the page (default: true)	페이지에 맞지 않는 도면 축소(기본값: true)

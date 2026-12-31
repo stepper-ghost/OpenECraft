@@ -128,6 +128,7 @@ Imports pre-planning segments and planned devices from CSV or Excel (columns Seg
 Imports the comments a reviewer made in a PDF export of the project (notes, text boxes, highlights, shapes, replies) into the review layer; comments imported before are skipped	Importerer de kommentarer, som en korrekturlæser har lavet i en PDF-eksport af projektet (noter, tekstfelter, fremhævninger, figurer, svar), i gennemsynslaget; tidligere importerede kommentarer springes over
 Inserts a macro of a macro library file: on a page as a macro box, or as a new page after it if it holds a whole page	Indsætter en makro fra en makrobiblioteksfil: på en side som makroboks eller som en ny side efter den, hvis den indeholder en hel side
 Inserts an edited subproject: its pages replace the pages taken out	Indsætter et redigeret delprojekt: dets sider erstatter de udtagne sider
+Items need the page they are on	Elementer skal have den side, de er på
 Keep the file checked out after the check-in	Behold filen tjekket ud efter indtjekningen
 Keep the pictures in the drawing with a box in place of each instead of writing them as files beside it (default false)	Behold billederne i tegningen med en boks i stedet for hvert i stedet for at skrive dem som filer ved siden af (standard false)
 Kind of server: OpenECraft (parts server) or Eplan (EPLAN Data Portal: searching and reading only, the token is the personal access token of the EPLAN account)	Servertype: OpenECraft (artikelserver) eller Eplan (EPLAN Data Portal: kun søgning og læsning, tokenet er EPLAN-kontoens personlige adgangstoken)
@@ -202,6 +203,7 @@ Output file (JSON)	Outputfil (JSON)
 Outputs report pages as fixed pages into another project file; pages output from this project before are replaced	Udskriver rapportsider som faste sider til en anden projektfil; sider, der tidligere er udskrevet fra dette projekt, erstattes
 PDF file with comments	PDF-fil med kommentarer
 Page after which the copies are inserted (default: at the end)	Side, som kopierne indsættes efter (standard: til sidst)
+Page name as shown by list_pages (default: the macro of this name the project keeps)	Sidenavn som vist af list_pages (standard: makroen med dette navn, som projektet beholder)
 Page of the export	Eksportens side
 Page whose frame, placeholders and grid the guides show (default: the first)	Side, hvis ramme, pladsholdere og gitter hjælpelinjerne viser (standard: den første)
 Page {} has no embedded document	Side {} har intet integreret dokument
@@ -258,7 +260,7 @@ Role name	Rollenavn
 Role of requests without sign-in; none: sign-in needed for reading	Rolle for anmodninger uden logon; none: logon kræves for at læse
 Role: reader, manufacturer, editor, admin or a defined role	Rolle: reader, manufacturer, editor, admin eller en defineret rolle
 Saves a workspace in a workspace file (created if missing): a new one, or one of the file overwritten, in the arrangement of a built-in workspace as its template	Gemmer et arbejdsområde i en fil med arbejdsområder (oprettes, hvis den mangler): et nyt, eller et i filen overskrevet, i et indbygget arbejdsområdes opstilling som skabelon
-Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file	Gemmer elementer på en side eller hele siden med de projektdata, de bruger, som en makro eller en variant af en makro i en makrobiblioteksfil
+Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file; without a page a macro the project keeps, such as one found in an imported plan	Gemmer elementer på en side eller hele siden med de projektdata, de bruger, som en makro eller en variant af en makro i en makrobiblioteksfil; uden side en makro, som projektet beholder, f.eks. en, der er fundet i et importeret diagram
 Saves the project as a template in the templates folder, with its parameters, formulas and page conditions; a template of the user with the name of a bundled one takes its place	Gemmer projektet som en skabelon i skabelonmappen med dets parametre, formler og sidebetingelser; en af brugerens skabeloner med navnet på en medfølgende skabelon træder i dens sted
 Saves the project to its file or to a new path	Gemmer projektet i dets fil eller under en ny sti
 Scale drawings down that do not fit on the page (default: true)	Formindsk tegninger, der ikke passer på siden (standard: true)

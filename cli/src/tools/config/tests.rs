@@ -124,6 +124,27 @@ fn plot_style_tables_are_read() {
 }
 
 #[test]
+fn a_macro_the_project_keeps_is_saved_without_a_page() {
+    let mut s = session();
+    run(&mut s, "new_project", json!({ "demo": true })).unwrap();
+    let mut other = s.project().unwrap().clone();
+    let kept = Macro { name: "Starter".into(), category: "PDF".into(), description: "found".into(), ..Default::default() };
+    other.component_classes = vec![kept.clone().into()];
+    let dir = temp_dir("kept-macro");
+    let project = dir.join("plan.oec");
+    std::fs::write(&project, serde_json::to_string(&other).unwrap()).unwrap();
+    run(&mut s, "open_project", json!({ "path": project, "discard": true })).unwrap();
+    let file = dir.join("macros.json");
+    let path = file.to_str().unwrap();
+    assert!(run(&mut s, "save_macro", json!({ "macros": path, "name": "Pump" })).unwrap_err().contains("Pump"));
+    assert!(run(&mut s, "save_macro", json!({ "macros": path, "name": "Starter", "ids": [1] })).is_err());
+    assert_eq!(run(&mut s, "save_macro", json!({ "macros": path, "name": "Starter" })).unwrap()["new_macro"], true);
+    let lib = read_library(path).unwrap();
+    let saved = lib.get("Starter").unwrap();
+    assert_eq!((saved.category.as_str(), saved.description.as_str()), ("PDF", "found"));
+}
+
+#[test]
 fn macros_are_saved_listed_inserted_and_deleted_in_a_library_file() {
     let mut s = session();
     run(&mut s, "new_project", json!({ "demo": true })).unwrap();

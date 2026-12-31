@@ -175,6 +175,7 @@ Add to the device's parts	Hozzáadás a készülék alkatrészeihez
 Add to the pre-planning	Hozzáadás az előtervezéshez
 Add user	Felhasználó hozzáadása
 Add view	Nézet hozzáadása
+Add {} to the macro library	{} hozzáadása a makrókönyvtárhoz
 Added to both ends of the length for the cut length (insertion depth)	A vágási hosszhoz a hossz mindkét végén hozzáadódik (bedugási mélység)
 Added to each cable end in the enclosure	A szekrényben minden kábelvéghez hozzáadódik
 Added to the device with the part	A cikkel együtt kerül a készülékhez
@@ -1642,6 +1643,7 @@ Macro {} saved	A(z) {} makró mentve
 Macros ({})	Makrók ({})
 Macros inserted from now on are recorded as macro boxes.	A mostantól beszúrt makrók makródobozként kerülnek rögzítésre.
 Macros not read ({})	Be nem olvasott makrók ({})
+Macros of the imported project	Az importált projekt makrói
 Macros placed on the pages (not printed)	Az oldalakon elhelyezett makrók (nem nyomtatódnak)
 Macro…	Makró…
 Main earthing busbar	Fő földelősín
@@ -4099,6 +4101,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: {} módosítás mentve
 {}: {} holes, {} cutouts	{}: {} furat, {} kivágás
 {}: {} is on	{}: {} bekapcsolva
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: {} makró található. Ezek a projektben vannak. Melyiket vegye át a makrókönyvtár is?
 {}: {} slots, ports {}	{}: {} slot, portok: {}
 {}: {} terminals renumbered	{}: {} sorkapocs újraszámozva
 {}: {} wires, {} m wire in total	{}: {} vezeték, összesen {} m vezeték

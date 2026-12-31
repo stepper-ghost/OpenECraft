@@ -128,6 +128,7 @@ Imports pre-planning segments and planned devices from CSV or Excel (columns Seg
 Imports the comments a reviewer made in a PDF export of the project (notes, text boxes, highlights, shapes, replies) into the review layer; comments imported before are skipped	Importeert de opmerkingen die een reviewer in een PDF-export van het project heeft gemaakt (notities, tekstvakken, markeringen, vormen, antwoorden) in de reviewlaag; eerder geïmporteerde opmerkingen worden overgeslagen
 Inserts a macro of a macro library file: on a page as a macro box, or as a new page after it if it holds a whole page	Voegt een macro uit een macrobibliotheekbestand in: op een pagina als macrokader, of als nieuwe pagina erna als hij een hele pagina bevat
 Inserts an edited subproject: its pages replace the pages taken out	Voegt een bewerkt deelproject in: de pagina's ervan vervangen de afgesplitste pagina's
+Items need the page they are on	Elementen hebben de pagina nodig waarop ze staan
 Keep the file checked out after the check-in	Het bestand na het inchecken uitgecheckt laten
 Keep the pictures in the drawing with a box in place of each instead of writing them as files beside it (default false)	De afbeeldingen in de tekening houden, met een vak op de plaats van elk, in plaats van ze als bestanden ernaast te schrijven (standaard false)
 Kind of server: OpenECraft (parts server) or Eplan (EPLAN Data Portal: searching and reading only, the token is the personal access token of the EPLAN account)	Soort server: OpenECraft (artikelserver) of Eplan (EPLAN Data Portal: alleen zoeken en lezen, het token is het persoonlijke toegangstoken van het EPLAN-account)
@@ -202,6 +203,7 @@ Output file (JSON)	Uitvoerbestand (JSON)
 Outputs report pages as fixed pages into another project file; pages output from this project before are replaced	Voert rapportpagina's als vaste pagina's uit naar een ander projectbestand; pagina's die eerder vanuit dit project zijn uitgevoerd, worden vervangen
 PDF file with comments	PDF-bestand met opmerkingen
 Page after which the copies are inserted (default: at the end)	Pagina waarna de kopieën worden ingevoegd (standaard: aan het einde)
+Page name as shown by list_pages (default: the macro of this name the project keeps)	Paginanaam zoals weergegeven door list_pages (standaard: de macro met deze naam die het project bewaart)
 Page of the export	Pagina van de export
 Page whose frame, placeholders and grid the guides show (default: the first)	Pagina waarvan de hulplijnen het kader, de plaatshouders en het raster tonen (standaard: de eerste)
 Page {} has no embedded document	Pagina {} heeft geen ingesloten document
@@ -258,7 +260,7 @@ Role name	Rolnaam
 Role of requests without sign-in; none: sign-in needed for reading	Rol van aanvragen zonder aanmelding; none: aanmelden vereist om te lezen
 Role: reader, manufacturer, editor, admin or a defined role	Rol: reader, manufacturer, editor, admin of een gedefinieerde rol
 Saves a workspace in a workspace file (created if missing): a new one, or one of the file overwritten, in the arrangement of a built-in workspace as its template	Slaat een werkruimte op in een werkruimtebestand (aangemaakt als het ontbreekt): een nieuwe, of een van het bestand overschreven, in de indeling van een ingebouwde werkruimte als sjabloon
-Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file	Slaat elementen van een pagina of de hele pagina met de projectgegevens die ze gebruiken op als macro of als variant van een macro in een macrobibliotheekbestand
+Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file; without a page a macro the project keeps, such as one found in an imported plan	Slaat elementen van een pagina of de hele pagina met de projectgegevens die ze gebruiken op als macro of als variant van een macro in een macrobibliotheekbestand; zonder pagina een macro die het project bewaart, bijvoorbeeld een macro die in een geïmporteerd schema is gevonden
 Saves the project as a template in the templates folder, with its parameters, formulas and page conditions; a template of the user with the name of a bundled one takes its place	Slaat het project op als sjabloon in de sjablonenmap, met de parameters, formules en paginavoorwaarden; een sjabloon van de gebruiker met de naam van een meegeleverde neemt de plaats daarvan in
 Saves the project to its file or to a new path	Slaat het project op in zijn bestand of op een nieuw pad
 Scale drawings down that do not fit on the page (default: true)	Tekeningen die niet op de pagina passen verkleinen (standaard: true)

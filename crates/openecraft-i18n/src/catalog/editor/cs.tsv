@@ -174,6 +174,7 @@ Add to the device's parts	Přidat k artiklům přístroje
 Add to the pre-planning	Převzít do předběžného návrhu
 Add user	Přidat uživatele
 Add view	Přidat pohled
+Add {} to the macro library	Přidat do knihovny maker: {}
 Added to both ends of the length for the cut length (insertion depth)	Přičte se k délce na obou koncích pro délku řezu (hloubka zasunutí)
 Added to each cable end in the enclosure	Přičte se ke každému konci kabelu ve skříni
 Added to the device with the part	Přidá se k přístroji s artiklem
@@ -1639,6 +1640,7 @@ Macro {} saved	Makro {} uloženo
 Macros ({})	Makra ({})
 Macros inserted from now on are recorded as macro boxes.	Makra vložená od této chvíle se zaznamenávají jako rámečky maker.
 Macros not read ({})	Nenačtená makra ({})
+Macros of the imported project	Makra importovaného projektu
 Macros placed on the pages (not printed)	Makra umístěná na stránkách (netisknou se)
 Macro…	Makro…
 Main earthing busbar	Hlavní uzemňovací přípojnice
@@ -4092,6 +4094,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: uloženo {} změn
 {}: {} holes, {} cutouts	{}: otvory: {}, výřezy: {}
 {}: {} is on	{}: zapnuto {}
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: nalezeno maker: {}. Jsou v projektu. Která z nich má převzít i knihovna maker?
 {}: {} slots, ports {}	{}: slotů: {}, porty {}
 {}: {} terminals renumbered	{}: přečíslováno svorek: {}
 {}: {} wires, {} m wire in total	{}: vodiče: {}, celkem {} m vodiče

@@ -174,6 +174,7 @@ Add to the device's parts	Додати до виробів пристрою
 Add to the pre-planning	Додати до попереднього планування
 Add user	Додати користувача
 Add view	Додати вигляд
+Add {} to the macro library	Додати до бібліотеки макросів: {}
 Added to both ends of the length for the cut length (insertion depth)	Додається до обох кінців довжини для довжини відрізання (глибина вставлення)
 Added to each cable end in the enclosure	Додається до кожного кінця кабелю в корпусі
 Added to the device with the part	Додається до пристрою разом з виробом
@@ -1638,6 +1639,7 @@ Macro {} saved	Макрос {} збережено
 Macros ({})	Макроси ({})
 Macros inserted from now on are recorded as macro boxes.	Макроси, вставлені відтепер, записуються як рамки макросів.
 Macros not read ({})	Непрочитані макроси ({})
+Macros of the imported project	Макроси імпортованого проєкту
 Macros placed on the pages (not printed)	Макроси, розміщені на сторінках (не друкуються)
 Macro…	Макрос…
 Main earthing busbar	Головна заземлювальна шина
@@ -4091,6 +4093,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: збережено змін: {}
 {}: {} holes, {} cutouts	{}: отворів – {}, вирізів – {}
 {}: {} is on	{}: увімкнено {}
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: знайдено макросів: {}. Вони є в проєкті. Які з них додати також до бібліотеки макросів?
 {}: {} slots, ports {}	{}: слотів – {}, порти {}
 {}: {} terminals renumbered	{}: перенумеровано клем: {}
 {}: {} wires, {} m wire in total	{}: проводів – {}, усього {} м проводу

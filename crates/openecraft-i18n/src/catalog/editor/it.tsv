@@ -174,6 +174,7 @@ Add to the device's parts	Aggiungi agli articoli del dispositivo
 Add to the pre-planning	Aggiungi alla preprogettazione
 Add user	Aggiungi utente
 Add view	Aggiungi vista
+Add {} to the macro library	Aggiungi {} alla libreria macro
 Added to both ends of the length for the cut length (insertion depth)	Aggiunta a entrambe le estremità della lunghezza per ottenere la lunghezza di taglio (profondità di inserimento)
 Added to each cable end in the enclosure	Aggiunta a ogni estremità del cavo nell'armadio
 Added to the device with the part	Aggiunto al dispositivo con l'articolo
@@ -1639,6 +1640,7 @@ Macro {} saved	Macro {} salvata
 Macros ({})	Macro ({})
 Macros inserted from now on are recorded as macro boxes.	Le macro inserite d'ora in poi vengono registrate come riquadri macro.
 Macros not read ({})	Macro non lette ({})
+Macros of the imported project	Macro del progetto importato
 Macros placed on the pages (not printed)	Macro posizionate sulle pagine (non stampate)
 Macro…	Macro…
 Main earthing busbar	Collettore principale di terra
@@ -4092,6 +4094,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: {} modifiche salvate
 {}: {} holes, {} cutouts	{}: {} fori, {} aperture
 {}: {} is on	{}: {} è attivo
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: {} macro trovate. Sono nel progetto. Quali deve accogliere anche la libreria macro?
 {}: {} slots, ports {}	{}: {} slot, porte {}
 {}: {} terminals renumbered	{}: {} morsetti rinumerati
 {}: {} wires, {} m wire in total	{}: {} conduttori, {} m di conduttore in totale

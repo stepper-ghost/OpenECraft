@@ -172,6 +172,7 @@ Add to device	デバイスに追加
 Add to the pre-planning	事前計画に追加
 Add user	ユーザーを追加
 Add view	ビューを追加
+Add {} to the macro library	{} 個をマクロライブラリに追加
 Added to both ends of the length for the cut length (insertion depth)	切断長を求めるために長さの両端に加算されます (差し込み深さ)
 Added to each cable end in the enclosure	エンクロージャー内の各ケーブル端に加算されます
 Added {} to Vault	{} を Vault に追加しました
@@ -1593,6 +1594,7 @@ Macro {} saved	マクロ {} を保存しました
 Macros ({})	マクロ ({})
 Macros inserted from now on are recorded as macro boxes.	今後挿入するマクロはマクロボックスとして記録されます。
 Macros not read ({})	読み込めなかったマクロ ({})
+Macros of the imported project	インポートしたプロジェクトのマクロ
 Macros placed on the pages (not printed)	ページに配置されたマクロ (印刷されません)
 Macro…	マクロ…
 Main earthing busbar	主接地ブスバー
@@ -3962,6 +3964,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: {} 件の変更を保存しました
 {}: {} holes, {} cutouts	{}: 穴 {} 個、切り欠き {} 個
 {}: {} is on	{}: {} がオン
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: {} 個のマクロが見つかりました。これらはプロジェクトにあります。マクロライブラリにも追加するマクロはどれですか?
 {}: {} slots, ports {}	{}: スロット {} 個、ポート {}
 {}: {} terminals renumbered	{}: {} 個の端子の番号を振り直しました
 {}: {} wires, {} m wire in total	{}: 電線 {} 本、合計 {} m

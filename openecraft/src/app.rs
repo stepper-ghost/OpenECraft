@@ -330,6 +330,8 @@ pub struct App {
     export_form: Option<(openecraft_api::Exporter, Option<String>, Vec<String>)>,
     /// The file of another program whose import is being set up.
     import_form: Option<ImportForm>,
+    /// Macros of an imported project the user may take into the macro library.
+    macro_offer: Option<files::MacroOffer>,
     /// Binding whose new shortcut is being recorded.
     recording: Option<&'static str>,
     show_cables: bool,
@@ -827,6 +829,7 @@ impl App {
             frame_stats: crate::frame_stats::FrameStats::default(),
             export_form: None,
             import_form: None,
+            macro_offer: None,
             recording: None,
             show_cables: false,
             show_numbering: false,

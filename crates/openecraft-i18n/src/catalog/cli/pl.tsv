@@ -128,6 +128,7 @@ Imports pre-planning segments and planned devices from CSV or Excel (columns Seg
 Imports the comments a reviewer made in a PDF export of the project (notes, text boxes, highlights, shapes, replies) into the review layer; comments imported before are skipped	Importuje komentarze recenzenta z eksportu PDF projektu (notatki, pola tekstowe, wyróżnienia, kształty, odpowiedzi) do warstwy przeglądu; komentarze zaimportowane wcześniej są pomijane
 Inserts a macro of a macro library file: on a page as a macro box, or as a new page after it if it holds a whole page	Wstawia makro z pliku biblioteki makr: na stronie jako ramkę makra lub jako nową stronę po niej, jeśli zawiera całą stronę
 Inserts an edited subproject: its pages replace the pages taken out	Wstawia edytowany podprojekt: jego strony zastępują wydzielone strony
+Items need the page they are on	Elementy wymagają strony, na której się znajdują
 Keep the file checked out after the check-in	Pozostaw plik wyewidencjonowany po zaewidencjonowaniu
 Keep the pictures in the drawing with a box in place of each instead of writing them as files beside it (default false)	Zachowaj obrazy w rysunku, z polem w miejscu każdego, zamiast zapisywać je jako pliki obok (domyślnie false)
 Kind of server: OpenECraft (parts server) or Eplan (EPLAN Data Portal: searching and reading only, the token is the personal access token of the EPLAN account)	Rodzaj serwera: OpenECraft (serwer artykułów) lub Eplan (EPLAN Data Portal: tylko wyszukiwanie i odczyt, token to osobisty token dostępu konta EPLAN)
@@ -202,6 +203,7 @@ Output file (JSON)	Plik wyjściowy (JSON)
 Outputs report pages as fixed pages into another project file; pages output from this project before are replaced	Wyprowadza strony raportów jako stałe strony do innego pliku projektu; strony wcześniej wyprowadzone z tego projektu są zastępowane
 PDF file with comments	Plik PDF z komentarzami
 Page after which the copies are inserted (default: at the end)	Strona, po której wstawiane są kopie (domyślnie: na końcu)
+Page name as shown by list_pages (default: the macro of this name the project keeps)	Nazwa strony wyświetlana przez list_pages (domyślnie: makro o tej nazwie przechowywane przez projekt)
 Page of the export	Strona eksportu
 Page whose frame, placeholders and grid the guides show (default: the first)	Strona, której ramkę, symbole zastępcze i siatkę pokazują prowadnice (domyślnie: pierwsza)
 Page {} has no embedded document	Strona {} nie ma osadzonego dokumentu
@@ -258,7 +260,7 @@ Role name	Nazwa roli
 Role of requests without sign-in; none: sign-in needed for reading	Rola żądań bez logowania; none: odczyt wymaga zalogowania
 Role: reader, manufacturer, editor, admin or a defined role	Rola: reader, manufacturer, editor, admin lub zdefiniowana rola
 Saves a workspace in a workspace file (created if missing): a new one, or one of the file overwritten, in the arrangement of a built-in workspace as its template	Zapisuje obszar roboczy w pliku obszarów roboczych (tworzonym, jeśli go brak): nowy lub nadpisany z pliku, w układzie wbudowanego obszaru roboczego jako szablonu
-Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file	Zapisuje elementy strony lub całą stronę wraz z używanymi przez nie danymi projektu jako makro lub wariant makra w pliku biblioteki makr
+Saves items of a page or the whole page with the project data they use as a macro or a variant of one in a macro library file; without a page a macro the project keeps, such as one found in an imported plan	Zapisuje elementy strony lub całą stronę wraz z używanymi przez nie danymi projektu jako makro lub wariant makra w pliku biblioteki makr; bez strony zapisuje makro przechowywane przez projekt, na przykład znalezione w zaimportowanym schemacie
 Saves the project as a template in the templates folder, with its parameters, formulas and page conditions; a template of the user with the name of a bundled one takes its place	Zapisuje projekt jako szablon w folderze szablonów, z jego parametrami, formułami i warunkami stron; szablon użytkownika o nazwie dołączonego szablonu zajmuje jego miejsce
 Saves the project to its file or to a new path	Zapisuje projekt w jego pliku lub w nowej ścieżce
 Scale drawings down that do not fit on the page (default: true)	Zmniejsz rysunki, które nie mieszczą się na stronie (domyślnie: true)

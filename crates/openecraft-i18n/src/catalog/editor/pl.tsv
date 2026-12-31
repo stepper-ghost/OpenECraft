@@ -174,6 +174,7 @@ Add to the device's parts	Dodaj do artykułów urządzenia
 Add to the pre-planning	Dodaj do planowania wstępnego
 Add user	Dodaj użytkownika
 Add view	Dodaj widok
+Add {} to the macro library	Dodaj do biblioteki makr: {}
 Added to both ends of the length for the cut length (insertion depth)	Dodawany do długości na obu końcach w celu uzyskania długości cięcia (głębokość wsunięcia)
 Added to each cable end in the enclosure	Dodawany do każdego końca kabla w obudowie
 Added to the device with the part	Dodawane do urządzenia razem z artykułem
@@ -1640,6 +1641,7 @@ Macro {} saved	Zapisano makro {}
 Macros ({})	Makra ({})
 Macros inserted from now on are recorded as macro boxes.	Makra wstawiane od teraz są rejestrowane jako ramki makr.
 Macros not read ({})	Nieodczytane makra ({})
+Macros of the imported project	Makra zaimportowanego projektu
 Macros placed on the pages (not printed)	Makra umieszczone na stronach (niedrukowane)
 Macro…	Makro…
 Main earthing busbar	Główna szyna uziemiająca
@@ -4097,6 +4099,7 @@ x y from the base point · @dx dy or @length<angle from the last point · !x y o
 {}: {} changes saved	{}: zapisano zmiany: {}
 {}: {} holes, {} cutouts	{}: otwory: {}, wycięcia: {}
 {}: {} is on	{}: włączone {}
+{}: {} macros were found. They are in the project. Which of them shall the macro library take too?	{}: znalezione makra: {}. Są w projekcie. Które z nich ma przejąć także biblioteka makr?
 {}: {} slots, ports {}	{}: gniazda: {}, porty {}
 {}: {} terminals renumbered	{}: przenumerowane zaciski: {}
 {}: {} wires, {} m wire in total	{}: przewody: {}, łącznie {} m przewodu

@@ -139,6 +139,19 @@ use crate::session::{KeptRead, LastLook};
 use openecraft_core::error_kind::{kind_of, ErrorKind};
 use openecraft_dxf::dxf_import;
 
+/// The macros of an imported project the macro library does not have, and which of them it shall take.
+pub(super) struct MacroOffer {
+    name: String,
+    macros: Vec<(openecraft_core::macros::Macro, bool)>,
+}
+
+impl MacroOffer {
+    fn of(name: &str, prj: &openecraft_core::model::Project, lib: &openecraft_core::macros::MacroLibrary) -> Option<MacroOffer> {
+        let macros: Vec<_> = prj.component_classes.iter().filter(|m| lib.get(&m.name).is_none()).map(|m| ((**m).clone(), true)).collect();
+        (!macros.is_empty()).then(|| MacroOffer { name: name.to_string(), macros })
+    }
+}
+
 impl App {
     /// The file a save or export suggests: named after the project, as every file named
     /// after a project is ([`openecraft_core::projects::file_stem`]).
@@ -2038,11 +2051,46 @@ impl App {
         }
     }
 
+    /// Asks which macros of an imported project the macro library takes too.
+    pub(super) fn macro_offer_window(&mut self, ctx: &egui::Context) {
+        let Some(mut offer) = self.macro_offer.take() else { return };
+        let (window, esc) = self.dialogs.window(ctx, tr("Macros of the imported project").to_string(), "macro_offer", None);
+        let mut open = !esc;
+        let (mut add, mut leave) = (false, false);
+        window.open(&mut open).resizable(false).show(ctx, |ui| {
+            ui.label(tr_fmt!("{}: {} macros were found. They are in the project. Which of them shall the macro library take too?", offer.name, offer.macros.len()));
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                for (m, chosen) in &mut offer.macros {
+                    ui.checkbox(chosen, m.name.as_str()).on_hover_text(m.description.as_str());
+                }
+            });
+            let chosen = offer.macros.iter().filter(|m| m.1).count();
+            ui.horizontal(|ui| {
+                add = ui.add_enabled(chosen > 0, egui::Button::new(tr_fmt!("Add {} to the macro library", chosen))).clicked();
+                leave = ui.button(tr("Only in the project")).clicked();
+            });
+        });
+        if add {
+            let n = self.take_macros(offer);
+            return self.notify_ok(ctx, tr_fmt!("Imported {} macros", n));
+        }
+        if open && !leave {
+            self.macro_offer = Some(offer);
+        }
+    }
+
+    /// The chosen macros into the macro library, which keeps those it has. Returns their number.
+    fn take_macros(&mut self, offer: MacroOffer) -> usize {
+        let macros = offer.macros.into_iter().filter(|(m, chosen)| *chosen && self.macro_lib.get(&m.name).is_none()).map(|m| m.0).collect();
+        self.macro_lib.merge(openecraft_core::macros::MacroLibrary { macros })
+    }
+
     fn run_importer(&mut self, ctx: &egui::Context, importer: &openecraft_api::Importer, name: &str, bytes: &[u8], args: Map<String, serde_json::Value>) {
         match (importer.run)(bytes, &Args(&args)) {
             Ok(got) => {
                 self.opened = None;
                 self.replace_project(got.project, None);
+                self.macro_offer = MacroOffer::of(name, &self.session.prj, &self.macro_lib);
                 let note = if got.left_out.is_empty() { tr_fmt!("Imported {}", name) } else { tr_fmt!("Imported {}. Not imported: {}", name, got.left_out.join("; ")) };
                 self.notify_ok(ctx, note);
             }
