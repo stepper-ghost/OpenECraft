@@ -59,7 +59,7 @@ que no se reconoce un polo o una conexión no es una macro. La bobina y los polo
 contactor son dos macros cuyas descripciones se nombran entre sí. Una macro no contiene nada
 más del plano: ni designaciones, ni textos, ni estructura. Su nombre, por ejemplo
 `PDF Q-K-M` con un número, procede de su dibujo: el mismo dibujo tiene el mismo nombre en
-otro plano, y otro dibujo nunca lo tiene. Tras la importación, el editor pregunta cuáles
+otro plano, y uno que difiere en un milímetro tiene otro. Tras la importación, el editor pregunta cuáles
 toma también la biblioteca de macros, salvo las que ya tiene.
 
 **Macros 3D** de la disposición del armario: un conjunto insertado a partir de una macro

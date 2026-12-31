@@ -4,7 +4,7 @@
 //!
 //! A device of which something is not recognised is no macro. In a macro is nothing of its plan: no structure, numbers,
 //! texts or conductors to other devices. Its name comes from all of its drawing: the same drawing has one name in every
-//! plan, and one of that name in the library is used in place of it, so two drawings never share one.
+//! plan, and one of that name in the library is used in place of it. Drawings that differ by more than a trace have different ones.
 //!
 //! A net of two connections ties its devices together, one of three or more is a rail and divides. The same symbols wired
 //! the same way are one assembly, however long the conductors are. One with a device without a tag is no macro.

@@ -60,7 +60,7 @@ von Motoren. Fehlt einem Betriebsmittel ein Pol oder ein Anschluss, weil er nich
 wurde, wird es kein Makro. Spule und Pole eines Schützes sind zwei Makros, deren
 Beschreibungen einander nennen. Vom Plan steht sonst nichts darin: keine Kennzeichen, Texte
 oder Struktur. Der Name, etwa `PDF Q-K-M` mit einer Nummer, kommt aus der Zeichnung: Dieselbe
-Zeichnung heißt in einem anderen Plan ebenso, eine andere nie. Nach dem Import fragt der
+Zeichnung heißt in einem anderen Plan ebenso, eine um einen Millimeter andere heißt anders. Nach dem Import fragt der
 Editor, welche davon auch die Makrobibliothek übernimmt, außer denen, die sie schon hat.
 
 **3D-Makros** des Aufbauplans: eine aus einem 3D-Makro eingefügte Baugruppe merkt sich

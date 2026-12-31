@@ -58,7 +58,7 @@ appareil dont un pôle ou une connexion n'est pas reconnu ne devient pas une mac
 et les pôles d'un contacteur sont deux macros dont les descriptions se citent l'une l'autre.
 Une macro ne contient rien d'autre du plan : ni repères, ni textes, ni structure. Son nom,
 par exemple `PDF Q-K-M` suivi d'un numéro, vient de son dessin : le même dessin porte le même
-nom dans un autre plan, un autre dessin ne le porte jamais. Après l'import, l'éditeur demande
+nom dans un autre plan, un dessin qui diffère d'un millimètre en porte un autre. Après l'import, l'éditeur demande
 lesquelles la bibliothèque de macros reprend aussi, sauf celles qu'elle a déjà.
 
 **Macros 3D** de l'implantation : un ensemble inséré à partir d'une macro 3D la retient.

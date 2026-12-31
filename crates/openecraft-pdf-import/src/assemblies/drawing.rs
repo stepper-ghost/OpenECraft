@@ -183,7 +183,8 @@ impl Look {
 
     /// A number for all of the drawing: each connection, line and conductor at its place. It is the same in another plan of
     /// the same program, wherever the drawing stands there: nothing of the page, the tag or the order of the drawing is in
-    /// it. A copy that differs by a trace may get another one, but another drawing never gets this one.
+    /// it. A copy that differs by a trace may get another one. Only drawings whose lines all
+    /// end within the same squares of `CELL` share one.
     pub fn print(&self) -> u64 {
         let cell = |q: Spot| q.map(|v| (v / CELL + BESIDE).round() as i64);
         let ends = |list: &[Stroke]| -> BTreeSet<[[i64; 2]; 2]> {

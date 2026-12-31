@@ -49,7 +49,7 @@ the same way at least twice, such as the branches of motors. A device of which a
 connection is not recognised is no macro. The coil and the poles of a contactor are two
 macros; their descriptions name each other. A macro holds nothing else of the
 plan: no tags, texts or structure. Its name, such as `PDF Q-K-M` with a number, comes from its drawing: the same drawing
-has the same name in another plan, another drawing never has it. After the import the editor
+has the same name in another plan, one that differs by a millimetre has another. After the import the editor
 asks which of them the macro library takes too, but for those it has already.
 
 **3D macros** of the panel layout: an assembly inserted from a 3D macro remembers it.

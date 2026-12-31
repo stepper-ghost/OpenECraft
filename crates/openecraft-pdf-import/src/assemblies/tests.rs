@@ -209,17 +209,17 @@ fn an_assembly_drawn_another_way_has_another_name() {
         keep(&mut prj, &src);
         kept(&prj).0.iter().map(|m| m.name.clone()).collect::<Vec<_>>()
     };
-    let one = name(&[(60.0, 120.0), (100.0, 120.0)]);
-    assert_eq!((one.len(), &name(&[(71.3, 120.0), (131.0, 120.0)])), (1, &one));
-    assert_ne!(name(&[(60.0, 130.0), (100.0, 130.0)]), one);
+    let one = name(&[(60.0, 120.0), (100.0, 120.0), (140.0, 120.0)]);
+    assert_eq!((one.len(), &name(&[(71.3, 120.0), (131.0, 120.0), (190.6, 120.0)])), (1, &one));
+    assert_ne!(name(&[(60.0, 130.0), (100.0, 130.0), (140.0, 130.0)]), one);
 }
 
 #[test]
 fn an_assembly_keeps_the_handles_of_its_devices_alone() {
-    let (_, mut src) = plan(&[(60.0, 120.0), (100.0, 120.0)]);
+    let (_, mut src) = plan(&[(60.0, 120.0), (100.0, 120.0), (140.0, 120.0)]);
     let line = |a: (f64, f64), b: (f64, f64)| Shape { kind: "Line".into(), points: vec![a, b], width: 0.25, ..Shape::default() };
     // A handle at each breaker and each motor, which is no macro of its own, and a line near them that touches nothing.
-    src.pages[0].shapes = [60.0, 100.0].into_iter().flat_map(|x| [line((x + 1.0, 65.0), (x + 4.0, 65.0)), line((x + 3.0, 185.0), (x + 6.0, 185.0)), line((x + 8.0, 63.0), (x + 8.0, 68.0))]).collect();
+    src.pages[0].shapes = [60.0, 100.0, 140.0].into_iter().flat_map(|x| [line((x + 1.0, 65.0), (x + 4.0, 65.0)), line((x + 3.0, 185.0), (x + 6.0, 185.0)), line((x + 8.0, 63.0), (x + 8.0, 68.0))]).collect();
     let mut prj = openecraft_import::output::project(&src).unwrap().0;
     keep(&mut prj, &src);
     let (several, _) = kept(&prj);
