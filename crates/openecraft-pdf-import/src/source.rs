@@ -343,6 +343,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             drawing.interruptions.clear();
         }
         idle::leave_sheet_frame(page, &mut drawing);
+        idle::leave_drives(page, &mut drawing);
         let mut plan = plan(&mut drawing, *kind == Kind::Circuit);
         let mut tags = if *kind == Kind::Circuit {
             let signed = tags::with_signs(page, &known);

@@ -718,6 +718,38 @@ fn the_symbols_of_a_device_beside_each_other_are_a_macro() {
     assert!(tags.len() == 1 && !tags.contains("-K1") && !tags.contains("-K2"), "{tags:?}");
 }
 
+/// A breaker with its trips and a line that ends in front of its contact, with a bar at the other end; with `drive` it goes
+/// through the square of a drive by hand.
+fn breaker(drive: bool) -> Sheet {
+    let mut s = circuit();
+    s.line((200.0, 40.0), (230.0, 40.0)).line((200.0, 160.0), (230.0, 160.0)).line((230.0, 40.0), (230.0, 60.0)).line((230.0, 71.4), (230.0, 160.0));
+    s.sides((227.2, 64.6), (5.6, 2.8)).line((228.2, 61.1), (230.0, 64.3)).line((230.0, 60.0), (230.0, 61.4)).line((224.4, 66.0), (225.1, 66.0));
+    s.line((211.0, 62.1), (211.0, 63.5)).line((230.0, 70.2), (230.0, 71.4));
+    if drive {
+        s.sides((223.0, 61.4), (2.8, 2.8));
+    }
+    s.line((230.0, 65.4), (231.4, 65.4)).line((225.8, 68.8), (227.2, 68.8)).line((224.4, 68.8), (225.1, 68.8)).line((224.4, 60.7), (224.4, 65.0));
+    s.sides((227.2, 67.4), (5.6, 2.8)).line((211.0, 62.8), (227.2, 62.8)).line((228.6, 62.8), (229.2, 62.8));
+    s.line((224.4, 65.7), (224.4, 67.1)).line((230.0, 64.3), (230.0, 65.4)).line((224.4, 67.8), (224.4, 68.8)).line((231.4, 65.4), (231.4, 66.6));
+    s.line((230.0, 66.6), (231.4, 66.6)).line((225.8, 66.0), (227.2, 66.0)).line((230.0, 66.6), (230.0, 67.4));
+    s.text((230.5, 60.6), "1").text((230.5, 73.0), "2").text((212.0, 66.0), "-Q7");
+    s
+}
+
+#[test]
+fn the_axis_of_a_drive_by_hand_is_a_part_of_its_breaker_and_no_conductor() {
+    let found = |drive: bool| {
+        let src = read(&file(&[breaker(drive)], None), "").unwrap();
+        let wire = src.pages[0].wires.iter().any(|w| w.points.iter().any(|q| (q.0 - 211.0).abs() < 0.1 && (q.1 - 62.8).abs() < 0.1));
+        let connected = nets(&src).into_iter().any(|n| n.contains(&"-Q7:1".to_string()) && n.contains(&"-F1:1".to_string()));
+        let macros = finished(breaker(drive)).component_classes.iter().filter(|m| m.clip.symbols.iter().any(|s| s.tag.starts_with("-Q"))).count();
+        (wire, connected, macros)
+    };
+    assert_eq!(found(true), (false, true, 1));
+    // A conductor that ends open beside a breaker stays one.
+    assert_eq!(found(false), (true, true, 1));
+}
+
 #[test]
 fn a_lone_auxiliary_contact_is_no_macro() {
     let with = |tag: &str| {
