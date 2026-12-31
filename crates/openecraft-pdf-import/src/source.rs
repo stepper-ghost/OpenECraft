@@ -8,14 +8,14 @@ use crate::plan::{place, plan, point, Place, Plan};
 use crate::questions::{self, Doubts};
 use crate::references::{self, Doubt as Reference};
 use crate::symbols::{self, Drawing};
-use crate::tags::{self, Tagged};
+use crate::tags::{self, Style, Tagged};
 use crate::titles::{self, Title};
 use crate::wires::{Doubt, NodeKind, SKEW};
 use crate::{changeover, forms, graphics, terminals};
 use openecraft_core::symbols::ContactKind;
 use openecraft_import::model::{self, Definition, Frame, Function, Loss, LossKind, Pin, Placement, Source};
 use serde_json::json;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub(crate) const INTERRUPTION: &str = "pdf.interruption";
 /// The place where a conductor goes on, and the end of its run.
@@ -319,6 +319,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let kinds = kinds::decide(doc, &mut drawings);
     let joined = references::join(doc, &drawings, &kinds);
     let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
+    let known = if style == Style::Signed { tags::signed_names(&doc.pages) } else { BTreeSet::new() };
     let mut sheets: Vec<Option<Sheet>> = drawings.into_iter().zip(&doc.pages).zip(&kinds).map(|((d, page), kind)| {
         let mut drawing = d?;
         if *kind != Kind::Circuit {
@@ -326,7 +327,12 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             drawing.interruptions.clear();
         }
         let plan = plan(&mut drawing, *kind == Kind::Circuit);
-        let tags = if *kind == Kind::Circuit { tags::read(page, &drawing, style) } else { tags::read_marks(page, &drawing) };
+        let tags = if *kind == Kind::Circuit {
+            let signed = tags::with_signs(page, &known);
+            tags::read(signed.as_ref().unwrap_or(page), &drawing, style)
+        } else {
+            tags::read_marks(page, &drawing)
+        };
         Some(Sheet { drawing, plan, tags })
     }).collect();
     clear_conflicts(&mut sheets, &mut report);

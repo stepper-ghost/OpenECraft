@@ -381,3 +381,25 @@ fn a_tag_above_a_contact_is_not_that_of_the_strip_at_its_right() {
     // The tag is nearer to the large one than to the small one below it.
     assert_eq!(read([58.0, 20.0, 64.0, 120.0])[1], "-K5");
 }
+
+/// A contact with the tag `tag` and `below` in the line under it, and the coil of the device on another page.
+fn contact(tag: &str, below: &str, coil: &str) -> String {
+    let text = |s: &str, at: Point| Text { text: s.into(), at, width: 1.2 * s.len() as f64, size: 2.5, ..Text::default() };
+    let sheet = |texts: Vec<Text>| Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+    let pages = [sheet(vec![text(tag, [50.0, 53.0]), text(below, [50.0, 56.0])]), sheet(vec![text(coil, [100.0, 100.0])])];
+    let group = Group { frame: [60.0, 50.0, 64.0, 58.0], pins: vec![Pin { at: [64.0, 50.0], wire: None, dir: None }], ..Group::default() };
+    let known = signed_names(&pages);
+    let signed = with_signs(&pages[0], &known);
+    let d = Drawing { groups: vec![group], ..Drawing::default() };
+    read(signed.as_ref().unwrap_or(&pages[0]), &d, Style::Signed).remove(&0).map_or(String::new(), |t| t.tag)
+}
+
+#[test]
+fn a_tag_without_its_sign_above_the_place_of_its_device_is_that_of_the_plan() {
+    assert_eq!(contact("K5", "/27.4", "-K5"), "-K5");
+    assert_eq!(contact("150K1", "/150.4", "=A1+S1-150K1:13"), "-150K1");
+    // The device is nowhere named, another one is, or no place stands below.
+    for (tag, below, coil) in [("K5", "/27.4", "K5"), ("K5", "/27.4", "-K6"), ("K5", "Pump", "-K5"), ("X5", "/27.4", "-X5")] {
+        assert_eq!(contact(tag, below, coil), "", "{tag} {below} {coil}");
+    }
+}

@@ -49,6 +49,8 @@ const SIGN_GAP: f64 = 4.0;
 /// Lines of a tag: their distance in sizes of the text, and how far apart they begin.
 const LINE_GAP: f64 = 1.6;
 const COLUMN: f64 = 3.0;
+/// A tag and the place of its device below begin or end at the same place.
+const REFERENCE_EVEN: f64 = 0.5;
 /// Farthest a tag is from its symbol.
 const LEFT: f64 = 400.0;
 /// A tag above a symbol is not that of one this much larger at its right; the poles of a device are alike.
@@ -374,6 +376,35 @@ fn cable_data(s: &str) -> bool {
 fn to_sheet(s: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     s.strip_prefix('/').and_then(|s| s.split_once('.')).is_some_and(|(sheet, column)| digits(sheet) && digits(column))
+}
+
+/// The devices the plan names with a sign on any page, its lists too: `K5` of `-K5` and of `=A1+S1-K5:13`.
+pub fn signed_names(pages: &[Page]) -> BTreeSet<&str> {
+    let words = pages.iter().flat_map(|p| &p.texts).flat_map(|t| t.text.split_whitespace());
+    let tags = words.map(|s| s.split_once(':').map_or(s, |p| p.0)).filter(|s| whole_tag(s) && !is_connector(s));
+    tags.filter_map(|s| s.split_once('-')).map(|p| p.1).collect()
+}
+
+/// The page with the sign at the tags it writes without one: `K5`, right below it where the device itself is drawn,
+/// `/27.4`, and `-K5` is among the `known` names of the plan. `None` without such a tag.
+pub fn with_signs(page: &Page, known: &BTreeSet<&str>) -> Option<Page> {
+    let places: Vec<&Text> = page.texts.iter().filter(|t| level(t) && to_sheet(t.text.trim())).collect();
+    let referred = |t: &Text| {
+        places.iter().any(|p| {
+            let down = p.at[1] - t.at[1];
+            let even = (p.at[0] - t.at[0]).abs().min((p.end()[0] - t.end()[0]).abs());
+            down > 0.0 && down <= LINE_GAP * t.size && even <= REFERENCE_EVEN
+        })
+    };
+    let found: Vec<usize> = page.texts.iter().enumerate().filter(|(_, t)| level(t) && known.contains(t.text.trim()) && referred(t)).map(|p| p.0).collect();
+    if found.is_empty() {
+        return None;
+    }
+    let mut out = page.clone();
+    for k in found {
+        out.texts[k].text = format!("-{}", page.texts[k].text.trim());
+    }
+    Some(out)
 }
 
 /// Level or upright.
