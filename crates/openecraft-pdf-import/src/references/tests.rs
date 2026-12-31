@@ -1,4 +1,52 @@
 use super::*;
+use crate::page::Bookmark;
+
+/// The names two sheets give their ends: for each its place, its name, its references and whether its arrow leaves.
+type Mark<'a> = (Point, &'a str, &'a [&'a str], bool);
+
+fn joined(titles: [&str; 2], ends: [&[Mark]; 2]) -> Vec<Option<String>> {
+    let bookmarks = titles.iter().enumerate().map(|(k, t)| Bookmark { title: t.to_string(), page: Some(k), level: 0 }).collect();
+    let page = || Page { width: 420.0, height: 297.0, texts: (0..10).map(|k| Text { text: k.to_string(), at: [20.0 + 40.0 * f64::from(k), 5.0], width: 1.0, size: 2.0, ..Text::default() }).collect(), ..Page::default() };
+    let doc = Document { pages: vec![page(), page()], bookmarks, ..Document::default() };
+    let drawings: Vec<Option<Drawing>> = ends.iter().map(|all| {
+        let interruptions = all.iter().enumerate().map(|(net, (at, name, to, leaves))| Interruption { at: *at, target: to.first().map_or(String::new(), |t| t.to_string()), more: to.iter().skip(1).map(|t| t.to_string()).collect(), name: Some(name.to_string()), net, leaves: *leaves, path: 0, texts: Vec::new() }).collect();
+        Some(Drawing { interruptions, ..Drawing::default() })
+    }).collect();
+    let names = join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit]).names;
+    ends.iter().enumerate().flat_map(|(p, all)| (0..all.len()).map(move |k| (p, k))).map(|k| names.get(&k).cloned()).collect()
+}
+
+#[test]
+fn ends_with_one_name_and_agreeing_references_are_joined() {
+    let sheets = ["=A+P/1 Supply", "=A+P/2 Drive"];
+    // Column 9 of the first sheet and column 0 of the second one.
+    let (a, b) = ([380.0, 50.0], [20.0, 50.0]);
+    let l1 = || Some("=A+P-L1".to_string());
+    assert_eq!(joined(sheets, [&[(a, "-L1", &["/2.0"], true)], &[(b, "L1", &["1.9"], false)]]), [l1(), l1()]);
+    // Both arrows into the conductor.
+    assert_eq!(joined(sheets, [&[(a, "-L1", &["2.0"], false)], &[(b, "-L1", &["1.9"], false)]]), [l1(), l1()]);
+    // Another name, a voltage with the other sign, a reference elsewhere, two that fit.
+    for (name, to, other) in [("-L2", "1.9", 50.0), ("L2", "1.9", 50.0), ("-L1", "1.3", 50.0)] {
+        assert_eq!(joined(sheets, [&[(a, "-L1", &["2.0"], true)], &[([20.0, other], name, &[to], false)]]), [None, None]);
+    }
+    assert_eq!(joined(sheets, [&[(a, "-24V", &["2.0"], true)], &[(b, "24V", &["1.9"], false)]]), [None, None]);
+    assert_eq!(joined(sheets, [&[(a, "-L1", &["2.0"], true)], &[(b, "-L1", &["1.9"], false), ([20.0, 90.0], "-L1", &["1.9"], false)]]), [None, None, None]);
+}
+
+#[test]
+fn an_end_goes_on_to_all_its_references() {
+    let (a, b, c) = ([380.0, 50.0], [20.0, 50.0], [180.0, 50.0]);
+    let found = joined(["=A+P/1 Supply", "=A+P/2 Drive"], [&[(a, "L1", &["2.0", "2.4"], true)], &[(b, "L1", &["1.9"], false), (c, "L1", &["1.9"], false)]]);
+    assert_eq!(found, vec![Some("L1".to_string()); 3]);
+}
+
+#[test]
+fn a_reference_may_leave_out_the_part_of_its_own_sheet() {
+    let ends: [&[Mark]; 2] = [&[([380.0, 50.0], "-L1", &["+Q/1.0"], true)], &[([20.0, 50.0], "-L1", &["+P/1.9"], false)]];
+    assert_eq!(joined(["=A+P/1", "=A+Q/1"], ends), vec![Some("=A+P-L1".to_string()); 2]);
+    assert_eq!(joined(["=A+P/1", "=B+Q/1"], ends), [None, None]);
+    assert_eq!([completed("+Q", "=A+P").as_deref(), completed("=B", "=A+P").as_deref(), completed("=B+Q", "=A+P").as_deref()], [Some("=A+Q"), Some("=B+P"), None]);
+}
 
 #[test]
 fn references_name_a_sheet_and_a_column() {
@@ -32,6 +80,9 @@ fn bookmarks_name_sheets() {
     assert_eq!(structured("=S1+A/12"), Some(("=S1+A".into(), "12".into())));
     assert_eq!(structured("=S1 drive/2"), None);
     assert_eq!(structured("=S1/2a"), None);
+    assert_eq!(structured("=S1/13.a"), Some(("=S1".into(), "13.a".into())));
+    assert_eq!(structured("=S1/2.1 Drive"), Some(("=S1".into(), "2.1".into())));
+    assert_eq!(structured("=S1/2.1"), Some(("=S1".into(), "2".into())));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! Reads the texts beside the end of a wire that goes on elsewhere: its name and where it goes on.
 
 use crate::page::{dist, round_to, Point, Rect, Text};
+use crate::references::sheet_number;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Farthest the reference stands from the end of the wire.
@@ -15,6 +16,16 @@ const ROW_OFFSET: f64 = 1.0;
 const ROW_DISTANCE: f64 = 15.0;
 /// Widest gap between the pieces of a line of text.
 const PIECE_GAP: f64 = 1.5;
+/// The name on the axis of a conductor: how far from the point of the arrow.
+const AXIS_DISTANCE: f64 = 5.0;
+/// Overlap allowed between a name and the reference beside it, in millimetres.
+const ROW_OVERLAP: f64 = 0.2;
+/// References above, below and under each other: their gap and overlap in sizes of the text.
+const STACK_GAP: f64 = 0.4;
+const STACK_OVERLAP: f64 = 0.3;
+/// A reference is not larger than its name.
+const REFERENCE_SIZE: f64 = 1.05;
+const COLUMN_DIGITS: usize = 5;
 /// Labels of several lines: how far a part may be, how close their frames are, how close the first is.
 const BLOCK_RADIUS: f64 = 16.0;
 const BLOCK_EDGE: f64 = 1.0;
@@ -37,6 +48,8 @@ pub struct Line {
 pub struct Label {
     /// Where the wire goes on; empty when nothing says so.
     pub target: String,
+    /// Further places the same end goes on to.
+    pub more: Vec<String>,
     pub name: Option<String>,
     pub ids: Vec<usize>,
 }
@@ -145,6 +158,127 @@ fn level(angle: f64) -> bool {
     angle.abs() < 0.5
 }
 
+/// The whole text names a sheet and a column, also a sheet put in later: `4.1`, `/3.a.2`, `=K1/2.1`, `2.0/A`.
+fn sheet_reference(s: &str) -> bool {
+    let s = before_row(s).map_or(s.trim(), |p| p.0);
+    let rest = if s.starts_with(['=', '+']) {
+        let Some((head, rest)) = s.split_once('/') else { return false };
+        if !is_structure(head.trim_end()) {
+            return false;
+        }
+        rest
+    } else {
+        s.strip_prefix('/').unwrap_or(s)
+    };
+    rest.trim_start().rsplit_once('.').is_some_and(|(sheet, column)| sheet_number(sheet) && digits(column) && column.len() <= COLUMN_DIGITS)
+}
+
+/// What the texts on the axis of a conductor say: the name in front of the point of the arrow or behind it, over the
+/// axis, and its references in the row of the name, behind a `/`, or right above or below it. With several possible names
+/// or references it says nothing of them. `along`: the axis, 0 for a level conductor.
+fn on_axis(texts: &[Text], tip: Point, along: usize) -> Option<Label> {
+    let across = 1 - along;
+    let mut nearest: [Option<(f64, usize)>; 2] = [None; 2];
+    for (k, t) in texts.iter().enumerate().filter(|(_, t)| !t.text.trim().is_empty()) {
+        let r = t.bounds();
+        let away = (r[along] - tip[along]).max(tip[along] - r[along + 2]).max(0.0);
+        if away > AXIS_DISTANCE || tip[across] < r[across] || tip[across] > r[across + 2] {
+            continue;
+        }
+        let side = &mut nearest[usize::from(r[along] + r[along + 2] > 2.0 * tip[along])];
+        if side.is_none_or(|n| away < n.0) {
+            *side = Some((away, k));
+        }
+    }
+    let name = |s: &str| lettered(s) && short(s) && !s.contains('/') && !sheet_reference(s) && worded(s).is_none() && row_first(s).is_none();
+    let found: Vec<Label> = nearest.into_iter().flatten().filter(|(_, k)| name(texts[*k].text.trim())).map(|(_, k)| {
+        let ids = references_of(texts, k);
+        let mut targets = ids.iter().map(|i| texts[*i].text.trim().to_string()).filter(|s| s != "/");
+        Label { target: targets.next().unwrap_or_default(), more: targets.collect(), name: Some(texts[k].text.trim().to_string()), ids: [&[k][..], &ids[..]].concat() }
+    }).collect();
+    let full = found.iter().filter(|l| !l.target.is_empty()).count();
+    single(found.into_iter().filter(|l| full == 0 || !l.target.is_empty()))
+}
+
+/// The references of a name with the `/` before them; none when several groups may be meant.
+fn references_of(texts: &[Text], name: usize) -> Vec<usize> {
+    let n = &texts[name];
+    let (sin, cos) = n.angle.to_radians().sin_cos();
+    // In the direction of reading: start, upper edge, end, lower edge.
+    let frame = |t: &Text| -> Rect {
+        let (a, b) = (t.at[0] * cos + t.at[1] * sin, t.at[1] * cos - t.at[0] * sin);
+        [a, b - 0.8 * t.size, a + t.width, b + 0.2 * t.size]
+    };
+    let own = frame(n);
+    let near: Vec<(usize, Rect)> = texts.iter().enumerate().filter(|(k, t)| {
+        let turned = (t.angle - n.angle + 180.0).rem_euclid(360.0) - 180.0;
+        *k != name && turned.abs() < 0.5 && t.size <= REFERENCE_SIZE * n.size
+    }).map(|(k, t)| (k, frame(t))).collect();
+    let refs: Vec<(usize, Rect)> = near.iter().copied().filter(|(k, _)| sheet_reference(texts[*k].text.trim())).collect();
+    let middle = |r: Rect| (r[1] + r[3]) / 2.0;
+    let in_row = |r: Rect| own[1] <= middle(r) && middle(r) <= own[3];
+    let mut found: BTreeSet<Vec<usize>> = BTreeSet::new();
+    for right in [true, false] {
+        let follows = |a: Rect, b: Rect| (-ROW_OVERLAP..=PIECE_GAP).contains(&if right { b[0] - a[2] } else { a[0] - b[2] });
+        let beside: Vec<usize> = refs.iter().filter(|(_, r)| in_row(*r) && follows(own, *r)).map(|r| r.0).collect();
+        if beside.len() == 1 {
+            found.insert(beside);
+        }
+        for (slash, s) in near.iter().filter(|(k, r)| texts[*k].text.trim() == "/" && in_row(*r) && follows(own, *r)) {
+            let behind = stacks(texts, refs.iter().copied().filter(|(_, r)| follows(*s, *r)).collect());
+            for run in behind.iter().filter(|run| run[0].1[1] <= middle(*s) && middle(*s) <= run[run.len() - 1].1[3]) {
+                found.insert(std::iter::once(*slash).chain(run.iter().map(|r| r.0)).collect());
+            }
+        }
+    }
+    for run in stacks(texts, refs.iter().copied().filter(|(_, r)| own[2].min(r[2]) > own[0].max(r[0])).collect()) {
+        let (first, last) = (run[0], run[run.len() - 1]);
+        let touches = |gap: f64, k: usize| (-STACK_OVERLAP * texts[k].size..=STACK_GAP * texts[k].size).contains(&gap);
+        if touches(first.1[1] - own[3], first.0) || touches(own[1] - last.1[3], last.0) {
+            found.insert(run.iter().map(|r| r.0).collect());
+        }
+    }
+    single(found.into_iter()).unwrap_or_default()
+}
+
+/// Texts right below each other.
+fn stacks(texts: &[Text], mut all: Vec<(usize, Rect)>) -> Vec<Vec<(usize, Rect)>> {
+    all.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
+    let mut out: Vec<Vec<(usize, Rect)>> = Vec::new();
+    for (k, r) in all {
+        match out.last_mut().filter(|o| o.last().is_some_and(|l| r[1] - l.1[3] <= STACK_GAP * texts[k].size)) {
+            Some(run) => run.push((k, r)),
+            None => out.push(vec![(k, r)]),
+        }
+    }
+    out
+}
+
+/// What stands at the arrow at the end `p` of a conductor. The name on its axis counts before what is only near: the
+/// labels of conductors drawn side by side are as close to each other as to theirs.
+pub fn at_arrow(p: Point, lines: &[Line], texts: &[Text], tip: Point, dir: Point) -> Option<Label> {
+    let near = at_end(p, lines, tip);
+    let along = if dir[1].abs() < 0.01 {
+        0
+    } else if dir[0].abs() < 0.01 {
+        1
+    } else {
+        return near;
+    };
+    let Some(own) = on_axis(texts, tip, along) else { return near };
+    if !own.target.is_empty() {
+        return Some(own);
+    }
+    let Some(other) = near else { return Some(own) };
+    // The reference of another name is that of the conductor beside this one.
+    let over = |k: &usize| {
+        let r = texts[*k].bounds();
+        r[1 - along] <= tip[1 - along] && tip[1 - along] <= r[3 - along]
+    };
+    let beside = !other.target.trim_matches([' ', '/']).is_empty() && other.name.as_deref().map(str::trim).is_some_and(|n| Some(n) != own.name.as_deref() && !other.ids.iter().any(|k| texts[*k].text.contains(n) && over(k)));
+    Some(if beside { own } else { other })
+}
+
 /// The texts of a page as lines: pieces on one baseline that follow closely are one text.
 pub fn lines(texts: &[Text]) -> Vec<Line> {
     let pieces: Vec<Line> = texts.iter().enumerate().map(|(k, t)| Line { text: t.text.clone(), at: t.at, width: t.width, angle: t.angle, size: t.size, ids: vec![k] }).collect();
@@ -244,19 +378,19 @@ pub fn at_end(p: Point, lines: &[Line], tip: Point) -> Option<Label> {
         if is_reference(&name) && !is_reference(&to) {
             std::mem::swap(&mut name, &mut to);
         }
-        return Some(Label { target: to, name: Some(name).filter(|n| !n.is_empty()), ids: t.ids.clone() });
+        return Some(Label { target: to, more: Vec::new(), name: Some(name).filter(|n| !n.is_empty()), ids: t.ids.clone() });
     }
     let mut ids = t.ids.clone();
     if let Some((_, n)) = near.iter().find(|(d, n)| !refers(&n.text) && lettered(&n.text) && short(&n.text) && *d <= REFERENCE_DISTANCE / 2.0) {
         ids.extend(&n.ids);
-        return Some(Label { target, name: Some(n.text.clone()), ids });
+        return Some(Label { target, more: Vec::new(), name: Some(n.text.clone()), ids });
     }
     if let Some(b) = block(p, lines, tip).filter(|b| b.target == target.trim()) {
         return Some(b);
     }
     let name = name_in_row(p, lines);
     ids.extend(name.iter().flat_map(|n| &n.ids));
-    Some(Label { target, name: name.map(|n| n.text.trim().to_string()), ids })
+    Some(Label { target, more: Vec::new(), name: name.map(|n| n.text.trim().to_string()), ids })
 }
 
 /// The only one of several.
@@ -271,7 +405,7 @@ fn lone_name(p: Point, lines: &[Line], tip: Point) -> Option<Label> {
         let s = t.text.trim();
         lettered(s) && !s.contains('/') && short(s) && from_text(p, t).min(from_text(tip, t)) <= LONE_NAME_DISTANCE
     }))?;
-    Some(Label { target: String::new(), name: Some(t.text.trim().to_string()), ids: t.ids.clone() })
+    Some(Label { target: String::new(), more: Vec::new(), name: Some(t.text.trim().to_string()), ids: t.ids.clone() })
 }
 
 /// A name above the wire in the line of the arrow, farther away, as of a potential along the sheet.
@@ -359,7 +493,7 @@ fn block(p: Point, lines: &[Line], tip: Point) -> Option<Label> {
         _ => name.to_string(),
     };
     let texts = ids.iter().flat_map(|i| parts[*i].0.ids.iter().copied()).collect();
-    Some(Label { target: by.get(&Part::Target).map(|s| s.to_string()).unwrap_or_default(), name: Some(name), ids: texts })
+    Some(Label { target: by.get(&Part::Target).map(|s| s.to_string()).unwrap_or_default(), more: Vec::new(), name: Some(name), ids: texts })
 }
 
 #[cfg(test)]

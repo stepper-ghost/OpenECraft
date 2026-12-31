@@ -30,6 +30,10 @@ const GAP_EQUAL: f64 = 0.3;
 const GAP_LEAST: f64 = 0.15;
 /// Longest solid part a dashed line begins with.
 const SOLID: f64 = 6.0;
+/// Shortest leg of a symbol a conductor is seen to go on as behind a crossing.
+const LEG: f64 = 1.0;
+/// Where on it a conductor behind a crossing ends, as a part of it: clearly nearer to the crossing than to the symbol.
+const ON_LEG: f64 = 0.4;
 const CELL: f64 = 10.0;
 /// Conductors thinner than the symbols they lead to. Only lines of this length count: how many of them there are at
 /// least and how many shorter ones are among them, the share of ends at lines of another width (the rows of a table all
@@ -73,6 +77,15 @@ impl Dir {
             Dir::Left => [-1.0, 0.0],
             Dir::Down => [0.0, 1.0],
             Dir::Up => [0.0, -1.0],
+        }
+    }
+
+    fn back(self) -> Dir {
+        match self {
+            Dir::Right => Dir::Left,
+            Dir::Left => Dir::Right,
+            Dir::Down => Dir::Up,
+            Dir::Up => Dir::Down,
         }
     }
 }
@@ -869,6 +882,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     let (every, mut dots) = candidates(all);
     let mut raw: Vec<Piece> = every.iter().filter(|p| !without.contains(&p.paths[0])).cloned().collect();
     dots.retain(|d| !without.contains(&d.1));
+    let legs_of_symbols: Vec<Piece> = every.iter().filter(|p| without.contains(&p.paths[0])).cloned().collect();
     // The sides of outlines with rounded corners are no conductors.
     let curves = curve_ends(all);
     if !curves.is_empty() {
@@ -1012,6 +1026,22 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             (false, false) => Dir::Up,
         }
     };
+    // The upright lines of symbols that begin at a place, by the way they go, and their lengths.
+    let mut legs: HashMap<(i64, i64), Vec<(Point, Dir, f64)>> = HashMap::new();
+    for l in legs_of_symbols {
+        for e in [l.a(), l.b()] {
+            legs.entry(cell(e)).or_default().push((e, dir(&l, e), l.length()));
+        }
+    }
+    let leg = |at: Point, way: Dir| around(cell(at)).filter_map(|c| legs.get(&c)).flatten().find(|l| l.1 == way && l.2 >= LEG && dist(l.0, at) <= TOUCH).map(|l| l.2);
+    // A dot may be drawn as pieces around its middle or as a hatched circle; then it is no crossing. The tick of a
+    // dimension does not reach to all sides, nor does an arrow that points there.
+    let drawn_dot = |at: Point| {
+        let small = || all.iter().filter_map(|(_, p)| Some((*p, p.bounds()?))).filter(move |(_, b)| (b[2] - b[0]).max(b[3] - b[1]) <= *DOT.end() && (0..2).all(|k| b[k] - TOUCH <= at[k] && at[k] <= b[k + 2] + TOUCH));
+        let pieces: Vec<Point> = small().filter(|s| s.0.fill.is_some()).flat_map(|s| s.0.segments.iter().flat_map(points)).collect();
+        let round = |(p, b): (&Path, Rect)| p.segments.iter().any(|s| matches!(s, Segment::Circle { .. })) && dist([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], at) <= TOUCH;
+        (0..8).map(|k| (f64::from(k) * 45.0).to_radians().sin_cos()).all(|(y, x)| pieces.iter().any(|p| (p[0] - at[0]) * x + (p[1] - at[1]) * y >= *DOT.start() / 2.0)) || small().any(round)
+    };
     let unclear = "Ends of wires meet at a crossing without a dot; they are not connected";
     let mut union = Union::new(st.len());
     for (p, ids, dot) in places {
@@ -1034,6 +1064,37 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             }
             out.crossings.push((at, ids));
             out.findings.push(Finding { doubt: Doubt::Connection, at, text: unclear.to_string() });
+            continue;
+        }
+        // A conductor that goes on as the leg of a symbol crosses the other one: it ends on the leg, off the crossing.
+        // Several may lie on top of each other.
+        let mut ways: BTreeMap<Dir, Vec<usize>> = BTreeMap::new();
+        for i in &ids {
+            ways.entry(dir(&st[*i], p)).or_default().push(*i);
+        }
+        let crossed = Some(&ways).filter(|w| !dot && w.len() == 3).and_then(|w| w.keys().find(|way| !w.contains_key(&way.back()))).and_then(|way| Some((*way, leg(p, way.back())?))).filter(|_| !drawn_dot(p));
+        if let Some((way, long)) = crossed {
+            let past = way.back().vector();
+            let end = [p[0] + past[0] * long * ON_LEG, p[1] + past[1] * long * ON_LEG].map(r3);
+            let (one, across): (Vec<usize>, Vec<usize>) = ids.iter().partition(|i| dir(&st[**i], p) == way);
+            for row in [&one, &across] {
+                for (n, &i) in row.iter().enumerate() {
+                    for &j in &row[n + 1..] {
+                        if may_join(i, j, p, &mut out.findings) {
+                            union.join(i, j);
+                        }
+                    }
+                }
+            }
+            for (n, &i) in one.iter().enumerate() {
+                let wire = &mut out.wires[i];
+                *if dist(wire.a, p) < dist(wire.b, p) { &mut wire.a } else { &mut wire.b } = end;
+                if one[..n].iter().all(|j| union.find(*j) != union.find(i)) {
+                    out.ends.push(End { wire: i, at: end, dir: way });
+                }
+            }
+            out.nodes.push(Node { at, kind: NodeKind::Straight, wires: across });
+            out.crossings.push((at, ids));
             continue;
         }
         for (n, &i) in ids.iter().enumerate() {

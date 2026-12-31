@@ -8,10 +8,23 @@ fn piece(a: Point, b: Point, number: &str) -> Piece {
 fn a_net_becomes_runs_from_joint_to_joint() {
     let pieces = [piece([0.0, 0.0], [10.0, 0.0], "1"), piece([10.0, 0.04], [20.0, 0.0], ""), piece([20.0, 0.0], [20.0, 10.0], ""), piece([20.0, 0.0], [30.0, 0.0], "1")];
     let ends = snapped(&pieces, &[]);
-    let runs = runs(0, &pieces, &ends, &HashSet::new());
+    let runs = runs(0, &pieces, &ends, &HashSet::new(), &[]);
     assert_eq!(runs.len(), 3);
     assert_eq!((runs[0].points.clone(), runs[0].number.as_str()), (vec![(0, 0), (1000, 4), (2000, 0)], "1"));
     assert!(runs[1..].iter().all(|r| r.number.is_empty()));
+}
+
+#[test]
+fn a_run_goes_on_through_a_crossing_although_the_number_changes() {
+    let pieces = [piece([0.0, 0.0], [10.0, 0.0], "1"), piece([10.0, 0.0], [20.0, 0.0], "2")];
+    let ends = snapped(&pieces, &[]);
+    let of = |crossings: &[Point]| runs(0, &pieces, &ends, &HashSet::new(), crossings);
+    assert_eq!(of(&[]).len(), 2);
+    let across = Run { net: 1, points: vec![(1000, -500), (1000, 500)], number: String::new() };
+    let mut all = of(&[[10.0, 0.0]]);
+    assert_eq!((all.len(), &all[0].points[..], all[0].number.as_str()), (1, &[(0, 0), (2000, 0)][..], "1"));
+    all.push(across);
+    assert!(touching(&all, &[]).is_empty());
 }
 
 #[test]

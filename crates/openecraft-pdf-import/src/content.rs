@@ -112,6 +112,8 @@ struct State {
 struct Run {
     /// Each piece of text, where it starts and where it ends.
     letters: Vec<(String, Point, Point)>,
+    /// Where the next letter of the same command stands: after the end of the last one and the letter spacing.
+    next: Point,
     /// The way it runs, of length 1.
     dir: Point,
     font: Rc<Font>,
@@ -552,9 +554,12 @@ impl<'a, 's> Reader<'a, 's> {
                     for (code, bytes) in font.codes(b) {
                         let shape = mul(&[s.size * s.stretch, 0.0, 0.0, s.size, 0.0, s.rise], &mul(&tm, &s.m));
                         let space = if bytes == 1 && code == 32 { s.word_gap } else { 0.0 };
-                        tm = mul(&[1.0, 0.0, 0.0, 1.0, (font.advance(code) * s.size + s.letter_gap + space) * s.stretch, 0.0], &tm);
-                        let end = apply(&mul(&tm, &s.m), 0.0, s.rise);
-                        self.letter(s, &font, &shape, end, code);
+                        let glyph = font.advance(code) * s.size;
+                        let after = |x: f64| mul(&[1.0, 0.0, 0.0, 1.0, x * s.stretch, 0.0], &tm);
+                        let next = after(glyph + s.letter_gap + space);
+                        let ends = [after(glyph), next].map(|m| apply(&mul(&m, &s.m), 0.0, s.rise));
+                        tm = next;
+                        self.letter(s, &font, &shape, ends, code);
                     }
                 }
                 _ => {}
@@ -563,7 +568,7 @@ impl<'a, 's> Reader<'a, 's> {
         tm
     }
 
-    fn letter(&mut self, s: &State, font: &Rc<Font>, m: &Matrix, end: Point, code: u32) {
+    fn letter(&mut self, s: &State, font: &Rc<Font>, m: &Matrix, [end, next]: [Point; 2], code: u32) {
         if !self.visible() {
             return;
         }
@@ -582,14 +587,19 @@ impl<'a, 's> Reader<'a, 's> {
         let group = self.group();
         if let Some(r) = &mut self.run {
             let last = r.letters.last().map_or(at, |l| l.2);
-            let v = [at[0] - last[0], at[1] - last[1]];
-            let (along, across) = (v[0] * r.dir[0] + v[1] * r.dir[1], v[1] * r.dir[0] - v[0] * r.dir[1]);
+            let from = |p: Point| {
+                let v = [at[0] - p[0], at[1] - p[1]];
+                (v[0] * r.dir[0] + v[1] * r.dir[1], v[1] * r.dir[0] - v[0] * r.dir[1])
+            };
+            // A program that places each letter itself does not count the letter spacing after the last one.
+            let (along, across) = [r.next, last].map(from).into_iter().min_by(|a, b| a.0.abs().total_cmp(&b.0.abs())).unwrap_or_default();
             let same = Rc::ptr_eq(&r.font, font) && (r.size - size).abs() < 1e-3 && (r.angle - angle).abs() < 0.05 && r.color == color && r.hidden == hidden && r.group == group;
             if same && across.abs() <= 0.05 * size && (-0.15 * size..=0.3 * size).contains(&along) {
                 if along > 0.15 * size && text != " " && r.letters.last().is_some_and(|l| l.0 != " ") {
                     r.letters.push((" ".to_string(), last, at));
                 }
                 r.letters.push((text, at, end));
+                r.next = next;
                 r.sure &= sure;
                 return;
             }
@@ -597,7 +607,7 @@ impl<'a, 's> Reader<'a, 's> {
         self.finish_run();
         let length = m[0].hypot(m[1]);
         let dir = if length > 0.0 { [m[0] / length, m[1] / length] } else { [0.0; 2] };
-        self.run = Some(Run { letters: vec![(text, at, end)], dir, font: font.clone(), size, angle, color, sure, hidden, group, z: self.z });
+        self.run = Some(Run { letters: vec![(text, at, end)], next, dir, font: font.clone(), size, angle, color, sure, hidden, group, z: self.z });
         self.z += 1;
     }
 

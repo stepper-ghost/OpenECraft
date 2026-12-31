@@ -14,6 +14,8 @@ mod tests;
 
 /// Points of both this close, in millimetres of the PDF, are the same one.
 const SAME: f64 = 0.6;
+/// Longest line between the connections of a symbol in both.
+const STUB: f64 = 5.0;
 /// Points of one project at one place.
 const PLACE: f64 = 0.05;
 /// How much of the wires of a page has to lie on lines of the PDF.
@@ -21,6 +23,7 @@ const ON_LINES: f64 = 0.8;
 /// Shortest line the scale is taken from, and the finest steps of scale and offset.
 const LONG: f64 = 8.0;
 const SCALE_STEP: f64 = 0.002;
+const TRIED: usize = 40;
 const OFFSET_STEP: f64 = 0.5;
 /// A solution without wires is laid on the print by its connection points: scales and offsets that are tried, how many
 /// offsets of each scale, and the least number of points of a page.
@@ -65,6 +68,38 @@ fn bare(name: &str) -> &str {
 /// The part of `=S1+A1-K1` a sheet shows, with the structure in its title block or not at all.
 fn local(name: &str) -> Option<&str> {
     name.trim().starts_with(['=', '+', '&']).then(|| name.split_once('-')).flatten().map(|n| n.1.trim())
+}
+
+/// The tag without the function and the place of a page of the solution, which may have dashes themselves.
+fn without_structure<'a>(tag: &'a str, solution: &Source) -> &'a str {
+    let longest = |s: &'a str, sign: &str, values: &mut dyn Iterator<Item = &String>| -> &'a str {
+        let Some(rest) = s.strip_prefix(sign) else { return s };
+        let ends = |r: &str| r.starts_with(['+', '-']);
+        values.filter(|v| !v.is_empty()).filter_map(|v| rest.strip_prefix(v.as_str()).filter(|r| ends(r))).min_by_key(|r| r.len()).unwrap_or(s)
+    };
+    let tag = longest(tag, "=", &mut solution.pages.iter().map(|p| &p.function));
+    longest(tag, "+", &mut solution.pages.iter().map(|p| &p.location))
+}
+
+/// `-X1:7`, a terminal or a pin of a plug the solution has as a device: its strip and number.
+fn strip_and_number(tag: &str) -> Option<(&str, &str)> {
+    let (strip, number) = tag.rsplit_once(':')?;
+    let own = strip.rsplit_once('-').map_or(strip, |s| s.1).trim_start_matches(|c: char| c.is_ascii_digit());
+    (own.starts_with('X') && !number.is_empty() && !number.contains(char::is_whitespace)).then_some((strip, number))
+}
+
+fn digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `-1L/2.2`: where a conductor goes on, which the solution has as a device.
+fn is_reference(tag: &str) -> bool {
+    tag.rsplit_once('/').and_then(|t| t.1.split_once('.')).is_some_and(|(page, column)| digits(page) && digits(column))
+}
+
+/// `-7` and `-PE`: the number of a terminal alone.
+fn is_number(tag: &str) -> bool {
+    digits(bare(tag)) || matches!(bare(tag), "N" | "PE")
 }
 
 /// Where a place of the solution is on the pages of the PDF.
@@ -235,13 +270,14 @@ fn lines(src: &Source, page: &openecraft_import::model::Page) -> Vec<Line> {
     let mut out = wires(page);
     out.extend(page.shapes.iter().filter(|s| matches!(s.kind.as_str(), "Line" | "Polyline")).flat_map(|s| s.points.windows(2).map(|w| (w[0], w[1]))));
     for q in &page.placements {
-        for g in &src.definitions[&q.definition].graphics {
-            if let Graphic::Path { points, .. } = g {
-                out.extend(points.windows(2).map(|w| ((w[0].0 + q.at.0, w[0].1 + q.at.1), (w[1].0 + q.at.0, w[1].1 + q.at.1))));
-            }
-        }
+        out.extend(symbol_lines(src, q));
     }
     out
+}
+
+fn symbol_lines(src: &Source, q: &openecraft_import::model::Placement) -> Vec<Line> {
+    let points = src.definitions[&q.definition].graphics.iter().filter_map(|g| if let Graphic::Path { points, .. } = g { Some(points) } else { None });
+    points.flat_map(|p| p.windows(2)).map(|w| ((w[0].0 + q.at.0, w[0].1 + q.at.1), (w[1].0 + q.at.0, w[1].1 + q.at.1))).collect()
 }
 
 /// An upright line: level or not, the place across, from and to.
@@ -270,6 +306,11 @@ fn whole(lines: &[Line]) -> Vec<Upright> {
 
 /// The most frequent value, in steps of `step`, neighbours counted too.
 fn mode(values: impl Iterator<Item = (f64, f64)>, step: f64) -> Option<f64> {
+    modes(values, step).first().copied()
+}
+
+/// The values from the most frequent on.
+fn modes(values: impl Iterator<Item = (f64, f64)>, step: f64) -> Vec<f64> {
     let mut votes: BTreeMap<i64, f64> = BTreeMap::new();
     for (v, weight) in values {
         let k = (v / step).round() as i64;
@@ -277,14 +318,38 @@ fn mode(values: impl Iterator<Item = (f64, f64)>, step: f64) -> Option<f64> {
             *votes.entry(k).or_default() += part * weight;
         }
     }
-    votes.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|v| v.0 as f64 * step)
+    let mut votes: Vec<(i64, f64)> = votes.into_iter().collect();
+    votes.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
+    votes.into_iter().map(|v| v.0 as f64 * step).collect()
 }
 
 /// How the pages of the solution lie on those of the PDF, from the lengths and places of all upright lines: a print has
 /// one scale and one margin.
 fn fit(pages: &[(&[Upright], &[Upright])]) -> Option<Fit> {
     let pairs: Vec<_> = pages.iter().flat_map(|(a, b)| a.iter().flat_map(|p| b.iter().filter(|q| p.0 == q.0).map(|q| (*p, *q)))).collect();
-    let scale = mode(pairs.iter().map(|(p, q)| ((q.3 - q.2) / (p.3 - p.2), p.3 - p.2)), SCALE_STEP)?;
+    // In a large plan many lengths have some ratio by chance: the scale that lays the most whole lines on each other counts.
+    let ratios = pairs.iter().map(|(p, q)| ((q.3 - q.2) / (p.3 - p.2), p.3 - p.2)).filter(|r| (SCALES.0..=SCALES.1).contains(&r.0));
+    let tried = modes(ratios, SCALE_STEP).into_iter().take(TRIED).filter_map(|scale| fit_scale(&pairs, scale));
+    let whole = |fit: &Fit| -> f64 { pages.iter().map(|(a, b)| laid(fit, a, b)).sum() };
+    tried.map(|fit| (whole(&fit), fit)).reduce(|a, b| if b.0 > a.0 { b } else { a }).map(|f| f.1)
+}
+
+/// The length of the lines of the print a line of the solution lies on from end to end, each line of both once.
+fn laid(fit: &Fit, solution: &[Upright], print: &[Upright]) -> f64 {
+    let mut left: Vec<&Upright> = solution.iter().collect();
+    print.iter().filter_map(|q| {
+        let i = left.iter().position(|p| {
+            let (from, to) = if p.0 { (fit.at((p.2, p.1)), fit.at((p.3, p.1))) } else { (fit.at((p.1, p.2)), fit.at((p.1, p.3))) };
+            let (a, b) = if q.0 { ((q.2, q.1), (q.3, q.1)) } else { ((q.1, q.2), (q.1, q.3)) };
+            p.0 == q.0 && dist(from, a) <= SAME && dist(to, b) <= SAME
+        })?;
+        left.swap_remove(i);
+        Some(q.3 - q.2)
+    }).sum()
+}
+
+/// The fit with about this scale.
+fn fit_scale(pairs: &[(Upright, Upright)], scale: f64) -> Option<Fit> {
     let fits = |p: &Upright, q: &Upright| ((q.3 - q.2) - scale * (p.3 - p.2)).abs() <= SAME;
     let offset = |level: bool| mode(pairs.iter().filter(|(p, q)| p.0 == level && fits(p, q)).map(|(p, q)| ((q.2 + q.3) / 2.0 - scale * (p.2 + p.3) / 2.0, 1.0)), OFFSET_STEP);
     let mut out = Fit { scale, offset: (offset(true)?, offset(false)?) };
@@ -391,6 +456,33 @@ fn matched(fit: Fit, solution: &[Spot], got: &[Spot]) -> Vec<Option<usize>> {
         }
     }
     out
+}
+
+/// A connection at the outer end of a short line of its symbol is the one of the import at the inner end: next to it
+/// along a wire of the import that joins both places. Only for those without one at their place, and only where the
+/// symbol has a line there: else a point the import lacks would pass for another one on the same wire.
+fn along_wires(fit: Fit, src: &Source, solution: &[Spot], got: &[Spot], wires: &[Wire], pairs: &mut [Option<usize>]) {
+    let mut taken: HashSet<usize> = pairs.iter().flatten().copied().collect();
+    let mut near: Vec<(f64, usize, usize)> = Vec::new();
+    for (i, s) in solution.iter().enumerate().filter(|s| pairs[s.0].is_none()) {
+        let at = fit.at(s.at);
+        let own: Vec<Line> = s.points.iter().flat_map(|(n, _)| symbol_lines(src, &src.pages[s.page].placements[*n])).map(|l| (fit.at(l.0), fit.at(l.1))).collect();
+        let drawn = |to: Point| own.is_empty() || (1..10).map(|k| f64::from(k) / 10.0).all(|t| own.iter().any(|l| from_line((at.0 + (to.0 - at.0) * t, at.1 + (to.1 - at.1) * t), *l) <= SAME / 2.0));
+        let on: BTreeSet<usize> = wires.iter().filter(|w| w.page == s.page && from_line(at, w.line) <= SAME / 2.0).map(|w| w.net).collect();
+        for (j, g) in got.iter().enumerate().filter(|(j, g)| g.page == s.page && on.contains(&g.sheet) && !taken.contains(j)) {
+            let straight = (at.0 - g.at.0).abs().min((at.1 - g.at.1).abs()) <= SAME / 2.0;
+            let joined = under(s.page, (at, g.at), wires).contains(&g.sheet);
+            if straight && joined && dist(at, g.at) <= STUB && drawn(g.at) {
+                near.push((dist(at, g.at), i, j));
+            }
+        }
+    }
+    near.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    for (_, i, j) in near {
+        if pairs[i].is_none() && taken.insert(j) {
+            pairs[i] = Some(j);
+        }
+    }
 }
 
 /// The nets whose wires in `among` lie under the whole of `line`. A wire crossing it is under one place only.
@@ -554,12 +646,24 @@ fn names(solution: &Source, got: &Source, compared: &[bool], a: &[Spot], b: &[Sp
         match d.function {
             Function::Interruption => told("interruption", &q.label, of.map(|o| o.label.as_str()), &mut t.interruptions),
             Function::Terminal => {
-                told("terminal", &q.tag, of.map(|o| o.tag.as_str()), &mut t.strips);
+                // A strip the reader of the solution made up is on no sheet.
+                if !q.tag.ends_with("-X?") {
+                    told("terminal", without_structure(&q.tag, solution), of.map(|o| o.tag.as_str()), &mut t.strips);
+                }
                 told("terminal number", &q.label, of.map(|o| o.label.as_str()), &mut t.numbers);
             }
-            _ if q.tag.is_empty() => {}
+            _ if q.tag.is_empty() || points.len() == 1 && is_reference(&q.tag) => {}
             _ => {
-                told("device", &q.tag, of.map(|o| o.tag.as_str()), &mut t.tags);
+                let tag = without_structure(&q.tag, solution);
+                let (found, label) = (of.map(|o| o.tag.as_str()), of.map(|o| o.label.as_str()));
+                if let Some((strip, number)) = strip_and_number(tag) {
+                    told("terminal", strip, found, &mut t.strips);
+                    told("terminal number", number, label, &mut t.numbers);
+                } else if is_number(tag) {
+                    told("terminal number", bare(tag), label, &mut t.numbers);
+                } else {
+                    told("device", tag, found, &mut t.tags);
+                }
                 for (k, here) in points {
                     let expected = q.pin_names.get(k).filter(|p| !p.is_empty() && !q.replaced_pin_names.contains(&k));
                     let Some(expected) = expected else { continue };
@@ -586,42 +690,67 @@ fn matching(fit: Fit, ours: &[Vec<Line>], theirs: &[Vec<Line>]) -> Vec<Option<(f
     of
 }
 
-/// The pages of the PDF in the order of the solution, those it does not have after them, how the solution lies on them
-/// and how much of its wires is on lines of each page. A print may have another order and leave pages out.
-fn in_order(solution: &Source, got: &Source) -> Option<(Source, Fit, Vec<f64>)> {
+/// Where the pages of the solution are in the PDF, by the wires of both or by the connection points.
+type Laid = (Vec<Option<(f64, usize)>>, Fit);
+
+fn by_wires(ours: &[Vec<Line>], theirs: &[Vec<Line>]) -> Option<Laid> {
+    let (long, long_there): (Vec<_>, Vec<_>) = (ours.iter().map(|l| whole(l)).collect(), theirs.iter().map(|l| whole(l)).collect());
+    // The two pages with the most in common say how all lie on each other.
+    let one = (0..ours.len()).flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).filter_map(|(i, j)| {
+        let fit = fit(&[(&long[i], &long_there[j])])?;
+        Some((on_lines(fit, &ours[i], &theirs[j]) * ours[i].len() as f64, fit))
+    }).max_by(|a, b| a.0.total_cmp(&b.0)).filter(|b| b.0 > 0.0)?.1;
+    let of = matching(one, ours, theirs);
+    let same: Vec<(&[Upright], &[Upright])> = of.iter().enumerate().filter_map(|(i, o)| o.filter(|o| o.0 >= ON_LINES).map(|o| (&long[i][..], &long_there[o.1][..]))).collect();
+    let fit = fit(&same).unwrap_or(one);
+    Some((matching(fit, ours, theirs), fit))
+}
+
+fn by_points(solution: &Source, got: &Source, theirs: &[Vec<Line>]) -> Option<Laid> {
+    let points: Vec<BTreeSet<(i64, i64)>> = solution.pages.iter().map(|p| p.placements.iter().flat_map(|q| solution.definitions[&q.definition].pins.iter().map(|pin| (((q.at.0 + pin.at.0) / PLACE).round() as i64, ((q.at.1 + pin.at.1) / PLACE).round() as i64))).collect()).collect();
+    let points: Vec<Vec<Point>> = points.into_iter().map(|p| p.into_iter().map(|p| (p.0 as f64 * PLACE, p.1 as f64 * PLACE)).collect()).collect();
+    let most = points.iter().max_by_key(|p| p.len())?;
+    // Pages without a wire show no circuit, unless none has one.
+    let circuits = got.pages.iter().any(|p| !p.wires.is_empty());
+    let fit = theirs.iter().zip(&got.pages).filter(|p| !circuits || !p.1.wires.is_empty()).filter_map(|(t, _)| fit_points(most, &t.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>())).max_by_key(|f| f.0)?.1;
+    // A point is a line without length.
+    let ours: Vec<Vec<Line>> = points.into_iter().map(|p| if p.len() >= POINTS { p.into_iter().map(|p| (p, p)).collect() } else { Vec::new() }).collect();
+    Some((matching(fit, &ours, theirs), fit))
+}
+
+struct Ordered {
+    /// The pages of the PDF in the order of the solution, those it does not have after them.
+    got: Source,
+    fit: Fit,
+    /// How much of the wires or points of the solution is on lines of each page.
+    shares: Vec<f64>,
+    /// The wires of the solution are drawn as in the PDF.
+    wires: bool,
+}
+
+/// How the solution lies on the PDF. A print may have another order and leave pages out. A solution may join its points
+/// without the way of the wires: when no page has them on lines, the points say it.
+fn in_order(solution: &Source, got: &Source) -> Option<Ordered> {
     let theirs: Vec<Vec<Line>> = got.pages.iter().map(|p| lines(got, p)).collect();
-    let mut ours: Vec<Vec<Line>> = solution.pages.iter().map(wires).collect();
-    let (of, fit) = if ours.iter().all(Vec::is_empty) {
-        let points: Vec<BTreeSet<(i64, i64)>> = solution.pages.iter().map(|p| p.placements.iter().flat_map(|q| solution.definitions[&q.definition].pins.iter().map(|pin| (((q.at.0 + pin.at.0) / PLACE).round() as i64, ((q.at.1 + pin.at.1) / PLACE).round() as i64))).collect()).collect();
-        let points: Vec<Vec<Point>> = points.into_iter().map(|p| p.into_iter().map(|p| (p.0 as f64 * PLACE, p.1 as f64 * PLACE)).collect()).collect();
-        let most = points.iter().max_by_key(|p| p.len())?;
-        // Pages without a wire show no circuit, unless none has one.
-        let circuits = got.pages.iter().any(|p| !p.wires.is_empty());
-        let fit = theirs.iter().zip(&got.pages).filter(|p| !circuits || !p.1.wires.is_empty()).filter_map(|(t, _)| fit_points(most, &t.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>())).max_by_key(|f| f.0)?.1;
-        // A point is a line without length.
-        ours = points.into_iter().map(|p| if p.len() >= POINTS { p.into_iter().map(|p| (p, p)).collect() } else { Vec::new() }).collect();
-        (matching(fit, &ours, &theirs), fit)
-    } else {
-        let (long, long_there): (Vec<_>, Vec<_>) = (ours.iter().map(|l| whole(l)).collect(), theirs.iter().map(|l| whole(l)).collect());
-        // The two pages with the most in common say how all lie on each other.
-        let one = (0..ours.len()).flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).filter_map(|(i, j)| {
-            let fit = fit(&[(&long[i], &long_there[j])])?;
-            Some((on_lines(fit, &ours[i], &theirs[j]) * ours[i].len() as f64, fit))
-        }).max_by(|a, b| a.0.total_cmp(&b.0)).filter(|b| b.0 > 0.0)?.1;
-        let of = matching(one, &ours, &theirs);
-        let same: Vec<(&[Upright], &[Upright])> = of.iter().enumerate().filter_map(|(i, o)| o.filter(|o| o.0 >= ON_LINES).map(|o| (&long[i][..], &long_there[o.1][..]))).collect();
-        let fit = fit(&same).unwrap_or(one);
-        (matching(fit, &ours, &theirs), fit)
+    let ours: Vec<Vec<Line>> = solution.pages.iter().map(wires).collect();
+    let met = |laid: &Laid| laid.0.iter().flatten().any(|o| o.0 >= ON_LINES);
+    let drawn = by_wires(&ours, &theirs);
+    let (wires, (of, fit)) = match drawn {
+        Some(laid) if met(&laid) => (true, laid),
+        drawn => match (by_points(solution, got, &theirs), drawn) {
+            (Some(laid), other) if met(&laid) || other.is_none() => (false, laid),
+            (_, other) => (true, other?),
+        },
     };
     let taken: HashSet<usize> = of.iter().flatten().map(|o| o.1).collect();
     let empty = |p: usize| openecraft_import::model::Page { name: format!("none {p}"), ..Default::default() };
     let mut pages: Vec<_> = of.iter().enumerate().map(|(p, o)| o.map_or_else(|| empty(p), |o| got.pages[o.1].clone())).collect();
     pages.extend(got.pages.iter().enumerate().filter(|p| !taken.contains(&p.0)).map(|p| p.1.clone()));
-    Some((Source { pages, ..got.clone() }, fit, of.iter().map(|o| o.map_or(0.0, |o| o.0)).collect()))
+    Some(Ordered { got: Source { pages, ..got.clone() }, fit, shares: of.iter().map(|o| o.map_or(0.0, |o| o.0)).collect(), wires })
 }
 
 pub fn compare(solution: &Source, got: &Source) -> std::result::Result<Result, String> {
-    let (got, fit, shares) = in_order(solution, got).ok_or("no line of the PDF has the place of a wire of the solution")?;
+    let Ordered { got, fit, shares, wires } = in_order(solution, got).ok_or("no line of the PDF has the place of a wire of the solution")?;
     let got = &got;
     let mut compared: Vec<bool> = shares.iter().map(|s| *s >= ON_LINES).collect();
     compared.resize(got.pages.len(), false);
@@ -633,15 +762,15 @@ pub fn compare(solution: &Source, got: &Source) -> std::result::Result<Result, S
     let b: Vec<Spot> = own.spots.into_iter().filter(|s| compared[s.page]).collect();
     let on_print = |list: Vec<Wire>| -> Vec<Wire> { list.into_iter().filter(|w| compared[w.page]).map(|w| Wire { line: (fit.at(w.line.0), fit.at(w.line.1)), ..w }).collect() };
     // Wires the program drew for a table are not those of the print.
-    let has_wires = solution.pages.iter().any(|p| !p.wires.is_empty());
-    let (sheet, plan) = if has_wires { (on_print(truth.sheet), on_print(truth.plan)) } else { Default::default() };
+    let (sheet, plan) = if wires { (on_print(truth.sheet), on_print(truth.plan)) } else { Default::default() };
     own.sheet.retain(|w| compared[w.page]);
     own.plan.retain(|w| compared[w.page]);
     let ((on_sheet, none), (in_plan, _)) = (overlay(&sheet, &own.sheet), overlay(&plan, &own.plan));
     (t.wires, t.wires_unknown) = (sheet.len(), none.len());
     t.wires_found = sheet.iter().filter(|w| !under(w.page, w.line, &own.sheet).is_empty()).count();
     t.list.extend(none.iter().map(|i| &own.sheet[*i]).map(|w| format!("no wire page {} ({:.1}, {:.1}) to ({:.1}, {:.1})", w.page + 1, w.line.0 .0, w.line.0 .1, w.line.1 .0, w.line.1 .1)));
-    let pairs = matched(fit, &a, &b);
+    let mut pairs = matched(fit, &a, &b);
+    along_wires(fit, solution, &a, &b, &own.sheet, &mut pairs);
     (t.points, t.found) = (a.len(), pairs.iter().flatten().count());
     t.wire_only = a.iter().zip(&pairs).filter(|(s, j)| j.is_none() && got.pages[s.page].wires.iter().any(|w| [w.points[0], w.points[w.points.len() - 1]].iter().any(|e| dist(*e, fit.at(s.at)) <= SAME))).count();
 

@@ -123,8 +123,9 @@ fn straight(points: &[Place]) -> Vec<Place> {
 }
 
 /// The runs of a net: through each place where just two pieces of one number end and nothing is
-/// connected. Pieces end at crossings with other nets too, where ends in the project would join them.
-fn runs(net: usize, pieces: &[Piece], ends: &[(Place, Place)], pins: &HashSet<Place>) -> Vec<Run> {
+/// connected. Pieces end at crossings with other nets too, where ends in the project would join them: there a run goes
+/// on in any case, and a second number is left out.
+fn runs(net: usize, pieces: &[Piece], ends: &[(Place, Place)], pins: &HashSet<Place>, crossings: &[Point]) -> Vec<Run> {
     let mut seen = HashSet::new();
     let list: Vec<(Place, Place, &str)> = ends.iter().zip(pieces).filter(|((a, b), _)| a != b && seen.insert((*a.min(b), *a.max(b)))).map(|((a, b), l)| (*a, *b, l.number.as_str())).collect();
     let mut at: HashMap<Place, Vec<usize>> = HashMap::new();
@@ -137,6 +138,7 @@ fn runs(net: usize, pieces: &[Piece], ends: &[(Place, Place)], pins: &HashSet<Pl
             }).push(i);
         }
     }
+    let crossed: HashSet<Place> = order.iter().copied().filter(|p| crossings.iter().any(|c| dist(point(*p), *c) <= SNAP)).collect();
     let mut free = vec![true; list.len()];
     let mut out: Vec<(Vec<Place>, String)> = Vec::new();
     let mut walk = |start: Place, mut i: usize, free: &mut Vec<bool>| {
@@ -151,7 +153,7 @@ fn runs(net: usize, pieces: &[Piece], ends: &[(Place, Place)], pins: &HashSet<Pl
             p = if p == a { b } else { a };
             points.push(p);
             let next = at[&p].iter().copied().find(|j| free[*j]);
-            match next.filter(|j| at[&p].len() == 2 && !pins.contains(&p) && (number.is_empty() || list[*j].2.is_empty() || list[*j].2 == number)) {
+            match next.filter(|j| at[&p].len() == 2 && !pins.contains(&p) && (crossed.contains(&p) || number.is_empty() || list[*j].2.is_empty() || list[*j].2 == number)) {
                 Some(j) => i = j,
                 None => break,
             }
@@ -215,11 +217,18 @@ fn all_runs(w: &Wiring, pins: &[(Option<usize>, Point)]) -> Vec<Run> {
             }
         }
     }
+    // Most crossings lie within wires and cut none of them.
+    let mut crossings: HashMap<usize, Vec<Point>> = HashMap::new();
+    for (at, ids) in &w.crossings {
+        for k in ids {
+            crossings.entry(w.net_of[*k]).or_default().push(*at);
+        }
+    }
     (0..w.nets.len()).filter(|n| w.nets[*n].real).flat_map(|n| {
         let own: Vec<Point> = pins.iter().filter(|p| p.0 == Some(n)).map(|p| p.1).collect();
         let pieces = cut(w.nets[n].wires.iter().map(|k| wires[*k].clone()).collect(), &own);
         let ends = snapped(&pieces, &own);
-        runs(n, &pieces, &ends, &own.iter().map(|p| place(*p)).collect())
+        runs(n, &pieces, &ends, &own.iter().map(|p| place(*p)).collect(), crossings.get(&n).map_or(&[][..], Vec::as_slice))
     }).collect()
 }
 

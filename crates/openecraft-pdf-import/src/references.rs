@@ -2,7 +2,7 @@
 //!
 //! An end is joined with one on another sheet only when both refer to each other: the same name, a
 //! reference to the sheet of the other one and to the column it stands in, and arrows of opposite
-//! directions. Where a name is missing, the row must fit too and no other text on the two sheets may refer to the same
+//! directions, or of the same one when no other end can be meant. Where a name is missing, the row must fit too and no other text on the two sheets may refer to the same
 //! place. Links of the file must not say otherwise. All other ends stay without a name.
 
 use crate::kinds::Kind;
@@ -72,7 +72,7 @@ fn all_digits(s: &str) -> bool {
 }
 
 /// `12`, and with sheets put in later: `1.2`, `3.a`, `3a`.
-fn sheet_number(s: &str) -> bool {
+pub fn sheet_number(s: &str) -> bool {
     let mut parts = s.split('.');
     let first = parts.next().unwrap_or_default();
     let (n, letter) = digits(first);
@@ -87,6 +87,13 @@ fn structured(title: &str) -> Option<(String, String)> {
     }
     let k = title.find(|c: char| matches!(c, '&' | '/') || c.is_whitespace())?;
     let (structure, rest) = title.split_at(k);
+    // `/13.a` and `/2.1 Drive` are sheets put in later; `/2.1` alone may be a sheet and a column.
+    if let Some(r) = rest.strip_prefix('/') {
+        let (n, after) = r.split_at(r.find(char::is_whitespace).unwrap_or(r.len()));
+        if n.contains('.') && sheet_number(n) && (n.contains(|c: char| c.is_ascii_lowercase()) || !after.trim().is_empty()) {
+            return Some((structure.to_string(), number(n)));
+        }
+    }
     let rest = if rest.starts_with('&') { &rest[..rest.find(char::is_whitespace).unwrap_or(rest.len())] } else { rest };
     let sheet = rest.match_indices('/').take(if rest.starts_with('/') { 1 } else { usize::MAX }).find_map(|(i, _)| {
         let (n, after) = digits(&rest[i + 1..]);
@@ -98,11 +105,13 @@ fn structured(title: &str) -> Option<(String, String)> {
 fn in_title_block(page: &Page) -> Option<String> {
     let low: Vec<_> = page.texts.iter().filter(|t| t.at[1] >= page.height - TITLE).collect();
     low.iter().filter(|t| matches!(t.text.trim().to_lowercase().as_str(), "blatt" | "seite" | "sheet" | "page" | "bl.")).find_map(|t| {
-        let right = low.iter().filter(|u| {
+        let mut right: Vec<&Text> = low.iter().copied().filter(|u| {
             let d = u.at[0] - t.at[0];
-            d > 0.0 && d <= NUMBER_RIGHT && (u.at[1] - t.at[1]).abs() <= NUMBER_ROW && all_digits(u.text.trim())
-        });
-        right.min_by(|a, b| a.at[0].total_cmp(&b.at[0])).map(|u| number(&u.text))
+            d > 0.0 && d <= NUMBER_RIGHT && (u.at[1] - t.at[1]).abs() <= NUMBER_ROW && !u.text.trim().is_empty()
+        }).collect();
+        right.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
+        // A number with a letter counts only right behind the word.
+        right.first().filter(|u| sheet_number(u.text.trim())).or_else(|| right.iter().find(|u| all_digits(u.text.trim()))).map(|u| number(&u.text))
     })
 }
 
@@ -191,6 +200,18 @@ fn target(reference: &str, own: &str) -> Option<Place> {
     Some(Place { structure, sheet: number(sheet), column: column.to_string(), row: row.to_string() })
 }
 
+/// A structure with only one of its parts, `+P1`, with the other one of the sheet it stands on.
+fn completed(structure: &str, own: &str) -> Option<String> {
+    let parts = |s: &str| -> Option<[String; 2]> {
+        let k = s.find('+').unwrap_or(s.len());
+        let (function, place) = s.split_at(k);
+        ((function.is_empty() || function.starts_with('=')) && !place[place.len().min(1)..].contains(['=', '+'])).then(|| [function.to_string(), place.to_string()])
+    };
+    let ([function, place], [f, p]) = (parts(structure)?, parts(own)?);
+    let whole = [if function.is_empty() { f } else { function }, if place.is_empty() { p } else { place }].concat();
+    (whole != structure).then_some(whole)
+}
+
 /// The same sheet number in the folder of another place: `+P1` in place of the only `+…` in the path.
 fn other_folder(own: &Sheet, structure: &str, number: &str) -> Option<Sheet> {
     let single = |s: &str| s.starts_with(['=', '+']) && !s[1..].contains(['=', '+']);
@@ -249,6 +270,15 @@ fn short(name: &str) -> &str {
     if s.starts_with(['=', '+']) { s.find('-').map_or(s, |k| &s[k..]) } else { s }
 }
 
+/// `-L1` and `L1` are one name, `-24V` and `24V` are not.
+fn same_name(a: &str, b: &str) -> bool {
+    fn bare(s: &str) -> &str {
+        let s = short(s);
+        s.strip_prefix('-').filter(|r| r.starts_with(|c: char| c.is_alphabetic())).unwrap_or(s)
+    }
+    bare(a) == bare(b)
+}
+
 /// The name with what the sheet leaves out because it is its own.
 fn full(structure: &str, name: &str) -> String {
     if structure.is_empty() || name.is_empty() {
@@ -271,8 +301,8 @@ struct End<'a> {
     page: usize,
     index: usize,
     of: &'a Interruption,
-    /// The page and the place there it refers to.
-    to: Option<(usize, Place)>,
+    /// The pages and the places there it refers to.
+    to: Vec<(usize, Place)>,
 }
 
 impl End<'_> {
@@ -320,50 +350,73 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     for (page, d) in drawings.iter().enumerate() {
         for (index, of) in d.iter().flat_map(|d| &d.interruptions).enumerate() {
             let own = sheets.get(&page).filter(|_| kinds[page] == Kind::Circuit);
-            let to = own.and_then(|own| {
-                let place = target(&of.target, &own.structure)?;
+            let to = std::iter::once(&of.target).chain(&of.more).filter_map(|reference| {
+                let own = own?;
+                let mut place = target(reference, &own.structure)?;
                 let there = |s: &Sheet| pages.get(s).cloned().unwrap_or_default();
                 let mut found = there(&Sheet { folder: own.folder.clone(), structure: place.structure.clone(), number: place.sheet.clone() });
                 if found.is_empty() {
                     found = other_folder(own, &place.structure, &place.sheet).map(|s| there(&s)).unwrap_or_default();
+                }
+                if found.is_empty() {
+                    if let Some(whole) = completed(&place.structure, &own.structure) {
+                        found = there(&Sheet { folder: own.folder.clone(), structure: whole.clone(), number: place.sheet.clone() });
+                        place.structure = whole;
+                    }
                 }
                 if let [p] = found[..] {
                     return Some((p, place));
                 }
                 doubts.push((Doubt::Target, page));
                 None
-            });
+            }).collect();
             ends.push(End { page, index, of, to });
         }
     }
-    let leads = |a: &End, b: &End| a.to.as_ref().is_none_or(|(_, to)| grids[b.page].holds(to, b.of.at));
+    let leads = |to: &(usize, Place), b: &End| to.0 == b.page && grids[b.page].holds(&to.1, b.of.at);
     // All of a reference is on the sheet once: no other end can be meant, also none that was not recognised.
-    let only = |e: &End| e.to.as_ref().is_some_and(|(_, to)| !to.row.is_empty()) && !grids[e.page].columns.is_empty() && !grids[e.page].rows.is_empty() && grids[e.page].targets.get(e.of.target.trim()) == Some(&1);
-    let same = |a: &End, b: &End| if a.name().is_empty() || b.name().is_empty() { only(a) && only(b) } else { short(a.name()) == short(b.name()) };
-    let fits = |a: &End, b: &End| same(a, b) && b.to.as_ref().is_some_and(|t| t.0 == a.page) && a.of.leaves != b.of.leaves && leads(a, b) && leads(b, a);
-    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    let only = |e: &End| matches!(&e.to[..], [(_, to)] if !to.row.is_empty()) && !grids[e.page].columns.is_empty() && !grids[e.page].rows.is_empty() && grids[e.page].targets.get(e.of.target.trim()) == Some(&1);
+    let nameless = |a: &End, b: &End| a.name().is_empty() || b.name().is_empty();
+    let same = |a: &End, b: &End| if nameless(a, b) { only(a) && only(b) } else { same_name(a.name(), b.name()) };
+    // The two ends of a pair, each with which of its references leads to the other one.
+    let mut pairs: Vec<[(usize, usize); 2]> = Vec::new();
     for (i, a) in ends.iter().enumerate() {
-        let Some((page, _)) = a.to else { continue };
-        let found: Vec<usize> = (0..ends.len()).filter(|j| *j != i && ends[*j].page == page && fits(a, &ends[*j])).collect();
-        match found[..] {
-            [] => {}
-            [j] if !pairs.contains(&(i.min(j), i.max(j))) => pairs.push((i.min(j), i.max(j))),
-            [_] => {}
-            _ => doubts.push((Doubt::Several, a.page)),
+        for (k, to) in a.to.iter().enumerate() {
+            let others = ends.iter().enumerate().filter(|(j, b)| *j != i && leads(to, b) && same(a, b));
+            let back: Vec<(usize, usize)> = others.flat_map(|(j, b)| b.to.iter().enumerate().filter(|(_, t)| leads(t, a)).map(move |(n, _)| (j, n))).collect();
+            let mut found: Vec<(usize, usize)> = back.iter().copied().filter(|(j, _)| ends[*j].of.leaves != a.of.leaves).collect();
+            if found.is_empty() {
+                // Some plans draw both arrows into the conductor: with names, the references that agree tell enough.
+                found = back.into_iter().filter(|(j, _)| !nameless(a, &ends[*j])).collect();
+            }
+            match found[..] {
+                [] => {}
+                [other] => {
+                    let pair = [(i, k).min(other), (i, k).max(other)];
+                    if !pairs.contains(&pair) {
+                        pairs.push(pair);
+                    }
+                }
+                _ => doubts.push((Doubt::Several, a.page)),
+            }
         }
     }
-    let mut uses = vec![0; ends.len()];
-    for &(a, b) in &pairs {
-        uses[a] += 1;
-        uses[b] += 1;
+    let mut uses: HashMap<(usize, usize), usize> = HashMap::new();
+    for one in pairs.iter().flatten() {
+        *uses.entry(*one).or_default() += 1;
     }
     let against = |a: &End, b: &End| {
         link_at(&doc.pages[a.page].links, a.of.at).is_some_and(|l| {
+            // The link of an end with several references is that of one of them.
+            if a.to.len() > 1 {
+                return !a.to.iter().any(|t| l.page == Some(t.0));
+            }
             l.page != Some(b.page) || l.frame.is_some_and(|r| ((r[0] + r[2]) / 2.0 - b.of.at[0]).abs() > LINK_TARGET || ((r[1] + r[3]) / 2.0 - b.of.at[1]).abs() > LINK_TARGET)
         })
     };
-    pairs.retain(|&(a, b)| {
-        let doubt = if uses[a] > 1 || uses[b] > 1 {
+    pairs.retain(|&[one, other]| {
+        let (a, b) = (one.0, other.0);
+        let doubt = if uses[&one] > 1 || uses[&other] > 1 {
             Doubt::Several
         } else if against(&ends[a], &ends[b]) || against(&ends[b], &ends[a]) {
             Doubt::Link
@@ -373,6 +426,9 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
         doubts.push((doubt, ends[a].page));
         false
     });
+    let mut pairs: Vec<(usize, usize)> = pairs.into_iter().map(|[a, b]| (a.0, b.0)).collect();
+    pairs.sort_unstable();
+    pairs.dedup();
     Pairs { ends, pairs, doubts }
 }
 
@@ -382,12 +438,11 @@ type Way = (usize, BTreeSet<(usize, usize)>, HashMap<usize, Sheet>);
 /// The numbers of the sheets where no bookmark and no word tells them: numbers that stand at one place of the title
 /// blocks, or the order of the pages. Only those are right with which the references of the sheets lead to each other,
 /// more often than with all others.
-fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &[Grid]) -> HashMap<usize, Sheet> {
-    let circuits: Vec<usize> = (0..doc.pages.len()).filter(|p| kinds[*p] == Kind::Circuit).collect();
+fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &[Grid], circuits: &[usize]) -> HashMap<usize, Sheet> {
     let mut found: BTreeMap<(i64, i64), BTreeMap<usize, String>> = BTreeMap::new();
-    for &p in &circuits {
+    for &p in circuits {
         let page = &doc.pages[p];
-        for t in page.texts.iter().filter(|t| t.at[1] >= page.height - TITLE && all_digits(t.text.trim()) && t.text.trim().len() <= SHEET_DIGITS) {
+        for t in page.texts.iter().filter(|t| t.at[1] >= page.height - TITLE && sheet_number(t.text.trim()) && t.text.trim().len() <= SHEET_DIGITS) {
             // Numbers of different length begin, end or have their middle at one place.
             for (k, x) in [t.at[0], t.at[0] + t.width / 2.0, t.at[0] + t.width].into_iter().enumerate() {
                 found.entry(((x / SPOT).round() as i64 * 3 + k as i64, (t.at[1] / SPOT).round() as i64)).or_default().insert(p, number(&t.text));
@@ -413,8 +468,12 @@ fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &
 pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joined {
     let grids: Vec<Grid> = doc.pages.iter().map(|p| Grid { columns: columns(p), rows: rows(p), targets: targets(p) }).collect();
     let mut sheets = sheets(doc);
-    if sheets.is_empty() {
-        sheets = proved(doc, drawings, kinds, &grids);
+    let circuits = (0..doc.pages.len()).filter(|p| kinds[*p] == Kind::Circuit);
+    // Of a plan with numbers on some sheets those that refer to others and have none.
+    let refers = |p: &usize| drawings[*p].iter().flat_map(|d| &d.interruptions).any(|i| target(&i.target, "").is_some());
+    let missing: Vec<usize> = if sheets.is_empty() { circuits.collect() } else { circuits.filter(|p| !sheets.contains_key(p) && refers(p)).collect() };
+    if !missing.is_empty() {
+        sheets.extend(proved(doc, drawings, kinds, &grids, &missing));
     }
     let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids);
     let mut out = Joined { doubts, ..Joined::default() };
@@ -439,8 +498,14 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
         groups.join(k, *nets.entry((ends[k].page, ends[k].of.net)).or_insert(k));
     }
     let mut named: HashMap<String, Vec<usize>> = HashMap::new();
+    // The project joins equal names: what is one conductor on sheets of different structure gets the name of its first end.
+    let mut twins = Union::new(ends.len());
+    for &(a, b) in &pairs {
+        twins.join(a, b);
+    }
     for (k, e) in ends.iter().enumerate().filter(|e| joined.contains(&e.0)) {
-        let name = given.get(&k).cloned().unwrap_or_else(|| full(structure(e), e.name()));
+        let first = twins.find(k);
+        let name = given.get(&first).cloned().unwrap_or_else(|| full(structure(&ends[first]), ends[first].name()));
         let same = named.entry(name.clone()).or_default();
         let group = groups.find(k);
         let i = same.iter().position(|g| *g == group).unwrap_or_else(|| {

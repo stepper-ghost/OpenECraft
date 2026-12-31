@@ -115,3 +115,73 @@ fn a_crossing_is_no_connection() {
     let r = compare(&both, &both).unwrap();
     assert_eq!((r.sheets, r.wires_unknown), (Count { right: 3, missing: 0, wrong: 0 }, 0));
 }
+
+#[test]
+fn a_connection_at_the_other_end_of_a_short_line_is_the_same() {
+    let mut out = DEVICES;
+    out[3].2 = 87.0;
+    let short: &[Point] = &[(20.0, 50.0), (20.0, 87.0)];
+    let r = compare(&plan(&out, &wires(&[short]), 1.0, (0.0, 0.0)), &plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0))).unwrap();
+    assert_eq!(r.sheets, Count { right: 3, missing: 0, wrong: 0 });
+    // Not where no wire of the import leads there.
+    let r = compare(&plan(&out, &wires(&[short]), 1.0, (0.0, 0.0)), &plan(&DEVICES, &wires(&[&[(20.0, 50.0), (20.0, 80.0)]]), 1.0, (0.0, 0.0))).unwrap();
+    assert_eq!(r.sheets, Count { right: 2, missing: 1, wrong: 0 });
+}
+
+#[test]
+fn a_connection_of_another_symbol_on_the_wire_is_not_the_same() {
+    let body = |y: f64| Graphic::Path { points: vec![(-2.0, y), (2.0, y)], closed: false, filled: false, dashed: false, width: 0.25, color: None };
+    let mut out = DEVICES;
+    out[3].2 = 87.0;
+    let short: &[Point] = &[(20.0, 50.0), (20.0, 87.0)];
+    let of = |more: Option<Graphic>| {
+        let mut solution = plan(&out, &wires(&[short]), 1.0, (0.0, 0.0));
+        solution.definitions.get_mut("device").unwrap().graphics = [body(0.0), body(10.0)].into_iter().chain(more).collect();
+        compare(&solution, &plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0))).unwrap().sheets
+    };
+    // The symbol has no line from its connection to that of the import; with one they are the same.
+    assert_eq!(of(None), Count { right: 2, missing: 1, wrong: 0 });
+    let leg = Graphic::Path { points: vec![(0.0, 0.0), (0.0, 10.0)], closed: false, filled: false, dashed: false, width: 0.25, color: None };
+    assert_eq!(of(Some(leg)), Count { right: 3, missing: 0, wrong: 0 });
+}
+
+#[test]
+fn a_dash_in_the_function_of_a_page_is_not_that_of_the_tag() {
+    let named = |tags: [&str; 4], function: &str| {
+        let mut p = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+        p.pages[0].function = function.into();
+        p.pages[0].placements.iter_mut().zip(tags).for_each(|(q, t)| q.tag = t.into());
+        p
+    };
+    let solution = named(["=House TN-C-F1", "=House TN-C-F2", "=House TN-C-F3", "=House TN-C-F4"], "House TN-C");
+    let r = compare(&solution, &named(["-F1", "F2", "-F9", ""], "")).unwrap();
+    assert_eq!(r.tags, Count { right: 2, missing: 1, wrong: 1 });
+}
+
+#[test]
+fn a_terminal_drawn_as_a_device_has_a_strip_and_a_number() {
+    let mut solution = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+    let mut got = solution.clone();
+    for (k, (tag, strip, number)) in [("-X1:7", "-X1", "7"), ("-X1:8", "-X1", ""), ("-9", "-X2", "9")].into_iter().enumerate() {
+        solution.pages[0].placements[k].tag = tag.into();
+        got.pages[0].placements[k].tag = strip.into();
+        got.pages[0].placements[k].label = number.into();
+    }
+    let r = compare(&solution, &got).unwrap();
+    assert_eq!((r.tags, r.strips), (Count { right: 1, missing: 0, wrong: 0 }, Count { right: 2, missing: 0, wrong: 0 }));
+    assert_eq!(r.numbers, Count { right: 2, missing: 1, wrong: 0 });
+}
+
+#[test]
+fn where_a_conductor_goes_on_is_no_device() {
+    assert!(is_reference("-1L/2.2") && is_reference("=A1-GND/=B1/1.4"));
+    assert!(!is_reference("-K1") && !is_reference("-F1/F2") && !is_reference("-7H2/C.1"));
+}
+
+#[test]
+fn wires_drawn_another_way_are_compared_by_their_points() {
+    let rail: [&[Point]; 6] = [&[(20.0, 32.0), (60.0, 32.0)], &[(60.0, 32.0), (110.0, 32.0)], &[(20.0, 32.0), (20.0, 40.0)], &[(60.0, 32.0), (60.0, 40.0)], &[(110.0, 32.0), (110.0, 40.0)], BELOW];
+    let open: [&[Point]; 2] = [&[(60.0, 50.0), (60.0, 80.0)], &[(110.0, 50.0), (110.0, 80.0)]];
+    let r = compare(&plan(&DEVICES, &rail, 1.0, (0.0, 0.0)), &plan(&DEVICES, &wires(&[BELOW, open[0], open[1]]), 1.0, (0.0, 0.0))).unwrap();
+    assert_eq!((r.sheets, r.found), (Count { right: 3, missing: 0, wrong: 0 }, 8));
+}

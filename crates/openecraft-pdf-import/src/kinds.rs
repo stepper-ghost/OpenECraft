@@ -3,8 +3,9 @@
 //! One page alone often does not say it, three straight wires look like a table. So the whole document
 //! decides: wires cross or meet in dots on the sheets of a circuit or go on at another place and hardly ever
 //! on others, and a section of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form.
+//! A page shows it alone when many devices with a name each stand in line with conductors and it names a potential.
 
-use crate::page::{Document, Page};
+use crate::page::{Document, Page, Rect};
 use crate::symbols::{Drawing, Group};
 use crate::terminals::is_circle;
 use crate::wires::{Doubt, NodeKind, Wiring};
@@ -22,6 +23,13 @@ const NAMES: usize = 3;
 const TEXTS: usize = 10;
 /// Names may be drawn as lines: then several coils or terminals on pages of the section do as well.
 const DEVICES: usize = 2;
+/// Named devices in line with their conductors that make a page a circuit on its own. Machines, floor plans and
+/// tables have lines on both sides of a shape as well, but hardly ever a name of its own beside each of many.
+const NAMED_DEVICES: usize = 6;
+/// How far from its device a name stands at most, in heights of its letters.
+const BESIDE: f64 = 2.0;
+/// A device is not flat: least distance of its connections as a share of its width across the conductor.
+const FLAT: f64 = 0.25;
 /// Pages of a section with crossings: their least number and share.
 const SECTION: usize = 2;
 const SECTION_SHARE: f64 = 0.15;
@@ -32,6 +40,10 @@ const SAME_SHEET: f64 = 5.0;
 const DEPTH: usize = 8;
 /// The connections of a terminal within a conductor are in one line.
 const IN_LINE: f64 = 0.1;
+/// The section of all pages whose own has fewer than `SECTION` pages with wires: they are decided together.
+const SMALL: usize = usize::MAX;
+/// Potentials without a voltage in their name.
+const POTENTIALS: [&str; 9] = ["L1", "L2", "L3", "PE", "GND", "L+", "VCC", "VDD", "VSS"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -133,6 +145,10 @@ struct Signs {
     names: Option<usize>,
     /// Coils by the names of their connections, and terminals within a conductor.
     devices: usize,
+    /// Devices in line with their conductors, each with a name of its own beside it.
+    named_devices: usize,
+    /// It names a voltage or another potential.
+    potential: bool,
 }
 
 /// `-K1`, `Q101`, `24VDC`.
@@ -150,6 +166,62 @@ fn devices(page: &Page, d: &Drawing) -> usize {
     count("A1").min(count("A2")) + d.groups.iter().filter(within).filter(|g| is_circle(page, g)).count()
 }
 
+/// `-K1`, `Q101`: letters and a number, nothing else.
+fn is_device(s: &str) -> bool {
+    let s = s.trim().trim_start_matches(['-', '=', '+']);
+    let letters = s.bytes().take_while(u8::is_ascii_uppercase).count();
+    (1..=3).contains(&letters) && (letters + 1..=8).contains(&s.len()) && s.bytes().skip(letters).all(|c| c.is_ascii_digit())
+}
+
+/// `24VDC`, `+5 V`, `132 kV`, `0V`, `L1`, `PE`.
+fn is_potential(s: &str) -> bool {
+    let s = s.trim();
+    let volts = s.trim_start_matches(['-', '+']);
+    let unit = volts.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+    let number = &volts[..volts.len() - unit.len()];
+    let voltage = number.ends_with(|c: char| c.is_ascii_digit()) && matches!(unit.trim_start(), "V" | "VAC" | "VDC" | "V AC" | "V DC" | "kV" | "KV");
+    voltage || POTENTIALS.contains(&s)
+}
+
+fn gap(a: Rect, b: Rect) -> f64 {
+    let along = |k: usize| (a[k] - b[k + 2]).max(b[k] - a[k + 2]).max(0.0);
+    along(0).hypot(along(1))
+}
+
+/// Conductors of different nets lead away from it on opposite sides, in one line.
+fn passes(g: &Group, w: &Wiring, real: impl Fn(usize) -> bool) -> bool {
+    let ends: Vec<_> = g.pins.iter().filter_map(|p| Some((p.at, p.dir?.vector(), w.net_of[p.wire?]))).filter(|e| real(e.2)).collect();
+    ends.iter().enumerate().any(|(k, a)| ends[..k].iter().any(|b| {
+        let along = usize::from(a.1[0] == 0.0);
+        let across = 1 - along;
+        a.2 != b.2
+            && a.1[along] == -b.1[along]
+            && b.1[across] == 0.0
+            && (a.0[across] - b.0[across]).abs() < IN_LINE
+            && (a.0[along] - b.0[along]).abs() >= FLAT * (g.frame[across + 2] - g.frame[across])
+    }))
+}
+
+/// Devices in line with their conductors that have a name beside them. A name counts for one device only.
+fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+    let names: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0 && is_device(&t.text)).map(|t| (t.text.trim().trim_start_matches(['-', '=', '+']), t.size, t.bounds())).collect();
+    if names.len() < NAMED_DEVICES {
+        return 0;
+    }
+    let mut pairs: Vec<(f64, &str, usize)> = Vec::new();
+    for (k, g) in d.groups.iter().enumerate().filter(|(_, g)| passes(g, &d.wiring, &real)) {
+        pairs.extend(names.iter().map(|n| (gap(g.frame, n.2) / n.1, n.0, k)).filter(|p| p.0 <= BESIDE));
+    }
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| (a.1, a.2).cmp(&(b.1, b.2))));
+    let (mut used, mut found) = (HashSet::<&str>::new(), HashSet::<usize>::new());
+    for (_, name, k) in pairs {
+        if !used.contains(name) && found.insert(k) {
+            used.insert(name);
+        }
+    }
+    found.len()
+}
+
 impl Signs {
     fn of(page: &Page, d: &Drawing, form: &HashSet<usize>) -> Signs {
         let w = &d.wiring;
@@ -158,6 +230,8 @@ impl Signs {
         Signs {
             names: (page.texts.len() >= TEXTS).then_some(names.len()),
             devices: devices(page, d),
+            named_devices: named_devices(page, d, real),
+            potential: page.texts.iter().any(|t| is_potential(&t.text)),
             wires: (0..w.nets.len()).filter(|n| real(*n)).map(|n| w.nets[n].wires.len()).sum(),
             crossings: w.crossings.iter().filter(|c| c.1.iter().all(|k| real(w.net_of[*k]))).count(),
             dots: w.nodes.iter().filter(|n| n.kind == NodeKind::Dot).count(),
@@ -168,6 +242,11 @@ impl Signs {
 
     fn circuit(&self, named: bool) -> bool {
         (self.crossings >= CROSSINGS && named || self.references >= REFERENCES || self.dots >= DOTS) && self.tables < TABLES && self.wires > 0
+    }
+
+    /// Whatever the other pages show.
+    fn circuit_alone(&self) -> bool {
+        self.named_devices >= NAMED_DEVICES && self.potential && self.tables < TABLES && self.wires > 0
     }
 }
 
@@ -184,17 +263,30 @@ fn named(all: &[Signs]) -> bool {
 pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
     let form = form_nets(drawings);
     let signs: Vec<Option<Signs>> = doc.pages.iter().zip(drawings.iter().zip(&form)).map(|(p, (d, f))| d.as_ref().map(|d| Signs::of(p, d, f))).collect();
-    let sections = sections(doc);
-    let mut members: BTreeMap<Option<usize>, Vec<Signs>> = BTreeMap::new();
-    for (p, s) in signs.iter().enumerate() {
-        if let Some(s) = s {
-            members.entry(sections.get(&p).copied()).or_default().push(*s);
+    let mut sections = sections(doc);
+    let members = |sections: &HashMap<usize, usize>| {
+        let mut out: BTreeMap<Option<usize>, Vec<Signs>> = BTreeMap::new();
+        for (p, s) in signs.iter().enumerate() {
+            if let Some(s) = s {
+                out.entry(sections.get(&p).copied()).or_default().push(*s);
+            }
+        }
+        out
+    };
+    let own = members(&sections);
+    let alone: HashSet<usize> = (0..signs.len()).filter(|p| own.get(&sections.get(p).copied()).is_some_and(|all| all.len() == 1)).collect();
+    for k in sections.values_mut() {
+        if own.get(&Some(*k)).is_none_or(|all| all.iter().filter(|s| s.wires > 0).count() < SECTION) {
+            *k = SMALL;
         }
     }
+    let members = members(&sections);
+    // Programs of controllers are drawn like circuits: of pages that only share being few, those with a potential count.
+    let counts = |section: Option<usize>, s: &Signs| section != Some(SMALL) || s.potential;
     let circuits: BTreeSet<Option<usize>> = members.iter().filter(|(section, all)| {
         let wired = all.iter().filter(|s| s.wires > 0).count();
         let named = named(all);
-        let sure = all.iter().filter(|s| s.circuit(named)).count();
+        let sure = all.iter().filter(|s| s.circuit(named) && counts(**section, s)).count();
         // Without sections one page with wires is enough when it is the only one.
         let least = if section.is_none() { SECTION.min(wired) } else { SECTION };
         sure >= least && sure as f64 >= SECTION_SHARE * wired as f64
@@ -203,16 +295,17 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         let (Some(s), Some(d)) = (s, d) else { return Kind::Other };
         let section = sections.get(&p).copied();
         let own = s.crossings > 0 || s.dots > 0;
-        let kind = if circuits.contains(&section) && s.references > 0 {
+        let circuit = circuits.contains(&section) && counts(section, s);
+        let kind = if circuit && s.references > 0 {
             // Lists have no arrows at the ends of their lines.
             Kind::Circuit
         } else if s.wires == 0 {
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }
-        } else if circuits.contains(&section) {
+        } else if circuit || s.circuit_alone() {
             Kind::Circuit
-        } else if s.circuit(true) || own && members[&section].len() == 1 {
+        } else if s.circuit(true) || own && alone.contains(&p) {
             Kind::Unclear
         } else {
             Kind::Other
@@ -232,3 +325,6 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         kind
     }).collect()
 }
+
+#[cfg(test)]
+mod tests;

@@ -425,3 +425,30 @@ fn sheets_are_joined_only_by_references_that_agree() {
     let named = |back| read(&file(&printed(back), None), "").unwrap().pages.iter().flat_map(|p| &p.placements).filter(|p| p.definition == "pdf.interruption" && !p.label.is_empty()).count();
     assert_eq!((named(1), named(5)), (6, 0));
 }
+
+#[test]
+fn letters_placed_one_by_one_are_one_text_in_spite_of_the_letter_spacing() {
+    // Each place is the end of the letter before it: the spacing is not counted. The widths are those of Helvetica.
+    let mut s = Sheet::default();
+    s.0 += "BT /F 7 Tf 2 Tc 1 0 0 1 100 100 Tm (-) Tj 2.331 0 Td (K) Tj 4.669 0 Td (1) Tj ET\n";
+    // Written at once the spacing is between the letters, and a text far behind stays one of its own.
+    s.0 += "BT /F 7 Tf 2 Tc 1 0 0 1 100 200 Tm (-K2) Tj 40 0 Td (13) Tj ET\n";
+    let doc = document::read(&file(&[s], None)).unwrap();
+    let texts: Vec<&str> = doc.pages[0].texts.iter().map(|t| t.text.as_str()).collect();
+    assert_eq!(texts, ["-K1", "-K2", "13"]);
+    // The spacing behind the last letter is no part of its width.
+    assert!((doc.pages[0].texts[0].width * MM - 10.892).abs() < 0.01, "{}", doc.pages[0].texts[0].width);
+}
+
+#[test]
+fn a_row_of_devices_with_their_tags_at_the_right_keeps_each_its_own() {
+    let mut s = circuit();
+    s.line((200.0, 40.0), (290.0, 40.0)).line((200.0, 160.0), (290.0, 160.0));
+    for (x, tag) in [(230.0, "-S1"), (260.0, "-S2"), (290.0, "-S3")] {
+        s.line((x, 40.0), (x, 65.0)).line((x, 75.0), (x, 160.0)).device(x, 70.0, "", ["13", "14"]).text((x + 6.5, 71.0), tag);
+    }
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut row: Vec<(f64, &str)> = src.pages[0].placements.iter().filter(|p| p.at.0 > 220.0).map(|p| (p.at.0, p.tag.as_str())).collect();
+    row.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert_eq!(row.into_iter().map(|p| p.1).collect::<Vec<_>>(), ["-S1", "-S2", "-S3"]);
+}

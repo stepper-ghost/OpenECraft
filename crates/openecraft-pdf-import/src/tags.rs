@@ -2,7 +2,7 @@
 //!
 //! Plans write the tag of a device beside its symbol: at its left, above or below it, the place (`+S1`)
 //! and the function (`=A1`) on lines of their own above the device (`-K1`), or left out where they are
-//! those of the sheet. Only what stands there is read: with two different tags equally close a symbol
+//! those of the sheet. A tag at the right counts where it is clearly that of one symbol. Only what stands there is read: with two different tags equally close a symbol
 //! gets none, and a name of a connection is taken only when it and the connection are nearest to each
 //! other. A wrong tag or name would join what is apart in the plan, a missing one does not.
 
@@ -51,6 +51,12 @@ const BARE_SHARE: usize = 3;
 const UNCLEAR: f64 = 2.0;
 /// How far a tag reaches into the symbol.
 const OVERLAP: f64 = 4.0;
+/// A tag at the right of its symbol, a name of a terminal or plug with its strip, and the largest symbol of one.
+const RIGHT: f64 = 3.0;
+const RIGHT_OVERLAP: f64 = 1.0;
+const STRIP_TEXT: f64 = 5.0;
+const STRIP_SIZE: f64 = 6.0;
+const STRIP_CLEAR: f64 = 0.5;
 /// The box of a place: its shortest side, and how far its text is from the corner.
 const PLACE_SIDE: f64 = 15.0;
 const PLACE_CORNER: f64 = 5.0;
@@ -61,11 +67,18 @@ const GROUP_BEFORE: f64 = 40.0;
 const DEVICE_SIDE: f64 = 8.0;
 const DEVICE_TAG: f64 = 4.0;
 const DASH_GAP: f64 = 1.6;
+/// A symbol with others in it: its longer and its shorter side, and its largest part of the sheet.
+const HOST: [f64; 2] = [8.0, 3.0];
+const HOST_SHARE: f64 = 0.5;
+/// How much larger it is than what is in it.
+const HOST_LARGER: f64 = 1.5;
 /// Ends of the lines of a box meet.
 const BOX_TOUCH: f64 = 0.2;
 /// Shortest edge of a plug box, and how far before each other its edges may end at bevelled corners.
 const PLUG_EDGE: f64 = 3.0;
 const PLUG_BEVEL: f64 = 3.0;
+/// Largest part of the sheet a plug box takes; the frame of the sheet closes around a lone text too.
+const PLUG_SHARE: f64 = 0.5;
 
 /// The box of a plug in a device.
 #[derive(Clone, Debug)]
@@ -126,6 +139,9 @@ pub fn plug_boxes(page: &Page, w: &Wiring) -> Vec<PlugBox> {
         let (Some(left), Some(right), Some(top), Some(bottom)) = (near(&steep, c[1], c[0], true), near(&steep, c[1], c[0], false), near(&level, c[0], c[1], true), near(&level, c[0], c[1], false)) else { continue };
         let frame = [left[2], top[2], right[2], bottom[2]];
         let closes = |l: [f64; 3], from: f64, to: f64| l[0] - from <= PLUG_BEVEL && to - l[1] <= PLUG_BEVEL;
+        if page.width > 0.0 && (frame[2] - frame[0]) * (frame[3] - frame[1]) > PLUG_SHARE * page.width * page.height {
+            continue;
+        }
         if [top, bottom].iter().all(|l| closes(*l, frame[0], frame[2])) && [left, right].iter().all(|l| closes(*l, frame[1], frame[3])) && names.iter().filter(|n| holds(frame, n.1, 0.0)).count() == 1 {
             out.push(PlugBox { plug: plug.to_string(), frame });
         }
@@ -147,6 +163,8 @@ pub enum Side {
     Left,
     Above,
     Below,
+    /// At its right or in it, and clearly of no other symbol.
+    Own,
 }
 
 /// What the texts say about a symbol.
@@ -172,6 +190,12 @@ pub struct Tagged {
     pub part_only: String,
 }
 
+/// The tag before a remark in brackets that is a part of it: `-K1(Fan_1)`. Behind a blank it is a text of its own.
+fn before_remark(s: &str) -> &str {
+    let inner = |r: &str| !r.is_empty() && r.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.'));
+    s.strip_suffix(')').and_then(|h| h.split_once('(')).filter(|(tag, r)| tag.contains('-') && inner(r)).map_or(s, |p| p.0)
+}
+
 /// A device after its `-`: a letter, or a number before the letters (`15X1`). A number with a unit (`24V`)
 /// is none.
 fn device(s: &str) -> bool {
@@ -192,15 +216,31 @@ fn function_and_place(s: &str) -> bool {
 
 /// `=K1+S1-K1`, its first parts optional.
 fn whole_tag(s: &str) -> bool {
-    let Some((head, tail)) = s.split_once('-') else { return false };
+    let Some((head, tail)) = before_remark(s).split_once('-') else { return false };
+    // `-?K1`: a tag that is not settled yet.
+    let tail = tail.strip_prefix('?').filter(|t| t.starts_with(|c: char| c.is_ascii_uppercase())).unwrap_or(tail);
     device(tail) && (head.is_empty() || signed(head, '=') || signed(head, '+') || function_and_place(head))
 }
 
 /// A terminal or a plug: class X of IEC 81346-2.
 pub fn is_connector(tag: &str) -> bool {
+    let tag = before_remark(tag);
     let s = tag.rsplit_once('-').map_or(tag, |t| t.1);
     let rest = s.trim_start_matches(|c: char| c.is_ascii_digit());
     s.len() - rest.len() <= 3 && rest.starts_with('X') && word(s)
+}
+
+/// `=A1+S1-X1:7` or `X1:7`: the tag with its sign and the number of a terminal or of the connection of a plug.
+fn strip_and_number(s: &str) -> Option<(String, String)> {
+    let (tag, number) = s.rsplit_once(':')?;
+    let sign = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.');
+    if !(1..=5).contains(&number.len()) || !number.chars().all(sign) {
+        return None;
+    }
+    if whole_tag(tag) {
+        return Some((tag.to_string(), number.to_string()));
+    }
+    (is_connector(tag) && tag.contains(|c: char| c.is_ascii_digit())).then(|| (format!("-{tag}"), number.to_string()))
 }
 
 /// A device named without a sign by its sheet: `2Q1`, `2Q1/B` with its row, `7H2/C.1`. `1L1` and `2T1` are
@@ -518,6 +558,59 @@ fn beside(b: Rect, g: Rect) -> Option<(Side, f64)> {
     }
 }
 
+/// A text `-X1:7` beside a terminal or the connection of a plug.
+#[derive(Clone, Debug, PartialEq)]
+struct Strip {
+    tag: String,
+    number: String,
+    frame: Rect,
+    level: bool,
+}
+
+fn strips(page: &Page) -> Vec<Strip> {
+    page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).filter_map(|t| {
+        let (tag, number) = strip_and_number(t.text.trim())?;
+        Some(Strip { tag, number, frame: t.bounds(), level: level(t) })
+    }).collect()
+}
+
+/// The symbols a text clearly belongs to, by their index: the tag at the right of a symbol or in it, and the text
+/// `-X1:7` on any side of a small one. Each text goes to one symbol at most: the next one has to be farther away, and
+/// no other text may be as near to the symbol.
+fn own(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> (BTreeMap<usize, usize>, BTreeMap<usize, usize>) {
+    let holds_tags = |r: Rect| blocks.iter().filter(|b| holds(r, middle(b.frame), 0.0)).map(|b| &b.text).collect::<BTreeSet<_>>().len();
+    // The frame of a sheet or an area with several devices is none.
+    let single: Vec<(usize, Rect)> = symbols.iter().copied().filter(|s| holds_tags(s.1) < 2).collect();
+    let small: Vec<(usize, Rect)> = single.iter().copied().filter(|s| size(s.1) <= STRIP_SIZE).collect();
+    let nearest = |r: Rect, among: &[(usize, Rect)], reach: f64| {
+        let mut d: Vec<(f64, usize, Rect)> = among.iter().map(|s| (between(r, s.1), s.0, s.1)).collect();
+        d.sort_by(|a, b| a.0.total_cmp(&b.0));
+        d.first().copied().filter(|n| n.0 <= reach && d.get(1).is_none_or(|m| m.0 - n.0 >= UNCLEAR))
+    };
+    // Another block or strip with other words as near to the symbol, by its place in the lists.
+    let rival = |g: Rect, least: f64, block: Option<usize>, strip: Option<usize>| {
+        blocks.iter().enumerate().any(|(k, b)| block.is_none_or(|o| o != k && blocks[o].text != b.text) && between(b.frame, g) < least)
+            || strips.iter().enumerate().any(|(k, t)| strip.is_none_or(|o| o != k && (&strips[o].tag, &strips[o].number) != (&t.tag, &t.number)) && between(t.frame, g) < least)
+    };
+    let (mut tags, mut numbers) = (BTreeMap::new(), BTreeMap::new());
+    for (k, b) in blocks.iter().enumerate().filter(|b| !b.1.text.is_empty()) {
+        let Some((d, g, r)) = nearest(b.frame, &single, RIGHT) else { continue };
+        let right = b.frame[0] >= r[2] - RIGHT_OVERLAP && b.frame[1] <= r[3] && b.frame[3] >= r[1];
+        if (right || within(b.frame, r, 0.0)) && !rival(r, d + UNCLEAR, Some(k), None) {
+            tags.insert(g, k);
+        }
+    }
+    for (k, t) in strips.iter().enumerate() {
+        let Some((d, g, r)) = nearest(t.frame, &small, STRIP_TEXT) else { continue };
+        // An upright text that runs past the symbol belongs to one at its end.
+        let passes = !t.level && t.frame[1] < r[1] && t.frame[3] > r[3];
+        if !passes && !rival(r, d + STRIP_CLEAR, None, Some(k)) {
+            numbers.insert(g, k);
+        }
+    }
+    (tags, numbers)
+}
+
 fn with_place(tag: &str, place: &str) -> String {
     let k = tag.find('-').unwrap_or(tag.len());
     format!("{}{place}{}", &tag[..k], &tag[k..])
@@ -560,9 +653,14 @@ impl Sheet {
         if near.get(1).is_some_and(|n| n.0 - d < UNCLEAR && self.blocks[n.1].text != b.text) {
             return None;
         }
-        let mut out = Tagged { tag: b.text.clone(), block: Some((b.frame, side)), ..Tagged::default() };
+        Some(self.placed(&b.text, b.frame, side, g))
+    }
+
+    /// The tag `text` of the symbol `g` with its place and function.
+    fn placed(&self, text: &str, frame: Rect, side: Side, g: Rect) -> Tagged {
+        let mut out = Tagged { tag: text.to_string(), block: Some((frame, side)), ..Tagged::default() };
         if self.unsigned {
-            return Some(out);
+            return out;
         }
         let c = middle(g);
         let around = self.boxes.iter().filter(|o| o.frame[0] < c[0] && c[0] < o.frame[2] && o.frame[1] < c[1] && c[1] < o.frame[3]);
@@ -580,7 +678,7 @@ impl Sheet {
         if !out.tag.starts_with('=') {
             out.tag.insert_str(0, &self.function);
         }
-        Some(out)
+        out
     }
 }
 
@@ -784,11 +882,16 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     for g in if style == Style::Bare { Vec::new() } else { hidden(d, &out) } {
         out.remove(&g);
     }
+    let strips = if style == Style::Signed { strips(page) } else { Vec::new() };
+    let numbered = if style == Style::Signed { own_tags(&sheet, d, &groups, &strips, &mut out) } else { BTreeMap::new() };
     let all_poles = poles(d, &groups, &out);
     out.extend(all_poles);
     let plugs = plug_boxes(page, &d.wiring);
     let mut in_plug = plug_pins(&sheet, d, &groups, &plugs, &mut out);
     parts_of_boxes(page, &sheet, d, &groups, &mut out, &mut in_plug);
+    if style == Style::Signed {
+        parts_of_devices(page, d, &groups, &mut out, &mut in_plug);
+    }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
@@ -832,7 +935,48 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
             t.number = number;
         }
     }
+    for (g, (tag, number)) in numbered {
+        // The box of a device may have given it another tag.
+        if let Some(t) = out.get_mut(&g).filter(|t| t.tag == tag) {
+            t.number = number;
+            t.labelled = false;
+        }
+    }
     out
+}
+
+/// Gives the symbols the tags that are clearly theirs instead of one from farther away, which no other symbol but the
+/// parts that meet it keeps. The tags and numbers of terminals and plugs written as `-X1:7`.
+fn own_tags(sheet: &Sheet, d: &Drawing, groups: &[usize], strips: &[Strip], out: &mut BTreeMap<usize, Tagged>) -> BTreeMap<usize, (String, String)> {
+    let symbols: Vec<(usize, Rect)> = groups.iter().map(|g| (*g, d.groups[*g].frame)).collect();
+    let (mut tags, numbers) = own(&symbols, &sheet.blocks, strips);
+    let tagged = |g: usize, k: usize| sheet.placed(&sheet.blocks[k].text, sheet.blocks[k].frame, Side::Own, d.groups[g].frame);
+    let apart = |a: usize, b: usize| a != b && between(d.groups[a].frame, d.groups[b].frame) > 0.05;
+    // A tag in a symbol may be that of a part in it: one close beside the symbol stays.
+    tags.retain(|g, k| {
+        let r = d.groups[*g].frame;
+        !within(sheet.blocks[*k].frame, r, 0.0) || out.get(g).is_none_or(|t| t.tag == tagged(*g, *k).tag || t.block.is_none_or(|b| between(b.0, r) > DEVICE_SIDE))
+    });
+    // Between two symbols a text is near to both. One that has a tag takes none that another one would then lack.
+    loop {
+        let robs = |(g, k): (&usize, &usize)| out.get(g).is_some_and(|t| t.tag != tagged(*g, *k).tag) && out.iter().any(|(o, t)| t.block.is_some_and(|b| b.0 == sheet.blocks[*k].frame) && apart(*o, *g) && !tags.contains_key(o) && !numbers.contains_key(o));
+        let Some(g) = tags.iter().find(|t| robs(*t)).map(|t| *t.0) else { break };
+        tags.remove(&g);
+    }
+    // One that had the same tag before leaves the others theirs, as in a row of terminals of one strip.
+    let owner: Vec<(Rect, usize)> = tags.iter().filter(|(g, k)| out.get(*g).is_none_or(|t| t.tag != tagged(**g, **k).tag)).map(|(g, k)| (sheet.blocks[*k].frame, *g)).collect();
+    out.retain(|g, t| !t.block.is_some_and(|b| owner.iter().any(|(frame, o)| *frame == b.0 && apart(*o, *g))));
+    for (g, k) in &tags {
+        out.insert(*g, tagged(*g, *k));
+    }
+    let mut found = BTreeMap::new();
+    for (g, k) in numbers {
+        let s = &strips[k];
+        let t = sheet.placed(&s.tag, s.frame, Side::Own, d.groups[g].frame);
+        found.insert(g, (t.tag.clone(), s.number.clone()));
+        out.insert(g, t);
+    }
+    found
 }
 
 /// The numbers beside terminals: a text and a terminal that are nearest to each other, no connection of a device as
@@ -914,6 +1058,33 @@ fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], out
             out.insert(g, tag.clone());
             in_plug.insert(g, plug.map_or(String::new(), |p| p.1));
         }
+    }
+}
+
+/// Symbols without a tag in a larger one get its tag, as the pins at the edge of a card. The smallest one around them
+/// counts, and none with the tag of another device in it. A connector and the line of a cable are no such box.
+fn parts_of_devices(page: &Page, d: &Drawing, groups: &[usize], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) {
+    let area = |r: Rect| (r[2] - r[0]) * (r[3] - r[1]);
+    let host = |r: Rect| {
+        let (w, h) = (r[2] - r[0], r[3] - r[1]);
+        w.max(h) >= HOST[0] && w.min(h) >= HOST[1] && area(r) < HOST_SHARE * page.width * page.height
+    };
+    let hosts: Vec<usize> = groups.iter().copied().filter(|g| host(d.groups[*g].frame)).collect();
+    let devices: Vec<(&str, Point)> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), middle(t.bounds()))).filter(|(s, _)| whole_tag(s) && !is_connector(s)).collect();
+    let cable = |tag: &str| tag.rsplit_once('-').is_some_and(|t| t.1.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('W'));
+    let mut found = Vec::new();
+    for g in groups.iter().copied().filter(|g| !in_plug.contains_key(g) && out.get(g).is_none_or(|t| t.tag.is_empty() && !t.plug_unclear)) {
+        let r = d.groups[g].frame;
+        let around = hosts.iter().copied().filter(|h| *h != g && within(r, d.groups[*h].frame, 0.3) && area(d.groups[*h].frame) > HOST_LARGER * area(r));
+        let Some(h) = around.min_by(|a, b| area(d.groups[*a].frame).total_cmp(&area(d.groups[*b].frame))) else { continue };
+        let Some(t) = out.get(&h).filter(|t| !t.tag.is_empty() && !is_connector(&t.tag) && !cable(&t.tag)) else { continue };
+        if !devices.iter().any(|(s, at)| holds(d.groups[h].frame, *at, 0.0) && !t.tag.ends_with(*s)) {
+            found.push((g, Tagged { tag: t.tag.clone(), block: t.block, place_box: t.place_box, place_unclear: t.place_unclear, ..Tagged::default() }));
+        }
+    }
+    for (g, t) in found {
+        out.insert(g, t);
+        in_plug.insert(g, String::new());
     }
 }
 

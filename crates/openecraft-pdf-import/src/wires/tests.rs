@@ -148,3 +148,51 @@ fn conductors_on_top_of_each_other_from_one_end_on_have_one_end() {
     ends.sort();
     assert_eq!(ends, [[10, 10], [30, 40], [60, 10]]);
 }
+
+#[test]
+fn a_conductor_behind_a_crossing_ends_on_the_leg_of_its_symbol() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let all = [line([10.0, 20.0], [50.0, 20.0]), line([30.0, 5.0], [30.0, 20.0]), line([30.0, 20.0], [30.0, 22.0])];
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let widths = BTreeSet::from([250]);
+    let of = |w: &Wiring, p: Point| w.wires.iter().position(|w| w.a == p || w.b == p).map(|k| w.net_of[k]).unwrap();
+    let w = recognise(&paths, &[], &widths, &HashSet::from([2]));
+    assert_eq!(of(&w, [10.0, 20.0]), of(&w, [50.0, 20.0]));
+    assert_ne!(of(&w, [10.0, 20.0]), of(&w, [30.0, 5.0]));
+    assert!(w.ends.iter().any(|e| e.at == [30.0, 20.8] && e.dir == Dir::Up), "{:?}", w.ends);
+    // Also when two conductors lie on top of each other there.
+    let twice = [all[0].clone(), all[1].clone(), all[2].clone(), line([30.0, 20.0], [30.0, 5.0])];
+    let twice: Vec<(usize, &Path)> = twice.iter().enumerate().collect();
+    let w = recognise(&twice, &[], &widths, &HashSet::from([2]));
+    let upright: BTreeSet<usize> = w.wires.iter().enumerate().filter(|(_, w)| w.a[0] == w.b[0]).map(|(k, _)| w.net_of[k]).collect();
+    assert!(!upright.contains(&of(&w, [10.0, 20.0])) && w.ends.iter().any(|e| e.at == [30.0, 20.8]), "{:?}", w.ends);
+    // Without the symbol it is a branch, and a dot joins them in any case.
+    let w = recognise(&paths[..2], &[], &widths, &HashSet::new());
+    assert_eq!(of(&w, [10.0, 20.0]), of(&w, [30.0, 5.0]));
+    let dot = Path { segments: vec![Segment::Circle { c: [30.0, 20.0], r: 0.4 }], fill: Some([0; 3]), ..Path::default() };
+    let with: Vec<(usize, &Path)> = paths.iter().copied().chain([(3, &dot)]).collect();
+    let w = recognise(&with, &[], &widths, &HashSet::from([2]));
+    assert_eq!(of(&w, [10.0, 20.0]), of(&w, [30.0, 5.0]));
+}
+
+#[test]
+fn a_dot_drawn_in_pieces_is_no_crossing() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let lines = [line([10.0, 20.0], [50.0, 20.0]), line([30.0, 5.0], [30.0, 20.0]), line([30.0, 20.0], [30.0, 25.0])];
+    let area = |c: [Point; 3]| Path { segments: (0..3).map(|k| Segment::Line(c[k], c[(k + 1) % 3])).collect(), fill: Some([0; 3]), ..Path::default() };
+    let corners = [[29.5, 19.5], [30.5, 19.5], [30.5, 20.5], [29.5, 20.5]];
+    let pieces: Vec<Path> = (0..4).map(|k| area([[30.0, 20.0], corners[k], corners[(k + 1) % 4]])).collect();
+    let hatched = vec![path(vec![Segment::Circle { c: [30.05, 19.95], r: 0.8 }], [0; 3]), line([29.6, 20.4], [30.4, 19.6])];
+    // An arrow that only points at the place is no dot.
+    let arrow = vec![area([[30.0, 20.0], [29.5, 21.5], [30.5, 21.5]])];
+    // Nor is the tick of a dimension.
+    let tick = vec![area([[29.6, 19.7], [29.7, 19.6], [30.4, 20.3]]), area([[30.4, 20.3], [30.3, 20.4], [29.6, 19.7]])];
+    for (dot, joined) in [(pieces, true), (hatched, true), (arrow, false), (tick, false)] {
+        let all: Vec<Path> = lines.iter().cloned().chain(dot).collect();
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        // The dot is a part of the symbol the conductor goes on to.
+        let w = recognise(&paths, &[], &BTreeSet::from([250]), &(2..all.len()).collect());
+        let of = |p: Point| w.wires.iter().position(|w| w.a == p || w.b == p).map(|k| w.net_of[k]).unwrap();
+        assert_eq!(of([10.0, 20.0]) == of([30.0, 5.0]), joined);
+    }
+}

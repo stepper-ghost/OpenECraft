@@ -320,6 +320,9 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         crate::strokes::square_up(&mut page);
         crate::symbols::join_arrows(&mut page);
         crate::symbols::join_boxes(&mut page);
+        crate::symbols::join_dashed_boxes(&mut page);
+        crate::symbols::part_fuses(&mut page);
+        crate::symbols::part_bridges(&mut page);
         doc.pages.push(page);
         doc.notes.extend(notes.into_iter().map(|n| Note { page: Some(k), ..n }));
     }

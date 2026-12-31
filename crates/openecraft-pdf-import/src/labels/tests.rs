@@ -1,5 +1,45 @@
 use super::*;
 
+fn arrow(texts: &[(&str, f64, f64, f64)], tip: Point, dir: Point) -> Option<(String, Vec<String>)> {
+    let texts: Vec<Text> = texts.iter().map(|(s, x, y, size)| Text { text: s.to_string(), at: [*x, *y], width: 0.55 * size * s.len() as f64, size: *size, ..Text::default() }).collect();
+    let label = at_arrow(tip, &lines(&texts), &texts, tip, dir)?;
+    Some((label.name.unwrap_or_default(), std::iter::once(label.target).chain(label.more).filter(|t| !t.is_empty()).collect()))
+}
+
+fn says(name: &str, targets: &[&str]) -> Option<(String, Vec<String>)> {
+    Some((name.to_string(), targets.iter().map(|t| t.to_string()).collect()))
+}
+
+#[test]
+fn the_name_on_the_axis_and_the_reference_below_it_are_those_of_the_arrow() {
+    let up = [0.0, -1.0];
+    // A name without a sign, its reference without a slash, below the point of an arrow at the lower end of a conductor.
+    assert_eq!(arrow(&[("L1", 42.3, 31.2, 3.1), ("4.1", 42.5, 34.0, 2.2)], [44.0, 27.0], up), says("L1", &["4.1"]));
+    // Several places, and a sheet put in later.
+    assert_eq!(arrow(&[("L1", 42.3, 31.2, 3.1), ("4.1", 42.5, 34.0, 2.2), ("5.a.2", 42.5, 36.5, 2.2)], [44.0, 27.0], up), says("L1", &["4.1", "5.a.2"]));
+    // One above and one below the name: not clear which it is.
+    assert_eq!(arrow(&[("4.7", 42.5, 28.2, 2.0), ("L1", 42.3, 31.2, 3.1), ("4.1", 42.5, 34.0, 2.2)], [40.0, 30.0], [-1.0, 0.0]), says("L1", &[]));
+}
+
+#[test]
+fn the_reference_of_the_conductor_beside_is_not_taken() {
+    // Two level conductors, their labels right of the points of the arrows, the lower one without a reference.
+    let texts = [("L1", 52.0, 50.8, 2.5), ("/4.1", 55.5, 50.8, 2.0), ("L2", 52.0, 53.8, 2.5)];
+    let left = [-1.0, 0.0];
+    assert_eq!(arrow(&texts, [51.0, 50.0], left), says("L1", &["/4.1"]));
+    assert_eq!(arrow(&texts, [51.0, 53.0], left).map(|t| t.1), Some(Vec::new()));
+}
+
+#[test]
+fn a_reference_names_a_sheet_and_a_column() {
+    for s in ["4.1", "/3.a.2", "=K1/2.1", "=K1+S1 / 2.1", "2.0/A", "203.20305"] {
+        assert!(sheet_reference(s), "{s}");
+    }
+    for s in ["L1", "4", "+24/1.5", "K1.4", "2.1/kW", "1.123456", "11-A1"] {
+        assert!(!sheet_reference(s), "{s}");
+    }
+}
+
 #[test]
 fn a_reference_may_end_with_the_letter_of_a_row() {
     assert_eq!(before_row(" 2.0/A"), Some(("2.0", "A")));
