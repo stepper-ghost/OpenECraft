@@ -3588,6 +3588,7 @@ fn a_kept_scene_draws_every_change_of_what_is_shown() {
     assert!(k.shows("the review layer", |k| k.each(|ed| ed.review_layer = true)));
     assert!(k.shows("a selected comment", |k| k.each(|ed| ed.review_selected = Some(openecraft_core::review::Hit::Comment(70)))));
     k.edit(|prj| prj.review.comments.push(openecraft_core::review::Comment { id: 71, rev: 1, page: 1, pos: p(270., 60.), question: Some(Default::default()), ..Default::default() }));
+    k.frame(true);
     assert!(k.shows("the questions of an import", |k| k.each(|ed| ed.review_questions = true)));
     let live = |ink| Some(Live { wires: [(20, ink)].into(), ..Default::default() });
     assert!(k.shows("a simulation", |k| k.each(|ed| ed.live = live(Ink::Color([220, 0, 0])))));
