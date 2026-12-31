@@ -110,6 +110,27 @@ fn conductors_drawn_twice_are_no_table() {
 }
 
 #[test]
+fn conductors_joined_by_dots_are_no_table() {
+    // Two rails with four lines between them.
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let sheet = |dots: &[Point]| {
+        let mut all: Vec<Path> = [10.0, 40.0].map(|y| line([10.0, y], [70.0, y])).into();
+        all.extend([10.0, 30.0, 50.0, 70.0].map(|x| line([x, 10.0], [x, 40.0])));
+        all.extend(dots.iter().map(|c| Path { segments: vec![Segment::Circle { c: *c, r: 0.5 }], fill: Some([0; 3]), ..Path::default() }));
+        wiring(&all)
+    };
+    let table = |w: &Wiring| w.findings.iter().any(|f| f.doubt == Doubt::Table);
+    let joints = [[30.0, 10.0], [50.0, 10.0], [30.0, 40.0], [50.0, 40.0]];
+    let w = sheet(&joints);
+    assert!(!table(&w) && w.nets.len() == 1);
+    // Without a dot, with one alone, with one beside the lines.
+    for dots in [&joints[..0], &joints[..1], &joints[..3], &[[40.0, 25.0]]] {
+        let w = sheet(dots);
+        assert!(table(&w) && w.wires.is_empty(), "{dots:?}");
+    }
+}
+
+#[test]
 fn the_first_of_a_group_stands_for_it() {
     let n = 60;
     let mut union = Union::new(n);

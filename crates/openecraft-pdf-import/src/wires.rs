@@ -47,6 +47,8 @@ const CELL: f64 = 10.0;
 const OVERLAP: f64 = 5.0;
 /// How far before a corner that another conductor has too a slanted line cuts it off.
 const CUT_OFF: f64 = 1.0;
+/// How many joints with a dot there are at least for each without one, where conductors enclose areas.
+const DOTTED: usize = 4;
 /// Lines drawn twice are conductors and not small drawings when the longest of them is as long as this.
 const TWICE: f64 = 2.5;
 /// How many lines beside each other are one thick line.
@@ -778,6 +780,31 @@ fn tables(pieces: &[Piece], all: &[Piece]) -> Vec<Vec<usize>> {
     out.into_iter().map(|ids| ids.into_iter().flat_map(|i| pieces[i].paths.iter().copied()).collect()).collect()
 }
 
+/// Conductors that enclose areas, as a bus between terminals does, have dots where they join; the lines of a table end at
+/// each other without. A few joints without a dot are left to conductors.
+fn joined_by_dots(part: &[Piece], dots: &[(Point, usize)]) -> bool {
+    let dots: Vec<Point> = dots.iter().map(|d| d.0).filter(|d| part.iter().any(|p| p.holds(*d))).collect();
+    if dots.is_empty() {
+        return false;
+    }
+    let grid = Grid::new(part);
+    // The joints with and without a dot.
+    let mut joints: [Vec<Point>; 2] = Default::default();
+    for end in part.iter().flat_map(|p| [p.a(), p.b()]) {
+        let mut ways = HashSet::new();
+        for p in grid.at(end).iter().map(|k| &part[*k]).filter(|p| p.holds(end)) {
+            let at = p.along(end).0;
+            ways.extend([(at > p.from + TOUCH).then_some((p.level, false)), (at < p.to - TOUCH).then_some((p.level, true))].into_iter().flatten());
+        }
+        let list = &mut joints[usize::from(!dots.iter().any(|d| dist(*d, end) <= TOUCH))];
+        if ways.len() >= 3 && list.iter().all(|p| dist(*p, end) > TOUCH) {
+            list.push(end);
+        }
+    }
+    let [with, without] = joints.map(|l| l.len());
+    with > 0 && without * DOTTED <= with
+}
+
 /// The closed rectangle a path draws with four lines.
 pub fn rectangle(p: &Path) -> Option<Rect> {
     let r = p.bounds()?;
@@ -795,10 +822,14 @@ fn divides(p: &Piece, r: Rect) -> bool {
 
 /// The pieces that make a closed rectangle four by four.
 fn boxes(pieces: &[Piece]) -> HashSet<usize> {
+    rings(pieces).into_iter().flatten().collect()
+}
+
+fn rings(pieces: &[Piece]) -> Vec<[usize; 4]> {
     let level: Vec<usize> = (0..pieces.len()).filter(|k| pieces[*k].level).collect();
     let steep: Vec<usize> = (0..pieces.len()).filter(|k| !pieces[*k].level).collect();
     let near = |a: f64, b: f64| (a - b).abs() <= TOUCH;
-    let mut out = HashSet::new();
+    let mut out = Vec::new();
     for (n, &i) in level.iter().enumerate() {
         for &j in &level[n + 1..] {
             let (p, q) = (&pieces[i], &pieces[j]);
@@ -808,7 +839,7 @@ fn boxes(pieces: &[Piece]) -> HashSet<usize> {
             let (top, bottom) = (p.at.min(q.at), p.at.max(q.at));
             let side = |x: f64| steep.iter().copied().find(|k| near(pieces[*k].at, x) && near(pieces[*k].from, top) && near(pieces[*k].to, bottom));
             if let (Some(l), Some(r)) = (side(p.from), side(p.to)) {
-                out.extend([i, j, l, r]);
+                out.push([i, j, l, r]);
             }
         }
     }
@@ -1167,9 +1198,15 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole)
     };
+    let mut dotted: HashSet<usize> = HashSet::new();
     for paths in grids {
         let paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i)).collect();
         if paths.is_empty() {
+            continue;
+        }
+        let part: Vec<Piece> = st.iter().filter(|p| p.paths.iter().any(|q| paths.contains(q))).cloned().collect();
+        if joined_by_dots(&part, &dots) {
+            dotted.extend(paths);
             continue;
         }
         let at = all.iter().filter(|p| paths.contains(&p.0)).filter_map(|p| p.1.bounds()).reduce(crate::page::union).unwrap_or_default();
@@ -1185,7 +1222,9 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         k += 1;
         sure(p) || !thick.contains(&(k - 1))
     });
-    let boxed = boxes(&st);
+    // Conductors with a dot may go round as the sides of a box do.
+    let round = |p: &Piece| p.paths.iter().any(|i| dotted.contains(i)) && dots.iter().any(|d| p.holds(d.0));
+    let boxed: HashSet<usize> = rings(&st).into_iter().filter(|r| !r.iter().any(|k| round(&st[*k]))).flatten().collect();
     let mut k = 0;
     st.retain(|p| {
         k += 1;
