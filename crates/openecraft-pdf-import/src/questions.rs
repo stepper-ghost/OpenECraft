@@ -21,6 +21,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 /// The questions of a project, and those about symbols, at most: the ones left out settle one or two places each.
 const MOST: usize = 200;
 const SYMBOLS: usize = 60;
+/// The remarks on joined potentials that stand before the questions, at most; the others follow them as far as the list
+/// goes.
+const REMARKS: usize = 100;
 /// A line is no symbol, and what is larger than one is the frame of a device or a sheet.
 const FLAT: f64 = 0.5;
 const LARGE: f64 = 40.0;
@@ -283,8 +286,14 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
     let not_places = all(|q| q.places).saturating_sub(of_kind(QuestionKind::Connection).count());
     let not_numbers = all(|q| q.numbered).saturating_sub(of_kind(QuestionKind::Number).count());
     let not_ends = open.len().saturating_sub(told_ends);
-    let full = asked.len().saturating_sub(MOST);
-    asked.truncate(MOST);
+    // They are sorted to the front.
+    let remarks = asked.iter().take_while(|a| a.settles == usize::MAX).count();
+    if remarks > REMARKS {
+        asked[REMARKS..].rotate_left(remarks - REMARKS);
+    }
+    let cut = asked.split_off(asked.len().min(MOST));
+    let not_remarked = cut.iter().filter(|a| a.settles == usize::MAX).count();
+    let full = cut.len() - not_remarked;
     let mut out = vec![tr_fmt!("Questions about what is not clear, as comments in the review of the project: {}", asked.len())];
     let left = [
         (not_symbols, tr_fmt!("Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols", not_symbols)),
@@ -293,6 +302,7 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
         (not_numbers, tr_fmt!("Not asked for their number, as no text beside them looks like one or their net has one: {} wires", not_numbers)),
         (not_ends, tr_fmt!("Not asked where they go on, as no other end has their name: {} wires", not_ends)),
         (full, tr_fmt!("Not asked, as the list is full and they settle least: {} further questions", full)),
+        (not_remarked, tr_fmt!("Not noted, as the list is full: {} further places where different potentials are joined", not_remarked)),
     ];
     out.extend(left.into_iter().filter(|l| l.0 > 0).map(|l| l.1));
     out.push(tr("The other doubts of this report are not asked about, as a look at their place seldom settles them").into());

@@ -226,3 +226,27 @@ fn a_conductor_with_the_names_of_two_potentials_gets_a_remark() {
     d.wiring.nets[0].real = false;
     assert!(page(&d, "1").clashes.is_empty());
 }
+
+#[test]
+fn remarks_on_joined_potentials_leave_room_for_the_questions() {
+    let lines = [([20.0, 50.0], [80.0, 50.0]), ([50.0, 50.1], [50.0, 90.0])];
+    let doubts = |clashes: usize, joins: usize| {
+        let clashes = (0..clashes).map(|k| ([20.0 + k as f64, 50.0], ["L1".to_string(), "PE".to_string()])).collect();
+        let joins = vec![([50.0, 50.0], vec![[50.0, 50.0], [50.0, 50.1]]); joins];
+        Doubts { pages: vec![OfPage { clashes, joins, ..OfPage::default() }], ..Doubts::default() }
+    };
+    let kinds = |prj: &Project| prj.review.comments.iter().map(|c| c.question.is_some()).collect::<Vec<_>>();
+    let (prj, told) = asked(&with_lines(&lines), doubts(250, 60));
+    assert_eq!(kinds(&prj), [vec![false; REMARKS], vec![true; 60], vec![false; MOST - REMARKS - 60]].concat());
+    // The remarks keep their order, and those left out are told as what they are.
+    let at: Vec<f32> = prj.review.comments.iter().filter(|c| c.question.is_none()).map(|c| c.pos.x).collect();
+    assert!(at.is_sorted(), "{at:?}");
+    assert!(told.iter().any(|t| t.starts_with("Not noted") && t.contains(": 110 ")), "{told:?}");
+    assert!(!told.iter().any(|t| t.contains("settle least")), "{told:?}");
+    // With more questions than there is room for, those that settle least are left out.
+    let (prj, told) = asked(&with_lines(&lines), doubts(120, 130));
+    assert_eq!(kinds(&prj), [vec![false; REMARKS], vec![true; MOST - REMARKS]].concat());
+    assert!(told.iter().any(|t| t.contains("settle least: 30 ")) && told.iter().any(|t| t.contains(": 20 ")), "{told:?}");
+    // A few remarks stand before all questions.
+    assert_eq!(kinds(&asked(&with_lines(&lines), doubts(3, 2)).0), [false, false, false, true, true]);
+}

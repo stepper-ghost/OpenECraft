@@ -2011,6 +2011,7 @@ Not in the copy: the change of {} {} (line {} of the journal)	Ei kopiossa: kohte
 Not in the copy: the step {} (line {} of the journal): {}	Ei kopiossa: vaihe {} (lokin rivi {}): {}
 Not in the file; it is used on pages or in the layout, so it is not deleted	Ei tiedostossa; sitä käytetään sivuilla tai asennussijoittelussa, joten sitä ei poisteta
 Not in the single-line diagram	Ei yksinapaisessa kaaviossa
+Not noted, as the list is full: {} further places where different potentials are joined	Ei merkitty, koska luettelo on täynnä: {} muuta kohtaa, joissa eri potentiaalit on yhdistetty
 Not of the form the reader takes: {}	Ei lukijan hyväksymässä muodossa: {}
 Not reached	Ei saavutettu
 Not redone: another program or user changed {} since the undo	Ei tehty uudelleen: toinen ohjelma tai käyttäjä muutti kohdetta {} kumoamisen jälkeen
