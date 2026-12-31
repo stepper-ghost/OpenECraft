@@ -2774,6 +2774,7 @@ No filter fans: an air/air heat exchanger or a cooling unit	Keine Filterlüfter:
 No free core	Keine freie Ader	Aucun conducteur libre	No hay conductor libre
 No free place is left for {} in this enclosure	Kein freier Platz mehr für {} in diesem Gehäuse	Plus aucun emplacement libre pour {} dans cette enveloppe	Ya no queda ningún lugar libre para {} en esta envolvente
 No freestanding PV array yet: rows of tilted tables on rammed posts on the plot.	Noch keine Freiflächenanlage: Reihen geneigter Modultische auf Rammpfosten auf dem Grundstück.	Pas encore de champ au sol : rangées de tables inclinées sur pieux battus sur le terrain.	Todavía no hay ningún campo sobre suelo: filas de mesas inclinadas sobre postes hincados en la parcela.
+No further question goes to the service; the suggestions made so far stay	Keine weitere Frage geht an den Dienst; die bisherigen Vorschläge bleiben	Aucune autre question n'est envoyée au service ; les propositions déjà faites restent	No se envía ninguna otra pregunta al servicio; las propuestas hechas hasta ahora se conservan
 No gesture	Keine Geste	Aucun geste	Sin gesto
 No grid operator is known for this site: choose yours in the list or enter its name.	Für diesen Standort ist kein Netzbetreiber bekannt: Wählen Sie Ihren in der Liste oder geben Sie seinen Namen ein.	Aucun gestionnaire de réseau n'est connu pour ce site : choisissez le vôtre dans la liste ou saisissez son nom.	No se conoce ningún operador de red para este emplazamiento: elija el suyo en la lista o escriba su nombre.
 No harnesses defined.	Keine Kabelbäume definiert.	Aucun faisceau défini.	No hay mazos definidos.
@@ -4351,6 +4352,7 @@ Stop following	Nicht mehr folgen	Ne plus suivre	Dejar de seguir
 Stop placing for this device	Platzieren für dieses Gerät beenden	Arrêter le placement pour cet appareil	Dejar de colocar para este equipo
 Stop program	Programm stoppen	Arrêter le programme	Detener el programa
 Stop request	Anfrage abbrechen	Arrêter la requête	Detener la solicitud
+Stop the analysis	Analyse anhalten	Arrêter l'analyse	Detener el análisis
 Stop the check at once; the results shown stay those of an earlier state until the next change	Die Prüfung sofort anhalten; die angezeigten Ergebnisse bleiben bis zur nächsten Änderung die eines früheren Stands	Arrêter la vérification immédiatement ; les résultats affichés restent ceux d'un état antérieur jusqu'à la prochaine modification	Detener la comprobación de inmediato; los resultados mostrados siguen siendo los de un estado anterior hasta el próximo cambio
 Stop this job at its next step	Diesen Auftrag beim nächsten Schritt anhalten	Arrêter cette tâche à la prochaine étape	Detener esta tarea en su siguiente paso
 Stopped	Angehalten	Arrêté	Detenido
@@ -4546,6 +4548,7 @@ Texts that are not translated ({})	Texte, die nicht übersetzt werden ({})	Texte
 That of the symbol	Die des Symbols	Celle du symbole	La del símbolo
 That project was changed while this question was open.	Jenes Projekt wurde geändert, während diese Frage offen war.	Ce projet a été modifié pendant que cette question était ouverte.	Ese proyecto se modificó mientras esta pregunta estaba abierta.
 The AI assistant could not look at all questions of the import: {}	Der KI-Assistent konnte sich nicht alle Fragen des Imports ansehen: {}	L'assistant IA n'a pas pu examiner toutes les questions de l'import : {}	El asistente de IA no pudo examinar todas las preguntas de la importación: {}
+The AI assistant looks at the questions of the import: {} of {} done	Der KI-Assistent sieht sich die Fragen des Imports an: {} von {} erledigt	L'assistant IA examine les questions de l'import : {} sur {} traitées	El asistente de IA examina las preguntas de la importación: {} de {} hechas
 The AI assistant looks at {} questions of the import and suggests answers	Der KI-Assistent sieht sich {} Fragen des Imports an und schlägt Antworten vor	L'assistant IA examine {} questions de l'import et propose des réponses	El asistente de IA examina {} preguntas de la importación y propone respuestas
 The AI assistant suggests answers to {} of {} questions of the import	Der KI-Assistent schlägt Antworten für {} von {} Fragen des Imports vor	L'assistant IA propose des réponses pour {} des {} questions de l'import	El asistente de IA propone respuestas para {} de {} preguntas de la importación
 The CSV and Excel files hold only the rows of this working section	Die CSV- und Excel-Dateien enthalten nur die Zeilen dieses Arbeitsabschnitts	Les fichiers CSV et Excel ne contiennent que les lignes de cette section de travail	Los archivos CSV y Excel contienen solo las filas de esta sección de trabajo
@@ -4991,6 +4994,7 @@ The selection, or the whole page when nothing is selected	Die Auswahl, oder die 
 The service answered with an error ({}): {}	Der Dienst antwortete mit einem Fehler ({}): {}	Le service a répondu par une erreur ({}) : {}	El servicio respondió con un error ({}): {}
 The service answered with an error: {}	Der Dienst antwortete mit einem Fehler: {}	Le service a répondu par une erreur : {}	El servicio respondió con un error: {}
 The service cannot be reached: {}	Der Dienst ist nicht erreichbar: {}	Le service est injoignable : {}	No se puede acceder al servicio: {}
+The service gave no complete answer within {} minutes	Der Dienst gab innerhalb von {} Minuten keine vollständige Antwort	Le service n'a pas donné de réponse complète en {} minutes	El servicio no dio una respuesta completa en {} minutos
 The service is busy or the limit of the account is reached ({}): {}	Der Dienst ist ausgelastet oder das Limit des Kontos ist erreicht ({}): {}	Le service est occupé ou la limite du compte est atteinte ({}) : {}	El servicio está ocupado o se alcanzó el límite de la cuenta ({}): {}
 The service refused the key ({}): {}	Der Dienst hat den Schlüssel abgelehnt ({}): {}	Le service a refusé la clé ({}) : {}	El servicio rechazó la clave ({}): {}
 The setting {} was {} before	Die Einstellung {} war vorher {}	Le réglage {} valait {} auparavant	El ajuste {} era {} antes

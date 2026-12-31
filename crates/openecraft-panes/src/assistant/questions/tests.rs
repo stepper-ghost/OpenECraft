@@ -162,3 +162,70 @@ fn a_refused_suggestion_ends_the_analysis() {
     assert!(analyst.note(&mut session, false, false).is_err());
     assert!(!analyst.running() && analyst.waiting(1) == 0 && analyst.take_outcome().is_none() && !has_suggestion(&session));
 }
+
+/// The events of a request whose answer goes on.
+fn deliver(analyst: &Analyst, events: impl IntoIterator<Item = fn(u64) -> Event>) {
+    let number = analyst.sending.load(Ordering::SeqCst);
+    analyst.inbox.lock().unwrap().extend(events.into_iter().map(|e| e(number)));
+}
+
+#[test]
+fn a_service_that_goes_silent_ends_the_analysis_and_says_so() {
+    let (prj, _) = project();
+    let ctx = egui::Context::default();
+    let mut analyst = sent(&prj);
+    let silent = f64::from(SILENT) * 60.0;
+    analyst.poll_at(&ctx, &prj, None, 1000.0);
+    analyst.poll_at(&ctx, &prj, None, 999.0 + silent);
+    assert!(analyst.running());
+    // What is heard gives it the time anew, an event of a request before does not.
+    deliver(&analyst, [(|n| Event::Status(n, 200)) as fn(u64) -> Event]);
+    analyst.poll_at(&ctx, &prj, None, 999.0 + silent);
+    deliver(&analyst, [(|n| Event::Chunk(n + 1, Vec::new())) as fn(u64) -> Event]);
+    analyst.poll_at(&ctx, &prj, None, 998.0 + 2.0 * silent);
+    assert!(analyst.running());
+    analyst.poll_at(&ctx, &prj, None, 999.0 + 2.0 * silent);
+    let outcome = analyst.take_outcome().unwrap();
+    assert!(outcome.error.is_some_and(|e| e.contains(&SILENT.to_string())) && !analyst.running());
+}
+
+#[test]
+fn an_answer_that_never_ends_is_given_up() {
+    assert_eq!(late([0.0, 0.0], 60.0), None);
+    let whole = f64::from(WHOLE) * 60.0;
+    assert_eq!(late([0.0, whole - 1.0], whole - 1.0), None);
+    assert!(late([0.0, whole - 1.0], whole).is_some_and(|e| e.contains(&WHOLE.to_string())));
+}
+
+#[test]
+fn the_progress_of_an_analysis_is_known_until_it_is_stopped() {
+    let (prj, _) = project();
+    let ctx = egui::Context::default();
+    let mut analyst = sent(&prj);
+    let batch = questions::asked(&prj);
+    let job = analyst.job.as_mut().unwrap();
+    (job.asked, job.waiting) = (4, VecDeque::from([batch.clone()]));
+    job.drawn.push_back((batch, vec![None]));
+    assert_eq!((analyst.progress(1), analyst.progress(2)), (Some((1, 4)), None));
+    analyst.found.push(Noted { id: 1, question: Question::default(), suggestion: Suggestion::default() });
+    let sending = analyst.sending.load(Ordering::SeqCst);
+    analyst.stop();
+    assert_eq!((analyst.progress(1), analyst.waiting(1)), (None, 1), "what was suggested stays");
+    // The answer under way is not wanted any more and nothing further is sent.
+    analyst.poll_at(&ctx, &prj, None, 0.0);
+    assert!(!analyst.running() && analyst.sending.load(Ordering::SeqCst) == sending + 1);
+}
+
+#[test]
+fn an_analysis_ends_with_the_service_or_the_consent_taken_away() {
+    let (prj, _) = project();
+    let connected = Settings { consent: true, providers: vec![local()], ..Default::default() };
+    let mut analyst = sent(&prj);
+    analyst.follow(&connected);
+    assert!(analyst.running());
+    analyst.follow(&Settings { providers: Vec::new(), ..connected.clone() });
+    assert!(!analyst.running());
+    let mut analyst = sent(&prj);
+    analyst.follow(&Settings { consent: false, ..connected });
+    assert!(!analyst.running());
+}

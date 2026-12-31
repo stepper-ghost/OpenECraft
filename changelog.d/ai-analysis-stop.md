@@ -1,0 +1,1 @@
+- **Stop the analysis of the questions of an import:** the Review pane shows how many questions the AI assistant has looked at, with *Stop the analysis*; the suggestions made so far stay. The analysis also ends when its service is removed from the settings, and with a message when the service sends nothing for 5 minutes or one answer takes longer than 20.

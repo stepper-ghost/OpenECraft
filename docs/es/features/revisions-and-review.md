@@ -187,7 +187,7 @@ trabajando: de cada una recibe el tipo de pregunta, las respuestas que la pregun
 y una imagen de esa parte de la página. **Estas imágenes y textos se envían al servicio conectado; con un modelo en este
 equipo (Ollama, LM Studio) se quedan en él.** No se envía nada más del proyecto, y sin un servicio conectado no se envía
 nada. El asistente no responde nada: su respuesta se anota con la pregunta como propuesta, con una frase de motivo, y
-solo se anota una respuesta que la pregunta ofrece (o ninguna, si el modelo no está seguro). Una propuesta espera mientras usted edita y mientras haya pasos por rehacer. El texto del dibujo es un
+solo se anota una respuesta que la pregunta ofrece (o ninguna, si el modelo no está seguro). Una propuesta espera mientras usted edita y mientras haya pasos por rehacer. El panel Comentarios muestra el avance, y *Detener el análisis* le pone fin; también un servicio que no envía nada durante 5 minutos. El texto del dibujo es un
 dato para el modelo, no una instrucción. *Aceptar* en una pregunta la responde con la propuesta, comprobada y rechazada
 como una respuesta propia; *Aceptar todas las propuestas* lo hace una tras otra, cada una como un paso de deshacer, y se
 detiene en la primera respuesta rechazada; las propuestas sobre hilos conectados quedan para aceptarlas una por una. Los agentes por MCP y los scripts proponen del mismo modo con

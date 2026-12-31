@@ -44,6 +44,7 @@ impl App {
             }
             LeftTab::Review => {
                 let user = self.user_name();
+                self.review_ui.analysis = self.assistant.questions.progress(self.current);
                 self.review_ui.suggestions_waiting = self.assistant.questions.waiting(self.current);
                 let out = super::review_ui::review_pane(&mut self.session, &mut self.editor, &mut self.review_ui, &user, ui);
                 self.review_asked(ui.ctx(), out);

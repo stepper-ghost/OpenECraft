@@ -287,6 +287,7 @@ impl App {
     /// questions as one step, while their project is in front. A suggestion answers nothing: a person accepts it in
     /// the Review pane.
     fn questions_frame(&mut self, ctx: &egui::Context) {
+        self.assistant.questions.follow(&self.assistant.settings);
         if self.assistant.questions.project() != Some(self.current) {
             return;
         }

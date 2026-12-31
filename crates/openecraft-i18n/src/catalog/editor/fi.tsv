@@ -2774,6 +2774,7 @@ No filter fans: an air/air heat exchanger or a cooling unit	Ei suodatinpuhaltimi
 No free core	Ei vapaata johdinta
 No free place is left for {} in this enclosure	Tässä kotelossa ei ole enää vapaata paikkaa kohteelle {}
 No freestanding PV array yet: rows of tilted tables on rammed posts on the plot.	Ei vielä maa-asennettua aurinkopaneelikenttää: kallistettujen pöytien rivejä lyöntipaaluilla tontilla.
+No further question goes to the service; the suggestions made so far stay	Palveluun ei lähetetä enää kysymyksiä; tähänastiset ehdotukset säilyvät
 No gesture	Ei elettä
 No grid operator is known for this site: choose yours in the list or enter its name.	Tälle kohteelle ei tunneta verkkoyhtiötä: valitse oma luettelosta tai anna sen nimi.
 No harnesses defined.	Johtosarjoja ei ole määritetty.
@@ -4351,6 +4352,7 @@ Stop following	Lopeta seuraaminen
 Stop placing for this device	Lopeta tämän laitteen sijoittaminen
 Stop program	Pysäytä ohjelma
 Stop request	Pysäytä pyyntö
+Stop the analysis	Pysäytä analyysi
 Stop the check at once; the results shown stay those of an earlier state until the next change	Pysäytä tarkistus heti; näytetyt tulokset ovat aiemmasta tilasta seuraavaan muutokseen asti
 Stop this job at its next step	Pysäytä tämä työ seuraavassa vaiheessa
 Stopped	Pysäytetty
@@ -4546,6 +4548,7 @@ Texts that are not translated ({})	Kääntämättömät tekstit ({})
 That of the symbol	Symbolin oma
 That project was changed while this question was open.	Kyseistä projektia muutettiin, kun tämä kysymys oli auki.
 The AI assistant could not look at all questions of the import: {}	Tekoälyavustaja ei voinut käydä läpi kaikkia tuonnin kysymyksiä: {}
+The AI assistant looks at the questions of the import: {} of {} done	Tekoälyavustaja käy läpi tuonnin kysymyksiä: {}/{} valmiina
 The AI assistant looks at {} questions of the import and suggests answers	Tekoälyavustaja käy läpi {} tuonnin kysymystä ja ehdottaa vastauksia
 The AI assistant suggests answers to {} of {} questions of the import	Tekoälyavustaja ehdottaa vastausta {} kysymykseen tuonnin {} kysymyksestä
 The CSV and Excel files hold only the rows of this working section	CSV- ja Excel-tiedostot sisältävät vain tämän työosion rivit
@@ -4991,6 +4994,7 @@ The selection, or the whole page when nothing is selected	Valinta tai koko sivu,
 The service answered with an error ({}): {}	Palvelu vastasi virheellä ({}): {}
 The service answered with an error: {}	Palvelu vastasi virheellä: {}
 The service cannot be reached: {}	Palveluun ei saada yhteyttä: {}
+The service gave no complete answer within {} minutes	Palvelu ei antanut täydellistä vastausta {} minuutissa
 The service is busy or the limit of the account is reached ({}): {}	Palvelu on varattu tai tilin raja on saavutettu ({}): {}
 The service refused the key ({}): {}	Palvelu hylkäsi avaimen ({}): {}
 The setting {} was {} before	Asetus {} oli aiemmin {}

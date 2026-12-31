@@ -30,6 +30,9 @@ pub struct ReviewUi {
     /// List the questions of an import and show their markers, in place of the comments of people.
     pub questions: bool,
     pub question: QuestionUi,
+    /// The questions of the project in the window the assistant was asked about so far, and of how many, while it looks at
+    /// them.
+    pub analysis: Option<(usize, usize)>,
     /// Suggestions the assistant made for the project in the window that are not noted yet.
     pub suggestions_waiting: usize,
     pub pen: Pen,
@@ -301,6 +304,8 @@ pub struct ReviewOut {
     pub notes: Vec<String>,
     /// Something was added: the pane is to be seen.
     pub show: bool,
+    /// The analysis of the questions is to stop.
+    pub stop_analysis: bool,
     /// The waiting suggestions are to be noted, though that drops the steps to redo.
     pub note_suggestions: bool,
 }
@@ -473,6 +478,13 @@ fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi,
 
 /// What the user can do about the analysis of the questions.
 fn analysis_lines(session: &Session, st: &ReviewUi, ui: &mut egui::Ui, out: &mut ReviewOut) {
+    if let Some((done, all)) = st.analysis {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr_fmt!("The AI assistant looks at the questions of the import: {} of {} done", done, all));
+            out.stop_analysis = ui.button(tr("Stop the analysis")).on_hover_text(tr("No further question goes to the service; the suggestions made so far stay")).clicked();
+        });
+        ui.add_space(6.0);
+    }
     if st.suggestions_waiting > 0 && session.history.can_redo() {
         ui.label(tr_fmt!("Suggestions of the AI assistant that wait: {}. Adding them drops the steps Redo can bring back, so they follow once you redo these or change something.", st.suggestions_waiting));
         out.note_suggestions = ui.button(tr("Add the suggestions now")).on_hover_text(tr("The steps taken back can then no longer be redone")).clicked();

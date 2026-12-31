@@ -2,7 +2,7 @@
 //! few questions go with each request (`openecraft_assistant::questions`) and the suggestions read from the answers
 //! wait until [`Analyst::note`] adds them to their questions. Nothing else here changes a project.
 
-use super::{name_server, request};
+use super::{name_server, request, Settings};
 use crate::app::edit_copy_as;
 use crate::session::Session;
 use openecraft_assistant::provider::{HttpRequest, Provider};
@@ -21,6 +21,18 @@ use std::sync::{Arc, Mutex};
 
 /// The pictures of a batch, none for a question whose place cannot be drawn.
 type Pictures = Vec<Option<Vec<u8>>>;
+
+/// Minutes without a piece of the answer, and those of a whole answer, after which a request is given up: a model on this
+/// computer may think long before it begins.
+const SILENT: u32 = 5;
+const WHOLE: u32 = 20;
+
+/// Why a request is given up at `now`, by when it was sent and when the service was last heard from, in seconds.
+fn late([sent, heard]: [f64; 2], now: f64) -> Option<String> {
+    let limits = [(heard, SILENT), (sent, WHOLE)];
+    let (_, minutes) = limits.into_iter().find(|(since, minutes)| now - since >= f64::from(*minutes) * 60.0)?;
+    Some(tr_fmt!("The service gave no complete answer within {} minutes", minutes))
+}
 
 /// What the thread of the pictures and the requests deliver, with the number of the analysis or the request.
 enum Event {
@@ -75,6 +87,8 @@ pub struct Analyst {
     generation: Arc<AtomicU64>,
     sending: Arc<AtomicU64>,
     job: Option<Job>,
+    /// When the request under way was sent and its service last heard from; none until the first look at it.
+    times: Option<[f64; 2]>,
     /// The project (of the windows of the editor) the questions are of.
     project: Option<u32>,
     found: Vec<Noted>,
@@ -104,6 +118,21 @@ impl Analyst {
         self.job.is_some()
     }
 
+    /// How many questions of the project `project` were asked about so far, and of how many, while an analysis runs.
+    pub fn progress(&self, project: u32) -> Option<(usize, usize)> {
+        let job = self.job.as_ref().filter(|_| self.project == Some(project))?;
+        let batches = job.waiting.iter().chain(job.drawn.iter().map(|d| &d.0)).chain(job.sent.iter().map(|s| &s.0));
+        Some((job.asked.saturating_sub(batches.map(Vec::len).sum()), job.asked))
+    }
+
+    /// Stops an analysis whose service is no longer one of `settings`, or when the user agrees to requests no more.
+    pub fn follow(&mut self, settings: &Settings) {
+        let allowed = |job: &Job| settings.consent && settings.providers.iter().any(|p| p.id == job.provider.id);
+        if self.job.as_ref().is_some_and(|job| !allowed(job)) {
+            self.stop();
+        }
+    }
+
     /// The project whose questions were asked last.
     pub fn project(&self) -> Option<u32> {
         self.project
@@ -114,7 +143,7 @@ impl Analyst {
         self.generation.fetch_add(1, Ordering::SeqCst);
         self.sending.fetch_add(1, Ordering::SeqCst);
         self.inbox.lock().unwrap().clear();
-        self.job = None;
+        (self.job, self.times) = (None, None);
     }
 
     /// The project of a window was closed or another one took its place: its questions are asked no further and what
@@ -189,9 +218,18 @@ impl Analyst {
     /// Where pictures are not drawn beside the window (the browser), those of one request are drawn here from `prj`
     /// with its analysis `an`, once that is there.
     pub fn poll(&mut self, ctx: &egui::Context, prj: &Project, an: Option<&Analysis>) {
+        self.poll_at(ctx, prj, an, ctx.input(|i| i.time));
+    }
+
+    /// [`Analyst::poll`] at the time `now` in seconds.
+    fn poll_at(&mut self, ctx: &egui::Context, prj: &Project, an: Option<&Analysis>, now: f64) {
         let events = std::mem::take(&mut *self.inbox.lock().unwrap());
         let (generation, number) = (self.generation.load(Ordering::SeqCst), self.sending.load(Ordering::SeqCst));
         let Some(job) = &mut self.job else { return };
+        let times = self.times.get_or_insert([now; 2]);
+        if events.iter().any(|e| matches!(e, Event::Status(n, _) | Event::Chunk(n, _) if *n == number)) {
+            times[1] = now;
+        }
         let mut error = None;
         for e in events {
             match e {
@@ -247,6 +285,7 @@ impl Analyst {
                     let asks = questions::request(&job.provider, &job.key, &batch, &pictures);
                     if let Some((_, held)) = &asks {
                         job.sent = Some((held.clone(), Answer::new(job.provider.kind.wire())));
+                        self.times = None;
                     }
                     ctx.request_repaint();
                     if let Some((req, _)) = asks {
@@ -258,7 +297,12 @@ impl Analyst {
                 None => {}
             }
         } else if error.is_none() {
-            return;
+            error = late(*times, now);
+            if error.is_none() {
+                // Nothing comes from a service that is silent: look at the time again.
+                ctx.request_repaint_after(std::time::Duration::from_secs(10));
+                return;
+            }
         }
         // Everything is asked and answered, or a request failed: the suggestions read so far stay.
         let asked = job.asked;

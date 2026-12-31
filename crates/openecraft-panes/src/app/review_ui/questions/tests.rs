@@ -196,3 +196,14 @@ fn suggestions_that_wait_for_the_steps_to_redo_can_be_asked_for() {
     let out = click(&ctx, "Add the suggestions now", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
     assert!(out.note_suggestions && session.history.can_redo());
 }
+
+#[test]
+fn an_analysis_under_way_is_shown_and_stopped_with_a_click() {
+    let (mut session, ..) = asked();
+    let (ctx, mut editor) = (egui::Context::default(), Editor::default());
+    let mut st = ReviewUi { analysis: Some((6, 20)), ..Default::default() };
+    let out = click(&ctx, "6 of 20 done", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert!(!out.stop_analysis, "the text is no button");
+    let out = click(&ctx, "Stop the analysis", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert!(out.stop_analysis);
+}

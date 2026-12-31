@@ -68,6 +68,9 @@ impl App {
         if !out.notes.is_empty() {
             self.notify_ok(ctx, out.notes.join(" "));
         }
+        if out.stop_analysis {
+            self.assistant.questions.stop();
+        }
         if out.note_suggestions {
             if let Err(e) = self.assistant.questions.note(&mut self.session, false, true) {
                 self.notify_error(ctx, e);

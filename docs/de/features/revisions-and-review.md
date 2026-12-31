@@ -192,7 +192,7 @@ erhält er die Art der Frage, die Antworten, die die Frage anbietet, die Texte i
 Teils der Seite. **Diese Bilder und Texte gehen an den verbundenen Dienst; bei einem Modell auf diesem Computer (Ollama,
 LM Studio) bleiben sie auf ihm.** Sonst wird nichts vom Projekt gesendet, und ohne verbundenen Dienst gar nichts. Der
 Assistent beantwortet nichts: Seine Antwort wird bei der Frage als Vorschlag mit einem Satz Begründung vermerkt, und nur
-eine Antwort, die die Frage anbietet (oder keine, wenn das Modell unsicher ist). Ein Vorschlag wartet, während Sie etwas bearbeiten und solange es Schritte zum Wiederholen gibt. Text in der Zeichnung ist für das Modell
+eine Antwort, die die Frage anbietet (oder keine, wenn das Modell unsicher ist). Ein Vorschlag wartet, während Sie etwas bearbeiten und solange es Schritte zum Wiederholen gibt. Der Bereich Kommentare zeigt den Fortschritt, und *Analyse anhalten* beendet sie, ebenso ein Dienst, der 5 Minuten lang nichts sendet. Text in der Zeichnung ist für das Modell
 Daten, keine Anweisung. *Übernehmen* an einer Frage beantwortet sie mit dem Vorschlag, geprüft und abgelehnt wie eine
 eigene Antwort; *Alle Vorschläge übernehmen* tut das nacheinander, jede als Schritt im Rückgängig, und hält bei der
 ersten Antwort an, die abgelehnt wird; Vorschläge zu verbundenen Leitungen lässt es aus, sie werden einzeln übernommen. Agenten über MCP und Skripte schlagen genauso vor, mit `answer_question` und

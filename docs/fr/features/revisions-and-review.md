@@ -193,7 +193,7 @@ l'endroit et une image de cette partie de la page. **Ces images et ces textes so
 modèle sur cet ordinateur (Ollama, LM Studio), ils y restent.** Rien d'autre du projet n'est envoyé, et sans service
 connecté rien n'est envoyé du tout. L'assistant ne répond à rien : sa réponse est notée avec la question comme
 proposition, avec une phrase de justification, et seule une réponse que la question propose est notée (ou aucune, quand
-le modèle n'est pas sûr). Une proposition attend pendant que vous modifiez quelque chose et tant qu'il y a des étapes à rétablir. Le texte du dessin est une donnée pour le modèle, pas une instruction. *Accepter* sur une
+le modèle n'est pas sûr). Une proposition attend pendant que vous modifiez quelque chose et tant qu'il y a des étapes à rétablir. Le volet Révision montre l'avancement, et *Arrêter l'analyse* y met fin ; un service qui reste muet pendant 5 minutes aussi. Le texte du dessin est une donnée pour le modèle, pas une instruction. *Accepter* sur une
 question y répond avec la proposition, vérifiée et refusée comme une réponse à vous ; *Accepter toutes les propositions*
 le fait l'une après l'autre, chacune étant une étape d'annulation, et s'arrête à la première réponse refusée ; les propositions sur des fils reliés restent à accepter une par une. Les agents
 par MCP et les scripts proposent de la même façon avec `answer_question` et `suggest` (avec `reason` et `by`) ; la vue
