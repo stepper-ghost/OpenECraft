@@ -54,6 +54,13 @@ const ARROW_LINE: f64 = 5.0;
 const NO_ARROW_LONG: f64 = 2.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
+/// The circles at the two sides of a device, as those of a fuse, a breaker or a switch: their radius, how far apart they
+/// are in the drawing order and in radii and on the sheet, and the gap between them and the body, in radii.
+const SIDE_CIRCLE: std::ops::RangeInclusive<f64> = 0.3..=1.25;
+const SIDE_ORDER: usize = 3;
+const SIDES_APART: f64 = 4.0;
+const SIDES_FAR: f64 = 25.0;
+const SIDE_BODY_GAP: f64 = 1.2;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -792,6 +799,67 @@ fn circle(p: &Path) -> Option<(Point, f64)> {
     (round && (whole || back())).then_some(([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], (w + h) / 4.0))
 }
 
+/// An empty circle as at the sides of a device; its middle and its radius.
+fn side_circle(p: &Path) -> Option<(Point, f64)> {
+    if p.fill.is_some() {
+        return None;
+    }
+    circle(p).filter(|c| SIDE_CIRCLE.contains(&c.1))
+}
+
+/// Two circles as large as each other, level or upright in line, and a body between them that reaches from one to the
+/// other but for a small gap; `held`: the first one belongs to the body and ends it.
+fn between_circles(body: Rect, a: Option<(Point, f64)>, b: Option<(Point, f64)>, held: bool) -> bool {
+    let (Some((p, r)), Some((q, s))) = (a, b) else { return false };
+    if (r - s).abs() > 0.1 * r {
+        return false;
+    }
+    (0..2).any(|k| {
+        let apart = (p[k] - q[k]).abs();
+        if (p[1 - k] - q[1 - k]).abs() > MIDDLE || !(SIDES_APART * r..=SIDES_FAR).contains(&apart) {
+            return false;
+        }
+        let (first, last) = (p[k].min(q[k]) + r, p[k].max(q[k]) - r);
+        if !held {
+            let beside = body[1 - k] - SIDES_APART * r <= p[1 - k] && p[1 - k] <= body[3 - k] + SIDES_APART * r;
+            return beside && (body[k] - first).abs() <= SIDE_BODY_GAP * r && (body[k + 2] - last).abs() <= SIDE_BODY_GAP * r;
+        }
+        let (end, gap) = if p[k] < q[k] { (p[k] - r - body[k], last - body[k + 2]) } else { (body[k + 2] - p[k] - r, body[k] - first) };
+        end.abs() <= PATHS_TOUCH && (-2.0 * r - MIDDLE..=SIDE_BODY_GAP * r).contains(&gap)
+    })
+}
+
+/// The other side of a device between two circles where only one of them is connected: a connection of the device that
+/// the drawing leaves open.
+fn open_sides(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
+    let w = &d.wiring;
+    d.groups.iter().enumerate().filter_map(|(g, group)| {
+        let [pin] = &group.pins[..] else { return None };
+        let circles: Vec<(usize, (Point, f64))> = group.paths.iter().filter_map(|i| Some((*i, side_circle(&page.paths[*i])?))).collect();
+        let [a, b] = circles[..] else { return None };
+        if group.mark || group.paths.len() < 3 || !d.wiring.nets.get(w.net_of[pin.wire?])?.real {
+            return None;
+        }
+        let at_rim = |(m, r): (Point, f64)| dist(pin.at, m) <= r + REACH;
+        let (own, other) = match (at_rim(a.1), at_rim(b.1)) {
+            (true, false) => (a.1, b.1),
+            (false, true) => (b.1, a.1),
+            _ => return None,
+        };
+        let body = group.paths.iter().filter(|i| **i != a.0 && **i != b.0).filter_map(|i| page.paths[*i].bounds()).reduce(union)?;
+        let k = (0..2).find(|k| (own.0[1 - k] - other.0[1 - k]).abs() <= MIDDLE)?;
+        // Nothing of the device lies beyond its circles.
+        let (from, to) = (own.0[k].min(other.0[k]) - own.1, own.0[k].max(other.0[k]) + own.1);
+        if (own.1 - other.1).abs() > 0.1 * own.1 || body[k] < from - PATHS_TOUCH || body[k + 2] > to + PATHS_TOUCH {
+            return None;
+        }
+        let mut at = other.0;
+        at[k] += other.1 * (other.0[k] - own.0[k]).signum();
+        let taken = w.wires.iter().any(|l| from_line(at, l.a, l.b) <= REACH) || d.groups.iter().enumerate().any(|(n, o)| n != g && o.pins.iter().any(|p| dist(p.at, at) <= SEARCH));
+        (!taken).then(|| (g, Pin { at: at.map(r3), wire: None, dir: None }))
+    }).collect()
+}
+
 /// The end of a conductor meets the graphics: a line of the symbol goes on outwards in the same
 /// line, or the conductor ends squarely on an edge. Touching a slant, as the blade of a contact, it
 /// is a part of the symbol itself.
@@ -970,7 +1038,7 @@ impl Sheet<'_> {
             out.entry(same.find(k)).or_default().push(*id);
         }
         let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect());
-        self.interleaved(self.with_sockets(self.with_plates(self.with_bars(groups))))
+        self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_bars(groups)))))
     }
 
     /// Parts of one symbol: they touch and were drawn by turns.
@@ -1072,6 +1140,45 @@ impl Sheet<'_> {
             if let ([n], false) = (&plugs[..], terminals::is_mated(self.page, &groups[g])) {
                 let plug = std::mem::take(&mut groups[*n]);
                 groups[g].extend(plug);
+            }
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
+    }
+
+    /// The circles at both sides of a device are drawn one after the other, but often its body touches only one of them or
+    /// none: the slanted box of a fuse, the blade of a switch, the arc of a breaker. Left alone the other one would be a
+    /// terminal beside a device with one connection.
+    fn with_side_circles(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let round = |i: usize| side_circle(&self.page.paths[i]);
+        let order = self.by_order(&groups);
+        for g in 0..groups.len() {
+            let own: Vec<usize> = groups[g].iter().copied().filter(|i| round(*i).is_some()).collect();
+            if own.len() > 1 || own.len() == groups[g].len() {
+                continue;
+            }
+            // Beside a body that touches none, only the arc of a breaker is clear.
+            let curved = |i: &usize| self.page.paths[*i].segments.iter().any(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_)));
+            if own.is_empty() && !(groups[g].len() <= 2 && groups[g].iter().any(curved)) {
+                continue;
+            }
+            let frame = self.frame(&groups[g]);
+            let next_to = |id: usize| order.range(self.z(id).saturating_sub(SIDE_ORDER)..=self.z(id) + SIDE_ORDER).flat_map(|o| o.1);
+            let near = |id: usize| -> BTreeSet<usize> { next_to(id).filter(|(n, i)| *n != g && groups[*n][..] == [*i] && round(*i).is_some()).map(|o| o.1).collect() };
+            let pairs: Vec<Vec<usize>> = match own[..] {
+                [one] => near(one).into_iter().filter(|o| between_circles(frame, round(one), round(*o), true)).map(|o| vec![o]).collect(),
+                _ => {
+                    let all: Vec<usize> = groups[g].iter().flat_map(|i| near(*i)).collect::<BTreeSet<_>>().into_iter().collect();
+                    let two = all.iter().enumerate().flat_map(|(k, a)| all[k + 1..].iter().map(move |b| [*a, *b]));
+                    two.filter(|[a, b]| self.z(*a).abs_diff(self.z(*b)) <= SIDE_ORDER && between_circles(frame, round(*a), round(*b), false)).map(|p| p.to_vec()).collect()
+                }
+            };
+            let [circles] = &pairs[..] else { continue };
+            for id in circles {
+                if let Some(n) = groups.iter().position(|o| o[..] == [*id]) {
+                    groups[n].clear();
+                    groups[g].push(*id);
+                }
             }
         }
         groups.retain(|g| !g.is_empty());
@@ -2121,6 +2228,9 @@ pub fn recognise(page: &Page) -> Drawing {
     // Last, as they say nothing about what is a conductor.
     for (g, pins) in led_over(page, &out) {
         out.groups[g].pins = pins;
+    }
+    for (g, pin) in open_sides(page, &out) {
+        out.groups[g].pins.push(pin);
     }
     out
 }

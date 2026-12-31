@@ -990,3 +990,46 @@ fn the_heater_of_an_overload_relay_connects_two_conductors_and_joins_them_not() 
     let nets: BTreeSet<usize> = g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
     assert_eq!((g.pins.len(), nets.len()), (2, 2));
 }
+
+fn small_circle(z: usize, c: Point) -> Path {
+    Path { segments: vec![Segment::Circle { c, r: 0.6 }], z, ..line(z, c, c) }
+}
+
+/// The body of a device between two circles at (30, 30) and (39, 30), these at `order` in the drawing, and conductors that
+/// lead to it from the left and, with `both`, from the right: the connections of the devices there, and how many of them
+/// have a conductor.
+fn between_two_circles(body: Vec<Path>, order: [usize; 2], both: bool) -> Vec<(usize, usize)> {
+    let mut paths = vec![small_circle(order[0], [30.0, 30.0]), small_circle(order[1], [39.0, 30.0])];
+    paths.extend(body);
+    paths.push(line(100, [10.0, 30.0], [29.4, 30.0]));
+    if both {
+        paths.push(line(150, [39.6, 30.0], [60.0, 30.0]));
+    }
+    paths.extend((0..4).map(|k| line(200 + 50 * k, [70.0 + 10.0 * k as f64, 5.0], [70.0 + 10.0 * k as f64, 60.0])));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    d.groups.iter().filter(|g| !g.pins.is_empty() && holds(g.frame, [34.5, 30.0], 5.0)).map(|g| (g.pins.len(), g.pins.iter().filter(|p| p.wire.is_some()).count())).collect()
+}
+
+/// The slanted box of a fuse: it touches the left circle and ends before the right one.
+fn slanted_box(z: usize) -> Vec<Path> {
+    let c = [[30.5, 29.7], [37.6, 26.5], [38.1, 28.3], [31.0, 30.9], [30.5, 29.7]];
+    vec![Path { segments: c.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, c[0], c[1]) }]
+}
+
+#[test]
+fn a_fuse_has_the_circle_its_body_does_not_touch() {
+    assert_eq!(between_two_circles(slanted_box(12), [10, 11], true), [(2, 2)]);
+    // Nothing is connected there: the device has the connection all the same.
+    assert_eq!(between_two_circles(slanted_box(12), [10, 11], false), [(2, 1)]);
+}
+
+#[test]
+fn a_breaker_is_the_arc_over_its_two_circles() {
+    let arc = Path { segments: vec![Segment::Bezier([[30.4, 28.6], [32.0, 26.5], [37.0, 26.5], [38.6, 28.6]])], ..line(12, [0.0; 2], [0.0; 2]) };
+    assert_eq!(between_two_circles(vec![arc], [10, 11], true), [(2, 2)]);
+}
+
+#[test]
+fn a_circle_drawn_elsewhere_is_no_side_of_the_device_before_it() {
+    assert!(!between_two_circles(slanted_box(12), [10, 60], true).contains(&(2, 2)));
+}
