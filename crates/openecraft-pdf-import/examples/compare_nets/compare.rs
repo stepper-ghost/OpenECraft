@@ -926,9 +926,9 @@ fn in_order(solution: &Source, got: &Source) -> Option<Ordered> {
             }
         }
         // No page of the print twice.
-        for i in 0..of.len() {
-            if of[i].is_some_and(|o| o.0 < ON_LINES && taken.contains(&o.1)) {
-                of[i] = None;
+        for o in &mut of {
+            if o.is_some_and(|o| o.0 < ON_LINES && taken.contains(&o.1)) {
+                *o = None;
             }
         }
     }

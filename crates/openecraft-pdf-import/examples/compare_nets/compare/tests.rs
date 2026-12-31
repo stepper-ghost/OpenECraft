@@ -275,13 +275,15 @@ fn points_nothing_is_connected_with_need_no_line() {
     solution.connections = [(end(0, 0), end(1, 0)), (end(1, 0), end(2, 0)), (end(0, 1), end(3, 0))].into_iter().map(|(a, b)| Connection { a, b, ..Connection::default() }).collect();
     let r = compare(&solution, &plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0))).unwrap();
     assert_eq!((r.pages[0].count.is_some(), r.sheets), (true, Count { right: 3, missing: 0, wrong: 0 }));
-    // Connected points need one: too few of them have it here.
-    let r = compare(&solution, &plan(&DEVICES, &wires(&[]), 1.0, (0.0, 0.0)));
+    // Connected points need one: the two level lines of the rail are at three of the five at most.
+    let r = compare(&solution, &plan(&DEVICES, &RAIL[..2], 1.0, (0.0, 0.0)));
     assert!(r.is_err() || r.is_ok_and(|r| r.pages[0].count.is_none()));
 }
 
+type Rows = (Vec<(&'static str, f64, f64)>, Vec<Vec<Point>>);
+
 /// Sixteen devices in rows that are 5 mm apart, their conductors as the print has them.
-fn rows() -> (Vec<(&'static str, f64, f64)>, Vec<Vec<Point>>) {
+fn rows() -> Rows {
     let devices: Vec<(&str, f64, f64)> = (0..16).map(|k| ("", 20.0 + 13.0 * f64::from(k % 4) + 3.0 * f64::from(k / 4), 20.0 + 31.0 * f64::from(k / 4) + 5.0 * f64::from(k % 3))).collect();
     // Each lower point with the upper one of a device in the next row, no two in one line, and open ends above and below.
     let mut wires: Vec<Vec<Point>> = (0..12).map(|k| {
@@ -321,7 +323,9 @@ fn a_page_may_have_a_scale_of_its_own() {
     let (mut solution, mut got) = (plan_of(&devices, &wires, 1.0, (0.0, 0.0)), plan_of(&devices, &wires, 0.7, (3.0, -2.0)));
     let add = |to: &mut Source, scale: f64, offset: Point| {
         let mut p = plan_of(&devices, &wires, scale, offset);
-        to.definitions.insert("other".into(), p.definitions.remove("device").unwrap());
+        // Of a name of its own, or both pages get the points of one of them.
+        let device = p.definitions.remove("device").unwrap();
+        to.definitions.insert("other".into(), Definition { key: "other".into(), ..device });
         p.pages[0].placements.iter_mut().enumerate().for_each(|(k, q)| (q.id, q.definition) = (format!("e{k}"), "other".into()));
         to.pages.append(&mut p.pages);
     };

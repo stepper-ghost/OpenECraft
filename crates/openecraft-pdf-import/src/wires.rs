@@ -1463,11 +1463,14 @@ fn curve_ends(paths: &Paths) -> HashMap<(i64, i64), Vec<CurveEnd>> {
     out
 }
 
+/// A line or a curve of the path at this place in the list, from one end to the other.
+type Side = (usize, Point, Point);
+
 /// The lines and curves of outlines drawn as paths of their own, such as the body of a module with wavy edges: a ring of
 /// single ones, each end of which meets exactly one other, at least one of them a curve. A dot on a side shows conductors.
 fn round_outlines(paths: &Paths, dots: &[(Point, usize)]) -> HashSet<usize> {
-    let mut ends: HashMap<(i64, i64), Vec<(usize, Point, Point)>> = HashMap::new();
-    let mut curves: Vec<(usize, Point, Point)> = Vec::new();
+    let mut ends: HashMap<(i64, i64), Vec<Side>> = HashMap::new();
+    let mut curves: Vec<Side> = Vec::new();
     for (k, (_, p)) in paths.iter().enumerate().filter(|(_, (_, p))| p.fill.is_none() && p.stroke.is_some()) {
         for s in &p.segments {
             let Some((a, b)) = s.ends() else { continue };
