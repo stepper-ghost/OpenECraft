@@ -227,3 +227,33 @@ fn a_circle_filled_with_the_colour_of_the_paper_is_no_dot() {
     assert!(filled([255; 3], [255; 3], 0.25));
     assert!(filled([255; 3], [0; 3], 0.8));
 }
+
+#[test]
+fn a_dotted_conductor_with_its_corners_in_one_path_is_solid() {
+    let run = |points: &[Point]| {
+        let mut p = path(points);
+        p.stroke.iter_mut().for_each(|s| s.dash = vec![3.0, 0.5, 0.25, 0.5]);
+        p
+    };
+    // From the leg of a symbol, that begins a trace farther on, round two corners to a terminal.
+    let conductor = || run(&[[50.0, 20.0], [50.0, 60.0], [90.0, 60.0], [90.0, 80.0]]);
+    let stub = |x: f64, y: f64| line(4, [x, y - 4.0], [x, y]);
+    let terminal = Path { segments: vec![Segment::Circle { c: [90.0, 80.75], r: 0.75 }], z: 5, ..path(&[]) };
+    assert_eq!(solid(vec![conductor(), stub(50.0, 19.7), terminal.clone()], 1), 1);
+    // The line is too far off, beside it, or there is none.
+    for less in [vec![stub(50.0, 19.0)], vec![stub(50.3, 19.7)], Vec::new()] {
+        assert_eq!(solid([vec![conductor(), terminal.clone()], less].concat(), 1), 0);
+    }
+    // An outline in one path, with a conductor that ends at its corner.
+    let around = run(&[[50.0, 20.0], [90.0, 20.0], [90.0, 60.0], [50.0, 60.0], [50.0, 20.0]]);
+    assert_eq!(solid(vec![around, stub(50.0, 20.0), terminal], 1), 0);
+}
+
+#[test]
+fn an_outline_that_repeats_its_first_line_goes_round_once() {
+    let c = [[10.0, 10.0], [20.0, 10.0], [20.0, 30.0], [10.0, 30.0]];
+    let of = |more: &[Point]| tidied(vec![path(&[&c[..], more].concat())])[0].segments.len();
+    assert_eq!([of(&[c[0]]), of(&[c[0], c[1]])], [4, 4]);
+    // A line of another length is no repetition.
+    assert_eq!(of(&[c[0], [15.0, 10.0]]), 5);
+}

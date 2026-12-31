@@ -50,6 +50,7 @@ const ELEMENT_BOX: std::ops::RangeInclusive<f64> = 2.0..=12.0;
 /// goes on from its end, the largest circle of a terminal and arrow of a reference, and the most such lines on a sheet.
 const DOTTED: usize = 4;
 const STUB: f64 = 0.3;
+const STUB_GAP: f64 = 0.35;
 const RIM: f64 = 1.5;
 const TIP: f64 = 6.0;
 const DOTTED_MOST: usize = 2000;
@@ -59,6 +60,7 @@ pub fn tidy(page: &mut Page) {
     fill_hatched(page);
     fill_bars(page);
     round_off(page);
+    once_round(page);
     join_rings(page);
     dots_and_dashes(page);
     over_others(page);
@@ -382,16 +384,41 @@ fn branches(page: &mut Page) {
     page.joints.extend(corners);
 }
 
-/// A neutral or protective conductor in dashes and dots, each stretch a path of its own, is a conductor as any other one
-/// where every free end of the whole run leads to something: the line of a symbol goes on there, or it ends at the circle
+/// An outline that ends with its first line drawn a second time goes round once: it is closed as any other one.
+fn once_round(page: &mut Page) {
+    for p in page.paths.iter_mut().filter(|p| p.segments.len() >= 4) {
+        let Some(lines) = p.segments.iter().map(is_line).collect::<Option<Vec<Stretch>>>() else { continue };
+        let (first, last) = (lines[0], lines[lines.len() - 1]);
+        let again = dist(first.0, last.0) <= SKEW && dist(first.1, last.1) <= SKEW && dist(first.0, first.1) > TOUCH;
+        if again && lines.windows(2).all(|w| dist(w[0].1, w[1].0) <= SKEW) {
+            p.segments.pop();
+        }
+    }
+}
+
+/// The lines of an open path that goes on from each to the next.
+fn open_run(p: &Path) -> Option<Vec<Stretch>> {
+    let lines: Vec<Stretch> = p.segments.iter().map(is_line).collect::<Option<_>>()?;
+    let (first, last) = (lines.first()?, lines.last()?);
+    let single = lines.len() == 1;
+    (single || dist(first.0, last.1) > TOUCH && lines.windows(2).all(|w| dist(w[0].1, w[1].0) <= SKEW) && lines.iter().all(|l| dist(l.0, l.1) > SKEW)).then_some(lines)
+}
+
+/// A neutral or protective conductor in dashes and dots, with its corners in one path or each stretch a path of its own, is
+/// a conductor as any other one where every free end of the whole run leads to something: the line of a symbol goes on there, or it ends at the circle
 /// of a terminal or in an arrow. Boxes around devices, lines that part a sheet, middles of holes, linkages and the
 /// rulings of lists have ends that lead to nothing or none at all; they stay as they are.
 fn dots_and_dashes(page: &mut Page) {
-    let dotted: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.role != Role::Apart && p.stroke.as_ref().is_some_and(|s| s.dash.len() >= DOTTED)).filter_map(|(i, p)| Some((i, only_line(p)?))).collect();
+    let dotted: Vec<(usize, Vec<Stretch>)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.role != Role::Apart && p.stroke.as_ref().is_some_and(|s| s.dash.len() >= DOTTED)).filter_map(|(i, p)| Some((i, open_run(p)?))).collect();
     if dotted.is_empty() || dotted.len() > DOTTED_MOST {
         return;
     }
-    let on = |p: Point, l: Stretch| from_line(p, l.0, l.1) <= TOUCH;
+    let on = |p: Point, run: &[Stretch]| run.iter().any(|l| from_line(p, l.0, l.1) <= TOUCH);
+    // The two ends of a path, each with the point before it.
+    let tips = |run: &[Stretch]| {
+        let (first, last) = (run[0], run[run.len() - 1]);
+        [first, (last.1, last.0)]
+    };
     let alike = |i: usize, j: usize| {
         let (a, b) = (page.paths[i].stroke.as_ref(), page.paths[j].stroke.as_ref());
         a.zip(b).is_some_and(|(a, b)| a.width == b.width && a.dash == b.dash)
@@ -399,8 +426,8 @@ fn dots_and_dashes(page: &mut Page) {
     let mut run: Vec<usize> = (0..dotted.len()).collect();
     for k in 0..dotted.len() {
         for m in 0..k {
-            let ((i, a), (j, b)) = (dotted[k], dotted[m]);
-            if run[k] != run[m] && alike(i, j) && (on(a.0, b) || on(a.1, b) || on(b.0, a) || on(b.1, a)) {
+            let ((i, a), (j, b)) = (&dotted[k], &dotted[m]);
+            if run[k] != run[m] && alike(*i, *j) && (tips(a).iter().any(|t| on(t.0, b)) || tips(b).iter().any(|t| on(t.0, a))) {
                 let (from, to) = (run[k], run[m]);
                 run.iter_mut().filter(|r| **r == from).for_each(|r| *r = to);
             }
@@ -408,8 +435,8 @@ fn dots_and_dashes(page: &mut Page) {
     }
     let mut ends = vec![(0, true); dotted.len()];
     for (k, (_, l)) in dotted.iter().enumerate() {
-        for (end, from) in [(l.0, l.1), (l.1, l.0)] {
-            if dotted.iter().enumerate().any(|(m, o)| m != k && run[m] == run[k] && on(end, o.1)) {
+        for (end, from) in tips(l) {
+            if dotted.iter().enumerate().any(|(m, o)| m != k && run[m] == run[k] && on(end, &o.1)) {
                 continue;
             }
             let of = &mut ends[run[k]];
@@ -436,7 +463,9 @@ fn leads_on(p: &Path, end: Point, from: Point) -> bool {
         [(a, b), (b, a)].into_iter().any(|(a, b)| {
             let v = [b[0] - a[0], b[1] - a[1]];
             let size = way[0].hypot(way[1]) * v[0].hypot(v[1]);
-            dist(a, b) >= STUB && dist(end, b) > TOUCH && from_line(end, a, b) <= TOUCH && way[0] * v[0] + way[1] * v[1] > 0.0 && (way[0] * v[1] - way[1] * v[0]).abs() <= OFF_AXIS_SHARE * size
+            // The line of a symbol may begin a trace farther on in the same line.
+            let before = || dist(end, a) <= STUB_GAP && ((a[0] - end[0]) * way[1] - (a[1] - end[1]) * way[0]).abs() <= TOUCH * way[0].hypot(way[1]);
+            dist(a, b) >= STUB && dist(end, b) > TOUCH && (from_line(end, a, b) <= TOUCH || before()) && way[0] * v[0] + way[1] * v[1] > 0.0 && (way[0] * v[1] - way[1] * v[0]).abs() <= OFF_AXIS_SHARE * size
         })
     };
     let at_rim = |c: Point, r: f64| r <= RIM && (dist(end, c) - r).abs() <= TOUCH;
