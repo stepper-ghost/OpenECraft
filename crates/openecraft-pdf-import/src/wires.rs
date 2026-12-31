@@ -801,9 +801,18 @@ fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> 
         // Between the parts of a symbol that a dashed line joins there may be two at a time.
         let equal = row.len() > DASHES && row.iter().all(|p| p.length() <= DASH && (p.length() - row[0].length()).abs() <= DASH_EQUAL);
         let least = if equal { 2 } else { DASHES };
+        // Another line begins where this dash ends: round a corner or straight on.
+        let goes_on = |dash: &Piece, p: Point| {
+            let other = |q: &Piece| q.level != dash.level || q.from != dash.from || q.to != dash.to;
+            grid.at(p).iter().map(|k| &all[*k]).any(|q| other(q) && [q.a(), q.b()].iter().any(|e| dist(*e, p) <= TOUCH))
+        };
         let mut chain: Vec<Piece> = Vec::new();
         let mut finish = |chain: Vec<Piece>| {
-            let part = if chain.len() < least { 0..0 } else { sure_dashes(&chain, least).or_else(|| dash_dots(&chain, marks, &[])).unwrap_or(0..0) };
+            let mut part = if chain.len() < least { 0..0 } else { sure_dashes(&chain, least).or_else(|| dash_dots(&chain, marks, &[])).unwrap_or(0..0) };
+            // Two alone with a line at both outer ends are as well the ends of two conductors at an open contact or a capacitor.
+            if part.len() == 2 && goes_on(&chain[part.start], chain[part.start].a()) && goes_on(&chain[part.end - 1], chain[part.end - 1].b()) {
+                part = 0..0;
+            }
             if chain.len() >= least {
                 let gaps = chain.windows(2).enumerate().filter(|(k, _)| !(part.contains(k) && part.contains(&(k + 1))));
                 open.extend(gaps.map(|(_, w)| (w[0].point((w[0].to + w[1].from) / 2.0), w[0].width)));

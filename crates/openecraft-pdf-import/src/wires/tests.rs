@@ -92,6 +92,30 @@ fn short_dashes_do_not_join_the_conductors_at_their_ends() {
 }
 
 #[test]
+fn the_fixed_contacts_of_a_changeover_are_no_dashes() {
+    // Two contacts in one row, all their lines as long as each other; each line leads round a corner to a conductor.
+    let stubs = [(10.0, 10.8), (11.87, 12.67), (30.0, 30.8), (31.87, 32.67)];
+    let mut all = row(&stubs);
+    // With a corner at one end only they are dashes, as those from pole to pole.
+    assert_eq!(level(&all).1, 2);
+    all.extend([12.67, 30.0].map(|x| path(vec![Segment::Line([x, 10.0], [x, 40.0])], [0; 3])));
+    assert_eq!(level(&all).1, 0);
+    let w = wiring(&all);
+    let net = |x: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x).map(|k| w.net_of[k]);
+    assert!(net(10.0).is_some() && net(12.67).is_some());
+    assert_ne!(net(10.0), net(12.67));
+}
+
+#[test]
+fn the_legs_of_a_capacitor_are_no_dashes() {
+    // Its legs go straight on into pieces of conductor as long as they are.
+    let w = wiring(&row(&[(10.0, 11.31), (11.31, 12.62), (13.94, 15.25), (15.25, 16.56)]));
+    let net = |x: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x).map(|k| w.net_of[k]);
+    assert!(net(10.0).is_some() && net(16.56).is_some());
+    assert_ne!(net(10.0), net(16.56));
+}
+
+#[test]
 fn unequal_gaps_make_no_dashed_line() {
     assert_eq!(level(&row(&[(10.0, 13.0), (13.3, 16.3), (17.8, 20.8), (21.1, 24.1)])), (4, 0, 3));
 }
