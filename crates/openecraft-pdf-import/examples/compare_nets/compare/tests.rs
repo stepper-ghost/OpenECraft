@@ -424,3 +424,71 @@ fn points_stand_at_the_ends_of_wires_and_not_at_those_of_symbols_a_step_beside()
     let found = stepped(below, &[(&points[..], &Places::with(&print, &ends_of_wires))]);
     assert!(dist(found.offset, right.offset) < 0.01, "{found:?}");
 }
+
+/// The pages of all, each symbol with a name of its own.
+fn book(pages: &[Source]) -> Source {
+    let mut out = pages[0].clone();
+    out.pages = pages.iter().flat_map(|s| s.pages.clone()).collect();
+    for (p, page) in out.pages.iter_mut().enumerate() {
+        page.placements.iter_mut().for_each(|q| q.id = format!("{p}{}", q.id));
+    }
+    out
+}
+
+#[test]
+fn pages_drawn_alike_are_told_apart_by_their_tags() {
+    let other = [("K5", 20.0, 40.0), ("K6", 60.0, 40.0), ("K7", 110.0, 40.0), ("K8", 20.0, 90.0)];
+    let page = |d: &[(&str, f64, f64)]| plan(d, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+    // The first page of the solution is not in the print.
+    let solution = book(&[plan(&[], &[], 1.0, (0.0, 0.0)), page(&DEVICES), page(&other)]);
+    let r = compare(&solution, &book(&[page(&DEVICES), page(&other)])).unwrap();
+    assert_eq!((r.tags.right, r.tags.wrong), (8, 0));
+}
+
+#[test]
+fn pages_are_paired_as_is_best_for_all_of_them() {
+    let page = |heights: &[f64]| -> Vec<Line> { heights.iter().map(|h| ((0.0, *h), (20.0, *h))).collect() };
+    // All lines of the second page are on the first one of the print too.
+    let ours = [page(&[0.0, 5.0, 10.0, 15.0, 20.0]), page(&[50.0, 55.0, 60.0, 65.0, 70.0])];
+    let theirs = [page(&[0.0, 5.0, 10.0, 15.0, 50.0, 55.0, 60.0, 65.0, 70.0]), page(&[20.0, 50.0, 55.0, 60.0, 65.0])];
+    let fit = Fit { scale: 1.0, offset: (0.0, 0.0) };
+    assert_eq!(matching(fit, &ours, &theirs, &[]), [Some((0.8, 0)), Some((0.8, 1))]);
+    // In the other order as well: the number says little.
+    let turned = [theirs[1].clone(), theirs[0].clone()];
+    assert_eq!(matching(fit, &ours, &turned, &[]), [Some((0.8, 1)), Some((0.8, 0))]);
+    // A page of its own number that has a little less stays with it, a page without wires has none.
+    let twice = [page(&[0.0, 5.0]), page(&[50.0, 55.0])];
+    assert_eq!(matching(fit, &[Vec::new(), ours[1].clone()], &[ours[1].clone(), ours[1].clone()], &[]), [None, Some((1.0, 1))]);
+    assert_eq!(matching(fit, &twice, &[twice[1].clone(), twice[0].clone()], &[]), [Some((1.0, 1)), Some((1.0, 0))]);
+}
+
+#[test]
+fn a_page_is_told_by_its_points_on_lines_that_go_on_there() {
+    let (devices, ways) = rows();
+    let first = || plan_of(&devices, &ways, 1.0, (0.0, 0.0));
+    // The reader of the solution made up ways round something; the print has one straight line past the points.
+    let columns = [20.0, 35.0, 50.0, 65.0, 80.0, 95.0];
+    let pairs: Vec<(&str, f64, f64)> = columns.iter().flat_map(|x| [("", *x, 20.0), ("", *x, 60.0)]).collect();
+    let round: Vec<Vec<Point>> = columns.iter().map(|x| vec![(*x, 30.0), (*x, 33.0), (x + 3.0, 33.0), (x + 3.0, 57.0), (*x, 57.0), (*x, 60.0)]).collect();
+    let solution = book(&[first(), plan_of(&pairs, &round, 1.0, (0.0, 0.0))]);
+    let print = |aside: f64| {
+        let lines: Vec<Vec<Point>> = columns.iter().map(|x| vec![(x + aside, 12.0), (x + aside, 77.0)]).collect();
+        compare(&solution, &book(&[first(), plan_of(&[], &lines, 1.0, (0.0, 0.0))])).unwrap()
+    };
+    let r = print(0.0);
+    assert_eq!((r.pages[1].count.map(|c| c.right + c.missing), r.pages[1].connections), (Some(6), 6));
+    assert_eq!(r.left, Left::default());
+    // Beside the points it is another drawing: what is left out is told.
+    let r = print(6.0);
+    assert!(r.pages[1].count.is_none());
+    assert_eq!(r.left, Left { pages: 1, connections: 6, without_wire: 0, of_pdf: vec![(2, 6)] });
+}
+
+#[test]
+fn points_joined_with_those_the_solution_does_not_have_are_told_apart() {
+    let mut out = DEVICES.to_vec();
+    out.push(("K9", 60.0, 90.0));
+    let more: &[Point] = &[(60.0, 50.0), (60.0, 90.0)];
+    let r = compare(&plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0)), &plan(&out, &wires(&[BELOW, more]), 1.0, (0.0, 0.0))).unwrap();
+    assert_eq!((r.unknown, r.unknown_joined, r.unknown_with_known, r.sheets.wrong), (2, 1, 1, 0));
+}
