@@ -1,6 +1,6 @@
 //! Contacts and motors that are drawn with the lines of their conductors: the blade of a contact with its legs, the bar
 //! at which one opened by actuation rests, and what actuates it become one path, as do a motor and the slanted ends of
-//! its conductors. No conductor leads into the open gap of a contact.
+//! its conductors. No conductor leads into the open gap of a contact. The bars of an earth become one path as well.
 
 use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
 use crate::strokes::axis;
@@ -23,6 +23,14 @@ const MOTOR: std::ops::RangeInclusive<f64> = 2.0..=10.0;
 const EDGE: f64 = 0.35;
 const SLANTS: usize = 2;
 const SLANT: f64 = 10.0;
+
+/// The bars of an earth: how long the first one is, how many there are, how far one is from the next, how much shorter
+/// it is at least, and how much the gaps differ.
+const FIRST_BAR: std::ops::RangeInclusive<f64> = 1.5..=12.0;
+const BARS: std::ops::RangeInclusive<usize> = 3..=6;
+const BAR_GAP: std::ops::RangeInclusive<f64> = 0.3..=3.0;
+const SHORTER: f64 = 0.9;
+const EVEN: f64 = 0.25;
 
 /// A line of a path: its path and segment.
 #[derive(Clone, Copy)]
@@ -47,6 +55,13 @@ pub fn join(page: &mut Page) {
         if plain(&page.paths[i]) && MOTOR.contains(&r) {
             let parts: Vec<Vec<usize>> = slants(&lines, c, r);
             joined.push((i, move_to(page, &mut taken, &parts.concat().iter().map(|k| (lines[*k].path, Some(lines[*k].segment))).collect::<Vec<_>>())));
+        }
+    }
+    for l in &lines {
+        // What a contact or a motor has is no bar.
+        let free = |i: usize| taken[i].is_empty() && joined.iter().all(|j| j.0 != i);
+        if let Some(bars) = earth(page, &lines, &cells, l).filter(|b| free(l.path) && b.iter().all(|i| free(*i))) {
+            joined.push((l.path, move_to(page, &mut taken, &bars.into_iter().map(|i| (i, None)).collect::<Vec<_>>())));
         }
     }
     for (i, segments) in joined {
@@ -79,6 +94,52 @@ fn move_to(page: &Page, taken: &mut [Vec<usize>], parts: &[(usize, Option<usize>
 
 fn ends(l: Stretch) -> [(Point, Point); 2] {
     [(l.0, l.1), (l.1, l.0)]
+}
+
+/// The other bars of an earth whose first one this is: each shorter than the last, all on the axis of the only line that
+/// ends at the middle of the first one, and on the other side of it.
+fn earth(page: &Page, lines: &[Piece], cells: &Cells, first: &Piece) -> Option<Vec<usize>> {
+    let long = |l: &Piece| dist(l.line.0, l.line.1);
+    let middle = |l: &Piece| [(l.line.0[0] + l.line.1[0]) / 2.0, (l.line.0[1] + l.line.1[1]) / 2.0];
+    let own = |l: &Piece| page.paths[l.path].segments.len() == 1 && page.paths[l.path].stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    let width = |l: &Piece| page.paths[l.path].stroke.as_ref().map(|s| s.width);
+    let m = axis(first.line).filter(|_| own(first) && FIRST_BAR.contains(&long(first)))?;
+    let (k, at) = (1 - m, middle(first));
+    let mut there = cells.at(at).map(|i| &lines[i]).filter(|l| (l.path, l.segment) != (first.path, first.segment) && crate::labels::from_line(at, l.line.0, l.line.1) <= TOUCH);
+    let leg = there.next().filter(|l| there.next().is_none() && axis(l.line) == Some(k))?;
+    let far = ends(leg.line).into_iter().find(|e| dist(e.0, at) <= TOUCH)?.1;
+    let way = (at[k] - far[k]).signum();
+    let (mut bars, mut last, mut gap) = (Vec::new(), first, None);
+    while bars.len() < *BARS.end() {
+        let from = middle(last)[k];
+        // The squares of the lines are two millimetres wide.
+        let near = [0.3, 1.5, 3.0].into_iter().flat_map(|t| {
+            let mut q = at;
+            q[k] = from + t * way;
+            cells.at(q)
+        });
+        let next = near.map(|i| &lines[i]).filter(|l| {
+            let c = middle(l);
+            axis(l.line) == Some(m) && own(l) && width(l) == width(first) && BAR_GAP.contains(&((c[k] - from) * way)) && (c[m] - at[m]).abs() <= TOUCH && long(l) <= SHORTER * long(last)
+        }).min_by(|a, b| ((middle(a)[k] - from) * way).total_cmp(&((middle(b)[k] - from) * way)));
+        let Some(next) = next else { break };
+        let step = (middle(next)[k] - from).abs();
+        if (step - *gap.get_or_insert(step)).abs() > EVEN * step {
+            break;
+        }
+        bars.push(next.path);
+        last = next;
+    }
+    BARS.contains(&(bars.len() + 1)).then_some(bars)
+}
+
+/// The bars of an earth in one path, as [`join`] makes it.
+pub fn is_earth(p: &Path) -> bool {
+    let Some(lines) = p.segments.iter().map(is_line).collect::<Option<Vec<Stretch>>>().filter(|l| BARS.contains(&l.len())) else { return false };
+    let Some(m) = axis(lines[0]) else { return false };
+    let middle = |l: &Stretch| (l.0[m] + l.1[m]) / 2.0;
+    let falling = lines.windows(2).all(|w| axis(w[1]) == Some(m) && dist(w[1].0, w[1].1) <= SHORTER * dist(w[0].0, w[0].1) && BAR_GAP.contains(&(w[0].0[1 - m] - w[1].0[1 - m]).abs()));
+    plain(p) && falling && lines.iter().all(|l| (middle(l) - middle(&lines[0])).abs() <= TOUCH)
 }
 
 /// The parts of the contact whose blade this is.

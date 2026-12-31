@@ -1228,7 +1228,7 @@ impl Sheet<'_> {
             let graphics = plain.len() + bevelled.len() < g.len();
             let r = self.frame(&g);
             let symbol = Symbol { paths: g, plain, bevelled, ..Symbol::default() };
-            if graphics || symbol.paths.len() >= 3 && size(r) <= PLAIN_SIZE || symbol.plain.iter().any(|i| is_outline(path(i))) {
+            if graphics || symbol.paths.len() >= 3 && size(r) <= PLAIN_SIZE || symbol.plain.iter().any(|i| is_outline(path(i)) || crate::contacts::is_earth(path(i))) {
                 let straight = (r[2] - r[0]).min(r[3] - r[1]) <= 0.05 && !graphics;
                 if !straight {
                     out.push(symbol);

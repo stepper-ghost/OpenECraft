@@ -962,3 +962,18 @@ fn a_conductor_that_ends_in_the_middle_of_a_small_square_is_connected_with_it() 
     assert_eq!(pins(2.4, 59.4), 0);
     assert_eq!(pins(6.0, 60.0), 0);
 }
+
+#[test]
+fn a_conductor_ends_at_an_earth_drawn_as_wide_as_itself() {
+    let mut paths = vec![line(100, [30.0, 10.0], [30.0, 60.0])];
+    paths.extend([5.0, 3.0, 1.0].iter().enumerate().map(|(k, l)| line(k, [30.0 - l / 2.0, 60.0 + k as f64], [30.0 + l / 2.0, 60.0 + k as f64])));
+    paths.extend((0..4).map(|k| line(200 + 50 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    crate::contacts::join(&mut page);
+    let d = recognise(&page);
+    let pins: Vec<&Pin> = d.groups.iter().filter(|g| holds(g.frame, [30.0, 61.0], 0.1)).flat_map(|g| &g.pins).collect();
+    let [pin] = pins[..] else { panic!("{pins:?}") };
+    assert!(dist(pin.at, [30.0, 60.0]) <= TOUCH && pin.wire.is_some());
+    // No conductor of its own is left among the bars.
+    assert!(d.wiring.wires.iter().all(|w| w.a[0].min(w.b[0]) > 40.0 || w.a[0] == w.b[0]));
+}

@@ -71,3 +71,25 @@ fn slanted_ends_of_conductors_belong_to_the_motor() {
     // Without a conductor it is a drawing.
     assert_eq!(joined(vec![circle, slant]).paths.len(), 2);
 }
+
+/// The leg of an earth down to its bars of these lengths, a millimetre apart.
+fn bars(long: &[f64]) -> Vec<Path> {
+    let mut all = vec![line([50.0, 40.0], [50.0, 60.0])];
+    all.extend(long.iter().enumerate().map(|(k, l)| line([50.0 - l / 2.0, 60.0 + k as f64], [50.0 + l / 2.0, 60.0 + k as f64])));
+    all
+}
+
+#[test]
+fn the_bars_of_an_earth_are_one_path_and_its_leg_stays() {
+    let page = joined(bars(&[5.0, 3.0, 1.0]));
+    assert_eq!(page.paths.iter().map(|p| p.segments.len()).collect::<Vec<_>>(), [1, 3]);
+    assert!(is_earth(&page.paths[1]) && !is_earth(&page.paths[0]));
+    // The cells of a battery, two bars, bars with a line on across the first one, and one that ends beside the middle.
+    let through = [bars(&[5.0, 3.0, 1.0]), vec![line([50.0, 60.0], [50.0, 70.0])]].concat();
+    let mut beside = bars(&[5.0, 3.0, 1.0]);
+    beside[0] = line([51.0, 40.0], [51.0, 60.0]);
+    for all in [bars(&[5.0, 2.0, 5.0, 2.0]), bars(&[5.0, 3.0]), through, beside] {
+        let before = all.len();
+        assert_eq!(joined(all).paths.len(), before);
+    }
+}
