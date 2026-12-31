@@ -57,6 +57,11 @@ const RIGHT_OVERLAP: f64 = 1.0;
 const STRIP_TEXT: f64 = 5.0;
 const STRIP_SIZE: f64 = 6.0;
 const STRIP_CLEAR: f64 = 0.5;
+/// Symbols in a row: how even their edges are, and the places of their tags.
+const ROW_EVEN: f64 = 0.3;
+const ROW_TAGS: f64 = 1.0;
+/// What takes so much of the width and of the height of a sheet is its frame.
+const SHEET_FRAME: f64 = 0.85;
 /// The box of a place: its shortest side, and how far its text is from the corner.
 const PLACE_SIDE: f64 = 15.0;
 const PLACE_CORNER: f64 = 5.0;
@@ -311,7 +316,14 @@ fn connection_name(s: &str) -> bool {
         return false;
     }
     let mut rest = &rest[d..];
+    // `250mA` and `2.5A` rate a device; `5A` may be a connection.
+    if n == 0 && matches!(rest.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()), "mA" | "kA" | "AT" | "VA" | "kV" | "kW" | "Hz") {
+        return false;
+    }
     if let Some(r) = rest.strip_prefix('.') {
+        if n == 0 && r.ends_with(['A', 'V', 'W']) {
+            return false;
+        }
         let d = digits(r);
         if !(1..=2).contains(&d) {
             return false;
@@ -578,9 +590,7 @@ fn strips(page: &Page) -> Vec<Strip> {
 /// `-X1:7` on any side of a small one. Each text goes to one symbol at most: the next one has to be farther away, and
 /// no other text may be as near to the symbol.
 fn own(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> (BTreeMap<usize, usize>, BTreeMap<usize, usize>) {
-    let holds_tags = |r: Rect| blocks.iter().filter(|b| holds(r, middle(b.frame), 0.0)).map(|b| &b.text).collect::<BTreeSet<_>>().len();
-    // The frame of a sheet or an area with several devices is none.
-    let single: Vec<(usize, Rect)> = symbols.iter().copied().filter(|s| holds_tags(s.1) < 2).collect();
+    let single = single_devices(symbols, blocks);
     let small: Vec<(usize, Rect)> = single.iter().copied().filter(|s| size(s.1) <= STRIP_SIZE).collect();
     let nearest = |r: Rect, among: &[(usize, Rect)], reach: f64| {
         let mut d: Vec<(f64, usize, Rect)> = among.iter().map(|s| (between(r, s.1), s.0, s.1)).collect();
@@ -609,6 +619,62 @@ fn own(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> (BTreeM
         }
     }
     (tags, numbers)
+}
+
+/// The symbols without the frame of a sheet or an area with several devices.
+fn single_devices(symbols: &[(usize, Rect)], blocks: &[Block]) -> Vec<(usize, Rect)> {
+    let holds_tags = |r: Rect| blocks.iter().filter(|b| holds(r, middle(b.frame), 0.0)).map(|b| &b.text).collect::<BTreeSet<_>>().len();
+    symbols.iter().copied().filter(|s| holds_tags(s.1) < 2).collect()
+}
+
+/// Symbols in a row that each have their tag at the right, as near as the others. The next symbol may be nearer to it,
+/// but then the first one had none and the last tag no symbol. The symbols and the places of their tags in the list.
+pub fn tags_at_right(symbols: &[(usize, Rect)], blocks: &[Block]) -> BTreeMap<usize, usize> {
+    let beside = |b: Rect, r: Rect| b[1] <= r[3] && b[3] >= r[1];
+    let offset = |k: usize, r: Rect| blocks[k].frame[0] - r[2];
+    let right = |r: Rect| {
+        let mut near = (0..blocks.len()).filter(|k| beside(blocks[*k].frame, r) && (-RIGHT_OVERLAP..=RIGHT + UNCLEAR).contains(&offset(*k, r)));
+        near.next().filter(|_| near.next().is_none())
+    };
+    let clear = |row: &[(usize, Rect, usize)]| {
+        let (first, last) = (row[0], row[row.len() - 1]);
+        let pitch = row.windows(2).map(|w| w[1].1[0] - w[0].1[0]).fold(0.0, f64::max);
+        let offsets: Vec<f64> = row.iter().map(|s| offset(s.2, s.1)).collect();
+        let even = offsets.iter().all(|o| offsets.iter().all(|p| (o - p).abs() <= ROW_TAGS));
+        let texts: BTreeSet<&str> = row.iter().map(|s| blocks[s.2].text.as_str()).filter(|t| !t.is_empty()).collect();
+        let others: Vec<Rect> = symbols.iter().filter(|s| row.iter().all(|r| r.0 != s.0)).map(|s| s.1).collect();
+        // A tag at the left of the first, if it is not that of a symbol nearer to it.
+        let before = blocks.iter().enumerate().filter(|b| b.0 != first.2).any(|(_, b)| {
+            let (b, gap) = (b.frame, first.1[0] - b.frame[2]);
+            let at_left = beside(b, first.1) && b[0] < first.1[0] && gap <= pitch;
+            between(b, first.1) <= RIGHT + UNCLEAR || at_left && !others.iter().any(|o| beside(b, *o) && (-RIGHT_OVERLAP..gap).contains(&(b[0] - o[2])))
+        });
+        let end = blocks[last.2].frame;
+        let behind = others.iter().any(|o| beside(end, *o) && o[2] >= end[0] && o[0] - end[2] <= pitch && !(o[0] <= last.1[0] && o[2] >= end[2]));
+        even && texts.len() == row.len() && !before && !behind
+    };
+    let (mut out, mut seen) = (BTreeMap::new(), BTreeSet::new());
+    for (g, r) in symbols {
+        if seen.contains(g) {
+            continue;
+        }
+        let mut row: Vec<(usize, Rect)> = symbols.iter().copied().filter(|s| [1, 3].iter().all(|k| (s.1[*k] - r[*k]).abs() <= ROW_EVEN)).collect();
+        seen.extend(row.iter().map(|s| s.0));
+        row.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+        let row: Vec<(usize, Rect, Option<usize>)> = row.into_iter().map(|(g, r)| (g, r, right(r))).collect();
+        // Another tag between two symbols ends the row.
+        let next = |a: &(usize, Rect, Option<usize>), b: &(usize, Rect, Option<usize>)| {
+            let another = |(k, t): (usize, &Block)| a.2 != Some(k) && beside(t.frame, b.1) && a.1[2] <= t.frame[0] && t.frame[0] < b.1[0];
+            a.2.is_some() && b.2.is_some() && !blocks.iter().enumerate().any(another)
+        };
+        for part in row.chunk_by(next).filter(|p| p.len() > 1) {
+            let part: Vec<(usize, Rect, usize)> = part.iter().filter_map(|s| Some((s.0, s.1, s.2?))).collect();
+            if clear(&part) {
+                out.extend(part.iter().map(|s| (s.0, s.2)));
+            }
+        }
+    }
+    out
 }
 
 fn with_place(tag: &str, place: &str) -> String {
@@ -855,7 +921,7 @@ fn group_text(page: &Page, name: &str, p: Point) -> Option<String> {
 
 /// What the texts say about the symbols with connections, by their index.
 pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
-    let groups: Vec<usize> = (0..d.groups.len()).filter(|g| !d.groups[*g].pins.is_empty()).collect();
+    let groups: Vec<usize> = (0..d.groups.len()).filter(|g| !d.groups[*g].pins.is_empty() && !frames_sheet(page, d.groups[*g].frame)).collect();
     let mut out = BTreeMap::new();
     if groups.is_empty() {
         return out;
@@ -935,6 +1001,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
             t.number = number;
         }
     }
+    let notes = target_notes(&numbered, &out);
     for (g, (tag, number)) in numbered {
         // The box of a device may have given it another tag.
         if let Some(t) = out.get_mut(&g).filter(|t| t.tag == tag) {
@@ -942,7 +1009,22 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
             t.labelled = false;
         }
     }
+    for g in notes {
+        out.remove(&g);
+    }
     out
+}
+
+/// The frame of the sheet is no device, whatever stands in it.
+fn frames_sheet(page: &Page, r: Rect) -> bool {
+    page.width > 0.0 && page.height > 0.0 && r[2] - r[0] >= SHEET_FRAME * page.width && r[3] - r[1] >= SHEET_FRAME * page.height
+}
+
+/// Terminals beside which `-P1:X1` says where the conductor leads: the device -P1 stands on the sheet with a connection
+/// X1 of its own.
+fn target_notes(numbered: &BTreeMap<usize, (String, String)>, out: &BTreeMap<usize, Tagged>) -> Vec<usize> {
+    let drawn = |g: usize, tag: &str, number: &String| out.iter().any(|(o, t)| *o != g && t.tag == tag && t.names.contains(number));
+    numbered.iter().filter(|(g, (tag, number))| !is_connector(tag) && drawn(**g, tag, number)).map(|n| *n.0).collect()
 }
 
 /// Gives the symbols the tags that are clearly theirs instead of one from farther away, which no other symbol but the
@@ -962,6 +1044,11 @@ fn own_tags(sheet: &Sheet, d: &Drawing, groups: &[usize], strips: &[Strip], out:
         let robs = |(g, k): (&usize, &usize)| out.get(g).is_some_and(|t| t.tag != tagged(*g, *k).tag) && out.iter().any(|(o, t)| t.block.is_some_and(|b| b.0 == sheet.blocks[*k].frame) && apart(*o, *g) && !tags.contains_key(o) && !numbers.contains_key(o));
         let Some(g) = tags.iter().find(|t| robs(*t)).map(|t| *t.0) else { break };
         tags.remove(&g);
+    }
+    for (g, k) in tags_at_right(&single_devices(&symbols, &sheet.blocks), &sheet.blocks) {
+        if !numbers.contains_key(&g) && !tags.iter().any(|(o, b)| *b == k && *o != g) {
+            tags.insert(g, k);
+        }
     }
     // One that had the same tag before leaves the others theirs, as in a row of terminals of one strip.
     let owner: Vec<(Rect, usize)> = tags.iter().filter(|(g, k)| out.get(*g).is_none_or(|t| t.tag != tagged(**g, **k).tag)).map(|(g, k)| (sheet.blocks[*k].frame, *g)).collect();

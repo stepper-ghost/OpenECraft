@@ -41,3 +41,13 @@ fn names_of_connections_are_no_tags() {
     let r = [50.0, 50.0, 60.0, 65.0];
     assert_eq!(found(&[r], &[("X1", [46.0, 48.0, 49.0, 51.0]), ("X2", [46.0, 64.0, 49.0, 67.0]), ("P2", [38.0, 56.0, 43.0, 59.0])]), named(&[(0, "P2")]));
 }
+
+#[test]
+fn a_row_of_devices_with_their_tags_at_the_right_keeps_each_its_own() {
+    // The tags are 3 mm from their own device and 2 mm from the next one.
+    let row = [[40.0, 50.0, 45.0, 65.0], [55.0, 50.0, 60.0, 65.0], [70.0, 50.0, 75.0, 65.0]];
+    let tags = [("S6", [48.0, 55.0, 53.0, 58.0]), ("S7", [63.0, 55.0, 68.0, 58.0]), ("S8", [78.0, 55.0, 83.0, 58.0])];
+    assert_eq!(found(&row, &tags), named(&[(0, "S6"), (1, "S7"), (2, "S8")]));
+    // With one more at the left of the first, they are those of the devices at their right.
+    assert_eq!(found(&row, &[("S5", [33.0, 55.0, 38.0, 58.0]), tags[0], tags[1]]), named(&[(0, "S5"), (1, "S6"), (2, "S7")]));
+}

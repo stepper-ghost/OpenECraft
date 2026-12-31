@@ -117,3 +117,60 @@ fn an_upright_text_that_runs_past_a_terminal_is_not_its_name() {
     let one = [(0, [40.0, 50.0, 42.0, 55.0])];
     assert!(own(&one, &[], &[strip("-X1:7", [43.0, 45.0, 45.4, 75.0], false)]).1.is_empty());
 }
+
+/// Symbols 4 mm wide at `xs`, 50 to 60 mm from the top.
+fn in_a_row(xs: &[f64]) -> Vec<(usize, Rect)> {
+    xs.iter().enumerate().map(|(k, x)| (k, [*x, 50.0, *x + 4.0, 60.0])).collect()
+}
+
+#[test]
+fn a_row_with_tags_at_the_right_is_told_by_its_ends() {
+    // Each tag is 3 mm from its own symbol and 1 mm from the next one.
+    let (row, tags) = (in_a_row(&[40.0, 56.0, 72.0]), [tag("-F2", 47.0, 54.0), tag("-F3", 63.0, 54.0), tag("-F4", 79.0, 54.0)]);
+    assert_eq!(tags_at_right(&row, &tags), BTreeMap::from([(0, 0), (1, 1), (2, 2)]));
+    // The tag of a symbol farther left says nothing against it.
+    let more = [&row[..], &[(3, [8.0, 52.0, 24.0, 58.0])]].concat();
+    assert_eq!(tags_at_right(&more, &[&tags[..], &[tag("-S1", 25.0, 54.0)]].concat()).len(), 3);
+}
+
+#[test]
+fn a_row_that_may_have_its_tags_at_the_left_is_left_alone() {
+    let (row, tags) = (in_a_row(&[40.0, 56.0, 72.0]), [tag("-F2", 47.0, 54.0), tag("-F3", 63.0, 54.0), tag("-F4", 79.0, 54.0)]);
+    // A tag at the left of the first one, a symbol behind the last tag, a last symbol without one.
+    assert!(tags_at_right(&row, &[&tags[..], &[tag("-F1", 31.0, 54.0)]].concat()).is_empty());
+    assert!(tags_at_right(&[&row[..], &[(3, [88.0, 45.0, 96.0, 65.0])]].concat(), &tags).is_empty());
+    assert!(tags_at_right(&row[..2], &tags[..1]).is_empty());
+    // One tag for two, and tags at different places.
+    assert!(tags_at_right(&row[..2], &[tag("-F2", 47.0, 54.0), tag("-F2", 63.0, 54.0)]).is_empty());
+    assert!(tags_at_right(&row[..2], &[tag("-F2", 44.5, 54.0), tag("-F3", 63.0, 54.0)]).is_empty());
+}
+
+#[test]
+fn a_target_beside_a_terminal_is_not_its_tag() {
+    let named = |tag: &str, name: &str| Tagged { tag: tag.into(), names: vec![name.into(), String::new()], ..Tagged::default() };
+    let at_terminal = |tag: &str| BTreeMap::from([(0, (tag.to_string(), "X1".to_string()))]);
+    let with = |o: Tagged| BTreeMap::from([(0, Tagged { tag: o.tag.clone(), ..Tagged::default() }), (1, o)]);
+    assert_eq!(target_notes(&at_terminal("-P1"), &with(named("-P1", "X1"))), [0]);
+    // The device has no such connection, and a strip has its terminals on several places.
+    assert!(target_notes(&at_terminal("-P1"), &with(named("-P1", "X2"))).is_empty());
+    assert!(target_notes(&at_terminal("-X5"), &with(named("-X5", "X1"))).is_empty());
+}
+
+#[test]
+fn the_frame_of_a_sheet_is_no_device() {
+    let page = Page { width: 420.0, height: 297.0, ..Page::default() };
+    assert!(frames_sheet(&page, [10.0, 10.0, 410.0, 287.0]));
+    // A large device, and a rail over the whole width.
+    assert!(!frames_sheet(&page, [10.0, 30.0, 405.0, 260.0]));
+    assert!(!frames_sheet(&page, [10.0, 10.0, 410.0, 20.0]));
+}
+
+#[test]
+fn a_rating_is_no_connection() {
+    for s in ["250mA", "2.5A", "4.0A", "10AT", "1.5kW", "50Hz"] {
+        assert!(!connection_name(s), "{s}");
+    }
+    for s in ["13", "A1", "1.2", "Q1.0", "5A", "0V", "PE", "X1A"] {
+        assert!(connection_name(s), "{s}");
+    }
+}

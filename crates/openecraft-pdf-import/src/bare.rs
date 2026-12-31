@@ -3,7 +3,7 @@
 
 use crate::page::{holds, union, Page, Rect};
 use crate::symbols::{Drawing, Group};
-use crate::tags::{between, middle, Block};
+use crate::tags::{between, middle, tags_at_right, Block};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Farthest a tag stands from its device.
@@ -67,6 +67,13 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
     }
     pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut found: BTreeMap<usize, usize> = BTreeMap::new();
+    let symbols: Vec<(usize, Rect)> = groups.iter().enumerate().map(|(i, g)| (i, frame(*g))).collect();
+    for (i, k) in tags_at_right(&symbols, blocks) {
+        if names.binary_search(&k).is_err() && !found.contains_key(&of[i]) && !found.values().any(|b| *b == k) {
+            found.insert(of[i], k);
+            pairs.retain(|p| p.1 != k && p.2 != of[i]);
+        }
+    }
     while let Some(&(c, k, v)) = pairs.first() {
         let rival = |p: &&(f64, usize, usize)| p.0 - c < UNCLEAR && (p.2 == v && blocks[p.1].text != blocks[k].text || p.1 == k && p.2 != v && apart(d, groups, &of, p.2, v).is_none());
         if let Some(&(_, other, device)) = pairs.iter().find(rival) {

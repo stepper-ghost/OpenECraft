@@ -441,6 +441,18 @@ fn letters_placed_one_by_one_are_one_text_in_spite_of_the_letter_spacing() {
 }
 
 #[test]
+fn letters_placed_one_by_one_end_where_the_next_text_stands_apart() {
+    // The 3 stands behind the letter spacing that the letters before it do not count.
+    let mut s = Sheet::default();
+    s.0 += "BT /F 7 Tf 3 Tc 1 0 0 1 100 100 Tm (-) Tj 2.331 0 Td (K) Tj 4.669 0 Td (1) Tj 6.892 0 Td (3) Tj ET\n";
+    // Written at once they are one text.
+    s.0 += "BT /F 7 Tf 3 Tc 1 0 0 1 100 200 Tm (-) Tj 2.331 0 Td (K) Tj 4.669 0 Td (12) Tj ET\n";
+    let doc = document::read(&file(&[s], None)).unwrap();
+    let texts: Vec<&str> = doc.pages[0].texts.iter().map(|t| t.text.as_str()).collect();
+    assert_eq!(texts, ["-K1", "3", "-K12"]);
+}
+
+#[test]
 fn a_row_of_devices_with_their_tags_at_the_right_keeps_each_its_own() {
     let mut s = circuit();
     s.line((200.0, 40.0), (290.0, 40.0)).line((200.0, 160.0), (290.0, 160.0));
