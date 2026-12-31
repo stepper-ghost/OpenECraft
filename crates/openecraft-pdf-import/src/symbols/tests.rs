@@ -605,3 +605,25 @@ fn a_dash_between_the_poles_of_a_device_is_no_conductor() {
     // The conductors of the poles stay.
     assert_eq!(real(&|l| l.a[0] == 36.0 && l.b[0] == 36.0), [true, true]);
 }
+
+#[test]
+fn a_rail_between_arrows_as_large_as_the_grid_is_a_conductor() {
+    // Arrows at both ends, each arm a path of its own, and a conductor from the rail to a device.
+    let sheet = |long: f64| {
+        let (x, y) = (0.874 * long, 0.486 * long);
+        let mut paths: Vec<Path> = [30.0, 90.0].into_iter().enumerate().flat_map(|(k, tip)| [-1.0, 1.0].into_iter().enumerate().map(move |(n, side)| line(10 * k + n, [tip, 20.0], [tip - x, 20.0 + side * y]))).collect();
+        let c = [[45.0, 40.0], [55.0, 40.0], [55.0, 50.0], [45.0, 50.0]];
+        paths.push(Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(100, c[0], c[1]) });
+        paths.extend([line(200, [30.0, 20.0], [90.0, 20.0]), line(201, [50.0, 20.0], [50.0, 40.0])]);
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        join_arrows(&mut page);
+        page
+    };
+    let page = sheet(2.56);
+    assert_eq!(page.paths.iter().filter(|p| arrow(p).is_some()).count(), 2);
+    let w = recognise(&page).wiring;
+    let rail: Vec<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].a[1] == 20.0 && w.wires[*k].b[1] == 20.0).collect();
+    assert!(!rail.is_empty() && rail.iter().all(|k| w.nets[w.net_of[*k]].real));
+    // Two sides of a triangle, longer than the arms of an arrow.
+    assert_eq!(sheet(2.85).paths.iter().filter(|p| arrow(p).is_some()).count(), 0);
+}

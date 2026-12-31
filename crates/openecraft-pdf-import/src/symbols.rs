@@ -30,8 +30,9 @@ const SEARCH: f64 = 1.5;
 /// this share of that: a leg drawn over the conductor, the corner of a body.
 const BACK: f64 = 2.0;
 const BEYOND: f64 = 0.6;
-/// Arms of an open arrow, the largest filled one, and the shortest line an arrow ends.
-const ARROW: std::ops::RangeInclusive<f64> = 0.4..=2.5;
+/// Arms of an open arrow, the largest filled one, and the shortest line an arrow ends. On a grid of 2.5 mm the arms are up
+/// to 2.6 mm long; the sides of the triangles of pneumatics are longer.
+const ARROW: std::ops::RangeInclusive<f64> = 0.4..=2.65;
 /// How far the arms of an arrow made of two paths are from being mirror images.
 const ARM_SKEW: f64 = 0.1;
 /// The sides of a box made of four paths are at most this many apart in the drawing order.
