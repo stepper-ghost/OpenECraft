@@ -318,6 +318,10 @@ fn ends_without_a_name_are_joined_when_only_they_can_be_meant() {
     let found = joined(&sure);
     assert_eq!((found[0].len(), found[0].iter().collect::<std::collections::BTreeSet<_>>().len()), (3, 3));
     assert_eq!(found[0].iter().collect::<std::collections::BTreeSet<_>>(), found[1].iter().collect());
+    // References without a row at the same heights.
+    let found = joined(&[(40.0, "/2.0", "/1.9"), (70.0, "/2.0", "/1.9"), (100.0, "/2.0", "/1.9")]);
+    assert_eq!(found.concat().iter().collect::<std::collections::BTreeSet<_>>().len(), 3);
+    assert_eq!((found[0].len(), found[1].len()), (3, 3));
     // Three that refer to one field: which goes on where is not drawn.
     assert!(joined(&[(40.0, "2-A0", "1-A9"), (45.0, "2-A0", "1-A9"), (50.0, "2-A0", "1-A9")]).concat().is_empty());
     // One leads elsewhere, the two others are too few to tell the numbers of the sheets.

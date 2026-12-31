@@ -3,7 +3,7 @@
 //! An end is joined with one on another sheet only when both refer to each other: the same name, a
 //! reference to the sheet of the other one and to the column it stands in, and arrows of opposite
 //! directions, or of the same one when no other end can be meant. Where a name is missing, the row must fit too and no other text on the two sheets may refer to the same
-//! place. Links of the file must not say otherwise, and two ends whose links show exactly each other need no more than
+//! place; of references without a row both ends must have the only one, or stand at the same height. Links of the file must not say otherwise, and two ends whose links show exactly each other need no more than
 //! names that agree. All other ends stay without a name.
 
 use crate::kinds::Kind;
@@ -35,6 +35,8 @@ const LINK_TARGET: f64 = 3.0;
 const LINK_EDGE: f64 = 0.5;
 /// Farthest the other side of an arrow is from the end of the conductor.
 const ARROW: f64 = 8.0;
+/// How exactly two ends of one conductor stand at the same height on their sheets.
+const LEVEL: f64 = 0.3;
 /// The reference of an end that only its link pairs.
 const LINKED: usize = usize::MAX;
 
@@ -465,7 +467,12 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     // recognised.
     let only = |e: &End| matches!(&e.to[..], [(_, to)] if !to.row.is_empty()) && !grids[e.page].columns.is_empty() && !grids[e.page].rows.is_empty() && grids[e.page].targets.get(e.of.target.trim()) == referring.get(&(e.page, e.of.target.trim()));
     let nameless = |a: &End, b: &End| a.name().is_empty() || b.name().is_empty();
-    let same = |a: &End, b: &End| if nameless(a, b) { only(a) && only(b) } else { same_name(a.name(), b.name()) };
+    // A reference without a row, and how often it stands on its sheet. It means one end when it stands there once, and of
+    // several ends that refer to each other's sheets the program draws those of one conductor at the same height.
+    let without_row = |e: &End| matches!(&e.to[..], [(_, to)] if to.row.is_empty()) && !grids[e.page].columns.is_empty();
+    let once = |e: &End| grids[e.page].targets.get(e.of.target.trim()) == Some(&1);
+    let one_place = |a: &End, b: &End| without_row(a) && without_row(b) && (once(a) && once(b) || (a.of.at[1] - b.of.at[1]).abs() <= LEVEL);
+    let same = |a: &End, b: &End| if nameless(a, b) { only(a) && only(b) || one_place(a, b) } else { same_name(a.name(), b.name()) };
     // Nothing is left to find for an end with one reference and the other end by its link.
     let settled = |k: usize| by_link(k).is_some() && ends[k].of.more.is_empty();
     // The two ends of a pair, each with which of its references leads to the other one.
