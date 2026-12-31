@@ -429,3 +429,24 @@ fn a_tag_without_its_sign_above_the_place_of_its_device_is_that_of_the_plan() {
         assert_eq!(contact(tag, below, coil), "", "{tag} {below} {coil}");
     }
 }
+
+#[test]
+fn a_tag_at_the_upper_left_corner_is_that_of_the_symbol() {
+    let read = |tag: &str, at: Point, frames: &[Rect], more: &[(&str, Point)]| {
+        let groups: Vec<Group> = frames.iter().map(|r| Group { frame: *r, pins: vec![Pin { at: [r[0], r[1]], wire: None, dir: None }], ..Group::default() }).collect();
+        let texts = [&[(tag, at)][..], more].concat().into_iter().map(|(s, at)| Text { text: s.into(), at, width: 6.0, size: 2.5, ..Text::default() }).collect();
+        let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+        let found = super::read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed);
+        (0..frames.len()).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect::<Vec<_>>()
+    };
+    let (device, plug) = ([60.0, 50.0, 85.0, 62.0], [60.0, 50.0, 62.0, 55.0]);
+    // Ends 1 mm before the symbol and 1 mm above it.
+    let at = [53.0, 48.4];
+    assert_eq!(read("-P1", at, &[device], &[]), ["-P1"]);
+    assert_eq!(read("-X4", at, &[plug], &[]), ["-X4"]);
+    // The tag of a plug at a large symbol, one too far away, a second symbol and a second tag as near.
+    assert_eq!(read("-X4", at, &[device], &[]), [""]);
+    assert_eq!(read("-P1", [50.0, 45.0], &[device], &[]), [""]);
+    assert_eq!(read("-P1", at, &[device, [48.0, 35.0, 51.5, 45.0]], &[]), ["", ""]);
+    assert_eq!(read("-P1", at, &[device], &[("-P2", [53.0, 65.0])]), [""]);
+}

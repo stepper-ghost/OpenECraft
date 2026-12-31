@@ -57,6 +57,8 @@ const LEFT: f64 = 400.0;
 const OWNER_SMALLER: f64 = 3.0;
 const ABOVE: f64 = 60.0;
 const BELOW: f64 = 30.0;
+/// Farthest a tag is from the upper left corner of its symbol.
+const CORNER: f64 = 4.0;
 /// Different tags without a sign that show it is the way of the plan.
 const UNSIGNED: usize = 3;
 const BARE: usize = 5;
@@ -1200,6 +1202,8 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         for g in far_off(d, &out, &in_plug) {
             out.remove(&g);
         }
+        let more = at_corner(&sheet, d, &groups, &strips, &out);
+        out.extend(more);
     }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
@@ -1408,6 +1412,28 @@ fn far_off(d: &Drawing, tagged: &BTreeMap<usize, Tagged>, in_box: &BTreeMap<usiz
         }
     }
     out
+}
+
+/// Tags that no symbol has yet, at the upper left corner of one without a tag: neither beside it nor above it. The next
+/// symbol and any other tag have to be clearly farther away. That of a strip or plug is of small symbols alone.
+fn at_corner(sheet: &Sheet, d: &Drawing, groups: &[usize], strips: &[Strip], out: &BTreeMap<usize, Tagged>) -> BTreeMap<usize, Tagged> {
+    let symbols: Vec<(usize, Rect)> = groups.iter().map(|g| (*g, d.groups[*g].frame)).collect();
+    let single = single_devices(&symbols, &sheet.blocks);
+    let mut found = BTreeMap::new();
+    for b in sheet.blocks.iter().filter(|b| !b.text.is_empty() && !out.values().any(|t| t.block.is_some_and(|o| o.0 == b.frame))) {
+        let mut near: Vec<(f64, usize, Rect)> = single.iter().map(|s| (between(b.frame, s.1), s.0, s.1)).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let Some(&(far, g, r)) = near.first() else { continue };
+        if far > CORNER || near.get(1).is_some_and(|n| n.0 - far < UNCLEAR) || out.contains_key(&g) {
+            continue;
+        }
+        let corner = b.frame[2] < r[0] && b.frame[3] < r[1];
+        let rival = sheet.blocks.iter().any(|o| o.text != b.text && between(o.frame, r) < far + UNCLEAR) || strips.iter().any(|s| between(s.frame, r) < far + UNCLEAR);
+        if corner && !rival && (size(r) <= STRIP_SIZE || !is_strip(&b.text)) {
+            found.insert(g, sheet.placed(&b.text, b.frame, Side::Own, r));
+        }
+    }
+    found
 }
 
 /// A symbol without a tag that several symbols of one tag rest on, as the release of a motor protection switch below its
