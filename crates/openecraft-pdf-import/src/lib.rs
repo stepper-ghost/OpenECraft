@@ -12,6 +12,7 @@ mod functions;
 pub mod graphics;
 pub mod kinds;
 pub mod labels;
+pub mod layers;
 mod notes;
 pub mod objects;
 pub mod page;

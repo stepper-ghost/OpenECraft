@@ -626,7 +626,7 @@ impl<'a, 's> Reader<'a, 's> {
         let (at, end) = (first.1, last.2);
         let width = (end[0] - at[0]) * r.dir[0] + (end[1] - at[1]) * r.dir[1];
         let text = r.letters.iter().map(|l| l.0.as_str()).collect::<String>().trim().to_string();
-        self.page.texts.push(Text { text, at: r4p(at), size: r4(r.size), width: r4(width.max(0.0)), angle: r4(r.angle), color: r.color, font: r.font.name.clone(), sure: r.sure, bold: r.font.bold, italic: r.font.italic, hidden: r.hidden, group: r.group, z: r.z });
+        self.page.texts.push(Text { text, at: r4p(at), size: r4(r.size), width: r4(width.max(0.0)), angle: r4(r.angle), color: r.color, font: r.font.name.clone(), sure: r.sure, bold: r.font.bold, italic: r.font.italic, hidden: r.hidden, group: r.group, role: Default::default(), z: r.z });
     }
 
     /// Draws a named object: a picture or a form with commands of its own.

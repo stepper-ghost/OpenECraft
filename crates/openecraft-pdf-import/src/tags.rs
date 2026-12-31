@@ -14,10 +14,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Farthest a name stands from its connection.
 const NAME_DISTANCE: f64 = 5.0;
+/// Names at one place beside the connections of a side: how far inside the device they stand and how far across, how
+/// exactly they are at that place, and how many show it.
+const PLACE_INSIDE: [f64; 2] = [-0.6, 5.5];
+const PLACE_ACROSS: f64 = 3.0;
+const PLACE_EVEN: f64 = 0.25;
+const PLACE_PINS: usize = 3;
 /// An upright name: its baseline from the axis of the conductor.
 const COLUMN_DISTANCE: f64 = 1.5;
 /// Farther to the left a tag counts only for a row of symbols with the same tag.
 const LEFT_NEAR: f64 = 20.0;
+/// The widest gap in such a row, but for the terminals of a strip and what is in the box of the device.
+const ROW_GAP: f64 = 60.0;
 /// How far an upright conductor goes beyond a row to divide it.
 const ROW_CROSSED: f64 = 1.0;
 /// Another text in the line of a connection.
@@ -43,6 +51,8 @@ const LINE_GAP: f64 = 1.6;
 const COLUMN: f64 = 3.0;
 /// Farthest a tag is from its symbol.
 const LEFT: f64 = 400.0;
+/// A tag above a symbol is not that of one this much larger at its right; the poles of a device are alike.
+const OWNER_SMALLER: f64 = 3.0;
 const ABOVE: f64 = 60.0;
 const BELOW: f64 = 30.0;
 /// Different tags without a sign that show it is the way of the plan.
@@ -62,6 +72,9 @@ const RIGHT_OVERLAP: f64 = 1.0;
 const STRIP_TEXT: f64 = 5.0;
 const STRIP_SIZE: f64 = 6.0;
 const STRIP_CLEAR: f64 = 0.5;
+/// Texts of terminals at the same place beside them, and how many show the place.
+const STRIP_PLACE: f64 = 0.2;
+const STRIP_PLACES: usize = 2;
 /// Symbols in a row: how even their edges are, and the places of their tags.
 const ROW_EVEN: f64 = 0.3;
 const ROW_TAGS: f64 = 1.0;
@@ -636,12 +649,14 @@ struct Strip {
     number: String,
     frame: Rect,
     level: bool,
+    at: Point,
+    angle: f64,
 }
 
 fn strips(page: &Page) -> Vec<Strip> {
     page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).filter_map(|t| {
         let (tag, number) = strip_and_number(t.text.trim())?;
-        Some(Strip { tag, number, frame: t.bounds(), level: level(t) })
+        Some(Strip { tag, number, frame: t.bounds(), level: level(t), at: t.at, angle: t.angle.round().rem_euclid(360.0) })
     }).collect()
 }
 
@@ -677,7 +692,30 @@ fn own(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> (BTreeM
             numbers.insert(g, k);
         }
     }
+    let more = at_the_same_place(symbols, strips, &numbers);
+    numbers.extend(more);
     (tags, numbers)
+}
+
+/// Further texts of small symbols: a plan writes them at the same place beside each. A place that several clear ones
+/// have counts where one text and one symbol meet there, and each symbol nearer to the text has a number of its own.
+fn at_the_same_place(symbols: &[(usize, Rect)], strips: &[Strip], clear: &BTreeMap<usize, usize>) -> BTreeMap<usize, usize> {
+    let small: BTreeMap<usize, Rect> = symbols.iter().copied().filter(|s| size(s.1) <= STRIP_SIZE).collect();
+    let place = |r: Rect, s: &Strip| [s.at[0] - middle(r)[0], s.at[1] - middle(r)[1], s.angle];
+    let same = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= STRIP_PLACE);
+    let all: Vec<[f64; 3]> = clear.iter().filter_map(|(g, k)| Some(place(*small.get(g)?, &strips[*k]))).collect();
+    let places: Vec<&[f64; 3]> = all.iter().filter(|p| all.iter().filter(|o| same(p, o)).count() >= STRIP_PLACES).collect();
+    let mut meet: Vec<(usize, usize)> = Vec::new();
+    for (g, r) in &small {
+        meet.extend(strips.iter().enumerate().filter(|s| places.iter().any(|p| same(p, &place(*r, s.1)))).map(|s| (*g, s.0)));
+    }
+    let once = |(g, k): (usize, usize)| meet.iter().filter(|m| m.0 == g || m.1 == k).count() == 1;
+    let mut out: BTreeMap<usize, usize> = meet.iter().copied().filter(|m| once(*m) && !clear.contains_key(&m.0) && !clear.values().any(|k| *k == m.1)).collect();
+    loop {
+        let robs = |g: usize, k: usize| small.iter().any(|(o, r)| *o != g && !clear.contains_key(o) && !out.contains_key(o) && between(strips[k].frame, *r) < between(strips[k].frame, small[&g]));
+        let Some(g) = out.iter().find(|m| robs(*m.0, *m.1)).map(|m| *m.0) else { return out };
+        out.remove(&g);
+    }
 }
 
 /// The symbols without the frame of a sheet or an area with several devices.
@@ -949,6 +987,92 @@ impl Naming<'_> {
         }
         out
     }
+
+    /// Further names: inside a device they stand at one place beside each connection of a side, or of two opposite
+    /// ones. Where nearly all of them have a text there, it is their name even if it has another form than most.
+    fn at_one_place(&self, groups: &[usize], old: &Names) -> Names {
+        const SIDES: [&[Dir]; 6] = [&[Dir::Left], &[Dir::Right], &[Dir::Up], &[Dir::Down], &[Dir::Left, Dir::Right], &[Dir::Up, Dir::Down]];
+        let (page, all) = (self.page, &self.drawing.groups);
+        let texts: Vec<(&str, Rect, &Text)> = page.texts.iter().filter(|t| !t.text.trim().is_empty() && squarely(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds(), t)).collect();
+        let points: Vec<Point> = all.iter().flat_map(|g| &g.pins).map(|p| p.at).collect();
+        let mut out = Names::new();
+        for &g in groups {
+            let group = &all[g];
+            let inside: Vec<usize> = (0..texts.len()).filter(|j| holds(group.frame, middle(texts[*j].1), 0.0)).collect();
+            let mut done: HashSet<usize> = HashSet::new();
+            for sides in SIDES {
+                let pins: Vec<(usize, Dir)> = group.pins.iter().enumerate().filter(|p| !done.contains(&p.0)).filter_map(|(i, p)| Some((i, p.dir.filter(|d| sides.contains(d))?))).collect();
+                if pins.len() < PLACE_PINS || sides.len() == 2 && (pins.len() == PLACE_PINS || pins.iter().all(|p| p.1 == pins[0].1)) {
+                    continue;
+                }
+                // A connection and a text, how far inside the text begins, and its start, middle and end across.
+                let mut spots: Vec<(usize, usize, f64, [f64; 3])> = Vec::new();
+                for &(i, dir) in &pins {
+                    let p = group.pins[i].at;
+                    let k = usize::from(matches!(dir, Dir::Up | Dir::Down));
+                    for &j in &inside {
+                        let r = texts[j].1;
+                        let along = if matches!(dir, Dir::Left | Dir::Up) { r[k] - p[k] } else { p[k] - r[k + 2] };
+                        let across = [r[1 - k], middle(r)[1 - k], r[3 - k]].map(|v| v - p[1 - k]);
+                        if (PLACE_INSIDE[0]..=PLACE_INSIDE[1]).contains(&along) && across.iter().any(|v| v.abs() <= PLACE_ACROSS) {
+                            spots.push((i, j, along, across));
+                        }
+                    }
+                }
+                let mut best: Option<((usize, f64, f64), BTreeMap<usize, usize>)> = None;
+                for s in &spots {
+                    let t = texts[s.1].2;
+                    for m in 0..3 {
+                        let mut here: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+                        for o in spots.iter().filter(|o| (o.2 - s.2).abs() <= PLACE_EVEN && (o.3[m] - s.3[m]).abs() <= PLACE_EVEN) {
+                            let u = texts[o.1].2;
+                            if level(u) == level(t) && (u.size - t.size).abs() < 0.1 {
+                                here.entry(o.0).or_default().push(o.1);
+                            }
+                        }
+                        let one: BTreeMap<usize, usize> = here.into_iter().filter(|h| h.1.len() == 1).map(|(i, j)| (i, j[0])).collect();
+                        let score = (one.len(), -s.3[m].abs(), -s.2);
+                        let apart = one.values().collect::<HashSet<_>>().len() == one.len();
+                        if apart && best.as_ref().is_none_or(|b| score > b.0) {
+                            best = Some((score, one));
+                        }
+                    }
+                }
+                let Some((_, found)) = best.filter(|b| b.1.len() >= PLACE_PINS && b.1.len() * 5 >= pins.len() * 4) else { continue };
+                if found.values().filter(|j| free_name(texts[**j].0)).count() < PLACE_PINS {
+                    continue;
+                }
+                done.extend(found.keys());
+                let theirs: HashSet<usize> = found.values().copied().collect();
+                for (&i, &j) in &found {
+                    let (s, r, _) = texts[j];
+                    let p = group.pins[i].at;
+                    let known = old.contains_key(&(g, i)) || self.unclear.iter().any(|u| u.0 == (g, i));
+                    let twice = theirs.iter().any(|o| *o != j && texts[*o].0 == s);
+                    let another = || texts.iter().enumerate().any(|(o, t)| !theirs.contains(&o) && t.0 != s && connection_name(t.0) && from_frame(p, t.1) <= NAME_DISTANCE);
+                    let nearer = || points.iter().any(|q| from_frame(p, r) - from_frame(*q, r) > 0.05);
+                    if !known && !twice && free_name(s) && !another() && !nearer() {
+                        out.insert((g, i), s.split_whitespace().collect::<Vec<_>>().join(" "));
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A text as it may be the name of a connection where its place tells that it is one: `+24V`, `GND`, `X1:3`, and
+/// `X53:1 k` with the plug and the connection behind it. No tag, number of a wire or reference to a sheet.
+fn free_name(s: &str) -> bool {
+    let of = |s: &str, more: &str, most: usize| (1..=most).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || more.contains(c));
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if let Some((front, name)) = s.split_once(char::is_whitespace) {
+        let plug = front.split_once(':').is_some_and(|(p, n)| p.strip_prefix('X').is_some_and(digits) && of(n, "+-.", 5));
+        return plug && of(name.trim(), "+-/", 6);
+    }
+    let reference = s.rsplit_once('/').and_then(|r| r.1.split_once('.')).is_some_and(|(a, b)| digits(a) && digits(b));
+    let says = s.contains(|c: char| c.is_ascii_alphabetic() || matches!(c, '+' | '-' | '~'));
+    connection_name(s) || says && of(s, "+-/_.:'~*#?&", 10) && !reference && !whole_tag(s)
 }
 
 /// An upright name stands with its feet beside the axis of the conductor.
@@ -1029,11 +1153,16 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     parts_of_boxes(page, &sheet, d, &groups, &mut out, &mut in_plug);
     if style == Style::Signed {
         parts_of_devices(page, d, &groups, &mut out, &mut in_plug);
+        for g in far_off(d, &out, &in_plug) {
+            out.remove(&g);
+        }
     }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
     let mut names = naming.names(&named, &in_plug);
+    let more = naming.at_one_place(&named, &names);
+    names.extend(more);
     for &g in &named {
         let (lines, circles) = drawn(page, &d.groups[g]);
         if through(&d.groups[g], &lines) && names.contains_key(&(g, 0)) != names.contains_key(&(g, 1)) {
@@ -1142,6 +1271,17 @@ fn own_tags(sheet: &Sheet, d: &Drawing, groups: &[usize], strips: &[Strip], out:
     for (g, k) in &tags {
         out.insert(*g, tagged(*g, *k));
     }
+    // The text of a strip or plug that is not clearly that of one symbol, nearer to a small one than its tag from another
+    // device: it may be the one meant.
+    let local = |tag: &str| tag.rsplit_once('-').map_or(tag, |t| t.1).to_string();
+    let used: BTreeSet<usize> = numbers.values().copied().collect();
+    let free: Vec<&Strip> = strips.iter().enumerate().filter(|(k, s)| !used.contains(k) && is_connector(&s.tag)).map(|s| s.1).collect();
+    out.retain(|g, t| {
+        let r = d.groups[*g].frame;
+        let Some((b, _)) = t.block.filter(|_| size(r) <= STRIP_SIZE && !numbers.contains_key(g)) else { return true };
+        let nearest = free.iter().map(|s| (between(s.frame, r), *s)).min_by(|a, b| a.0.total_cmp(&b.0));
+        nearest.is_none_or(|(n, s)| n > STRIP_TEXT || n >= between(b, r) || local(&s.tag) == local(&t.tag))
+    });
     let mut found = BTreeMap::new();
     for (g, k) in numbers {
         let s = &strips[k];
@@ -1179,8 +1319,8 @@ fn terminal_number(s: &str) -> Option<&str> {
     (connection_name(number) && !is_connector(number)).then_some(number)
 }
 
-/// Symbols whose tag at the left is not theirs: another device or an upright conductor lies between, or it is far away
-/// without symbols of the same tag on the way.
+/// Symbols whose tag at the left is not theirs: it stands nearer above or below a much smaller symbol, another device or an
+/// upright conductor lies between, or it is far away without symbols of the same tag on the way.
 fn hidden(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<usize> {
     let w = &d.wiring;
     let frame = |g: usize| d.groups[g].frame;
@@ -1196,7 +1336,30 @@ fn hidden(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<usize> {
             let x = (l.a[0] + l.b[0]) / 2.0;
             (l.a[0] - l.b[0]).abs() <= 0.05 && b[2] < x && x < r[0] && l.a[1].min(l.b[1]) < r[1] - ROW_CROSSED && l.a[1].max(l.b[1]) > r[3] + ROW_CROSSED && !own.contains(&w.net_of[k])
         });
-        if far || crossed() || chain.iter().any(|o| tagged[o].tag != t.tag && b[2] <= frame(*o)[0]) {
+        let taken = tagged.iter().any(|(o, s)| matches!(s.block, Some((at, Side::Above | Side::Below)) if at == b) && size(r) > OWNER_SMALLER * size(frame(*o)) && between(b, frame(*o)) < between(b, r));
+        if far || taken || crossed() || chain.iter().any(|o| tagged[o].tag != t.tag && b[2] <= frame(*o)[0]) {
+            out.push(g);
+        }
+    }
+    out
+}
+
+/// Symbols far behind the others of their tag or the tag itself, with nothing that shows the device goes on to them.
+fn far_off(d: &Drawing, tagged: &BTreeMap<usize, Tagged>, in_box: &BTreeMap<usize, String>) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (&g, t) in tagged {
+        let Some((b, Side::Left)) = t.block.filter(|_| !in_box.contains_key(&g) && !is_strip(&t.tag)) else { continue };
+        let r = d.groups[g].frame;
+        let mut row: Vec<[f64; 2]> = tagged.iter().filter(|o| *o.0 != g && o.1.tag == t.tag).map(|o| d.groups[*o.0].frame).filter(|o| o[2] <= r[0] && o[1] <= r[3] && o[3] >= r[1]).map(|o| [o[0], o[2]]).collect();
+        row.push([r[0]; 2]);
+        row.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        let mut end = b[2];
+        let mut gap: f64 = 0.0;
+        for [from, to] in row {
+            gap = gap.max(from - end);
+            end = end.max(to);
+        }
+        if gap > ROW_GAP {
             out.push(g);
         }
     }

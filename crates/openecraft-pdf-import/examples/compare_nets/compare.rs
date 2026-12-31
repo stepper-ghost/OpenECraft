@@ -690,7 +690,11 @@ fn names(solution: &Source, got: &Source, compared: &[bool], a: &[Spot], b: &[Sp
                 if !q.tag.ends_with("-X?") && !(q.tag.is_empty() && found.is_none_or(str::is_empty)) {
                     told("terminal", without_structure(&q.tag, solution), found, &mut t.strips);
                 }
-                told("terminal number", &q.label, of.map(|o| o.label.as_str()), &mut t.numbers);
+                // Some solutions have the whole `-X1:7` there, and those without a number one their reader made up.
+                let number = strip_and_number(&q.label).map_or(q.label.as_str(), |s| s.1);
+                if !is_nameless(number) {
+                    told("terminal number", number, of.map(|o| o.label.as_str()), &mut t.numbers);
+                }
             }
             _ if q.tag.is_empty() || points.len() == 1 && is_reference(&q.tag) => {}
             _ => {

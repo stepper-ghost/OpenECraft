@@ -5,6 +5,7 @@
 //! boxes and tables are no conductors. What the drawing leaves open is reported and not joined: a
 //! wrong connection is worse than a missing one.
 
+use crate::layers::Role;
 use crate::page::{dist, round_to, within, Page, Path, Point, Rect, Rgb, Segment, Text};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -34,7 +35,18 @@ const SOLID: f64 = 6.0;
 const LEG: f64 = 1.0;
 /// Where on it a conductor behind a crossing ends, as a part of it: clearly nearer to the crossing than to the symbol.
 const ON_LEG: f64 = 0.4;
+const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
+/// The stroke across a core in the line of its cable: its extent both ways and how much they differ. How many cores such a
+/// line marks at least, and how far it goes on beyond the last stroke.
+const STROKE: std::ops::RangeInclusive<f64> = 0.4..=3.0;
+const STROKE_SLOPE: std::ops::RangeInclusive<f64> = 0.5..=2.0;
+const CORES: usize = 2;
+const BEYOND: f64 = 5.0;
 const CELL: f64 = 10.0;
+/// How far before a corner that another conductor has too a slanted line cuts it off.
+const CUT_OFF: f64 = 1.0;
+/// Lines drawn twice are conductors and not small drawings when the longest of them is as long as this.
+const TWICE: f64 = 2.5;
 /// Conductors thinner than the symbols they lead to. Only lines of this length count: how many of them there are at
 /// least and how many shorter ones are among them, the share of ends at lines of another width (the rows of a table all
 /// end there) and the largest of free ends, and the least share of free ends among the lines of symbols.
@@ -212,7 +224,7 @@ pub fn is_dot(p: &Path) -> bool {
 fn candidates(paths: &Paths) -> (Vec<Piece>, Vec<(Point, usize)>) {
     let ends = Ends::of(paths);
     let (mut pieces, mut dots) = (Vec::new(), Vec::new());
-    for (id, p) in paths {
+    for (id, p) in paths.iter().filter(|p| p.1.role != Role::Apart) {
         if p.fill.is_some() {
             dots.extend(dot(p).map(|d| (d, *id)));
             continue;
@@ -226,7 +238,7 @@ fn candidates(paths: &Paths) -> (Vec<Piece>, Vec<(Point, usize)>) {
             continue;
         }
         for run in runs(&segments) {
-            let least = if run.len() == 2 { MIN_LENGTH } else { TOUCH };
+            let least = if run.len() == 2 && p.role != Role::Conductor { MIN_LENGTH } else { TOUCH };
             for w in run.windows(2) {
                 let (a, b) = (w[0], w[1]);
                 let (dx, dy) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
@@ -662,6 +674,34 @@ fn trimmed(ids: &[usize], pieces: &[Piece], meet: &Meetings, held: &[[bool; 2]],
     }
 }
 
+/// A connected part of `live` only looks like meshes as its lines are drawn twice, on top of each other: with each way
+/// from corner to corner counted once there is no closed one.
+fn encloses_nothing(ids: &[usize], live: &BTreeSet<usize>, pieces: &[Piece], meet: &Meetings) -> bool {
+    if ids.iter().all(|i| pieces[*i].length() < TWICE) {
+        return false;
+    }
+    let place = |p: Point| ((p[0] / CELL).floor() as i64, (p[1] / CELL).floor() as i64);
+    let mut corners: Vec<Point> = Vec::new();
+    let mut near: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    let mut by_cell: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for &i in ids {
+        for p in [pieces[i].a(), pieces[i].b()].into_iter().chain(meet[i].iter().filter(|(j, _)| live.contains(j)).map(|m| m.1)) {
+            if !around(cell(p)).filter_map(|c| near.get(&c)).flatten().any(|k| dist(corners[*k], p) <= TOUCH) {
+                near.entry(cell(p)).or_default().push(corners.len());
+                by_cell.entry(place(p)).or_default().push(corners.len());
+                corners.push(p);
+            }
+        }
+    }
+    let mut ways: HashSet<(usize, usize)> = HashSet::new();
+    for piece in ids.iter().map(|i| &pieces[*i]) {
+        let mut on: Vec<usize> = Grid::cells(piece).filter_map(|c| by_cell.get(&c)).flatten().copied().filter(|k| piece.holds(corners[*k])).collect();
+        on.sort_by(|a, b| piece.along(corners[*a]).0.total_cmp(&piece.along(corners[*b]).0));
+        ways.extend(on.windows(2).map(|w| (w[0].min(w[1]), w[0].max(w[1]))));
+    }
+    ways.len() < corners.len()
+}
+
 /// The connected parts of `live` that enclose at least two meshes: tables, title blocks, frames.
 fn meshes(live: &BTreeSet<usize>, pieces: &[Piece], meet: &Meetings) -> Vec<Vec<usize>> {
     let mut union = Union::new(pieces.len());
@@ -682,7 +722,7 @@ fn meshes(live: &BTreeSet<usize>, pieces: &[Piece], meet: &Meetings) -> Vec<Vec<
         let points: Vec<_> = ids.iter().map(|i| on(*i)).collect();
         let corners: HashSet<_> = points.iter().flatten().collect();
         let edges: usize = points.iter().map(|p| p.len() - 1).sum();
-        edges + 1 >= corners.len() + 2
+        edges + 1 >= corners.len() + 2 && !encloses_nothing(ids, live, pieces, meet)
     }).collect()
 }
 
@@ -792,6 +832,118 @@ fn overlaid(pieces: &[Piece]) -> HashSet<(usize, usize)> {
         }
     }
     out
+}
+
+/// The ways in which a path leaves a place where two of its lines meet at a right angle.
+fn turn(path: &Path, at: Point) -> Option<[Dir; 2]> {
+    let way = |to: Point| match ((to[0] - at[0]).abs() > (to[1] - at[1]).abs(), to[0] > at[0], to[1] > at[1]) {
+        (true, true, _) => Dir::Right,
+        (true, false, _) => Dir::Left,
+        (false, _, true) => Dir::Down,
+        (false, _, false) => Dir::Up,
+    };
+    let mut found = path.segments.windows(2).filter_map(|w| {
+        let [Segment::Line(a, b), Segment::Line(c, d)] = *w else { return None };
+        let mut ways = [way(a), way(d)];
+        ways.sort();
+        (dist(b, at) <= TOUCH && dist(c, at) <= TOUCH && ways[0] != ways[1] && ways[0] != ways[1].back()).then_some(ways)
+    });
+    found.next().filter(|_| found.next().is_none())
+}
+
+/// Somewhere on its way a conductor drawn as one path turns.
+fn turns(path: &Path) -> bool {
+    path.segments.iter().filter_map(Segment::ends).any(|e| turn(path, e.1).is_some())
+}
+
+/// Two conductors that turn away from each other at one place look like a crossing. Drawn as one path each they tell
+/// which ways belong together. Nothing else may end there.
+fn two_turns(ids: &[(usize, Dir)], st: &[Piece], by_id: &HashMap<usize, &Path>, at: Point) -> Option<[[Dir; 2]; 2]> {
+    let mut pairs: BTreeSet<[Dir; 2]> = BTreeSet::new();
+    for (i, way) in ids {
+        let of: Vec<Option<[Dir; 2]>> = st[*i].paths.iter().map(|q| by_id.get(q).and_then(|p| turn(p, at))).collect();
+        if of.is_empty() || of.iter().any(|t| t.is_none_or(|t| !t.contains(way))) {
+            return None;
+        }
+        pairs.extend(of.into_iter().flatten());
+    }
+    let [one, other] = pairs.into_iter().collect::<Vec<_>>()[..] else { return None };
+    one.iter().all(|d| !other.contains(d)).then_some([one, other])
+}
+
+/// The middles of short slanted strokes.
+fn strokes(paths: &Paths) -> HashMap<(i64, i64), Vec<Point>> {
+    let mut out: HashMap<_, Vec<_>> = HashMap::new();
+    for s in paths.iter().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()).flat_map(|(_, p)| &p.segments) {
+        let Segment::Line(a, b) = s else { continue };
+        let (dx, dy) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
+        if STROKE.contains(&dx) && STROKE.contains(&dy) && STROKE_SLOPE.contains(&(dx / dy)) {
+            let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            out.entry(cell(m)).or_default().push(m);
+        }
+    }
+    out
+}
+
+/// Which lines mark a cable: a stroke stands at each place where it meets a conductor, its core, never a dot, and it ends
+/// at the outer strokes or soon after. A core that is marked in several cables goes on beyond them. Each piece that belongs
+/// to one, and where the lines meet their first core.
+fn cables(pieces: &[Piece], paths: &Paths, dots: &[(Point, usize)]) -> (Vec<bool>, Vec<Point>) {
+    let strokes = strokes(paths);
+    if strokes.is_empty() {
+        return (vec![false; pieces.len()], Vec::new());
+    }
+    let marked = |at: Point| around(cell(at)).filter_map(|c| strokes.get(&c)).flatten().any(|m| dist(*m, at) <= TOUCH);
+    // A circle with a stroke is a terminal.
+    let circles = paths.iter().flat_map(|(_, p)| &p.segments).filter_map(|s| if let Segment::Circle { c, .. } = s { Some(*c) } else { None });
+    let dots: HashSet<(i64, i64)> = dots.iter().map(|d| d.0).chain(circles).flat_map(|c| around(cell(c))).collect();
+    // Pieces drawn in a row or over each other are one line.
+    let mut rows: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
+    for (k, p) in pieces.iter().enumerate() {
+        rows.entry((p.level, p.row())).or_default().push(k);
+    }
+    let mut lines: Vec<(Piece, Vec<usize>)> = Vec::new();
+    for mut row in rows.into_values() {
+        row.sort_by(|a, b| pieces[*a].from.total_cmp(&pieces[*b].from));
+        let first = lines.len();
+        for k in row {
+            match lines[first..].last_mut() {
+                Some((l, on)) if pieces[k].from <= l.to + TOUCH => {
+                    l.to = l.to.max(pieces[k].to);
+                    on.push(k);
+                }
+                _ => lines.push((pieces[k].clone(), vec![k])),
+            }
+        }
+    }
+    let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
+    let grid = Grid::new(&whole);
+    // The lines across it, and where along it they are.
+    let across = |k: usize| -> Vec<(usize, f64)> {
+        let p = &whole[k];
+        grid.near(p).into_iter().filter(|j| whole[*j].level != p.level).filter(|j| p.holds(p.point(whole[*j].at)) && whole[*j].holds(p.point(whole[*j].at))).map(|j| (j, whole[j].at)).collect()
+    };
+    let may: Vec<bool> = (0..whole.len()).map(|k| {
+        let p = &whole[k];
+        let cores = across(k);
+        let places: HashSet<i64> = cores.iter().map(|c| (c.1 / TOUCH).round() as i64).collect();
+        if places.len() < CORES || !cores.iter().all(|c| marked(p.point(c.1)) && !dots.contains(&cell(p.point(c.1)))) {
+            return false;
+        }
+        // A core that is not used has a stroke only.
+        let (first, last) = strokes.values().flatten().filter(|m| p.holds(**m)).map(|m| p.along(*m).0).fold((f64::MAX, f64::MIN), |(a, b), at| (a.min(at), b.max(at)));
+        first - p.from <= BEYOND && p.to - last <= BEYOND
+    }).collect();
+    let (mut out, mut begin) = (vec![false; pieces.len()], Vec::new());
+    for (k, (line, on)) in lines.iter().enumerate() {
+        // Of two such lines that meet it is not clear which is the core.
+        if may[k] && !across(k).iter().any(|c| may[c.0]) {
+            on.iter().for_each(|i| out[*i] = true);
+            begin.extend(across(k).iter().map(|c| c.1).min_by(f64::total_cmp).map(|at| line.point(at)));
+        }
+    }
+    begin.sort_by(|a, b| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0])));
+    (out, begin)
 }
 
 /// The end of a curve, the way it goes on from there, and whether that is only roughly so.
@@ -918,6 +1070,8 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     let legs_of_symbols: Vec<Piece> = every.iter().filter(|p| without.contains(&p.paths[0])).cloned().collect();
     // The sides of outlines with rounded corners are no conductors.
     let curves = curve_ends(all);
+    let on_layer: HashSet<usize> = all.iter().filter(|p| p.1.role == Role::Conductor).map(|p| p.0).collect();
+    let sure = |p: &Piece| p.paths.iter().any(|i| on_layer.contains(i));
     if !curves.is_empty() {
         let bends = |end: Point, inner: Point| {
             let l = [end[0] - inner[0], end[1] - inner[1]];
@@ -926,9 +1080,9 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
                 dist(*p, end) <= TOUCH && n > 0.0 && (l[0] * t[0] + l[1] * t[1]) / n > if *rough { 0.3 } else { 0.98 }
             })
         };
-        raw.retain(|p| !(bends(p.a(), p.b()) && bends(p.b(), p.a())));
+        raw.retain(|p| sure(p) || !(bends(p.a(), p.b()) && bends(p.b(), p.a())));
     }
-    let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| widths.contains(&p.width) && p.dash.len() < 4).cloned().collect() };
+    let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| (widths.contains(&p.width) || sure(p)) && p.dash.len() < 4).cloned().collect() };
     let (marks, mut open) = (Marks::of(all), Vec::new());
     let lines = dashed(merged(raw.clone()), &marks, &mut open);
     // A line drawn a trace beside the others may fill the gap.
@@ -939,7 +1093,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     let mut st = plain(&lines);
     // The ends as drawn: where ends from both directions meet at a crossing, it is not clear.
     let mut drawn: HashMap<(i64, i64), [bool; 2]> = HashMap::new();
-    for p in raw.iter().filter(|p| widths.contains(&p.width)) {
+    for p in raw.iter().filter(|p| widths.contains(&p.width) || sure(p)) {
         for e in [p.a(), p.b()] {
             drawn.entry(cell(e)).or_default()[usize::from(p.level)] = true;
         }
@@ -962,18 +1116,25 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         tables(&plain(&whole), &whole)
     };
     for paths in grids {
-        let paths: HashSet<usize> = paths.into_iter().collect();
+        let paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i)).collect();
+        if paths.is_empty() {
+            continue;
+        }
         let at = all.iter().filter(|p| paths.contains(&p.0)).filter_map(|p| p.1.bounds()).reduce(crate::page::union).unwrap_or_default();
-        st.retain(|p| !p.paths.iter().any(|q| paths.contains(q)));
+        st.retain(|p| sure(p) || !p.paths.iter().any(|q| paths.contains(q)));
         out.findings.push(Finding { doubt: Doubt::Table, at: [r3(at[0]), r3(at[1])], text: "Lines as wide as conductors enclosing several areas (a table, frame or strip) are not taken over as conductors".to_string() });
     }
     let boxed = boxes(&st);
     let mut k = 0;
-    st.retain(|_| {
+    st.retain(|p| {
         k += 1;
-        !boxed.contains(&(k - 1))
+        sure(p) || !boxed.contains(&(k - 1))
     });
     let shared = overlaid(&st);
+    let (marks_cable, begin) = cables(&st, all, &dots);
+    for at in begin {
+        out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: UNCLEAR.to_string() });
+    }
     let mut path_ends: HashMap<usize, HashSet<(i64, i64)>> = HashMap::new();
     let mut style_ends: [HashSet<(i64, i64)>; 2] = Default::default();
     for p in &st {
@@ -990,18 +1151,22 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     for c in &cuts {
         by_cell.entry(((c[0] / CELL).floor() as i64, (c[1] / CELL).floor() as i64)).or_default().push(*c);
     }
-    let mut parts = Vec::new();
-    for p in &st {
+    let (mut parts, mut cable) = (Vec::new(), Vec::new());
+    for (p, marks) in st.iter().zip(&marks_cable) {
         let mut at: Vec<f64> = Grid::cells(p).filter_map(|c| by_cell.get(&c)).flatten().filter(|c| p.inside(**c)).map(|c| p.along(*c).0).collect();
         at.extend([p.from, p.to]);
         at.sort_by(f64::total_cmp);
         at.dedup();
         parts.extend(at.windows(2).filter(|w| w[1] - w[0] >= TOUCH).map(|w| Piece { from: w[0], to: w[1], ..p.clone() }));
+        cable.resize(parts.len(), *marks);
     }
     let st = parts;
     out.wires = st.iter().map(|p| Wire { a: p.a().map(r3), b: p.b().map(r3), width: p.width, color: p.color, dashed: !p.dash.is_empty(), paths: p.paths.clone(), number: None, texts: Vec::new(), graphic: false }).collect();
 
+    let by_id: HashMap<usize, &Path> = all.iter().copied().collect();
     let near = |c: (i64, i64), set: &HashSet<(i64, i64)>| around(c).any(|c| set.contains(&c));
+    // Where a path only turns it goes on: another one that lies on it from there leads elsewhere.
+    let ends = |q: usize, p: Point| path_ends.get(&q).is_some_and(|e| near(cell(p), e)) && by_id.get(&q).is_none_or(|q| turn(q, p).is_none());
     let mut told: HashSet<(bool, usize, usize)> = HashSet::new();
     let mut may_join = |i: usize, j: usize, p: Point, findings: &mut Vec<Finding>| {
         let c = cell(p);
@@ -1016,8 +1181,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             return false;
         }
         let pairs: Vec<(usize, usize)> = st[i].paths.iter().flat_map(|a| st[j].paths.iter().map(move |b| (*a.min(b), *a.max(b)))).filter(|p| shared.contains(p)).collect();
-        let ends = |q: usize| path_ends.get(&q).is_some_and(|e| near(c, e));
-        if pairs.iter().all(|(a, b)| ends(*a) && ends(*b)) {
+        if pairs.iter().all(|(a, b)| ends(*a, p) && ends(*b, p)) {
             return true;
         }
         for (a, b) in pairs {
@@ -1077,10 +1241,21 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         let round = |(p, b): (&Path, Rect)| p.segments.iter().any(|s| matches!(s, Segment::Circle { .. })) && dist([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], at) <= TOUCH;
         (0..8).map(|k| (f64::from(k) * 45.0).to_radians().sin_cos()).all(|(y, x)| pieces.iter().any(|p| (p[0] - at[0]) * x + (p[1] - at[1]) * y >= *DOT.start() / 2.0)) || small().any(round)
     };
-    let unclear = "Ends of wires meet at a crossing without a dot; they are not connected";
     let mut union = Union::new(st.len());
-    for (p, ids, dot) in places {
+    let mut slants: Vec<(usize, Wire)> = Vec::new();
+    for (p, mut ids, dot) in places {
         let at = p.map(r3);
+        if ids.iter().any(|i| cable[*i]) {
+            // Its pieces are one line without an end that leads anywhere, and the cores go on as if it was not there.
+            let line: Vec<usize> = ids.iter().copied().filter(|i| cable[*i]).collect();
+            for w in line.windows(2) {
+                union.join(w[0], w[1]);
+            }
+            ids.retain(|i| !cable[*i]);
+            if ids.is_empty() {
+                continue;
+            }
+        }
         if ids.is_empty() {
             out.findings.push(Finding { doubt: Doubt::Connection, at, text: "A dot without the end of a wire".to_string() });
             continue;
@@ -1090,6 +1265,34 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             continue;
         }
         if !dot && ids.iter().map(|i| dir(&st[*i], p)).collect::<HashSet<_>>().len() == 4 {
+            let ways: Vec<(usize, Dir)> = ids.iter().map(|i| (*i, dir(&st[*i], p))).collect();
+            if let Some(turns) = two_turns(&ways, &st, &by_id, p) {
+                for (n, turn) in turns.iter().enumerate() {
+                    let own: Vec<(usize, Dir)> = ways.iter().copied().filter(|w| turn.contains(&w.1)).collect();
+                    for w in own.windows(2) {
+                        union.join(w[0].0, w[1].0);
+                    }
+                    if n == 0 {
+                        out.nodes.push(Node { at, kind: NodeKind::Corner, wires: own.iter().map(|w| w.0).collect() });
+                        continue;
+                    }
+                    // Two corners at one place would join them in the project.
+                    let ends = turn.map(|way| {
+                        let long = own.iter().filter(|w| w.1 == way).map(|w| st[w.0].length()).fold(2.0 * CUT_OFF, f64::min) / 2.0;
+                        let v = way.vector();
+                        let end = [p[0] + v[0] * long, p[1] + v[1] * long].map(r3);
+                        for (i, _) in own.iter().filter(|w| w.1 == way) {
+                            let wire = &mut out.wires[*i];
+                            *if dist(wire.a, p) < dist(wire.b, p) { &mut wire.a } else { &mut wire.b } = end;
+                        }
+                        end
+                    });
+                    slants.push((own[0].0, Wire { a: ends[0], b: ends[1], number: None, texts: Vec::new(), ..out.wires[own[0].0].clone() }));
+                }
+                out.crossings.push((at, ids));
+                out.findings.push(Finding { doubt: Doubt::Connection, at, text: UNCLEAR.to_string() });
+                continue;
+            }
             // Drawn like a crossing: only the straight pairs are joined.
             for level in [true, false] {
                 let row: Vec<usize> = ids.iter().copied().filter(|i| st[*i].level == level).collect();
@@ -1098,7 +1301,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
                 }
             }
             out.crossings.push((at, ids));
-            out.findings.push(Finding { doubt: Doubt::Connection, at, text: unclear.to_string() });
+            out.findings.push(Finding { doubt: Doubt::Connection, at, text: UNCLEAR.to_string() });
             continue;
         }
         // A conductor that goes on as the leg of a symbol crosses the other one: it ends on the leg, off the crossing.
@@ -1132,12 +1335,18 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             out.crossings.push((at, ids));
             continue;
         }
+        let (mut join, mut apart): (Vec<(usize, usize)>, Vec<(usize, usize)>) = Default::default();
         for (n, &i) in ids.iter().enumerate() {
             for &j in &ids[n + 1..] {
-                if dot || may_join(i, j, p, &mut out.findings) {
-                    union.join(i, j);
-                }
+                if dot || may_join(i, j, p, &mut out.findings) { &mut join } else { &mut apart }.push((i, j));
             }
+        }
+        // A third line at such a place belongs to the one that ends there, not to the one that only passes. A single
+        // straight line does not tell where it leads: it may be a part of the other one.
+        let both = |list: &[(usize, usize)], a: usize, b: usize| list.contains(&(a.min(b), a.max(b)));
+        let around_it = |k: usize, o: usize| st[o].paths.iter().any(|q| !ends(*q, p) && by_id.get(q).is_some_and(|q| turns(q))) && ids.iter().any(|t| both(&apart, o, *t) && both(&join, k, *t));
+        for &(i, j) in join.iter().filter(|(i, j)| !around_it(*i, *j) && !around_it(*j, *i)) {
+            union.join(i, j);
         }
         // Conductors of two colours and those to several places are drawn on top of each other from one end on.
         let way = dir(&st[ids[0]], p);
@@ -1161,7 +1370,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             if h.inside(p) && v.inside(p) {
                 out.crossings.push((p.map(r3), vec![i, j]));
                 if drawn.get(&cell(p)) == Some(&[true, true]) {
-                    out.findings.push(Finding { doubt: Doubt::Connection, at: p.map(r3), text: unclear.to_string() });
+                    out.findings.push(Finding { doubt: Doubt::Connection, at: p.map(r3), text: UNCLEAR.to_string() });
                 }
             }
         }
@@ -1180,6 +1389,12 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     for e in &out.ends {
         out.nets[out.net_of[e.wire]].ends.push(e.at);
     }
+    for (of, wire) in slants {
+        let (n, k) = (out.net_of[of], out.wires.len());
+        out.nets[n].wires.push(k);
+        out.net_of.push(n);
+        out.wires.push(wire);
+    }
     numbers(texts, &st, &mut out);
     out
 }
@@ -1190,7 +1405,7 @@ fn numbers(texts: &[Text], st: &[Piece], out: &mut Wiring) {
     let mut found: BTreeMap<usize, BTreeMap<String, Vec<usize>>> = BTreeMap::new();
     for (id, t) in texts.iter().enumerate() {
         let s = t.text.trim();
-        if s.is_empty() || s.chars().count() > NUMBER_LENGTH || s.contains(' ') || s.starts_with(['-', '=', '+', ':', '/']) || !t.sure {
+        if s.is_empty() || s.chars().count() > NUMBER_LENGTH || s.contains(' ') || s.starts_with(['-', '=', '+', ':', '/']) || !t.sure || t.role == Role::Apart {
             continue;
         }
         let (sin, cos) = t.angle.to_radians().sin_cos();

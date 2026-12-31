@@ -38,6 +38,26 @@ fn a_slant_at_a_joint_becomes_its_corner() {
 }
 
 #[test]
+fn a_short_line_over_the_corner_of_a_slant_goes() {
+    // The leg of a contact ends at (30, 10), its conductor goes on down, another one branches off to the right.
+    let sheet = |leg: bool| {
+        let mut paths = vec![line(50, [30.0, 10.0], [30.0, 40.0]), line(60, [31.4, 10.0], [60.0, 10.0]), line(70, [30.0, 11.4], [31.4, 10.0]), line(71, [30.0, 8.6], [30.0, 11.4])];
+        if leg {
+            paths.push(line(10, [30.0, 6.0], [30.0, 10.0]));
+        }
+        let mut page = Page { paths, ..Page::default() };
+        join_nodes(&mut page);
+        page.paths.iter().flat_map(all_stretches).collect::<Vec<Stretch>>()
+    };
+    let over = |lines: &[Stretch]| lines.iter().any(|(a, b)| dist(*a, [30.0, 8.6]).min(dist(*b, [30.0, 8.6])) <= SKEW);
+    let lines = sheet(true);
+    assert!(!over(&lines), "{lines:?}");
+    assert!(lines.iter().any(|(a, b)| dist(*a, [31.4, 10.0]) + dist(*b, [30.0, 10.0]) <= SKEW || dist(*b, [31.4, 10.0]) + dist(*a, [30.0, 10.0]) <= SKEW), "{lines:?}");
+    // Nothing else is drawn where its upper half is: it stays.
+    assert!(over(&sheet(false)));
+}
+
+#[test]
 fn a_conductor_that_goes_on_from_the_leg_of_a_contact_is_no_part_of_it() {
     let contact = Path { segments: vec![Segment::Line([50.0, 55.0], [47.5, 50.0]), Segment::Line([50.0, 55.0], [50.0, 58.0]), Segment::Line([50.0, 50.5], [50.0, 48.0])], ..line(0, [0.0; 2], [0.0; 2]) };
     assert!(goes_on(&contact, &line(1, [50.0, 48.0], [50.0, 44.0])));
@@ -359,6 +379,47 @@ fn a_conductor_drawn_through_a_contact_does_not_end_at_its_far_leg() {
     assert!(!over_leg([30.0, 27.0], Dir::Up, &contact));
 }
 
+/// Where `at_blades` connects the conductors with a contact held at (30, 34): its blade from (30, 30) to `tip`.
+fn at_the_blade(tip: Point, conductors: &[Stretch]) -> Vec<Point> {
+    let contact = [line(100, [30.0, 30.0], tip), line(101, [30.0, 30.0], [30.0, 34.0])];
+    let paths: Vec<Path> = contact.into_iter().chain(conductors.iter().enumerate().map(|(k, l)| line(k, l.0, l.1))).collect();
+    let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::from([0, 1]));
+    let below = Pin { at: [30.0, 34.0], wire: None, dir: Some(Dir::Down) };
+    let frame = [tip[0].min(30.0), tip[1], tip[0].max(30.0), 34.0];
+    let mut groups = vec![Group { frame, paths: vec![0, 1], pins: vec![below], mark: false }];
+    at_blades(&w, &ends_with_doubles(&w), &page, &mut groups);
+    groups[0].pins[1..].iter().map(|p| p.at).collect()
+}
+
+#[test]
+fn a_conductor_ends_at_the_open_gap_of_a_contact() {
+    let down = |x: f64, y: f64| ([x, 5.0], [x, y]);
+    assert_eq!(at_the_blade([27.5, 25.0], &[down(30.0, 25.2)]), [[30.0, 25.2]]);
+    // Drawn twice, and with a bar across its end.
+    assert_eq!(at_the_blade([27.5, 25.0], &[down(30.0, 25.2), down(30.0, 25.2)]), [[30.0, 25.2]]);
+    assert_eq!(at_the_blade([27.5, 25.0], &[down(30.0, 25.0), ([29.2, 25.0], [30.0, 25.0]), ([30.0, 25.0], [30.8, 25.0])]), [[30.0, 25.0]]);
+    // Beside the gap, long before it, and past it.
+    for other in [down(31.0, 25.2), down(30.0, 22.0), ([20.0, 22.0], [40.0, 22.0])] {
+        assert!(at_the_blade([27.5, 25.0], &[other]).is_empty(), "{other:?}");
+    }
+}
+
+#[test]
+fn a_conductor_that_turns_to_the_blade_ends_at_it() {
+    // A closed contact: the last piece goes across under the tip of the blade. It comes from above, not from below.
+    let hook = |far: f64| [([30.0, far], [30.0, 25.0]), ([30.0, 25.0], [32.0, 25.0])];
+    assert_eq!(at_the_blade([32.2, 24.0], &hook(5.0)), [[32.0, 25.0]]);
+    assert!(at_the_blade([32.2, 24.0], &hook(29.0)).is_empty());
+    // A changeover contact: at the tip on one side, and turned towards it on the other.
+    let other = [([36.0, 5.0], [36.0, 25.0]), ([36.0, 25.0], [34.0, 25.0])];
+    let both = at_the_blade([32.0, 25.0], &[&other[..], &[([31.7, 5.0], [31.7, 24.6])]].concat());
+    assert_eq!(both.len(), 2, "{both:?}");
+    // Longer than such a turn.
+    assert!(at_the_blade([32.0, 25.0], &[([39.0, 5.0], [39.0, 25.0]), ([39.0, 25.0], [34.0, 25.0])]).is_empty());
+}
+
 #[test]
 fn a_terminal_with_a_conductor_over_its_line_is_connected() {
     let circle = Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r: 1.0 }], ..line(200, [0.0; 2], [0.0; 2]) };
@@ -370,6 +431,30 @@ fn a_terminal_with_a_conductor_over_its_line_is_connected() {
     let mut at: Vec<f64> = d.groups.iter().find(|g| holds(g.frame, [30.0, 30.0], 0.0)).unwrap().pins.iter().map(|p| p.at[1]).collect();
     at.sort_by(f64::total_cmp);
     assert_eq!(at, [28.6, 32.0]);
+}
+
+#[test]
+fn a_leg_that_ends_at_a_dot_is_connected() {
+    // A capacitor at y = 30 with its legs from 26 to 34, a conductor along the end of the upper one.
+    let pins = |dot: bool, others: &[Stretch]| {
+        let mut paths = vec![line(100, [28.0, 29.0], [32.0, 29.0]), line(101, [28.0, 31.0], [32.0, 31.0]), line(102, [30.0, 29.0], [30.0, 26.0]), line(103, [30.0, 31.0], [30.0, 34.0])];
+        paths.extend(others.iter().enumerate().map(|(k, l)| line(k, l.0, l.1)));
+        if dot {
+            paths.push(Path { segments: vec![Segment::Circle { c: [30.0, 26.0], r: 0.5 }], fill: Some(Default::default()), ..Path::default() });
+        }
+        let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+        let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::from([0, 1, 2, 3]));
+        at_joints(&w, &page, &[0, 1, 2, 3], [28.0, 26.0, 32.0, 34.0], &[]).into_iter().map(|p| (p.at, p.dir)).collect::<Vec<_>>()
+    };
+    let (left, right, up) = (([10.0, 26.0], [30.0, 26.0]), ([30.0, 26.0], [50.0, 26.0]), ([30.0, 5.0], [30.0, 26.0]));
+    assert_eq!(pins(true, &[left, right]), [([30.0, 26.0], None)]);
+    // Its own conductor goes on from it and another one branches off.
+    assert_eq!(pins(false, &[up, right]), [([30.0, 26.0], None)]);
+    // Without a dot a conductor passes the end of the leg.
+    assert!(pins(false, &[left, right]).is_empty());
+    // A conductor that runs into the symbol, over the leg.
+    assert!(pins(true, &[left, right, ([30.0, 26.0], [30.0, 28.0])]).is_empty());
 }
 
 #[test]

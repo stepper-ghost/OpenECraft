@@ -58,6 +58,25 @@ fn the_contact_of_a_plug_in_its_socket_is_told_by_its_shape() {
 }
 
 #[test]
+fn a_conductor_ends_in_the_opening_of_a_socket() {
+    let leg = |a: f64, b: f64| vec![([a, 30.0], [b, 30.0])];
+    let [left, _] = half(0, 30.0, true);
+    for x in [51.8, 52.0, 52.6] {
+        assert!(in_socket(&left, [x, 30.0], Dir::Left, &leg(53.0, 54.0)), "{x}");
+    }
+    let [right, _] = half(0, 30.0, false);
+    assert!(in_socket(&right, [52.0, 30.0], Dir::Right, &leg(51.0, 50.0)));
+    // Too far off, beside the axis, coming from the bottom, from the side, and beyond the bottom.
+    for (at, dir) in [([51.4, 30.0], Dir::Left), ([52.0, 30.3], Dir::Left), ([52.0, 30.0], Dir::Right), ([52.0, 30.0], Dir::Up), ([53.4, 30.0], Dir::Left)] {
+        assert!(!in_socket(&left, at, dir, &leg(53.0, 54.0)), "{at:?}");
+    }
+    // An arc without a line from its bottom, one into it, and a whole circle.
+    assert!(!in_socket(&left, [52.0, 30.0], Dir::Left, &[]));
+    assert!(!in_socket(&left, [52.0, 30.0], Dir::Left, &leg(53.0, 52.0)));
+    assert!(!in_socket(&path(0, vec![Segment::Circle { c: [52.0, 30.0], r: 1.0 }]), [51.0, 30.0], Dir::Left, &leg(53.0, 54.0)));
+}
+
+#[test]
 fn a_plug_joins_only_what_comes_from_both_sides() {
     let page = contact(51.8, 30.0, true);
     let (left, right) = (([49.0, 30.0], 0, Dir::Left), ([54.0, 30.0], 1, Dir::Right));
@@ -106,4 +125,49 @@ fn what_may_be_a_device_is_not_led_through() {
     let mut boxed = terminal(1.0);
     boxed.paths[0] = sides(0, [29.0, 29.0, 31.0, 31.0]);
     assert!(!leads_through(&boxed, &both(), &[]));
+}
+
+#[test]
+fn a_terminal_of_a_strip_may_be_connected_on_one_side() {
+    let one = || group(3, &[ABOVE]);
+    let page = terminal(1.0);
+    for number in ["", "7", "PE", "1.2"] {
+        assert!(ends_at(&page, &one(), "-X1", number), "{number}");
+    }
+    // The address of a card, no strip, both sides connected.
+    assert!(!ends_at(&page, &one(), "-X1", "I0.2") && !ends_at(&page, &one(), "-X1", "Q4.0"));
+    assert!(!ends_at(&page, &one(), "-K1", "7") && !ends_at(&page, &one(), "", "7"));
+    assert!(!ends_at(&page, &group(3, &[ABOVE, BELOW]), "-X1", "7"));
+}
+
+#[test]
+fn a_circle_on_the_edge_of_a_box_is_no_terminal() {
+    let circle = path(0, vec![Segment::Circle { c: [30.0, 30.0], r: 0.5 }]);
+    let with = |other: Path| Page { width: 200.0, height: 100.0, paths: vec![circle.clone(), line(1, [27.0, 30.0], [29.5, 30.0]), other], ..Page::default() };
+    let input = group(2, &[([27.0, 30.0], 0, Dir::Left)]);
+    assert!(!ends_at(&with(line(2, [30.5, 10.0], [30.5, 50.0])), &input, "-X1", "36"));
+    assert!(!ends_at(&with(sides(2, [30.5, 10.0, 60.0, 50.0])), &input, "-X1", "36"));
+    assert!(!ends_at(&with(path(2, vec![Segment::Rect([30.5, 10.0], [60.0, 50.0])])), &input, "-X1", "36"));
+    // The line of the strip goes through the circle, and that of another conductor stops at it.
+    assert!(ends_at(&with(line(2, [30.0, 10.0], [30.0, 50.0])), &input, "-X1", "36"));
+    assert!(ends_at(&with(line(2, [30.5, 30.0], [40.0, 30.0])), &input, "-X1", "36"));
+}
+
+/// A terminal whose lines end `gap` outside the circle.
+fn apart(gap: f64, pen: f64) -> Page {
+    let mut page = terminal(0.5);
+    page.paths[1] = line(1, [30.0, 29.5 - gap], [30.0, 28.0]);
+    page.paths[2] = line(2, [30.0, 30.5 + gap], [30.0, 32.0]);
+    for p in &mut page.paths {
+        p.stroke = Some(Stroke { color: [0; 3], width: pen, dash: Vec::new() });
+    }
+    page
+}
+
+#[test]
+fn the_lines_of_a_terminal_may_end_at_the_outside_of_its_stroke() {
+    let both = group(3, &[ABOVE, BELOW]);
+    assert!(is_terminal(&apart(0.133, 0.266), &both, "-X1") && leads_through(&apart(0.133, 0.266), &both, &[]));
+    // Farther off than the stroke is wide, and a stroke as wide as the circle.
+    assert!(!is_circle(&apart(0.133, 0.05), &both) && !is_circle(&apart(0.3, 0.266), &both) && !is_circle(&apart(0.3, 2.0), &both));
 }

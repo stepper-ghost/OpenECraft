@@ -75,7 +75,7 @@ fn tag(text: &str, x: f64, y: f64) -> Block {
 
 fn strip(text: &str, frame: Rect, level: bool) -> Strip {
     let (tag, number) = strip_and_number(text).unwrap();
-    Strip { tag, number, frame, level }
+    Strip { tag, number, frame, level, at: [frame[0], frame[3]], angle: if level { 0.0 } else { 90.0 } }
 }
 
 #[test]
@@ -154,6 +154,81 @@ fn a_target_beside_a_terminal_is_not_its_tag() {
     // The device has no such connection, and a strip has its terminals on several places.
     assert!(target_notes(&at_terminal("-P1"), &with(named("-P1", "X2"))).is_empty());
     assert!(target_notes(&at_terminal("-X5"), &with(named("-X5", "X1"))).is_empty());
+}
+
+/// The names of four connections at the right side of a device, whose texts end `inside` of it.
+fn at_the_right(texts: [&str; 4], inside: [f64; 4]) -> Vec<String> {
+    let pins = (0..4).map(|k| Pin { at: [100.0, 45.0 + 5.0 * f64::from(k)], wire: None, dir: Some(Dir::Right) }).collect();
+    let d = Drawing { groups: vec![Group { frame: [60.0, 40.0, 100.0, 70.0], pins, ..Group::default() }], ..Drawing::default() };
+    let text = |s: &str, x: f64, y: f64| Text { text: s.into(), at: [x, y], width: 1.5 * s.len() as f64, size: 2.5, ..Text::default() };
+    let mut all: Vec<Text> = (0..4).map(|k| text(texts[k], 100.0 - inside[k] - 1.5 * texts[k].len() as f64, 45.8 + 5.0 * k as f64)).collect();
+    all.push(text("-A1", 50.0, 50.0));
+    let page = Page { width: 420.0, height: 297.0, texts: all, ..Page::default() };
+    read(&page, &d, Style::Signed).remove(&0).map_or(Vec::new(), |t| t.names)
+}
+
+#[test]
+fn texts_at_one_place_beside_the_connections_of_a_side_are_their_names() {
+    assert_eq!(at_the_right(["X1:3", "GND", "+24V", "X53:1  k"], [2.0; 4]), ["X1:3", "GND", "+24V", "X53:1 k"]);
+    // A word that stands there twice names none.
+    assert_eq!(at_the_right(["X1:3", "GND", "+24V", "GND"], [2.0; 4]), ["X1:3", "", "+24V", ""]);
+    // Not at one place, and no names.
+    assert!(at_the_right(["X1:3", "GND", "+24V", "IN+"], [2.0, 2.0, 3.0, 4.0]).iter().all(String::is_empty));
+    assert!(at_the_right(["-K1", "-K2", "24V/3.4", "GND"], [2.0; 4]).iter().all(String::is_empty));
+}
+
+#[test]
+fn a_name_of_any_form_is_a_short_word() {
+    for s in ["X1:3", "GND", "+24V", "IN+", "L+", "UART1_TX", "X53:1 k", "13"] {
+        assert!(free_name(s), "{s}");
+    }
+    for s in ["-K1", "=A1+S1-K1", "24V/3.4", "1/2.3", "Achsantrieb links", "K1:5 a", "Temperature", ""] {
+        assert!(!free_name(s), "{s}");
+    }
+}
+
+#[test]
+fn the_texts_of_terminals_stand_at_the_same_place_beside_each() {
+    // Two alone show the place; of the two close together each text is near to both.
+    let symbols: Vec<(usize, Rect)> = [40.0, 60.0, 80.0, 84.0].into_iter().enumerate().map(|(k, x)| (k, [x, 50.0, x + 2.0, 53.0])).collect();
+    let text = |x: f64, k: usize| strip(&format!("-X1:{k}"), [x + 2.5, 47.4, x + 6.0, 49.4], true);
+    let all = [text(40.0, 1), text(60.0, 2), text(80.0, 3), text(84.0, 4)];
+    let whole = BTreeMap::from([(0, 0), (1, 1), (2, 2), (3, 3)]);
+    assert_eq!(own(&symbols, &[], &all).1, whole);
+    // One place alone shows nothing, and at another place it is not told.
+    assert!(at_the_same_place(&symbols, &all, &BTreeMap::from([(0, 0)])).is_empty());
+    let other = [text(40.0, 1), text(60.0, 2), text(80.5, 3), text(84.5, 4)];
+    assert_eq!(own(&symbols, &[], &other).1, BTreeMap::from([(0, 0), (1, 1)]));
+    // The text is nearer to a symbol without a number: it may be the one of that.
+    assert_eq!(own(&symbols, &[], &all[..3]).1, BTreeMap::from([(0, 0), (1, 1)]));
+}
+
+#[test]
+fn a_tag_far_away_in_the_row_is_not_that_of_a_symbol() {
+    let of = |tag: &str, x: f64| {
+        let group = |x: f64| Group { frame: [x, 50.0, x + 10.0, 60.0], pins: vec![Pin { at: [x + 5.0, 50.0], wire: None, dir: None }], ..Group::default() };
+        let page = Page { width: 420.0, height: 297.0, texts: vec![Text { text: tag.into(), at: [50.0, 56.0], width: 8.0, size: 2.5, ..Text::default() }], ..Page::default() };
+        let found = read(&page, &Drawing { groups: vec![group(70.0), group(x)], ..Drawing::default() }, Style::Signed);
+        [0, 1].map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone()))
+    };
+    assert_eq!(of("-K5", 110.0), ["-K5", "-K5"]);
+    assert_eq!(of("-K5", 250.0), ["-K5", ""]);
+    // The terminals of a strip may be anywhere in the row.
+    assert_eq!(of("-X5", 250.0), ["-X5", "-X5"]);
+}
+
+#[test]
+fn the_text_of_a_plug_between_two_symbols_leaves_the_farther_tag_of_a_device_open() {
+    let of = |text: &str| {
+        let group = |frame: Rect| Group { frame, pins: vec![Pin { at: [frame[0], frame[1]], wire: None, dir: None }], ..Group::default() };
+        let words = |s: &str, at: Point| Text { text: s.into(), at, width: 8.0, size: 2.5, ..Text::default() };
+        let page = Page { width: 420.0, height: 297.0, texts: vec![words("-V1", [58.0, 52.5]), words(text, [77.0, 55.0])], ..Page::default() };
+        let groups = vec![group([70.0, 50.0, 76.0, 53.0]), group([70.0, 55.0, 76.0, 58.0])];
+        read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed).get(&0).map_or(String::new(), |t| t.tag.clone())
+    };
+    assert_eq!(of("Note"), "-V1");
+    assert_eq!(of("-K9:3"), "-V1");
+    assert_eq!(of("-X1:3"), "");
 }
 
 #[test]
@@ -289,4 +364,20 @@ fn a_cable_may_have_a_reference_between_its_tag_and_its_line() {
     assert_eq!([of("/12.4", across), of("3x1.5", across)], [1, 1]);
     // Any other text, and a line that crosses nothing.
     assert_eq!([of("Pump", across), of("/12.4", ([80.0, 70.0], [100.0, 70.0]))], [0, 0]);
+}
+
+#[test]
+fn a_tag_above_a_contact_is_not_that_of_the_strip_at_its_right() {
+    let group = |frame: Rect, at: Point| Group { frame, pins: vec![Pin { at, wire: None, dir: None }], ..Group::default() };
+    let read = |second: Rect| {
+        let d = Drawing { groups: vec![group([50.0, 60.0, 56.0, 64.0], [50.0, 62.0]), group(second, [second[0], 62.0])], ..Drawing::default() };
+        let page = Page { width: 420.0, height: 297.0, texts: vec![Text { text: "-K5".into(), at: [49.0, 58.0], width: 8.0, size: 2.5, ..Text::default() }], ..Page::default() };
+        let found = super::read(&page, &d, Style::Signed);
+        [0, 1].map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone()))
+    };
+    assert_eq!(read([68.0, 20.0, 74.0, 120.0]), ["-K5", ""]);
+    // A second pole of the same size.
+    assert_eq!(read([68.0, 57.0, 74.0, 61.0]), ["-K5", "-K5"]);
+    // The tag is nearer to the large one than to the small one below it.
+    assert_eq!(read([58.0, 20.0, 64.0, 120.0])[1], "-K5");
 }

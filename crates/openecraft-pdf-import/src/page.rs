@@ -106,6 +106,8 @@ pub struct Path {
     pub fill: Option<Rgb>,
     /// The form object or layer it belongs to; empty for the page itself.
     pub group: String,
+    /// What its layer says about it.
+    pub role: crate::layers::Role,
     /// Its place in the drawing order.
     pub z: usize,
 }
@@ -134,6 +136,7 @@ pub struct Text {
     /// Neither filled nor outlined, as the text layer over a scan.
     pub hidden: bool,
     pub group: String,
+    pub role: crate::layers::Role,
     pub z: usize,
 }
 

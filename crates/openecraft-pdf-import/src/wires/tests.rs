@@ -84,6 +84,32 @@ fn a_dashed_conductor_is_one() {
 }
 
 #[test]
+fn conductors_drawn_twice_are_no_table() {
+    // A rail with a branch down, held at its ends by lines of another width; each line drawn `times` times.
+    let sheet = |lines: &[(Point, Point)], times: usize| {
+        let mut all: Vec<Path> = lines.iter().flat_map(|l| (0..times).map(|_| path(vec![Segment::Line(l.0, l.1)], [0; 3]))).collect();
+        for x in [10.0, 30.0, 50.0] {
+            let mut bar = path(vec![Segment::Line([x - 2.0, 40.0], [x + 2.0, 40.0])], [0; 3]);
+            bar.stroke = Some(Stroke { color: [0; 3], width: 0.7, dash: Vec::new() });
+            all.push(bar);
+        }
+        wiring(&all)
+    };
+    let tables = |w: &Wiring| w.findings.iter().filter(|f| f.doubt == Doubt::Table).count();
+    let rail = [([10.0, 10.0], [50.0, 10.0]), ([10.0, 10.0], [10.0, 40.0]), ([50.0, 10.0], [50.0, 40.0]), ([30.0, 10.0], [30.0, 40.0])];
+    for times in [1, 2, 3] {
+        let w = sheet(&rail, times);
+        assert_eq!(tables(&w), 0, "{times}");
+        assert!(w.wires.iter().any(|l| l.a[0] == 30.0 && l.b[0] == 30.0), "{times}");
+    }
+    // A strip divided into cells stays a table, drawn once or twice, and so does a ring drawn twice.
+    let ring = [([10.0, 10.0], [50.0, 10.0]), ([10.0, 40.0], [50.0, 40.0]), ([10.0, 10.0], [10.0, 40.0]), ([50.0, 10.0], [50.0, 40.0])];
+    let strip = [&ring[..], &[([30.0, 10.0], [30.0, 40.0])]].concat();
+    assert_eq!([1, 2].map(|n| tables(&sheet(&strip, n))), [1, 1]);
+    assert_eq!(tables(&sheet(&ring, 2)), 1);
+}
+
+#[test]
 fn the_first_of_a_group_stands_for_it() {
     let n = 60;
     let mut union = Union::new(n);
@@ -237,4 +263,107 @@ fn thick_lines_from_terminal_to_terminal_are_conductors() {
     assert_eq!(found(0.0, false), BTreeSet::from([250, 700]));
     assert_eq!(found(0.5, false), BTreeSet::from([250]));
     assert_eq!(found(0.0, true), BTreeSet::from([250]));
+}
+
+/// Upright cores at x from y = 10 to 90, crossed by the lines of cables at these heights from the first to the last one,
+/// with a stroke at each of the places.
+fn cable(cores: &[f64], heights: &[f64], strokes: &[(f64, f64)]) -> Vec<Path> {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let mut all: Vec<Path> = cores.iter().map(|x| line([*x, 10.0], [*x, 90.0])).collect();
+    all.extend(heights.iter().map(|y| line([cores[0], *y], [cores[cores.len() - 1], *y])));
+    all.extend(strokes.iter().map(|(x, y)| line([x - 0.4, y - 0.4], [x + 0.4, y + 0.4])));
+    all
+}
+
+/// The nets of the cores above and below the cables, and how many places are told of.
+fn cores(all: &[Path], at: &[f64]) -> (Vec<[usize; 2]>, usize) {
+    let w = wiring(all);
+    let net = |x: f64, y: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x && l.a[1] <= y && y <= l.b[1]).map(|k| w.net_of[k]).unwrap();
+    (at.iter().map(|x| [net(*x, 12.0), net(*x, 88.0)]).collect(), w.findings.iter().filter(|f| f.text == UNCLEAR).count())
+}
+
+#[test]
+fn the_line_of_a_cable_does_not_join_its_cores() {
+    let at = [20.0, 30.0, 40.0];
+    let (nets, told) = cores(&cable(&at, &[50.0], &at.map(|x| (x, 50.0))), &at);
+    assert!(nets.iter().all(|n| n[0] == n[1]), "{nets:?}");
+    assert_eq!((nets.iter().collect::<HashSet<_>>().len(), told), (3, 1));
+    // The cores go through two cables: they have as many strokes as these, but lead on.
+    let at = [20.0, 30.0];
+    let strokes: Vec<(f64, f64)> = at.iter().flat_map(|x| [(*x, 40.0), (*x, 60.0)]).collect();
+    let (nets, told) = cores(&cable(&at, &[40.0, 60.0], &strokes), &at);
+    assert!(nets[0][0] == nets[0][1] && nets[1][0] == nets[1][1] && nets[0] != nets[1], "{nets:?}");
+    assert_eq!(told, 2);
+}
+
+#[test]
+fn a_line_without_a_stroke_or_with_a_dot_at_a_conductor_stays_one() {
+    let at = [20.0, 30.0, 40.0];
+    let joined = |all: &[Path]| {
+        let (nets, told) = cores(all, &at);
+        nets[0] == nets[2] && told == 0
+    };
+    assert!(joined(&cable(&at, &[50.0], &[])));
+    assert!(joined(&cable(&at, &[50.0], &[(20.0, 50.0), (40.0, 50.0)])));
+    let mut dotted = cable(&at, &[50.0], &at.map(|x| (x, 50.0)));
+    dotted.push(Path { segments: vec![Segment::Circle { c: [30.0, 50.0], r: 0.5 }], fill: Some([0; 3]), ..Path::default() });
+    assert!(joined(&dotted));
+    // The strokes belong to terminals.
+    let mut terminals = cable(&at, &[50.0], &at.map(|x| (x, 50.0)));
+    terminals.extend(at.map(|x| path(vec![Segment::Circle { c: [x, 50.0], r: 0.8 }], [0; 3])));
+    assert!(joined(&terminals));
+}
+
+#[test]
+fn two_conductors_that_turn_at_one_place_do_not_cross() {
+    // One from above to the right and one from the left down, both with their corner at (30, 30).
+    let line = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let nets = |all: &[Path]| {
+        let w = wiring(all);
+        let at = |p: Point| w.wires.iter().position(|l| dist(l.a, p) <= 0.01 || dist(l.b, p) <= 0.01).map(|k| w.net_of[k]).unwrap();
+        ([[30.0, 10.0], [50.0, 30.0], [10.0, 30.0], [30.0, 50.0]].map(at), w)
+    };
+    let turned = [line(&[[30.0, 10.0], [30.0, 30.0], [50.0, 30.0]]), line(&[[10.0, 30.0], [30.0, 30.0], [30.0, 50.0]])];
+    let ([up, right, left, down], w) = nets(&turned);
+    assert!(up == right && left == down && up != left);
+    // Their wires do not touch in the project, where that would join them.
+    for (k, l) in w.wires.iter().enumerate() {
+        for (j, o) in w.wires.iter().enumerate().filter(|o| w.net_of[o.0] != w.net_of[k]) {
+            assert!([l.a, l.b].iter().all(|p| crate::labels::from_line(*p, o.a, o.b) > 0.5), "{k} {j}");
+        }
+    }
+    // Each line for itself: a crossing.
+    let single = [line(&[[30.0, 10.0], [30.0, 30.0]]), line(&[[30.0, 30.0], [50.0, 30.0]]), line(&[[10.0, 30.0], [30.0, 30.0]]), line(&[[30.0, 30.0], [30.0, 50.0]])];
+    let ([up, right, left, down], _) = nets(&single);
+    assert!(up == down && left == right && up != left);
+    // One that turns and two single lines: not told, a crossing as well.
+    let ([up, right, left, down], _) = nets(&[turned[0].clone(), single[2].clone(), single[3].clone()]);
+    assert!(up == down && left == right && up != left);
+    // A dot joins all.
+    let mut dotted = turned.to_vec();
+    dotted.push(Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r: 0.5 }], fill: Some([0; 3]), ..Path::default() });
+    assert_eq!(nets(&dotted).0.iter().collect::<HashSet<_>>().len(), 1);
+}
+
+#[test]
+fn a_conductor_that_turns_onto_another_one_is_joined_with_it_at_its_end_only() {
+    // One from the left turns down at (30, 30) and lies on two others with a gap between them, up to the end at (30, 70).
+    let line = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let all = [line(&[[10.0, 30.0], [30.0, 30.0], [30.0, 70.0]]), line(&[[30.0, 30.0], [30.0, 40.0]]), line(&[[30.0, 50.0], [30.0, 70.0]])];
+    let w = wiring(&all);
+    let net = |path: usize| {
+        let nets: BTreeSet<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).collect();
+        assert_eq!(nets.len(), 1);
+        nets.into_iter().next()
+    };
+    assert!(net(0) == net(2) && net(0) != net(1));
+    assert!(w.findings.iter().any(|f| f.doubt == Doubt::Connection));
+    // The bar at which a contact rests begins where the upper one ends: it does not join it with the long one.
+    let with_bar = [all.to_vec(), vec![line(&[[30.0, 40.0], [28.0, 40.0]])]].concat();
+    let w = wiring(&with_bar);
+    let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+    assert!(of(0) == of(2) && of(0) != of(1) && of(3) == of(1));
+    // A mark on a straight line, at whose middle that ends together with another one.
+    let w = wiring(&[line(&[[30.0, 10.0], [30.0, 40.0]]), line(&[[30.0, 38.0], [30.0, 42.0]]), line(&[[30.0, 40.0], [60.0, 40.0]])]);
+    assert!(w.net_of.iter().all(|n| *n == w.net_of[0]));
 }

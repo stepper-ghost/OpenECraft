@@ -314,17 +314,20 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         let page = Page { width: round_to(*w, 4), height: round_to(*h, 4), label, links: r.links(n, base, &named), ..Page::default() };
         let (mut page, notes) = Reader::read(&mut shared, page, &content, &n.resources, *base);
         crate::notes::letters(&mut page, &r.drawn(n, base));
-        crate::symbols::join_fills(&mut page);
-        crate::strokes::tidy(&mut page);
-        crate::symbols::join_nodes(&mut page);
-        crate::strokes::square_up(&mut page);
-        crate::symbols::join_arrows(&mut page);
-        crate::symbols::join_boxes(&mut page);
-        crate::symbols::join_dashed_boxes(&mut page);
-        crate::symbols::part_fuses(&mut page);
-        crate::symbols::part_bridges(&mut page);
         doc.pages.push(page);
         doc.notes.extend(notes.into_iter().map(|n| Note { page: Some(k), ..n }));
+    }
+    crate::layers::settle(&mut doc.pages);
+    for page in &mut doc.pages {
+        crate::symbols::join_fills(page);
+        crate::strokes::tidy(page);
+        crate::symbols::join_nodes(page);
+        crate::strokes::square_up(page);
+        crate::symbols::join_arrows(page);
+        crate::symbols::join_boxes(page);
+        crate::symbols::join_dashed_boxes(page);
+        crate::symbols::part_fuses(page);
+        crate::symbols::part_bridges(page);
     }
     crate::wires::mark_symbol_widths(&mut doc.pages);
     Ok(doc)

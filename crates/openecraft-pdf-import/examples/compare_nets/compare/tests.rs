@@ -236,3 +236,21 @@ fn names_the_solution_does_not_have_are_not_missing() {
     };
     assert_eq!([strips(""), strips("-X1")], [Count::default(), Count { right: 0, missing: 0, wrong: 1 }]);
 }
+
+#[test]
+fn the_number_of_a_terminal_is_compared_without_its_strip() {
+    let numbers = |expected: &str, found: &str| {
+        let mut srcs = [expected, found].map(|label| {
+            let mut src = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+            src.definitions.insert("terminal".into(), Definition { key: "terminal".into(), function: Function::Terminal, ..src.definitions["device"].clone() });
+            let q = &mut src.pages[0].placements[0];
+            (q.definition, q.tag, q.label) = ("terminal".into(), "-X2".into(), label.into());
+            src
+        }).into_iter();
+        compare(&srcs.next().unwrap(), &srcs.next().unwrap()).unwrap().numbers
+    };
+    let (right, wrong) = (Count { right: 1, missing: 0, wrong: 0 }, Count { right: 0, missing: 0, wrong: 1 });
+    assert_eq!([numbers("+S1-X2:30", "30"), numbers("-X2:30", "31"), numbers("7", "7"), numbers("7", "8")], [right, wrong, right, wrong]);
+    // Without a number in the solution there is nothing to compare.
+    assert_eq!([numbers("?7", ""), numbers("?7", "7")], [Count::default(), Count::default()]);
+}

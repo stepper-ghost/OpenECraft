@@ -50,6 +50,8 @@ pub struct OfPage {
     pub numbers: Vec<([Point; 2], Vec<String>)>,
     /// Symbols without a tag, by their group, with those that may be theirs.
     pub tags: Vec<(usize, Vec<String>)>,
+    /// Conductors with the names of two potentials that are never joined: where the second one stands, and both.
+    pub clashes: Vec<(Point, [String; 2])>,
     /// All places where lines may be joined and all wires with several texts.
     pub places: usize,
     pub numbered: usize,
@@ -72,6 +74,7 @@ pub fn of_page(page: &page::Page, d: &Drawing, plan: &Plan, tagged: &BTreeMap<us
         }
     }
     let real = |k: usize| w.nets[w.net_of[k]].real;
+    out.clashes = clashes(d, tagged);
     let known: HashSet<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].number.is_some()).map(|k| w.net_of[k]).collect();
     let used: HashSet<&str> = tagged.values().flat_map(|t| t.names.iter().chain([&t.number])).map(|n| n.rsplit(':').next().unwrap_or(n)).collect();
     let mut told = HashSet::new();
@@ -89,6 +92,85 @@ pub fn of_page(page: &page::Page, d: &Drawing, plan: &Plan, tagged: &BTreeMap<us
     }).collect();
     out.tags = tags::candidates(page, d, style, tagged, &without);
     out
+}
+
+/// What a name says about the voltage of a conductor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Potential {
+    Phase(char),
+    Neutral,
+    Earth,
+    /// The positive side of a control voltage, with the voltage if the name has it.
+    Plus(Option<u32>),
+    Zero,
+}
+
+/// `2L3`, `L1.4`, `N`, `PE`, `+24V`, `2L+`, `0V`, `GND`; nothing for what may be anything else, as `M` or `COM`.
+fn potential(s: &str) -> Option<Potential> {
+    let s: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
+    let digits = |s: &str, most: usize| s.len() <= most && s.bytes().all(|c| c.is_ascii_digit());
+    match s.as_str() {
+        "PE" | "PEN" => return Some(Potential::Earth),
+        "GND" => return Some(Potential::Zero),
+        _ => {}
+    }
+    if let Some((before, after)) = s.split_once('N') {
+        return (digits(before, 2) && digits(after, 2) && (before.is_empty() || after.is_empty())).then_some(Potential::Neutral);
+    }
+    if let Some((_, after)) = s.split_once('L').filter(|l| digits(l.0, 2)) {
+        return match (after, after.split_once('.').unwrap_or((after, "0"))) {
+            ("+", _) => Some(Potential::Plus(None)),
+            ("-", _) => Some(Potential::Zero),
+            (_, (n @ ("1" | "2" | "3"), rest)) if !rest.is_empty() && digits(rest, 3) => n.chars().next().map(Potential::Phase),
+            _ => None,
+        };
+    }
+    let volts = s.strip_suffix("VDC").or_else(|| s.strip_suffix('V'))?;
+    match volts.strip_prefix('+').unwrap_or(volts).parse().ok()? {
+        0 => Some(Potential::Zero),
+        v @ (5 | 10 | 12 | 15 | 24 | 48) => Some(Potential::Plus(Some(v))),
+        _ => None,
+    }
+}
+
+/// Whether two names cannot be those of one conductor. The zero side may be earthed, and a neutral is one.
+fn clash(a: Potential, b: Potential) -> bool {
+    use Potential::{Earth, Neutral, Plus, Zero};
+    a != b && !matches!((a, b), (Zero, Neutral | Earth) | (Neutral | Earth, Zero) | (Plus(None), Plus(_)) | (Plus(_), Plus(None)))
+}
+
+/// The nets whose wires, arrows and connections name potentials that are never joined, each once. Either lines were joined
+/// that are not, or a text was taken for the wrong wire.
+fn clashes(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<(Point, [String; 2])> {
+    let w = &d.wiring;
+    let mut named: Vec<(usize, Point, &str)> = Vec::new();
+    for (l, net) in w.wires.iter().zip(&w.net_of) {
+        named.extend(l.number.as_deref().map(|n| (*net, [(l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0], n)));
+    }
+    for i in &d.interruptions {
+        // `2L3/1.4` goes on to a wire of this name.
+        let target = i.target.split_once('/').map(|t| t.0);
+        named.extend(i.name.as_deref().into_iter().chain(target).map(|n| (i.net, i.at, n)));
+    }
+    for (g, t) in tagged {
+        for (pin, name) in d.groups[*g].pins.iter().zip(&t.names) {
+            // The connection L1 of a device may be at any phase or at a control voltage.
+            if let Some(wire) = pin.wire.filter(|_| !matches!(potential(name), Some(Potential::Phase(_)))) {
+                named.push((w.net_of[wire], pin.at, name.as_str()));
+            }
+        }
+    }
+    let mut first: BTreeMap<usize, Vec<(Potential, &str)>> = BTreeMap::new();
+    let mut out: BTreeMap<usize, (Point, [String; 2])> = BTreeMap::new();
+    for (net, at, name) in named.into_iter().filter(|n| w.nets[n.0].real) {
+        let Some(own) = potential(name) else { continue };
+        let others = first.entry(net).or_default();
+        if let Some((_, other)) = others.iter().find(|o| clash(o.0, own)) {
+            out.entry(net).or_insert_with(|| (at, [other.trim().to_string(), name.trim().to_string()]));
+        }
+        others.push((own, name));
+    }
+    out.into_values().collect()
 }
 
 /// The conductors at a place by their net, each with its nearest point.
@@ -125,12 +207,12 @@ fn may_be_number(s: &str) -> bool {
         && !sized
 }
 
-/// A question before it is one: how many items its answer settles, and the page it is on.
+/// A question before it is one: how many items its answer settles, and the page it is on. A remark has none.
 struct Asked {
     settles: usize,
     page: usize,
     pos: P,
-    question: Question,
+    question: Option<Question>,
     text: String,
 }
 
@@ -163,10 +245,13 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
         let [dx, dy] = moved(&src.pages[k], &prj.pages[k]);
         let wires = || prj.pages[k].wires.iter().map(move |w| (w.id, [w.a, w.b].map(|q| [f64::from(q.x) - dx, f64::from(q.y) - dy])));
         let of = |q: Point| p((q[0] + dx) as f32, (q[1] + dy) as f32);
+        for (at, [a, b]) in &page.clashes {
+            asked.push(Asked { settles: usize::MAX, page: k, pos: of(*at), question: None, text: tr_fmt!("The potentials {} and {} are joined: check that this is intended", a, b) });
+        }
         for (at, points) in &page.joins {
             let on = wires().filter(|w| dist(nearest(*at, w.1[0], w.1[1]), *at) <= TOUCH).map(|w| w.0).collect();
             let question = Question { kind: QuestionKind::Connection, items: on, points: points.iter().map(|q| of(*q)).collect(), ..Question::default() };
-            asked.push(Asked { settles: 2, page: k, pos: of(*at), question, text: tr("Are the wires connected here?").into() });
+            asked.push(Asked { settles: 2, page: k, pos: of(*at), question: Some(question), text: tr("Are the wires connected here?").into() });
         }
         for ([a, b], texts) in &page.numbers {
             let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
@@ -174,18 +259,18 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
             let off = |w: &(u64, [Point; 2])| dist(nearest(at, w.1[0], w.1[1]), at);
             let Some(wire) = wires().filter(|w| level(w.1[0], w.1[1]) == level(*a, *b) && off(w) <= TOUCH).min_by(|v, w| off(v).total_cmp(&off(w))) else { continue };
             let question = Question { kind: QuestionKind::Number, items: vec![wire.0], choices: texts.clone(), ..Question::default() };
-            asked.push(Asked { settles: 1, page: k, pos: of(at), question, text: tr("Which number does this wire have?").into() });
+            asked.push(Asked { settles: 1, page: k, pos: of(at), question: Some(question), text: tr("Which number does this wire have?").into() });
         }
     }
-    asked.sort_by_key(|a| (std::cmp::Reverse(a.settles), rank(a.question.kind), a.page));
+    asked.sort_by_key(|a| (std::cmp::Reverse(a.settles), a.question.as_ref().map_or(0, |q| rank(q.kind)), a.page));
     if asked.is_empty() {
         return Vec::new();
     }
 
-    let of_kind = |kind: QuestionKind| asked.iter().filter(move |a| a.question.kind == kind);
-    let settled = |kind| of_kind(kind).map(|a| a.question.items.len()).sum::<usize>();
+    let of_kind = |kind: QuestionKind| asked.iter().filter_map(|a| a.question.as_ref()).filter(move |q| q.kind == kind);
+    let settled = |kind| of_kind(kind).map(|q| q.items.len()).sum::<usize>();
     let all = |count: fn(&OfPage) -> usize| doubts.pages.iter().map(count).sum::<usize>();
-    let told_ends = of_kind(QuestionKind::Continuation).flat_map(|a| &a.question.items).filter(|i| open.contains(*i)).count();
+    let told_ends = of_kind(QuestionKind::Continuation).flat_map(|q| &q.items).filter(|i| open.contains(*i)).count();
     let untagged = src.pages.iter().flat_map(|q| &q.placements).filter(|q| q.definition != INTERRUPTION && q.tag.is_empty()).count();
     let not_symbols = unknown_symbols.saturating_sub(told_symbols);
     let not_tags = untagged.saturating_sub(settled(QuestionKind::Tag));
@@ -206,7 +291,7 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
     out.extend(left.into_iter().filter(|l| l.0 > 0).map(|l| l.1));
     out.push(tr("The other doubts of this report are not asked about, as a look at their place seldom settles them").into());
     for a in asked {
-        let comment = Comment { id: prj.new_id(), rev: 1, page: prj.pages[a.page].id, pos: a.pos, author: tr("PDF import").into(), text: a.text, question: Some(a.question), ..Comment::default() };
+        let comment = Comment { id: prj.new_id(), rev: 1, page: prj.pages[a.page].id, pos: a.pos, author: tr("PDF import").into(), text: a.text, question: a.question, ..Comment::default() };
         prj.review.comments.push(comment);
     }
     out
@@ -302,7 +387,7 @@ fn about_symbol(s: &Symbol, items: &HashMap<&str, Item>) -> Option<Asked> {
     on.sort_by_key(|i| (i.0, i.1));
     let &&(page, _, pos) = on.first()?;
     let text = if on.len() > 1 { tr_fmt!("What is this symbol? The plan shows it {} times.", on.len()) } else { tr("What is this symbol?").into() };
-    Some(Asked { settles: on.len(), page, pos, question: Question { kind: QuestionKind::Symbol, items: on.iter().map(|i| i.1).collect(), ..Question::default() }, text })
+    Some(Asked { settles: on.len(), page, pos, question: Some(Question { kind: QuestionKind::Symbol, items: on.iter().map(|i| i.1).collect(), ..Question::default() }), text })
 }
 
 /// The first end is the one asked about: it has no name in the project yet.
@@ -316,7 +401,7 @@ fn about_ends(all: &Open, items: &HashMap<&str, Item>, open: &HashSet<u64>) -> O
         2 => tr_fmt!("Does the wire {} go on at the other end of this name?", all.name),
         n => tr_fmt!("Do these {} ends of wires with the name {} belong together?", n, all.name),
     };
-    Some(Asked { settles: on.len(), page, pos, question: Question { kind: QuestionKind::Continuation, items: on.iter().map(|i| i.1).collect(), choices: vec![all.name.clone()], ..Question::default() }, text })
+    Some(Asked { settles: on.len(), page, pos, question: Some(Question { kind: QuestionKind::Continuation, items: on.iter().map(|i| i.1).collect(), choices: vec![all.name.clone()], ..Question::default() }), text })
 }
 
 /// Symbols beside one free tag are asked about together, as the terminals of a strip, unless connections of one name
@@ -341,7 +426,7 @@ fn about_tags(k: usize, page: &OfPage, src: &Source, items: &HashMap<&str, Item>
             ([tag], n) => tr_fmt!("Is {} the tag of these {} symbols?", tag, n),
             _ => tr("Which of these tags does the symbol have?").into(),
         };
-        Asked { settles: on.len(), page: k, pos: on[0].2, question: Question { kind: QuestionKind::Tag, items: on.iter().map(|i| i.1).collect(), choices: choices.to_vec(), ..Question::default() }, text }
+        Asked { settles: on.len(), page: k, pos: on[0].2, question: Some(Question { kind: QuestionKind::Tag, items: on.iter().map(|i| i.1).collect(), choices: choices.to_vec(), ..Question::default() }), text }
     }).collect()
 }
 

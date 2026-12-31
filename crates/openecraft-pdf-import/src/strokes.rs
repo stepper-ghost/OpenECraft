@@ -2,6 +2,8 @@
 //! trace off their axis, arcs over which a conductor passes another one, the element of an overload release drawn in
 //! one line with its conductors.
 
+use crate::labels::from_line;
+use crate::layers::Role;
 use crate::page::{dist, union, within, Page, Path, Point, Rect, Segment};
 use crate::symbols::{is_line, meet, only_line, Stretch};
 use crate::wires::{SKEW, TOUCH};
@@ -15,6 +17,8 @@ const OFF_AXIS_SHARE: f64 = 0.015;
 /// The way over another conductor: from one end of the arc to the other, how much of a half circle it is.
 const HOP: std::ops::RangeInclusive<f64> = 1.0..=5.0;
 const HALF: f64 = 0.15;
+/// The same where the layer shows the arc to be a conductor.
+const HOP_ON_LAYER: std::ops::RangeInclusive<f64> = 0.2..=12.0;
 /// The point of an arrow drawn with an outline and lines across: its largest side and how many lines at least.
 const HEAD: f64 = 5.0;
 const HATCH: usize = 4;
@@ -26,6 +30,7 @@ pub fn tidy(page: &mut Page) {
     fill_hatched(page);
     join_rings(page);
     over_others(page);
+    branches(page);
     apart(page);
     elements(page);
     crate::contacts::join(page);
@@ -97,7 +102,8 @@ fn over_others(page: &mut Page) {
         let r: Rect = p.segments.iter().map(Segment::bounds).reduce(union)?;
         let long = (a[k] - b[k]).abs();
         let deep = r[3 - k] - r[1 - k];
-        (HOP.contains(&long) && (deep - long / 2.0).abs() <= HALF * long && (r[k + 2] - r[k] - long).abs() <= HALF * long).then_some((a, b))
+        let hop = if p.role == Role::Conductor { HOP_ON_LAYER } else { HOP };
+        (hop.contains(&long) && (deep - long / 2.0).abs() <= HALF * long && (r[k + 2] - r[k] - long).abs() <= HALF * long).then_some((a, b))
     };
     let hops: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter_map(|(i, p)| Some((i, chord(p)?))).collect();
     let straight: Vec<(usize, Stretch)> = hops.into_iter().filter(|(_, (a, b))| {
@@ -110,6 +116,28 @@ fn over_others(page: &mut Page) {
     }).collect();
     for (i, (a, b)) in straight {
         page.paths[i].segments = vec![Segment::Line(a, b)];
+    }
+}
+
+/// A conductor that leaves another one over a slant, on the layer of the conductors: one of the two ways over the corner
+/// is drawn already, the slant becomes the other one. A slant with none or both corners like that stays.
+fn branches(page: &mut Page) {
+    let lines: Vec<Stretch> = page.paths.iter().filter(|p| p.role == Role::Conductor).flat_map(|p| p.segments.iter().filter_map(is_line)).filter(|l| axis(*l).is_some()).collect();
+    let drawn = |a: Point, b: Point| lines.iter().any(|l| axis(*l) == axis((a, b)) && from_line(a, l.0, l.1) <= TOUCH && from_line(b, l.0, l.1) <= TOUCH);
+    // Another conductor that ends beside the slant would be joined with it.
+    let free = |way: Stretch, slant: Stretch| {
+        let on = |p: Point, l: Stretch| from_line(p, l.0, l.1) <= TOUCH;
+        let others = lines.iter().filter(|l| !on(slant.0, **l) && !on(slant.1, **l));
+        !others.flat_map(|l| [l.0, l.1]).any(|p| on(p, way) && dist(p, way.0) > TOUCH && dist(p, way.1) > TOUCH)
+    };
+    for s in page.paths.iter_mut().filter(|p| p.role == Role::Conductor).flat_map(|p| &mut p.segments) {
+        let Some((a, b)) = is_line(s).filter(|l| axis(*l).is_none() && dist(l.0, l.1) > SKEW) else { continue };
+        let ways: Vec<Stretch> = [[a[0], b[1]], [b[0], a[1]]].into_iter().filter_map(|c| if drawn(a, c) { Some((c, b)) } else { drawn(c, b).then_some((a, c)) }).collect();
+        if let [(from, to)] = ways[..] {
+            if free((from, to), (a, b)) {
+                *s = Segment::Line(from, to);
+            }
+        }
     }
 }
 

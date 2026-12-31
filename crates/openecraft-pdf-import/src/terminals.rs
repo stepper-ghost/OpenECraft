@@ -3,7 +3,7 @@
 
 use crate::labels::from_line;
 use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
-use crate::symbols::{only_line, Group, Pin};
+use crate::symbols::{only_line, Group, Pin, Stretch};
 use crate::tags::is_strip;
 use crate::wires::{rectangle, Union, TOUCH};
 
@@ -81,6 +81,36 @@ pub fn is_terminal(page: &Page, g: &Group, tag: &str) -> bool {
     g.pins.len() >= 2 && (is_strip(tag) || g.pins.len() > 2 && !boxed()) && is_circle(page, g)
 }
 
+/// A conductor ends at a terminal of a strip whose other side is not connected. `number`: what is written beside it; the
+/// address of a card is no terminal, nor is a circle on the edge of a box, which inverts an input.
+pub fn ends_at(page: &Page, g: &Group, tag: &str, number: &str) -> bool {
+    g.pins.len() == 1 && is_strip(tag) && !is_address(number) && is_circle(page, g) && !on_edge(page, g)
+}
+
+/// `I0.2`, `Q4.0`.
+fn is_address(s: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let rest = s.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    (1..=2).contains(&(s.len() - rest.len())) && rest.split_once('.').is_some_and(|(byte, bit)| digits(byte) && digits(bit))
+}
+
+/// A line of something else runs past a circle of the symbol and touches it.
+fn on_edge(page: &Page, g: &Group) -> bool {
+    let Some((circles, _)) = parts(page, g) else { return false };
+    let touches = |a: Point, b: Point| circles.iter().any(|&(c, r)| {
+        let d = from_line(c, a, b);
+        dist(a, b) >= 2.0 * r && (d - r).abs() <= MIDDLE && dist(c, a) > d + EDGE && dist(c, b) > d + EDGE
+    });
+    page.paths.iter().enumerate().filter(|(i, _)| !g.paths.contains(i)).flat_map(|(_, p)| &p.segments).any(|s| match *s {
+        Segment::Line(a, b) => touches(a, b),
+        Segment::Rect(a, b) => {
+            let c = [a, [b[0], a[1]], b, [a[0], b[1]]];
+            (0..4).any(|k| touches(c[k], c[(k + 1) % 4]))
+        }
+        _ => false,
+    })
+}
+
 /// A conductor goes in at one side of the only circle of a symbol and out across from it: whatever its tag, a terminal
 /// or a point of connection. The two sides of a device would have circles of their own, a letter in it or names.
 pub fn leads_through(page: &Page, g: &Group, names: &[String]) -> bool {
@@ -146,7 +176,10 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
         return None;
     }
     let lines: Vec<Line> = lines.iter().filter(|l| !lines.iter().any(|m| covered(l, m))).copied().collect();
-    let edge = |p: Point| circles.iter().position(|(c, r)| (dist(p, *c) - r).abs() <= EDGE);
+    // Some programs end the lines at the outside of the stroke of the circle.
+    let pen = g.paths.iter().filter_map(|i| page.paths[*i].stroke.as_ref()).map(|s| s.width).fold(0.0, f64::max);
+    let reach = EDGE.max((pen / 2.0 + RING).min(first / 2.0));
+    let edge = |p: Point| circles.iter().position(|(c, r)| (dist(p, *c) - r).abs() <= reach);
     let mut same = Union::new(circles.len());
     let mut free = Vec::new();
     for &(a, b) in &lines {
@@ -189,6 +222,18 @@ fn socket(p: &Path) -> Option<Socket> {
 
 pub fn is_socket(p: &Path) -> bool {
     socket(p).is_some()
+}
+
+/// A conductor that ends at `p` and leaves it towards `dir` ends in the opening of the half circle: on its axis, coming
+/// from the open side. One of the lines around it leads on from its bottom, so that it is no arc of something else.
+pub fn in_socket(path: &Path, p: Point, dir: crate::wires::Dir, lines: &[Stretch]) -> bool {
+    let Some(Socket { frame, axis: k, way }) = socket(path) else { return false };
+    let middle = (frame[1 - k] + frame[3 - k]) / 2.0;
+    let mouth = if way > 0.0 { frame[k] } else { frame[k + 2] };
+    let (deep, bottom) = (|q: Point| (q[k] - mouth) * way, frame[k + 2] - frame[k]);
+    let on = |q: Point| (q[1 - k] - middle).abs() <= EDGE;
+    let leg = |a: Point, b: Point| on(a) && on(b) && (deep(a) - bottom).abs() <= TOUCH && deep(b) > bottom + TOUCH;
+    on(p) && dir.vector()[k] * way < 0.0 && (-BEFORE..=bottom).contains(&deep(p)) && lines.iter().any(|(a, b)| leg(*a, *b) || leg(*b, *a))
 }
 
 /// These paths are a contact of a plug in its socket and nothing else: a filled bar with its tip in the opening of a

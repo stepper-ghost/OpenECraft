@@ -1,6 +1,6 @@
 use super::*;
 use crate::page::{Page, Text};
-use crate::symbols::{Group, Pin};
+use crate::symbols::{Group, Interruption, Pin};
 use crate::wires::{Finding, Net, Wire, Wiring};
 use openecraft_import::model::Placement;
 
@@ -183,4 +183,46 @@ fn symbols_beside_one_free_tag_are_asked_about_together() {
 
 fn plan_of_coils() -> Source {
     plan(vec![definition(1, Function::Coil, 10.0, &[0.0])], &[&[1, 1, 1]])
+}
+
+#[test]
+fn names_of_potentials_are_told_from_other_names() {
+    use Potential::{Earth, Neutral, Phase, Plus, Zero};
+    for (s, is) in [("PE", Earth), ("N", Neutral), ("2N", Neutral), ("L1", Phase('1')), ("2L3", Phase('3')), ("L1.4", Phase('1')), ("+24V", Plus(Some(24))), ("24 VDC", Plus(Some(24))), ("2L+", Plus(None)), ("0V", Zero), ("GND", Zero), ("1L-", Zero)] {
+        assert_eq!(potential(s), Some(is), "{s}");
+    }
+    for s in ["", "1", "M", "COM", "L", "L4", "L12", "16L41", "L1.", "X1L1", "NC", "1N4", "IN1", "230V", "-24V", "0V1", "V", "BN"] {
+        assert_eq!(potential(s), None, "{s}");
+    }
+    assert!(clash(Phase('1'), Phase('2')) && clash(Neutral, Earth) && clash(Zero, Plus(None)) && clash(Plus(Some(24)), Plus(Some(12))));
+    assert!(!clash(Zero, Earth) && !clash(Neutral, Zero) && !clash(Plus(Some(24)), Plus(None)) && !clash(Earth, Earth));
+}
+
+#[test]
+fn a_conductor_with_the_names_of_two_potentials_gets_a_remark() {
+    let lines = [([20.0, 50.0], [80.0, 50.0]), ([20.0, 90.0], [80.0, 90.0]), ([20.0, 120.0], [80.0, 120.0])];
+    let (mut d, mut plan) = drawing(&lines);
+    plan.symbols = vec![false; 2];
+    for (k, number) in ["L1", "0V", "L2"].into_iter().enumerate() {
+        d.wiring.wires[k].number = Some(number.into());
+    }
+    let arrow = |net: usize, y: f64, target: &str, name: Option<&str>| Interruption { at: [80.0, y], target: target.into(), more: Vec::new(), name: name.map(Into::into), net, leaves: true, path: 0, texts: Vec::new() };
+    // The second conductor is earthed, the third one a phase that goes to the connection L1 of a device.
+    d.interruptions = vec![arrow(0, 50.0, "2L1/3.4", None), arrow(1, 90.0, "/3.5", Some("PE"))];
+    d.groups = [50.0, 120.0].map(|y| Group { frame: [16.0, y - 2.0, 20.0, y + 2.0], pins: vec![Pin { at: [20.0, y], wire: Some(if y < 100.0 { 0 } else { 2 }), dir: None }], ..Group::default() }).into();
+    let tagged = |first: &str| BTreeMap::from([(0, Tagged { names: vec![first.into()], ..Tagged::default() }), (1, Tagged { names: vec!["L1".into()], ..Tagged::default() })]);
+    let page = |d: &Drawing, first: &str| of_page(&Page::default(), d, &plan, &tagged(first), Style::Signed);
+    assert!(page(&d, "1").clashes.is_empty());
+    let found = page(&d, "PE");
+    assert_eq!(found.clashes, [([20.0, 50.0], ["L1".to_string(), "PE".to_string()])]);
+    let (prj, told) = asked(&with_lines(&lines), Doubts { pages: vec![found], ..Doubts::default() });
+    let [comment] = &prj.review.comments[..] else { panic!("{:?}", prj.review.comments) };
+    assert!(comment.question.is_none() && comment.text.contains("L1") && comment.text.contains("PE"));
+    assert_eq!((comment.page, comment.pos), (prj.pages[0].id, p(20.0, 50.0)));
+    assert!(told[0].ends_with(": 1"), "{told:?}");
+    // The name an arrow goes on to counts as well, a net that stays graphics does not.
+    d.interruptions[0].target = "N/3.4".into();
+    assert_eq!(page(&d, "1").clashes, [([80.0, 50.0], ["L1".to_string(), "N".to_string()])]);
+    d.wiring.nets[0].real = false;
+    assert!(page(&d, "1").clashes.is_empty());
 }
