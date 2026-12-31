@@ -1194,3 +1194,41 @@ fn a_circle_too_far_from_such_a_fuse_is_not_its_side() {
     assert!(!after_its_conductor([27.0, 30.0]));
     assert!(!after_its_conductor([30.0, 31.0]));
 }
+
+/// The circle of a motor around (30, 40) in short lines, with an upright leg and a slanted one from (24, 32) to `end`, and a
+/// conductor down to each: how many connections the motor has.
+fn motor_with_a_slanted_leg(end: Point) -> usize {
+    let on = |k: usize| (k as f64 * 15.0).to_radians().sin_cos();
+    let rim: Vec<Point> = (0..=24).map(|k| [30.0 + 5.0 * on(k).1, 40.0 + 5.0 * on(k).0]).collect();
+    let ring = Path { segments: rim.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(50, rim[0], rim[1]) };
+    let mut paths = vec![ring, line(51, [30.0, 35.0], [30.0, 32.0]), line(52, [24.0, 32.0], end)];
+    paths.push(line(100, [30.0, 5.0], [30.0, 32.0]));
+    paths.push(line(150, [24.0, 5.0], [24.0, 32.0]));
+    paths.extend((0..4).map(|k| line(200 + 50 * k, [70.0 + 10.0 * k as f64, 5.0], [70.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(400, [70.0, 5.0], [100.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    d.groups.iter().filter(|g| holds(g.frame, [30.0, 40.0], 0.0)).map(|g| g.pins.len()).sum()
+}
+
+#[test]
+fn a_motor_has_the_conductor_at_its_slanted_leg() {
+    assert_eq!(motor_with_a_slanted_leg([27.0, 36.0]), 2);
+}
+
+#[test]
+fn a_slant_past_the_middle_of_a_circle_is_no_leg() {
+    assert_eq!(motor_with_a_slanted_leg([25.0, 40.0]), 1);
+}
+
+#[test]
+fn the_arms_of_an_arrow_and_a_blade_are_no_slanted_legs() {
+    let ring = Path { segments: vec![Segment::Circle { c: [30.0, 40.0], r: 5.0 }], ..line(0, [0.0; 2], [0.0; 2]) };
+    let leg = line(1, [24.0, 32.0], [27.0, 36.0]);
+    let meets = |paths: Vec<Path>| {
+        let ids: Vec<usize> = (0..paths.len()).collect();
+        meets_slanted_leg([24.0, 32.0], Dir::Up, &Page { paths, ..Page::default() }, &ids)
+    };
+    // A second arm at the same point, and no circle at the other end.
+    assert!(!meets(vec![ring, leg.clone(), line(2, [24.0, 32.0], [21.0, 36.0])]));
+    assert!(!meets(vec![leg, line(2, [27.0, 36.0], [27.0, 45.0])]));
+}

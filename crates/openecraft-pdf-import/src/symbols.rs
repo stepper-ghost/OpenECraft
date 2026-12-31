@@ -81,6 +81,11 @@ const OVAL: f64 = 1.5;
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
 const TERMINAL_RADIUS: f64 = 0.4;
+/// A round body made of lines or curves: how many lines it has at least, and how much its points differ from one radius.
+const ROUND_LINES: usize = 6;
+const ROUND_EVEN: f64 = 0.05;
+/// How straight a slanted leg leads to the middle of a round body at least: the cosine between both ways.
+const LEG_STRAIGHT: f64 = 0.5;
 /// The least part of the radius a conductor ending at a circle leads away from its middle.
 const OUTWARD: f64 = 0.5;
 /// The shortest leg of a symbol that ends right at a joint of conductors.
@@ -926,6 +931,61 @@ fn meets_slant(p: Point, dir: Dir, path: &Path) -> bool {
             Segment::Line(a, b) => [(a, b), (b, a)].iter().any(|(end, far)| dist(**end, p) <= TOUCH && (p[0] - far[0]) * d[0] + (p[1] - far[1]) * d[1] > REACH),
             _ => false,
         })
+}
+
+/// The middle and the radius of an open circle or a part of one, drawn as an arc, in curves or in short lines.
+fn round_body(p: &Path) -> Option<(Point, f64)> {
+    if p.fill.is_some() || !p.stroke.as_ref().is_some_and(|s| s.dash.is_empty()) {
+        return None;
+    }
+    if let [Segment::Arc { c, r, .. }] = &p.segments[..] {
+        return Some((*c, *r));
+    }
+    let whole = circle(p);
+    if whole.is_some() {
+        return whole;
+    }
+    let mut on: Vec<Point> = vec![p.segments.first()?.ends()?.0];
+    for s in &p.segments {
+        match s {
+            Segment::Line(_, b) if p.segments.len() >= ROUND_LINES => on.push(*b),
+            Segment::Bezier(q) if p.segments.len() >= 2 => on.extend([[0, 1].map(|k| (q[0][k] + 3.0 * q[1][k] + 3.0 * q[2][k] + q[3][k]) / 8.0), q[3]]),
+            _ => return None,
+        }
+    }
+    // Around three of its points; the last one of a whole circle is the first again.
+    let (a, b, c) = (on[0], on[on.len() / 3], on[2 * on.len() / 3]);
+    let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - a[0], c[1] - a[1]]);
+    let turn = 2.0 * (u[0] * v[1] - u[1] * v[0]);
+    if turn.abs() <= SKEW {
+        return None;
+    }
+    let (uu, vv) = (u[0] * u[0] + u[1] * u[1], v[0] * v[0] + v[1] * v[1]);
+    let m = [a[0] + (v[1] * uu - u[1] * vv) / turn, a[1] + (u[0] * vv - v[0] * uu) / turn];
+    let r = dist(m, a);
+    on.iter().all(|q| (dist(m, *q) - r).abs() <= ROUND_EVEN * r).then_some((m, r))
+}
+
+/// A conductor goes on as a slanted line of its own towards the middle of a motor and ends at its circle. Nothing else of
+/// the symbol is where they meet: the arms of an arrow and the blade of a contact are no legs.
+fn meets_slanted_leg(p: Point, dir: Dir, page: &Page, ids: &[usize]) -> bool {
+    let d = dir.vector();
+    let leg = |i: usize| {
+        let (a, b) = only_line(&page.paths[i]).filter(|l| axis(*l).is_none())?;
+        let (near, far) = if dist(a, p) <= dist(b, p) { (a, b) } else { (b, a) };
+        (dist(near, p) <= TOUCH && (p[0] - far[0]) * d[0] + (p[1] - far[1]) * d[1] > REACH).then_some((near, far))
+    };
+    let Some((own, (near, far))) = ids.iter().find_map(|i| Some((*i, leg(*i)?))) else { return false };
+    let at = |i: usize, q: Point, reach: f64| all_stretches(&page.paths[i]).iter().any(|s| from_line(q, s.0, s.1) <= reach);
+    let mut others = ids.iter().copied().filter(|i| *i != own);
+    if others.clone().any(|i| at(i, p, TOUCH)) {
+        return false;
+    }
+    others.any(|i| {
+        let Some((m, r)) = round_body(&page.paths[i]).filter(|c| 2.0 * c.1 > TERMINAL) else { return false };
+        let (v, to) = ([far[0] - near[0], far[1] - near[1]], [m[0] - far[0], m[1] - far[1]]);
+        (dist(far, m) - r).abs() <= PATHS_TOUCH && at(i, far, PATHS_TOUCH) && v[0] * to[0] + v[1] * to[1] >= LEG_STRAIGHT * dist(near, far) * dist(m, far)
+    })
 }
 
 /// The axis along which a line runs: 0 level, 1 upright.
@@ -2344,7 +2404,7 @@ pub fn recognise(page: &Page) -> Drawing {
         let mut pins: Vec<Pin> = ends
             .iter()
             .filter(|e| holds(frame, e.at, 1.0) && !(s.outline && from_inside(e)))
-            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || middles.iter().chain(&sockets).any(|m| dist(e.at, *m) <= MIDDLE))
+            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || meets_slanted_leg(e.at, e.dir, page, &s.paths) || middles.iter().chain(&sockets).any(|m| dist(e.at, *m) <= MIDDLE))
             .map(|e| Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) })
             .collect();
         for m in middles {
