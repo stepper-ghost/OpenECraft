@@ -31,6 +31,11 @@ const NAMED_DEVICES: usize = 6;
 /// conductor are in line at least: that alone makes a circuit. Lists, layouts, floor plans and machines have next to none.
 const ELECTRICAL: usize = 4;
 const IN_LINE_SHARE: f64 = 0.2;
+/// Motors whose three phases come from a terminal each, and how far apart the names of these are, in heights of letters.
+const MOTORS: usize = 2;
+const PHASES: f64 = 8.0;
+/// Ends of conductors at one place.
+const SAME_END: f64 = 0.05;
 /// So many named devices do together with so many different potentials that stand at conductors.
 const FEW_NAMED: usize = 5;
 const POTENTIALS_AT: usize = 2;
@@ -168,6 +173,8 @@ struct Signs {
     named_devices: usize,
     /// Devices in line with their conductors that show by themselves what they are, if enough of all are in line.
     electrical: usize,
+    /// Motors by the names of their phases, fed from terminals.
+    motors: usize,
     /// Different potentials whose names stand at conductors.
     potentials: usize,
     /// It names a voltage or another potential.
@@ -321,17 +328,60 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     }
     let connections: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0).map(|t| (t.text.trim().trim_start_matches(':'), t.size, t.bounds())).filter(|t| matches!(t.0.as_bytes(), [b'A', b'1' | b'2'] | [b'1'..=b'9', b'1'..=b'8'])).collect();
     let at = |p: Point| connections.iter().filter(|t| gap([p[0], p[1], p[0], p[1]], t.2) <= AT_PIN * t.1).map(|t| t.0).collect::<HashSet<_>>();
-    let named = |l: &InLine| {
+    // Of a coil or of a contact.
+    let named = |l: &InLine| -> Option<bool> {
         let [a, b] = l.ends.map(at);
-        a.difference(&b).any(|x| b.difference(&a).any(|y| belong_together(x, y)))
+        a.difference(&b).filter(|x| b.difference(&a).any(|y| belong_together(x, y))).map(|x| x.starts_with('A')).max()
     };
     let shapes: Vec<(usize, Rect)> = lines.iter().filter(|(k, l)| l.iter().any(|l| is_thick(&d.groups[*k], l))).map(|(k, _)| (*k, d.groups[*k].frame)).collect();
     let mut found = beside(&names_of(page, is_terminal_name), &shapes);
-    found.extend(lines.iter().filter(|(k, l)| {
+    let own = beside(&names_of(page, is_device), &shapes);
+    let mut numbered = HashSet::new();
+    for (k, l) in &lines {
         let g = &d.groups[*k];
-        is_circle(page, g) || l.iter().any(|l| named(l) || has_blade(page, g, l))
-    }).map(|l| l.0));
-    found.len()
+        let coils: Vec<bool> = l.iter().filter_map(&named).collect();
+        if is_circle(page, g) || l.iter().any(|l| has_blade(page, g, l)) || coils.contains(&true) || !coils.is_empty() && own.contains(k) {
+            found.insert(*k);
+        } else if !coils.is_empty() {
+            numbered.insert(*k);
+        }
+    }
+    // Numbers at both sides of shapes without a name may be those of parts as well, when nothing else is electrical.
+    if found.is_empty() { 0 } else { found.union(&numbered).count() }
+}
+
+/// Shapes with the name of a device beside them, to which three conductors lead that are named U, V and W there and each
+/// come from a terminal. In the diagram of a cable they come from one line.
+fn motors(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+    let w = &d.wiring;
+    let phases = |name: &str| -> Vec<(Point, usize, f64)> {
+        let texts = page.texts.iter().filter(|t| t.size > 0.0 && t.text.trim().strip_suffix('1').unwrap_or(t.text.trim()) == name);
+        let ends = || w.wires.iter().zip(&w.net_of).filter(|l| real(*l.1)).flat_map(|(l, n)| [(l.a, *n), (l.b, *n)]);
+        texts.filter_map(|t| {
+            let far = |p: Point| gap([p[0], p[1], p[0], p[1]], t.bounds()) / t.size;
+            ends().map(|(p, n)| (far(p), p, n)).filter(|e| e.0 <= AT_PIN).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, p, n)| (p, n, t.size))
+        }).collect()
+    };
+    let [u, v, r] = ["U", "V", "W"].map(phases);
+    if v.len() < MOTORS {
+        return 0;
+    }
+    let terminals: HashSet<usize> = d.groups.iter().filter(|g| is_circle(page, g)).flat_map(|g| &g.pins).filter_map(|p| Some(w.net_of[p.wire?])).collect();
+    let distance = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let mut shapes: Vec<(usize, Rect)> = Vec::new();
+    let mut fed = Vec::new();
+    for (at, net, size) in v {
+        let next = |all: &[(Point, usize, f64)]| all.iter().filter(|e| e.1 != net && distance(e.0, at) <= PHASES * size).min_by(|a, b| distance(a.0, at).total_cmp(&distance(b.0, at))).copied();
+        let (Some(a), Some(b)) = (next(&u), next(&r)) else { continue };
+        if a.1 == b.1 || ![a.1, b.1, net].iter().all(|n| terminals.contains(n)) {
+            continue;
+        }
+        let touched: Vec<usize> = d.groups.iter().enumerate().filter(|(_, g)| g.pins.iter().any(|p| p.wire.is_some() && [a.0, b.0, at].iter().any(|e| distance(p.at, *e) < SAME_END))).map(|g| g.0).collect();
+        shapes.extend(touched.iter().map(|k| (*k, d.groups[*k].frame)));
+        fed.push(touched);
+    }
+    let named = beside(&names_of(page, is_device), &shapes);
+    fed.iter().filter(|touched| touched.iter().any(|k| named.contains(k))).count()
 }
 
 /// How many different potentials are named at conductors.
@@ -350,6 +400,7 @@ impl Signs {
             devices: devices(page, d),
             named_devices: named_devices(page, d, real),
             electrical: electrical(page, d, real),
+            motors: motors(page, d, real),
             potentials: potentials_at(page, w, real),
             potential: page.texts.iter().any(|t| is_potential(&t.text)),
             wires: (0..w.nets.len()).filter(|n| real(*n)).map(|n| w.nets[n].wires.len()).sum(),
@@ -367,7 +418,7 @@ impl Signs {
     /// Whatever the other pages show.
     fn circuit_alone(&self) -> bool {
         let named = self.named_devices >= NAMED_DEVICES && self.potential || self.named_devices >= FEW_NAMED && self.potentials >= POTENTIALS_AT;
-        (named || self.electrical >= ELECTRICAL) && self.tables < TABLES && self.wires > 0
+        (named || self.electrical >= ELECTRICAL || self.motors >= MOTORS) && self.tables < TABLES && self.wires > 0
     }
 }
 

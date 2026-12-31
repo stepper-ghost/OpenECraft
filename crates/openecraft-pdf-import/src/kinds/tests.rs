@@ -156,19 +156,54 @@ fn sections_with_one_wired_page_are_decided_together() {
 
 #[test]
 fn devices_that_show_what_they_are_make_a_circuit_alone() {
-    assert_eq!(kind(branches(4, connections("13", "14"), 0)), Kind::Circuit);
+    let named = |k: usize| ["13".to_string(), "14".to_string(), format!("-K{}", 101 + k)];
+    assert_eq!(kind(branches(4, named, 0)), Kind::Circuit);
     assert_eq!(kind(branches(4, connections("A1", "A2"), 0)), Kind::Circuit);
     assert_eq!(kind(branches(4, |k| [String::new(), String::new(), format!("-X1:{}", k + 1)], 0)), Kind::Circuit);
 }
 
 #[test]
 fn few_or_plain_shapes_in_line_make_no_circuit() {
-    assert_eq!(kind(branches(3, connections("13", "14"), 0)), Kind::Other);
+    assert_eq!(kind(branches(3, connections("A1", "A2"), 0)), Kind::Other);
+    // Numbers of parts at both sides of shapes, as on the drawing of a machine.
+    assert_eq!(kind(branches(4, connections("13", "14"), 0)), Kind::Other);
     assert_eq!(kind(branches(4, connections("", ""), 0)), Kind::Other);
     // Any numbers are no names of the connections of one device.
     assert_eq!(kind(branches(4, connections("13", "24"), 0)), Kind::Other);
     // Most shapes of the page have a conductor on one side only.
-    assert_eq!(kind(branches(4, connections("13", "14"), 18)), Kind::Other);
+    assert_eq!(kind(branches(4, connections("A1", "A2"), 18)), Kind::Other);
+}
+
+#[test]
+fn motors_fed_from_terminals_make_a_circuit_alone() {
+    let motors = |names: [&str; 3], terminals: bool| {
+        let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        for (k, tag) in ["-M1", "-M2"].iter().enumerate() {
+            let x = 60.0 + 60.0 * k as f64;
+            for (i, name) in names.iter().enumerate() {
+                let x = x + 5.0 * i as f64;
+                if terminals {
+                    s.path(Segment::Circle { c: [x, 40.0], r: 0.7 }, false);
+                    s.line([x, 37.0], [x, 39.3]);
+                    s.line([x, 40.7], [x, 43.0]);
+                    s.line([x, 43.0], [x, 90.0]);
+                } else {
+                    s.line([x, 40.0], [x, 90.0]);
+                }
+                s.text([x + 0.7, 88.0], name);
+            }
+            if !terminals {
+                s.line([x, 40.0], [x + 10.0, 40.0]);
+            }
+            s.path(Segment::Rect([x - 2.0, 90.0], [x + 12.0, 100.0]), false);
+            s.text([x - 8.0, 96.0], tag);
+        }
+        kind(s.0)
+    };
+    assert_eq!(motors(["U", "V", "W"], true), Kind::Circuit);
+    assert_eq!(motors(["1", "2", "3"], true), Kind::Other);
+    // The cores of a cable come from one line.
+    assert_eq!(motors(["U", "V", "W"], false), Kind::Other);
 }
 
 #[test]
