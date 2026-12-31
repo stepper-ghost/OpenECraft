@@ -573,6 +573,32 @@ fn a_conductor_that_begins_at_a_leg_and_lies_over_it_is_connected() {
 }
 
 #[test]
+fn a_bar_across_a_blade_longer_than_itself_belongs_to_the_contact() {
+    // A contact opened by actuation: the bar goes from the conductor above over the blade, which is 5.7 mm long.
+    let with = |blade: Point| {
+        let mut paths = vec![line(300, [30.0, 25.0], [32.0, 25.0]), line(301, blade, [30.0, 30.0]), line(0, [30.0, 5.0], [30.0, 25.0]), line(20, [30.0, 30.0], [30.0, 60.0])];
+        paths.extend((0..4).map(|k| line(400 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(520, [60.0, 5.0], [90.0, 5.0]));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        let g = d.groups.iter().find(|g| g.paths.contains(&1)).unwrap();
+        let nets: BTreeSet<usize> = g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
+        (g.paths.contains(&0), g.pins.len(), nets.len())
+    };
+    assert_eq!(with([31.5, 24.5]), (true, 2, 2));
+    // The bar beside the blade and not across it.
+    assert!(!with([29.0, 24.5]).0);
+}
+
+#[test]
+fn the_blade_of_a_large_switch_is_a_contact() {
+    // 14.3 mm long, as sheets drawn at a larger scale have it.
+    let nets: BTreeSet<usize> = at_a_blade_alone([26.13, 16.23], &[([30.0, 30.0], [30.0, 60.0]), ([30.0, 5.0], [30.0, 16.76])]).iter().map(|p| p.0).collect();
+    assert_eq!(nets.len(), 2);
+    // Longer than any.
+    assert!(at_a_blade_alone([25.0, 10.0], &[([30.0, 30.0], [30.0, 60.0]), ([30.0, 5.0], [30.0, 10.5])]).is_empty());
+}
+
+#[test]
 fn two_bars_with_leads_are_a_contact() {
     // Between two conductors: the bars, the second of another length, and their leads.
     let pins = |second: f64| {

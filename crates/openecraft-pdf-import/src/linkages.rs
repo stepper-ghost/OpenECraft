@@ -8,7 +8,7 @@ use crate::wires::{SKEW, TOUCH};
 use std::collections::{HashMap, HashSet};
 
 /// How long a blade is, and how far its tip is off its leg: parts of its length and of its way along the leg.
-const BLADE: std::ops::RangeInclusive<f64> = 2.0..=12.0;
+const BLADE: std::ops::RangeInclusive<f64> = 2.0..=15.0;
 const TIP: f64 = 0.12;
 const SLANT: f64 = 0.75;
 /// The shortest leg, and how far the fixed contact is from the tip along the leg.

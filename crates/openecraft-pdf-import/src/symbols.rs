@@ -61,7 +61,9 @@ const MIDDLE: f64 = 0.15;
 const BLADE: f64 = 5.0;
 const BLADE_TIP: f64 = 1.0;
 /// How long a blade is, how far before its tip a conductor on the same line ends, and one that turns towards it.
-const BLADE_LONG: std::ops::RangeInclusive<f64> = 2.0..=12.0;
+const BLADE_LONG: std::ops::RangeInclusive<f64> = 2.0..=15.0;
+/// The longest blade with a bar across that it rests on.
+const BLADE_BARRED: f64 = 6.5;
 const BLADE_NEAR: f64 = 0.7;
 const THROW: f64 = 4.0;
 /// The last piece of a conductor that turns towards the tip of a blade; the bar across the end of one before it.
@@ -1009,7 +1011,7 @@ impl Sheet<'_> {
             let [bar] = groups[g][..] else { continue };
             let Some((a, b)) = line(bar).filter(|l| !slanted(*l) && dist(l.0, l.1) <= BLADE) else { continue };
             let near = order.range(self.z(bar).saturating_sub(BOX_ORDER)..=self.z(bar) + BOX_ORDER).flat_map(|o| o.1);
-            let through = |i: usize| line(i).is_some_and(|(c, d)| slanted((c, d)) && dist(c, d) <= BLADE && between(a, b, c, d) <= SKEW && [a, b].iter().all(|p| from_line(*p, c, d) > TOUCH) && [c, d].iter().all(|p| from_line(*p, a, b) > TOUCH));
+            let through = |i: usize| line(i).is_some_and(|(c, d)| slanted((c, d)) && dist(c, d) <= BLADE_BARRED && between(a, b, c, d) <= SKEW && [a, b].iter().all(|p| from_line(*p, c, d) > TOUCH) && [c, d].iter().all(|p| from_line(*p, a, b) > TOUCH));
             if let Some(t) = near.filter(|(t, i)| *t != g && through(*i)).map(|(t, _)| *t).min() {
                 groups[g].clear();
                 groups[t].push(bar);
@@ -1769,12 +1771,45 @@ fn ends_with_bars(w: &Wiring) -> Vec<End> {
     out
 }
 
+/// The conductors at the foot of blades without a leg that rest on a bar across. The conductor of the fixed side ends at the
+/// bar in line with the foot; the other one begins at the foot and goes on in the same line, away from the bar.
+fn feet_at_bars(w: &Wiring, ends: &[End], page: &Page, groups: &[Group]) -> Vec<(usize, End)> {
+    let mut out = Vec::new();
+    for (n, g) in groups.iter().enumerate() {
+        let [Pin { at: p, wire: Some(fixed), .. }] = g.pins[..] else { continue };
+        let lines: Vec<Stretch> = g.paths.iter().map(|i| &page.paths[*i]).filter(|p| p.fill.is_none()).flat_map(|p| p.segments.iter().filter_map(is_line)).collect();
+        let mut slants = lines.iter().filter(|l| axis(**l).is_none());
+        let (Some(&(a, b)), None) = (slants.next(), slants.next()) else { continue };
+        if !(*BLADE_LONG.start()..=BLADE_BARRED).contains(&dist(a, b)) {
+            continue;
+        }
+        for (root, tip) in [(a, b), (b, a)] {
+            let k = usize::from((root[1] - tip[1]).abs() > (root[0] - tip[0]).abs());
+            let way = (root[k] - tip[k]).signum();
+            let rests = lines.iter().any(|l| axis(*l) == Some(1 - k) && from_line(p, l.0, l.1) <= TOUCH && between(l.0, l.1, a, b) <= SKEW);
+            let in_line = (p[1 - k] - root[1 - k]).abs() <= TOUCH && (BLADE_TIP..=BLADE_BARRED).contains(&((root[k] - p[k]) * way));
+            let held = lines.iter().any(|l| *l != (a, b) && from_line(root, l.0, l.1) <= TOUCH);
+            let taken = groups.iter().flat_map(|g| &g.pins).any(|q| dist(q.at, root) <= REACH);
+            let mut at = ends.iter().filter(|e| dist(e.at, root) <= TOUCH);
+            let (Some(e), None) = (at.next(), at.next()) else { continue };
+            if rests && in_line && !held && !taken && e.dir.vector()[k] * way > 0.0 && w.net_of[e.wire] != w.net_of[fixed] {
+                out.push((n, *e));
+            }
+        }
+    }
+    out
+}
+
 /// Conductors that end at the open side of a contact, where a gap or the tip of its blade is and no line of the symbol:
 /// the blade leads away from the other side of the gap. The connection is added to the only symbol with such a blade. A
 /// blade alone is a contact when conductors of two nets end at it, one at each side. Gives the conductors at those.
 fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) -> HashSet<usize> {
-    let blades = blades(page, groups, ends);
     let mut alone = HashSet::new();
+    for (g, e) in feet_at_bars(w, ends, page, groups) {
+        alone.extend(groups[g].pins.iter().filter_map(|p| p.wire).chain([e.wire]));
+        groups[g].pins.push(Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) });
+    }
+    let blades = blades(page, groups, ends);
     if blades.is_empty() {
         return alone;
     }

@@ -51,3 +51,14 @@ fn slanted_lines_without_a_fixed_contact_are_no_blades() {
     assert_eq!((count(&[blade, leg]), count(&[blade, fixed])), (0, 0));
     assert_eq!(count(&[([28.0, 32.0], [32.0, 28.0]), ([30.0, 10.0], [30.0, 50.0])]), 0);
 }
+
+#[test]
+fn a_line_over_the_blades_of_a_large_switch_is_a_linkage() {
+    // Three blades 14.3 mm long and a line over all of them: it must not join the poles.
+    let pole = |x: f64| [([x, 40.0], [x, 30.0]), ([x, 30.0], [x + 3.9, 16.2]), ([x, 15.7], [x, 5.0])];
+    let mut all: Vec<Path> = [10.0, 20.0, 30.0].iter().flat_map(|x| pole(*x)).map(|l| path(&[l], &[])).collect();
+    all.push(path(&[([5.0, 24.0], [40.0, 24.0])], &[]));
+    let page = Page { width: 200.0, height: 100.0, paths: all, ..Page::default() };
+    let run = Run { net: 0, lines: vec![([5.0, 24.0], [40.0, 24.0])], ..Run::default() };
+    assert!(linkages(&page, &HashSet::new(), &[run], |_| vec![9]).contains(&0));
+}
