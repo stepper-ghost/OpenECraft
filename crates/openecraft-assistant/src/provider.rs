@@ -158,6 +158,13 @@ impl Provider {
         None
     }
 
+    /// Whether every request is refused without a key: a public service at its own address. Behind another address the
+    /// server may add the key itself.
+    pub fn needs_key(&self) -> bool {
+        let own = self.kind.default_url();
+        own.starts_with("https://") && self.url.trim().trim_end_matches('/') == own
+    }
+
     /// The request for the list of models.
     pub fn models_request(&self, key: &str) -> HttpRequest {
         HttpRequest { method: Method::Get, url: self.endpoint("models"), headers: headers(self.kind.wire(), key, false), body: Vec::new() }

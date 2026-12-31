@@ -2018,6 +2018,7 @@ impl App {
     pub(super) fn import_form_window(&mut self, ctx: &egui::Context) {
         let Some(ImportForm { importer, name, bytes, mut texts, notes, mut analyse }) = self.import_form.take() else { return };
         let service = self.assistant.analyst().filter(|_| self.offers_analysis(&name)).map(|p| p.name.clone());
+        let ready = service.is_some() && !self.assistant.analyst_lacks_key();
         let (window, esc) = self.dialogs.window(ctx, text(&importer.title).to_string(), "import_parameters", None);
         let mut open = !esc;
         let mut run = false;
@@ -2044,7 +2045,14 @@ impl App {
                 super::plugins_ui::param_row(ui, p, t);
             }
             if let Some(service) = &service {
-                ui.checkbox(&mut analyse, tr("Let the AI assistant analyse the open questions"));
+                // Without the key the box is off, whatever was chosen before.
+                let mut shown = analyse && ready;
+                if ui.add_enabled(ready, egui::Checkbox::new(&mut shown, tr("Let the AI assistant analyse the open questions"))).changed() {
+                    analyse = shown;
+                }
+                if !ready {
+                    ui.label(tr_fmt!("{} has no key yet: enter it in Settings › AI assistant to let it analyse the questions.", service));
+                }
                 ui.weak(tr_fmt!("Pictures of the places the import asks about, with the texts near them, go to {}; a model on this computer keeps them here. The assistant only suggests answers: you accept each one in the Review pane or answer yourself.", service));
             }
             ui.horizontal(|ui| {
@@ -2055,10 +2063,10 @@ impl App {
         if run {
             match super::plugins_ui::form_args(&importer.params, &texts) {
                 Ok(args) => {
-                    if service.is_some() {
+                    if ready {
                         self.assistant.settings.analyse_questions = analyse;
                     }
-                    if self.run_importer(ctx, &importer, &name, &bytes, args) && analyse && service.is_some() {
+                    if self.run_importer(ctx, &importer, &name, &bytes, args) && analyse && ready {
                         self.analyse_questions(ctx);
                     }
                     return;
@@ -2129,9 +2137,9 @@ impl App {
     }
 
     /// Lets the connected AI service look at the questions the import left, beside the window. It suggests answers
-    /// and changes nothing; without a service or a question nothing happens.
+    /// and changes nothing; without a service, its key or a question nothing happens.
     pub(super) fn analyse_questions(&mut self, ctx: &egui::Context) {
-        let Some(provider) = self.assistant.analyst().cloned() else { return };
+        let Some(provider) = self.assistant.analyst().filter(|_| !self.assistant.analyst_lacks_key()).cloned() else { return };
         let key = self.assistant.key(&provider.id).to_string();
         let asked = self.assistant.questions.start(ctx, self.current, &self.session.prj, provider, key);
         if asked > 0 {

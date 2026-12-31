@@ -239,6 +239,11 @@ impl Assistant {
         self.settings.provider().filter(|p| self.settings.consent && p.problem().is_none() && p.kind.program().is_none())
     }
 
+    /// Whether that service ([`Assistant::analyst`]) refuses every request because no key was entered.
+    pub fn analyst_lacks_key(&self) -> bool {
+        self.analyst().is_some_and(|p| p.needs_key() && !self.has_key(&p.id))
+    }
+
     /// Reads the kept keys and the token of the endpoint (in the background: the
     /// credential store may wait for another program).
     pub fn load_secrets(&self, ctx: &egui::Context) {

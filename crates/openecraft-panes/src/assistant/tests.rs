@@ -170,3 +170,16 @@ fn the_questions_of_an_import_go_only_to_a_ready_service_that_takes_pictures_and
     let kept: Settings = serde_json::from_str(&serde_json::to_string(&a.settings).unwrap()).unwrap();
     assert!(kept.analyse_questions);
 }
+
+#[test]
+fn a_service_without_its_key_is_known_before_the_questions_go_out() {
+    let mut a = Assistant::new(Settings { consent: true, ..Default::default() });
+    assert!(!a.analyst_lacks_key(), "no service");
+    let id = a.settings.add(Kind::Anthropic);
+    assert!(a.analyst().is_some() && a.analyst_lacks_key());
+    a.set_key(&id, "key".into(), false);
+    assert!(!a.analyst_lacks_key());
+    a.settings.add(Kind::Ollama);
+    a.settings.providers[1].model = "vision".into();
+    assert!(a.analyst().is_some_and(|p| p.kind == Kind::Ollama) && !a.analyst_lacks_key(), "a model on this computer needs none");
+}

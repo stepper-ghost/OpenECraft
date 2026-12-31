@@ -65,3 +65,14 @@ fn a_request_that_is_too_large_is_told_with_what_to_do() {
     assert!(e.contains("Choose another service or model") && e.ends_with("Request exceeds the maximum size"), "{e}");
     assert_eq!(plain("a < b"), "a < b");
 }
+
+#[test]
+fn only_a_public_service_at_its_own_address_needs_a_key() {
+    let needs: Vec<Kind> = Kind::ALL.into_iter().filter(|k| Provider::new(*k, "p").needs_key()).collect();
+    assert_eq!(needs, [Kind::Anthropic, Kind::OpenAi, Kind::Gemini, Kind::Mistral, Kind::OpenRouter]);
+    let mut p = Provider::new(Kind::OpenAi, "p");
+    p.url += "/";
+    assert!(p.needs_key());
+    p.url = "https://gate.example.com/v1".into();
+    assert!(!p.needs_key());
+}

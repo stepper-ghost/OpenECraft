@@ -182,7 +182,7 @@ lista las preguntas con sus elementos y respuestas.
 **Propuestas del asistente de IA:** con un servicio conectado en *Ajustes › Asistente de IA* (una clave o un modelo en
 este equipo; no los programas agente de una suscripción), la ventana de una importación de PDF ofrece *Dejar que el
 asistente de IA analice las preguntas abiertas*. Está desactivada hasta que usted la marque, y la importación recuerda
-su elección. Marcada, el asistente examina después de la importación hasta 60 preguntas abiertas mientras usted sigue
+su elección. Mientras el servicio no tenga clave, la ventana lo dice y la casilla no se puede marcar. Marcada, el asistente examina después de la importación hasta 60 preguntas abiertas mientras usted sigue
 trabajando: de cada una recibe el tipo de pregunta, las respuestas que la pregunta ofrece, los textos cercanos al lugar
 y una imagen de esa parte de la página. **Estas imágenes y textos se envían al servicio conectado; con un modelo en este
 equipo (Ollama, LM Studio) se quedan en él.** No se envía nada más del proyecto, y sin un servicio conectado no se envía

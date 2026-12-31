@@ -5824,6 +5824,7 @@ x {} mm, z {} mm	x {} mm, z {} mm
 {} h of sunshine, {} kWh/m² a year on the ground	{} h auringonpaistetta, {} kWh/m² vuodessa maassa
 {} h, at most {} h	{} h, enintään {} h
 {} has no function with a symbol; assign it to a device in its properties	Osalla {} ei ole symbolillista toimintoa; liitä se laitteeseen laitteen ominaisuuksissa
+{} has no key yet: enter it in Settings › AI assistant to let it analyse the questions.	{}: avain puuttuu vielä. Syötä se kohdassa Asetukset › Tekoälyavustaja, jotta kysymykset voidaan analysoida.
 {} has no page to copy the objects onto.	Kohteessa {} ei ole sivua, jolle objektit voisi kopioida.
 {} has tripped at {} A	{} laukesi virralla {} A
 {} has unsaved changes. Discard them?	Kohteessa {} on tallentamattomia muutoksia. Hylätäänkö ne?

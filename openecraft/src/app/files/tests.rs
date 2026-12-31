@@ -2878,3 +2878,41 @@ fn the_questions_of_a_pdf_import_go_to_the_assistant_only_when_a_service_is_conn
     app.analyse_questions(&ctx);
     assert!(!app.assistant.questions.running(), "no question");
 }
+
+/// The texts of the import window once it has settled.
+fn import_window(app: &mut App, ctx: &egui::Context) -> Vec<String> {
+    fn find(shape: &egui::Shape, texts: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| find(s, texts)),
+            _ => {}
+        }
+    }
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200., 900.))), ..Default::default() };
+        let mut full = ctx.run_ui(input, |ui| app.import_form_window(ui.ctx()));
+        full.textures_delta.clear();
+        texts.clear();
+        full.shapes.iter().for_each(|c| find(&c.shape, &mut texts));
+    }
+    texts
+}
+
+#[test]
+fn the_import_window_says_that_the_service_has_no_key() {
+    let (mut app, ctx) = app();
+    let service = app.assistant.settings.add(openecraft_assistant::provider::Kind::Anthropic);
+    app.assistant.settings.consent = true;
+    app.assistant.settings.analyse_questions = true;
+    app.import_project(&ctx, &file(Purpose::Project, "plan.pdf", Vec::new()));
+    let told = |texts: &[String]| texts.iter().any(|t| t.contains("has no key yet"));
+    let texts = import_window(&mut app, &ctx);
+    assert!(told(&texts) && texts.iter().any(|t| t == "Let the AI assistant analyse the open questions"), "{texts:?}");
+    app.analyse_questions(&ctx);
+    assert!(!app.assistant.questions.running());
+    // The choice comes back with the key.
+    app.assistant.set_key(&service, "key".into(), false);
+    assert!(!told(&import_window(&mut app, &ctx)));
+    assert!(app.import_form.as_ref().is_some_and(|f| f.analyse));
+}

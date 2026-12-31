@@ -187,7 +187,7 @@ Commande : `answer_question` ; la vue `comments` liste les questions avec leurs 
 **Propositions de l'assistant IA :** avec un service connecté dans *Paramètres › Assistant IA* (une clé ou un modèle sur
 cet ordinateur ; pas les programmes agents d'un abonnement), la fenêtre d'un import PDF propose *Faire analyser les
 questions ouvertes par l'assistant IA*. La case est décochée tant que vous ne la cochez pas, et l'import retient votre
-choix. Cochée, l'assistant examine après l'import jusqu'à 60 questions ouvertes pendant que vous continuez à
+choix. Tant que le service n'a pas de clé, la fenêtre le dit et la case ne peut pas être cochée. Cochée, l'assistant examine après l'import jusqu'à 60 questions ouvertes pendant que vous continuez à
 travailler : pour chacune il reçoit le genre de la question, les réponses qu'elle propose, les textes proches de
 l'endroit et une image de cette partie de la page. **Ces images et ces textes sont envoyés au service connecté ; avec un
 modèle sur cet ordinateur (Ollama, LM Studio), ils y restent.** Rien d'autre du projet n'est envoyé, et sans service

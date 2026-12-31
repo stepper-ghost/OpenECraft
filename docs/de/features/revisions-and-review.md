@@ -187,6 +187,7 @@ ihren Objekten und Antworten.
 **Vorschläge des KI-Assistenten:** Ist in *Einstellungen › KI-Assistent* ein Dienst verbunden (ein Schlüssel oder ein
 Modell auf diesem Computer; nicht die Agentenprogramme eines Abonnements), bietet das Fenster eines PDF-Imports *Offene
 Fragen vom KI-Assistenten analysieren lassen* an. Es ist aus, bis Sie es ankreuzen, und der Import merkt sich Ihre Wahl.
+Solange der Dienst keinen Schlüssel hat, sagt das Fenster es und das Kästchen lässt sich nicht ankreuzen.
 Angekreuzt sieht sich der Assistent nach dem Import bis zu 60 offene Fragen an, während Sie weiterarbeiten: Zu jeder
 erhält er die Art der Frage, die Antworten, die die Frage anbietet, die Texte in der Nähe der Stelle und ein Bild dieses
 Teils der Seite. **Diese Bilder und Texte gehen an den verbundenen Dienst; bei einem Modell auf diesem Computer (Ollama,

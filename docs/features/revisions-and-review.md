@@ -166,7 +166,7 @@ connections. Command: `answer_question`; the view `comments` lists the questions
 
 **Suggestions of the AI assistant:** with a service connected in *Settings › AI assistant* (a key or a model on this
 computer; not the agent programs of a subscription), the window of a PDF import offers *Let the AI assistant analyse the
-open questions*. It is off until you tick it, and the import remembers your choice. Ticked, the assistant looks at up to
+open questions*. It is off until you tick it, and the import remembers your choice. While the service has no key the window says so and the box cannot be ticked. Ticked, the assistant looks at up to
 60 open questions after the import while you go on working: for each it gets the kind of the question, the answers the
 question offers, the texts near the place and a picture of that part of the page. **These pictures and texts go to the
 connected service; with a model on this computer (Ollama, LM Studio) they stay on it.** Nothing else of the project is
