@@ -4,7 +4,7 @@
 mod blade;
 
 use crate::page::{Page, Segment};
-use crate::symbols::Group;
+use crate::symbols::{bars, Group};
 use crate::tags::Tagged;
 use openecraft_core::symbols::ContactKind;
 use openecraft_import::model::Function;
@@ -113,14 +113,17 @@ impl Devices {
         if self.drawn.contains(&t.tag) && coil::may_be(page, g, t) {
             return Function::Coil;
         }
+        // Drawn as two bars, a slash is no blade.
+        let of_bars = bars::opens(page, g).map(|opens| if opens { ContactKind::Nc } else { ContactKind::No });
         match named(&t.names) {
             Some(Named::Coil) => Function::Coil,
-            Some(Named::Contact(kind)) if self.whole.contains(&t.tag) && has_blade(page, g) && blade::contact(page, g).is_none_or(|c| c.kind == kind) => Function::Contact(kind),
-            Some(Named::Poles) if self.coils.contains(&t.tag) && has_blade(page, g) && blade::contact(page, g).is_none_or(|c| c.kind == ContactKind::No) => Function::Contact(ContactKind::MainNo),
+            Some(Named::Contact(kind)) if of_bars.is_none_or(|k| k == kind) && self.whole.contains(&t.tag) && has_blade(page, g) && blade::contact(page, g).is_none_or(|c| c.kind == kind) => Function::Contact(kind),
+            Some(Named::Poles) if of_bars.is_none() && self.coils.contains(&t.tag) && has_blade(page, g) && blade::contact(page, g).is_none_or(|c| c.kind == ContactKind::No) => Function::Contact(ContactKind::MainNo),
             _ if self.coils.contains(&t.tag) && blade::main_contact(page, g) => Function::Contact(ContactKind::MainNo),
             _ if self.coils.contains(&t.tag) => match blade::contact(page, g) {
                 Some(c) if blade::names_agree(&t.names, c.kind).unwrap_or(c.alone) => Function::Contact(c.kind),
-                _ => Function::Main,
+                Some(_) => Function::Main,
+                None => of_bars.filter(|kind| blade::names_agree(&t.names, *kind).unwrap_or(true)).map_or(Function::Main, Function::Contact),
             },
             _ => Function::Main,
         }

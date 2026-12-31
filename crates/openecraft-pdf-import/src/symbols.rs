@@ -15,6 +15,8 @@ use crate::terminals;
 use crate::wires::{self, points, r3, Dir, Doubt, End, Ends, Finding, NodeKind, Paths, Union, Width, Wiring, SKEW, TOUCH};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+pub mod bars;
+
 /// Largest side of a symbol, and of one with nothing but lines as wide as conductors.
 const SYMBOL_SIZE: f64 = 40.0;
 const PLAIN_SIZE: f64 = 10.0;
@@ -856,6 +858,9 @@ fn open_sides(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
     let w = &d.wiring;
     d.groups.iter().enumerate().filter_map(|(g, group)| {
         let [pin] = &group.pins[..] else { return None };
+        if let Some(at) = bars::open_side(page, group).filter(|_| pin.wire.is_some_and(|k| w.nets[w.net_of[k]].real)) {
+            return Some((g, Pin { at: at.map(r3), wire: None, dir: None }));
+        }
         let circles: Vec<(usize, (Point, f64))> = group.paths.iter().filter_map(|i| Some((*i, side_circle(&page.paths[*i])?))).collect();
         let [a, b] = circles[..] else { return None };
         if group.mark || group.paths.len() < 3 || !d.wiring.nets.get(w.net_of[pin.wire?])?.real {
@@ -1528,7 +1533,12 @@ impl Sheet<'_> {
     fn symbols(&self) -> (Vec<Symbol>, HashSet<usize>) {
         let (mut out, mut dashes, mut boxes) = (Vec::new(), HashSet::new(), Vec::new());
         let ends = Ends::of(&self.paths);
-        for g in self.bundles() {
+        let (bundles, contacts) = self.with_contacts_of_bars(self.bundles());
+        out.extend(contacts.into_iter().map(|paths| {
+            let plain = paths.iter().copied().filter(|i| could_be_wire(&self.page.paths[*i], self.widths)).collect();
+            Symbol { paths, plain, ..Symbol::default() }
+        }));
+        for g in bundles {
             let path = |i: &usize| &self.page.paths[*i];
             if g.len() == 1 && is_run(path(&g[0]), self.widths) || g.len() >= 3 && self.is_joint(&g) {
                 continue;

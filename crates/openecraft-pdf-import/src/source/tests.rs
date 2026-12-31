@@ -258,6 +258,32 @@ fn a_contact_belongs_to_the_coil_of_its_tag() {
 }
 
 #[test]
+fn two_bars_between_conductors_are_a_contact_of_the_coil() {
+    // `--| |--` below its name, the conductors right up to the bars, one printed with a slash.
+    let row = |name: &str, slash: bool| {
+        let mut s = circuit();
+        s.line((200.0, 40.0), (220.0, 40.0)).line((220.0, 40.0), (220.0, 100.0)).line((220.0, 100.0), (240.0, 100.0));
+        s.line((240.0, 98.0), (240.0, 102.0)).line((242.0, 98.0), (242.0, 102.0));
+        if slash {
+            s.line((239.0, 103.0), (243.0, 97.0));
+        }
+        s.line((242.0, 100.0), (260.0, 100.0)).line((260.0, 100.0), (260.0, 160.0)).line((200.0, 160.0), (260.0, 160.0)).text((238.0, 95.0), name);
+        read(&file(&[s], None), "").unwrap()
+    };
+    let contact = |name: &str, slash: bool| {
+        let src = row(name, slash);
+        let p = src.pages[0].placements.iter().find(|p| p.at.0 > 220.0)?;
+        // Its connections are in the nets of the two rails.
+        let joined = nets(&src).iter().filter(|n| n.contains(&format!("{name}:"))).count();
+        Some((p.tag.clone(), src.definitions[&p.definition].function, joined))
+    };
+    assert_eq!(contact("-K1", false), Some(("-K1".into(), Function::Contact(ContactKind::No), 2)));
+    assert_eq!(contact("-K1", true), Some(("-K1".into(), Function::Contact(ContactKind::Nc), 2)));
+    // A capacitor stays a drawing.
+    assert_eq!(contact("-C1", false), None);
+}
+
+#[test]
 fn a_changeover_contact_is_connected_at_the_throw_drawn_apart_from_it() {
     let mut s = circuit();
     let (x, y) = (230.0, 80.0);
