@@ -292,7 +292,7 @@ fn findings(number: usize, s: &Sheet, kind: Kind, report: &mut Report) {
     let d = &s.drawing;
     let count = |doubt| d.wiring.findings.iter().chain(&d.findings).filter(|f| f.doubt == doubt).count();
     if kind == Kind::Circuit {
-        report.add(LossKind::Ambiguous, "place where lines may be connected, not connected", count(Doubt::Connection), number);
+        report.add(LossKind::Ambiguous, "place where lines may be connected, not connected", count(Doubt::Connection) + count(Doubt::Bundle), number);
         report.add(LossKind::Ambiguous, "wire with several texts that may be its number, left without one", count(Doubt::Number), number);
         report.add(LossKind::Ambiguous, "line in the box of a device that may be a wire, drawn only", count(Doubt::InBox), number);
     }

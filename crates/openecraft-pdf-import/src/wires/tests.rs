@@ -371,6 +371,72 @@ fn the_line_of_a_cable_does_not_join_its_cores() {
     assert_eq!(told, 2);
 }
 
+/// Cores at 20, 30 and so on run into a line of this width at y = 40, which leads on at x = 25 to a second one at y = 60 where
+/// as many begin. The names stand beside the upper cores.
+fn bundle(names: &[&str], width: f64) -> (Vec<Path>, Vec<Text>) {
+    let line = |a: Point, b: Point, width: f64| Path { stroke: Some(Stroke { color: [0; 3], width, dash: Vec::new() }), ..path(vec![Segment::Line(a, b)], [0; 3]) };
+    let at: Vec<f64> = (0..names.len()).map(|k| 20.0 + 10.0 * k as f64).collect();
+    let last = at[at.len() - 1];
+    let mut all: Vec<Path> = at.iter().flat_map(|x| [line([*x, 10.0], [*x, 40.0], 0.25), line([*x, 60.0], [*x, 90.0], 0.25)]).collect();
+    all.extend([line([20.0, 40.0], [last, 40.0], width), line([25.0, 40.0], [25.0, 60.0], width), line([20.0, 60.0], [last, 60.0], width)]);
+    let texts = at.iter().zip(names).map(|(x, s)| Text { text: s.to_string(), at: [x + 0.7, 38.0], width: 2.0, size: 1.5, sure: true, ..Text::default() }).collect();
+    (all, texts)
+}
+
+/// The line of a cable over what leads on from the upper line, with its tag.
+fn tagged((mut all, mut texts): (Vec<Path>, Vec<Text>), tag: &str) -> (Vec<Path>, Vec<Text>) {
+    all.push(path(vec![Segment::Line([23.0, 50.0], [27.0, 50.0])], [0; 3]));
+    texts.push(Text { text: tag.into(), at: [27.5, 49.5], width: 3.0, size: 1.5, sure: true, ..Text::default() });
+    (all, texts)
+}
+
+/// How many nets the cores are in, how many of them end at the lines, and how often a bundle is told of.
+fn apart(drawn: &(Vec<Path>, Vec<Text>)) -> (usize, usize, usize) {
+    apart_but(drawn, &[])
+}
+
+/// The same with joints drawn on purpose at these places.
+fn apart_but((all, texts): &(Vec<Path>, Vec<Text>), joints: &[Point]) -> (usize, usize, usize) {
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let w = with_joints(&paths, texts, &BTreeSet::from([250, 350]), &HashSet::new(), joints);
+    let nets: HashSet<usize> = (0..w.wires.len()).filter(|k| (w.wires[*k].b[1] - w.wires[*k].a[1]).abs() == 30.0).map(|k| w.net_of[k]).collect();
+    (nets.len(), w.ends.iter().filter(|e| e.at[1] == 40.0 || e.at[1] == 60.0).count(), w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).count())
+}
+
+#[test]
+fn a_line_that_stands_for_a_cable_does_not_join_its_cores() {
+    let names = ["BN", "BU", "GNYE"];
+    assert_eq!(apart(&tagged(bundle(&names, 0.25), "-W1")), (6, 6, 1));
+    assert_eq!(apart(&bundle(&["3pk", "3gy", "1wh"], 0.35)), (6, 6, 1));
+    assert_eq!(apart(&tagged(bundle(&["BN", "WHOG", "OG"], 0.25), "-W-U1-X6")), (6, 6, 1));
+    // As many colours as no potential has, without the tag of a cable: what leads on is not known to be one of its lines.
+    assert_eq!(apart(&bundle(&["BN", "BK", "GY", "BU"], 0.25)).2, 1);
+    // A core whose name is not written is one as well.
+    assert_eq!(apart(&tagged(bundle(&["BN", "BU", ""], 0.25), "-W1")), (6, 6, 1));
+}
+
+#[test]
+fn cores_on_one_potential_are_joined() {
+    let names = ["BN", "BU", "GNYE"];
+    // Nothing shows a cable: as wide as the cores and without a tag, or with that of a device.
+    assert_eq!(apart(&bundle(&names, 0.25)), (1, 0, 0));
+    assert_eq!(apart(&tagged(bundle(&names, 0.25), "-X1")), (1, 0, 0));
+    // One colour from several cables, and names that are none of cores.
+    assert_eq!(apart(&tagged(bundle(&["BN", "BN", "BU"], 0.25), "-W1")), (1, 0, 0));
+    assert_eq!(apart(&bundle(&["L1", "L2", "L3"], 0.35)), (1, 0, 0));
+    // Lamps on one potential.
+    assert_eq!(apart(&bundle(&["RD", "YE", "GN", "BU", "WH"], 0.25)), (1, 0, 0));
+    // A dot joins.
+    let mut dotted = tagged(bundle(&names, 0.25), "-W1");
+    dotted.0.push(Path { segments: vec![Segment::Circle { c: [30.0, 40.0], r: 0.5 }], fill: Some([0; 3]), ..Path::default() });
+    assert_eq!(apart(&dotted), (1, 0, 0));
+    // So does a joint drawn with a slant, at either line and whatever else speaks for a cable.
+    for at in [[30.0, 40.0], [30.0, 60.0]] {
+        assert_eq!(apart_but(&tagged(bundle(&names, 0.25), "-W1"), &[at]), (1, 0, 0));
+        assert_eq!(apart_but(&bundle(&names, 0.35), &[at]), (1, 0, 0));
+    }
+}
+
 #[test]
 fn a_line_without_a_stroke_or_with_a_dot_at_a_conductor_stays_one() {
     let at = [20.0, 30.0, 40.0];

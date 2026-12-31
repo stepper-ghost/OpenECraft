@@ -52,6 +52,8 @@ pub struct OfPage {
     pub tags: Vec<(usize, Vec<String>)>,
     /// Conductors with the names of two potentials that are never joined: where the second one stands, and both.
     pub clashes: Vec<(Point, [String; 2])>,
+    /// Where the cores of a cable run into one line.
+    pub bundles: Vec<Point>,
     /// All places where lines may be joined and all wires with several texts.
     pub places: usize,
     pub numbered: usize,
@@ -75,6 +77,7 @@ pub fn of_page(page: &page::Page, d: &Drawing, plan: &Plan, tagged: &BTreeMap<us
     }
     let real = |k: usize| w.nets[w.net_of[k]].real;
     out.clashes = clashes(d, tagged);
+    out.bundles = w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).map(|f| f.at).collect();
     let known: HashSet<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].number.is_some()).map(|k| w.net_of[k]).collect();
     let used: HashSet<&str> = tagged.values().flat_map(|t| t.names.iter().chain([&t.number])).map(|n| n.rsplit(':').next().unwrap_or(n)).collect();
     let mut told = HashSet::new();
@@ -247,6 +250,9 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
         let of = |q: Point| p((q[0] + dx) as f32, (q[1] + dy) as f32);
         for (at, [a, b]) in &page.clashes {
             asked.push(Asked { settles: usize::MAX, page: k, pos: of(*at), question: None, text: tr_fmt!("The potentials {} and {} are joined: check that this is intended", a, b) });
+        }
+        for at in &page.bundles {
+            asked.push(Asked { settles: 2, page: k, pos: of(*at), question: None, text: tr("The cores of a cable run into one line here and are not connected: which of them go on to which others?").into() });
         }
         for (at, points) in &page.joins {
             let on = wires().filter(|w| dist(nearest(*at, w.1[0], w.1[1]), *at) <= TOUCH).map(|w| w.0).collect();

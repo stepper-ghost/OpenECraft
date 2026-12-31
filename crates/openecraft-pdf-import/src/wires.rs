@@ -47,6 +47,19 @@ const STROKE: std::ops::RangeInclusive<f64> = 0.4..=3.0;
 const STROKE_SLOPE: std::ops::RangeInclusive<f64> = 0.5..=2.0;
 const CORES: usize = 2;
 const BEYOND: f64 = 5.0;
+/// Names of the colours of cores, as IEC 60757, German and American plans write them.
+const COLOURS: [&str; 51] = [
+    "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH", "WT", "PK", "TQ", "GNYE", "YEGN", "SW", "BR", "RT", "OR", "GE", "BL", "VI", "GR", "WS", "RS", "GNGE", "GEGN", "BLK", "BRN", "RED", "ORG", "ORN", "YEL", "GRN", "BLU", "VIO", "GRY", "WHT", "PNK", "PUR", "TAN", "BLACK", "BROWN", "ORANGE", "YELLOW", "GREEN",
+    "BLUE", "VIOLET", "GREY", "GRAY", "WHITE",
+];
+/// How many times as wide as its cores a line is at least that stands for all of them, and the longest line with the tag
+/// of a cable across it.
+const WIDER: f64 = 1.25;
+const CABLE_LINE: f64 = 25.0;
+/// How many different cores in one line are a cable without another sign of it, when some have colours no lamp has: the
+/// lamps on one potential have their colours beside them too.
+const MANY: usize = 4;
+const NO_LAMP: [&str; 9] = ["BK", "BN", "GY", "VT", "PK", "SW", "BLK", "BRN", "GRY"];
 const CELL: f64 = 10.0;
 /// Widest gap that the caps of two lines close.
 const CAPS: f64 = 1.0;
@@ -1025,20 +1038,9 @@ fn strokes(paths: &Paths) -> HashMap<(i64, i64), Vec<Point>> {
     out
 }
 
-/// Which lines mark a cable: a stroke stands at each place where it meets a conductor, its core, never a dot, and it ends
-/// at the outer strokes or soon after. A core that is marked in several cables goes on beyond them. Each piece that belongs
-/// to one, and where the lines meet their first core.
-fn cables(pieces: &[Piece], paths: &Paths, dots: &[(Point, usize)]) -> (Vec<bool>, Vec<Point>) {
-    let strokes = strokes(paths);
-    if strokes.is_empty() {
-        return (vec![false; pieces.len()], Vec::new());
-    }
-    let marked = |at: Point| around(cell(at)).filter_map(|c| strokes.get(&c)).flatten().any(|m| dist(*m, at) <= TOUCH);
-    // A circle with a stroke is a terminal.
-    let circles = paths.iter().flat_map(|(_, p)| &p.segments).filter_map(|s| if let Segment::Circle { c, .. } = s { Some(*c) } else { None });
-    let dots: HashSet<(i64, i64)> = dots.iter().map(|d| d.0).chain(circles).flat_map(|c| around(cell(c))).collect();
-    // Pieces drawn in a row or over each other are one line.
-    let mut rows: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
+/// The lines that pieces drawn in a row or over each other make, with these pieces.
+fn whole_lines(pieces: &[Piece]) -> Vec<(Piece, Vec<usize>)> {
+    let mut rows: BTreeMap<(bool, i64), Vec<usize>> = BTreeMap::new();
     for (k, p) in pieces.iter().enumerate() {
         rows.entry((p.level, p.row())).or_default().push(k);
     }
@@ -1056,6 +1058,22 @@ fn cables(pieces: &[Piece], paths: &Paths, dots: &[(Point, usize)]) -> (Vec<bool
             }
         }
     }
+    lines
+}
+
+/// Which lines mark a cable: a stroke stands at each place where it meets a conductor, its core, never a dot, and it ends
+/// at the outer strokes or soon after. A core that is marked in several cables goes on beyond them. Each piece that belongs
+/// to one, and where the lines meet their first core.
+fn cables(pieces: &[Piece], paths: &Paths, dots: &[(Point, usize)]) -> (Vec<bool>, Vec<Point>) {
+    let strokes = strokes(paths);
+    if strokes.is_empty() {
+        return (vec![false; pieces.len()], Vec::new());
+    }
+    let marked = |at: Point| around(cell(at)).filter_map(|c| strokes.get(&c)).flatten().any(|m| dist(*m, at) <= TOUCH);
+    // A circle with a stroke is a terminal.
+    let circles = paths.iter().flat_map(|(_, p)| &p.segments).filter_map(|s| if let Segment::Circle { c, .. } = s { Some(*c) } else { None });
+    let dots: HashSet<(i64, i64)> = dots.iter().map(|d| d.0).chain(circles).flat_map(|c| around(cell(c))).collect();
+    let lines = whole_lines(pieces);
     let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
     let grid = Grid::new(&whole);
     // The lines across it, and where along it they are.
@@ -1084,6 +1102,124 @@ fn cables(pieces: &[Piece], paths: &Paths, dots: &[(Point, usize)]) -> (Vec<bool
     }
     begin.sort_by(|a, b| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0])));
     (out, begin)
+}
+
+/// The name of a core in its cable, by its colour: `BK`, `GNYE`, `whog`, `gn/ye`, and `3pk` or `BK1` with a number.
+fn core(s: &str) -> Option<String> {
+    let s = s.trim().to_ascii_uppercase();
+    let digit = |c: char| c.is_ascii_digit();
+    let bare = s.trim_start_matches(digit).trim_end_matches(digit);
+    let one = |c: &str| COLOURS.contains(&c) || c.len() == 4 && c.is_ascii() && COLOURS.contains(&&c[..2]) && COLOURS.contains(&&c[2..]);
+    (s.len() - bare.len() <= 2 && bare.split(['/', '-']).all(one)).then_some(s)
+}
+
+/// `-W3`, `=A1+B2-W12.1`, `W7`, `-W-U1-X6`: the tag of a cable.
+fn cable_tag(s: &str) -> bool {
+    let word = |n: &str| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+    let mut parts = s.trim().split('-').skip_while(|p| p.is_empty() || p.starts_with(['=', '+']));
+    parts.next().and_then(|p| p.strip_prefix('W')).is_some_and(|n| n.is_empty() || n.starts_with(|c: char| c.is_ascii_digit()) && word(n)) && parts.all(word) && s.trim() != "W"
+}
+
+/// The gap between a line and a text along it, where there is any of it beside the line.
+fn beside(p: &Piece, r: Rect) -> Option<f64> {
+    let k = usize::from(!p.level);
+    let gap = (r[1 - k] - p.at).max(p.at - r[3 - k]).max(0.0);
+    (r[k] <= p.to && p.from <= r[k + 2] && gap <= NUMBER_DISTANCE).then_some(gap)
+}
+
+/// Lines that stand for a whole cable: cores with names of their own run into one line. It joins none of them when it is
+/// wider than they are, when the line with the tag of a cable crosses what leads on from it, or when they are of so many
+/// colours that no potential has them. A dot joins, and so does a joint drawn on purpose: both stand in `dots`. Which pieces
+/// belong to such lines, and where each bundle is.
+fn bundles(pieces: &[Piece], every: &[Piece], texts: &[Text], dots: &[Point]) -> (Vec<bool>, Vec<Point>) {
+    let (mut out, mut at) = (vec![false; pieces.len()], Vec::new());
+    let known = || texts.iter().filter(|t| t.sure && t.role != Role::Apart);
+    let names: Vec<(String, Rect)> = known().filter_map(|t| Some((core(&t.text)?, t.bounds()))).collect();
+    if names.len() < CORES {
+        return (out, at);
+    }
+    let tags: Vec<Rect> = known().filter(|t| cable_tag(&t.text)).map(Text::bounds).collect();
+    let lines = whole_lines(pieces);
+    let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
+    let grid = Grid::new(&whole);
+    // A name is that of the nearest line of each direction.
+    let mut named: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+    for (name, r) in &names {
+        let d = NUMBER_DISTANCE;
+        let corners = [[r[0] - d, r[1] - d], [r[2] + d, r[1] - d], [r[0] - d, r[3] + d], [r[2] + d, r[3] + d]];
+        let around: BTreeSet<usize> = corners.iter().flat_map(|c| grid.at(*c)).copied().collect();
+        for level in [true, false] {
+            let mut near: Vec<(f64, usize)> = around.iter().filter(|k| whole[**k].level == level).filter_map(|k| Some((beside(&whole[*k], *r)?, *k))).collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if near.first().is_some_and(|n| near.get(1).is_none_or(|o| o.0 - n.0 > SKEW)) {
+                named.entry(near[0].1).or_default().insert(name);
+            }
+        }
+    }
+    let dotted = |k: usize| dots.iter().any(|d| whole[k].holds(*d));
+    // Lines across that touch it where one of both ends.
+    let touching = |k: usize| -> Vec<usize> {
+        let p = &whole[k];
+        let meets = |o: &Piece| {
+            let q = p.point(o.at);
+            o.level != p.level && p.holds(q) && o.holds(q) && !(p.inside(q) && o.inside(q))
+        };
+        grid.near(p).into_iter().filter(|j| meets(&whole[*j])).collect()
+    };
+    // Crossed by the line of a cable that crosses nothing else.
+    let marked = |k: usize| {
+        every.iter().filter(|m| m.level != whole[k].level && m.length() <= CABLE_LINE).any(|m| {
+            let q = whole[k].point(m.at);
+            let rect = [m.a()[0], m.a()[1], m.b()[0], m.b()[1]];
+            whole[k].inside(q) && m.inside(q) && tags.iter().any(|t| crate::tags::between(*t, rect) <= NUMBER_DISTANCE) && grid.near(m).into_iter().all(|j| j == k || whole[j].level == m.level || !m.holds(m.point(whole[j].at)) || !whole[j].holds(m.point(whole[j].at)))
+        })
+    };
+    let mut taken: BTreeSet<usize> = BTreeSet::new();
+    for bar in 0..whole.len() {
+        if taken.contains(&bar) {
+            continue;
+        }
+        // Those that end at it, on which side and by which name.
+        let ends_here: Vec<usize> = touching(bar).into_iter().filter(|j| [whole[*j].from, whole[*j].to].iter().any(|e| (e - whole[bar].at).abs() <= TOUCH)).collect();
+        let cores: Vec<(usize, bool, &str)> = ends_here.iter().filter_map(|j| {
+            let mut own = named.get(j)?.iter();
+            Some((*j, (whole[*j].from - whole[bar].at).abs() <= TOUCH, *own.next()?)).filter(|_| own.next().is_none())
+        }).collect();
+        let names: BTreeSet<&str> = cores.iter().map(|c| c.2).collect();
+        let different = names.len();
+        // One name twice at a side: conductors of several cables.
+        if different < CORES || cores.iter().map(|c| (c.1, c.2)).collect::<BTreeSet<_>>().len() < cores.len() || dotted(bar) {
+            continue;
+        }
+        let Some(width) = cores.iter().map(|c| whole[c.0].width).max() else { continue };
+        let wide = |k: usize| whole[k].width as f64 >= WIDER * width as f64;
+        let trunk = |k: usize| !named.contains_key(&k) && marked(k);
+        let many = different >= MANY && names.iter().filter(|n| NO_LAMP.iter().any(|c| n.contains(c))).count() >= CORES;
+        if !wide(bar) && !many && !ends_here.iter().any(|j| trunk(*j)) {
+            continue;
+        }
+        let (mut own, mut todo, mut joined) = (BTreeSet::from([bar]), vec![bar], false);
+        while let Some(k) = todo.pop() {
+            let beyond = k != bar && !wide(k) && trunk(k);
+            for j in touching(k) {
+                let ends = || [whole[k].from, whole[k].to].iter().any(|e| (e - whole[j].at).abs() <= TOUCH);
+                // Another line goes on from the cable, or leads from one line of the bundle to another.
+                let within = || !named.contains_key(&j) && [whole[j].a(), whole[j].b()].iter().all(|e| own.iter().any(|o| whole[*o].holds(*e)));
+                if !own.contains(&j) && (wide(j) || beyond && ends() || trunk(j) || within()) {
+                    joined |= dotted(j);
+                    own.insert(j);
+                    todo.push(j);
+                }
+            }
+        }
+        if joined {
+            continue;
+        }
+        at.push(whole[bar].point(whole[cores[0].0].at));
+        own.iter().flat_map(|k| &lines[*k].1).for_each(|k| out[*k] = true);
+        taken.extend(own);
+    }
+    (out, at)
 }
 
 /// The end of a curve, the way it goes on from there, and whether that is only roughly so.
@@ -1131,6 +1267,8 @@ pub enum Doubt {
     InBox,
     /// Lines that enclose several areas, as in a table.
     Table,
+    /// The cores of a cable run into one line; they are not connected.
+    Bundle,
 }
 
 #[derive(Clone, Debug)]
@@ -1203,6 +1341,11 @@ pub struct Wiring {
 
 /// Recognises the wires among `paths` in the line widths `widths`, those in `without` left out.
 pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without: &HashSet<usize>) -> Wiring {
+    with_joints(all, texts, widths, without, &[])
+}
+
+/// The same, where the document draws joints on purpose at `joints`: they are never taken for the line of a cable.
+pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without: &HashSet<usize>, joints: &[Point]) -> Wiring {
     let mut out = Wiring::default();
     let (every, mut dots) = candidates(all);
     let mut raw: Vec<Piece> = every.iter().filter(|p| !without.contains(&p.paths[0])).cloned().collect();
@@ -1293,6 +1436,11 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     for at in begin {
         out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: UNCLEAR.to_string() });
     }
+    let on_purpose: Vec<Point> = dots.iter().map(|d| d.0).chain(joints.iter().copied()).collect();
+    let (in_bundle, begin) = bundles(&st, &lines, texts, &on_purpose);
+    for at in begin {
+        out.findings.push(Finding { doubt: Doubt::Bundle, at: at.map(r3), text: "The cores of a cable run into one line; they are not connected".to_string() });
+    }
     let mut path_ends: HashMap<usize, HashSet<(i64, i64)>> = HashMap::new();
     let mut style_ends: [HashSet<(i64, i64)>; 2] = Default::default();
     for p in &st {
@@ -1309,14 +1457,15 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     for c in &cuts {
         by_cell.entry(((c[0] / CELL).floor() as i64, (c[1] / CELL).floor() as i64)).or_default().push(*c);
     }
-    let (mut parts, mut cable) = (Vec::new(), Vec::new());
-    for (p, marks) in st.iter().zip(&marks_cable) {
+    let (mut parts, mut cable, mut bundle) = (Vec::new(), Vec::new(), Vec::new());
+    for ((p, marks), bundled) in st.iter().zip(&marks_cable).zip(&in_bundle) {
         let mut at: Vec<f64> = Grid::cells(p).filter_map(|c| by_cell.get(&c)).flatten().filter(|c| p.inside(**c)).map(|c| p.along(*c).0).collect();
         at.extend([p.from, p.to]);
         at.sort_by(f64::total_cmp);
         at.dedup();
         parts.extend(at.windows(2).filter(|w| w[1] - w[0] >= TOUCH).map(|w| Piece { from: w[0], to: w[1], ..p.clone() }));
         cable.resize(parts.len(), *marks);
+        bundle.resize(parts.len(), *bundled);
     }
     let st = parts;
     out.wires = st.iter().map(|p| Wire { a: p.a().map(r3), b: p.b().map(r3), width: p.width, color: p.color, dashed: !p.dash.is_empty(), paths: p.paths.clone(), number: None, texts: Vec::new(), graphic: false }).collect();
@@ -1412,6 +1561,15 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             if ids.is_empty() {
                 continue;
             }
+        }
+        if ids.iter().any(|i| bundle[*i]) {
+            // The lines of the bundle are one, and each core ends at it.
+            let (line, cores): (Vec<usize>, Vec<usize>) = ids.iter().partition(|i| bundle[**i]);
+            for w in line.windows(2) {
+                union.join(w[0], w[1]);
+            }
+            out.ends.extend(cores.iter().map(|i| End { wire: *i, at, dir: dir(&st[*i], p) }));
+            continue;
         }
         if ids.is_empty() {
             out.findings.push(Finding { doubt: Doubt::Connection, at, text: "A dot without the end of a wire".to_string() });

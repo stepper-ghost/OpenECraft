@@ -866,7 +866,7 @@ impl Sheet<'_> {
     }
 
     fn wires(&self, without: &HashSet<usize>) -> Wiring {
-        wires::recognise(&self.paths, &self.page.texts, self.widths, without)
+        wires::with_joints(&self.paths, &self.page.texts, self.widths, without, &self.page.joints)
     }
 
     /// Paths that follow each other and touch, in the drawing order.
