@@ -31,6 +31,8 @@ const DEVICES: usize = 2;
 /// Named devices in line with their conductors that make a page a circuit on its own. Machines, floor plans and
 /// tables have lines on both sides of a shape as well, but hardly ever a name of its own beside each of many.
 const NAMED_DEVICES: usize = 6;
+/// So many of them do on a page that names a potential, beside one that is a circuit by itself.
+const SOME_NAMED: usize = 3;
 /// Devices in line with their conductors that show by themselves what they are, and how many of all shapes with a
 /// conductor are in line at least: that alone makes a circuit. Lists, layouts, floor plans and machines have next to none.
 const ELECTRICAL: usize = 4;
@@ -388,7 +390,7 @@ fn by_blade(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> (HashSet<
 /// Devices in line with their conductors that have a name beside them.
 fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     let names = names_of(page, is_device);
-    if names.len() < NAMED_DEVICES {
+    if names.len() < SOME_NAMED {
         return 0;
     }
     let shapes: Vec<(usize, Rect)> = d.groups.iter().enumerate().filter(|(_, g)| in_line(g, &d.wiring, &real).iter().any(|l| is_thick(g, l))).map(|(k, g)| (k, g.frame)).collect();
@@ -534,6 +536,11 @@ impl Signs {
         let named = self.named_devices >= NAMED_DEVICES && self.potential || self.named_devices >= FEW_NAMED && self.potentials >= POTENTIALS_AT;
         (named || self.electrical >= ELECTRICAL || self.motors >= MOTORS) && self.tables < TABLES && self.wires > 0
     }
+
+    /// In a section with a circuit: a sheet with a few sensors has no crossing and no dot.
+    fn circuit_beside(&self) -> bool {
+        self.named_devices >= SOME_NAMED && self.potential && self.tables < TABLES && self.wires > 0
+    }
 }
 
 /// Pages of a section name devices, as far as they have texts, or show them.
@@ -581,6 +588,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         let least = if section.is_none() { SECTION.min(wired) } else { SECTION };
         sure >= least && sure as f64 >= SECTION_SHARE * (wired + lists) as f64
     }).map(|s| *s.0).collect();
+    let with_circuit: BTreeSet<Option<usize>> = members.iter().filter(|(_, all)| all.iter().any(|s| s.circuit_alone())).map(|s| *s.0).collect();
     let mut kinds: Vec<Kind> = signs.iter().enumerate().map(|(p, s)| {
         let Some(s) = s else { return Kind::Other };
         let section = sections.get(&p).copied();
@@ -593,7 +601,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }
-        } else if circuit || s.circuit_alone() {
+        } else if circuit || s.circuit_alone() || with_circuit.contains(&section) && s.circuit_beside() {
             Kind::Circuit
         } else if s.circuit(true) || own && alone.contains(&p) {
             Kind::Unclear

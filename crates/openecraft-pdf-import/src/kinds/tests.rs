@@ -457,3 +457,15 @@ fn a_page_with_lines_from_symbol_to_symbol_that_is_no_circuit_is_worth_a_questio
     assert_eq!(maybe(sheet(&NAMED, "24VDC", BOX, NEAR, false)), (Kind::Circuit, 0));
     assert_eq!(maybe(list()).1, 0);
 }
+
+#[test]
+fn a_few_named_devices_make_a_circuit_beside_another_one() {
+    let circuit = || sheet(&NAMED, "24VDC", BOX, NEAR, false);
+    let few = |names: [&str; 3], potential: &str| sheet(&[names[0], names[1], names[2], "", "", ""], potential, BOX, NEAR, false);
+    let beside = |page: Page| kinds(vec![circuit(), page], Vec::new())[1];
+    assert_eq!(beside(few(["-B7", "-B8", "-B9"], "24VDC")), Kind::Circuit);
+    // Two of them, without a potential, and no circuit beside it.
+    assert_eq!(beside(few(["-B7", "-B8", ""], "24VDC")), Kind::Other);
+    assert_eq!(beside(few(["-B7", "-B8", "-B9"], "")), Kind::Other);
+    assert_eq!(kinds(vec![few(["-B7", "-B8", "-B9"], "24VDC"), list()], Vec::new())[0], Kind::Other);
+}
