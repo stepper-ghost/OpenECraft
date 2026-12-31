@@ -1,5 +1,6 @@
 //! Schematics printed to PDF, read back into projects.
 
+pub mod assemblies;
 mod bare;
 pub mod color;
 mod contacts;

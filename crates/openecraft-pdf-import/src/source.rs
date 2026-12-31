@@ -20,6 +20,8 @@ const INTERRUPTION: &str = "pdf.interruption";
 const END: f64 = 0.15;
 /// A line of a path lies on a wire.
 const ON_WIRE: f64 = 0.05;
+/// Copies of a symbol differ by this in each coordinate.
+const ALIKE: f64 = 0.06;
 /// A title block the pages draw themselves.
 const NO_TITLE_BLOCK: &str = "PDF";
 const DROPPED: &str = "wires drawn only, as their page shows no circuit, by page";
@@ -139,21 +141,22 @@ fn clear_conflicts(sheets: &mut [Option<Sheet>], report: &mut Report) {
 struct Symbols {
     devices: Devices,
     definitions: BTreeMap<String, Definition>,
-    keys: HashMap<String, String>,
+    keys: HashMap<String, Vec<String>>,
     tags: HashSet<String>,
 }
 
 impl Symbols {
-    /// The key of a definition: symbols that look the same share one.
+    /// The key of a definition: symbols that look the same share one, if their connections are at the same places.
     fn key(&mut self, d: Definition) -> String {
         let pins: Vec<Place> = d.pins.iter().map(|p| place([p.at.0, p.at.1])).collect();
-        let look = format!("{:?} {pins:?} {:?} {}", d.function, d.bridges, looks(&d.graphics));
-        if let Some(k) = self.keys.get(&look) {
+        let alike = self.keys.entry(format!("{pins:?}{}", form(&d))).or_default();
+        if let Some(k) = alike.iter().find(|k| near(&self.definitions[*k], &d)) {
             return k.clone();
         }
-        let key = format!("pdf.symbol_{}", self.keys.len() + 1);
-        self.definitions.insert(key.clone(), Definition { key: key.clone(), name: format!("PDF {}{}", kind(d.function), self.keys.len() + 1), ..d });
-        self.keys.insert(look, key.clone());
+        let number = self.definitions.keys().filter(|k| *k != INTERRUPTION).count() + 1;
+        let key = format!("pdf.symbol_{number}");
+        alike.push(key.clone());
+        self.definitions.insert(key.clone(), Definition { key: key.clone(), name: format!("PDF {}{number}", kind(d.function)), ..d });
         key
     }
 }
@@ -167,15 +170,27 @@ fn kind(f: Function) -> &'static str {
     }
 }
 
-/// The graphics to a tenth of a millimetre, as copies of a symbol are drawn at rounded places.
-fn looks(graphics: &[model::Graphic]) -> String {
+/// What a symbol is drawn of, without the places.
+pub(crate) fn form(d: &Definition) -> String {
     use model::Graphic;
-    let r = |v: f64| (v * 10.0).round() as i64;
-    graphics.iter().map(|g| match g {
-        Graphic::Path { points, closed, filled, dashed, width, color } => format!("{:?}{closed}{filled}{dashed}{width}{color:?}", points.iter().map(|p| (r(p.0), r(p.1))).collect::<Vec<_>>()),
-        Graphic::Circle { center, radius, filled, color } => format!("{}/{}/{}{filled}{color:?}", r(center.0), r(center.1), r(*radius)),
+    let graphics: Vec<String> = d.graphics.iter().map(|g| match g {
+        Graphic::Path { points, closed, filled, dashed, width, color } => format!("{}{closed}{filled}{dashed}{width}{color:?}", points.len()),
+        Graphic::Circle { filled, color, .. } => format!("{filled}{color:?}"),
         g => format!("{g:?}"),
-    }).collect::<Vec<_>>().join(";")
+    }).collect();
+    format!("{:?}{}{:?}{}", d.function, d.pins.len(), d.bridges, graphics.join(";"))
+}
+
+/// Two symbols of one [`form`] have their connections and lines at the same places, but for the rounding of the program
+/// that wrote them.
+pub(crate) fn near(a: &Definition, b: &Definition) -> bool {
+    use model::Graphic;
+    let at = |a: &(f64, f64), b: &(f64, f64)| (a.0 - b.0).abs() <= ALIKE && (a.1 - b.1).abs() <= ALIKE;
+    a.pins.iter().zip(&b.pins).all(|(a, b)| at(&a.at, &b.at)) && a.graphics.iter().zip(&b.graphics).all(|g| match g {
+        (Graphic::Path { points: a, .. }, Graphic::Path { points: b, .. }) => a.iter().zip(b).all(|(a, b)| at(a, b)),
+        (Graphic::Circle { center: a, radius: r, .. }, Graphic::Circle { center: b, radius: s, .. }) => at(a, b) && (r - s).abs() <= ALIKE,
+        (a, b) => a == b,
+    })
 }
 
 /// The symbols, wires and interruptions of a page, and what of it the page need not draw any more.

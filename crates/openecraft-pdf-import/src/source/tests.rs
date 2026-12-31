@@ -322,6 +322,23 @@ fn coils_show_a_circuit_whose_names_are_drawn_as_lines() {
 }
 
 #[test]
+fn symbols_a_trace_apart_share_one_definition() {
+    // The second is drawn as programs round it, the third is a bigger one.
+    let mut s = Sheet::default();
+    s.numbered(1).coil(80.0, 120.0, "-K1", 60.0).coil(140.03, 120.0, "-K2", 60.0).coil(200.0, 120.0, "-K3", 60.0).line((80.0, 60.0), (200.0, 60.0)).line((80.0, RAIL), (200.0, RAIL));
+    let moved = |from: (f64, f64), to: (f64, f64)| [from, to].map(|p| format!("{:.4} {:.4}", p.0 * MM, (HEIGHT - p.1) * MM));
+    let copies = |by: f64| {
+        // The lower side of the box of the second coil.
+        let [old, new] = moved((135.03, 122.5), (135.03, 122.5 + by));
+        let [old2, new2] = moved((145.03, 122.5), (145.03, 122.5 + by));
+        let src = read(&file(&[Sheet(s.0.replace(&old, &new).replace(&old2, &new2))], None), "").unwrap();
+        let used: std::collections::BTreeSet<String> = src.pages[0].placements.iter().filter(|p| !p.tag.is_empty()).map(|p| p.definition.clone()).collect();
+        used.len()
+    };
+    assert_eq!([copies(0.0), copies(0.04), copies(0.4)], [1, 1, 2]);
+}
+
+#[test]
 fn a_page_without_a_circuit_is_a_drawing() {
     let mut s = Sheet::default();
     for k in 0..8 {

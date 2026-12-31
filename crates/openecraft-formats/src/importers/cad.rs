@@ -78,7 +78,10 @@ pub(super) fn pdf(bytes: &[u8]) -> Result<Imported, String> {
             return Ok(project);
         }
     }
-    finished(openecraft_pdf_import::source::source(&doc, ""))
+    let src = openecraft_pdf_import::source::source(&doc, "");
+    let (mut project, left_out) = report::imported(&src)?;
+    openecraft_pdf_import::assemblies::keep(&mut project, &src);
+    Ok(Imported { project, left_out })
 }
 
 /// The folder of a project as an archive: its files say of which program.
