@@ -76,6 +76,10 @@ const TYPE_BEYOND: f64 = 20.0;
 const HEATER: std::ops::RangeInclusive<f64> = 1.0..=8.0;
 const HEATER_BESIDE: f64 = 3.5;
 const HEATER_LINES: usize = 13;
+/// How far before a side the curve of a rounded corner may end that goes on to it, and how many lines and curves an
+/// outline has at most.
+const ROUND_GAP: f64 = 0.3;
+const OUTLINE: usize = 12;
 const CELL: f64 = 10.0;
 /// Widest gap that the caps of two lines close.
 const CAPS: f64 = 1.0;
@@ -1446,6 +1450,52 @@ fn curve_ends(paths: &Paths) -> HashMap<(i64, i64), Vec<CurveEnd>> {
     out
 }
 
+/// The lines and curves of outlines drawn as paths of their own, such as the body of a module with wavy edges: a ring of
+/// single ones, each end of which meets exactly one other, at least one of them a curve. A dot on a side shows conductors.
+fn round_outlines(paths: &Paths, dots: &[(Point, usize)]) -> HashSet<usize> {
+    let mut ends: HashMap<(i64, i64), Vec<(usize, Point, Point)>> = HashMap::new();
+    let mut curves: Vec<(usize, Point, Point)> = Vec::new();
+    for (k, (_, p)) in paths.iter().enumerate().filter(|(_, (_, p))| p.fill.is_none() && p.stroke.is_some()) {
+        for s in &p.segments {
+            let Some((a, b)) = s.ends() else { continue };
+            ends.entry(cell(a)).or_default().push((k, a, b));
+            ends.entry(cell(b)).or_default().push((k, b, a));
+        }
+        if let ([Segment::Bezier(_) | Segment::Arc { .. }], Some((a, b))) = (&p.segments[..], p.segments.first().and_then(Segment::ends)) {
+            curves.push((k, a, b));
+        }
+    }
+    let mut out = HashSet::new();
+    for (first, start, end) in curves {
+        if out.contains(&paths[first].0) || dist(start, end) <= TOUCH {
+            continue;
+        }
+        let pen = &paths[first].1.stroke;
+        let (mut ring, mut tip, mut sides) = (vec![first], end, Vec::new());
+        while ring.len() <= OUTLINE && dist(tip, start) > TOUCH {
+            let last = ring[ring.len() - 1];
+            let mut there = around(cell(tip)).filter_map(|c| ends.get(&c)).flatten().filter(|e| e.0 != last && dist(e.1, tip) <= TOUCH);
+            let (Some(&(next, from, to)), None) = (there.next(), there.next()) else { break };
+            let p = paths[next].1;
+            if ring.contains(&next) || p.segments.len() != 1 || p.stroke != *pen {
+                break;
+            }
+            if matches!(p.segments[0], Segment::Line(..)) {
+                sides.push((from, to));
+            }
+            ring.push(next);
+            tip = to;
+        }
+        // Where the ring closes, only its first and its last line may end.
+        let closed = dist(tip, start) <= TOUCH && around(cell(start)).filter_map(|c| ends.get(&c)).flatten().filter(|e| dist(e.1, start) <= TOUCH).count() == 2;
+        let dotted = || dots.iter().any(|d| sides.iter().any(|(a, b)| crate::labels::from_line(d.0, *a, *b) <= TOUCH));
+        if closed && sides.len() >= 2 && !dotted() {
+            out.extend(ring.into_iter().map(|k| paths[k].0));
+        }
+    }
+    out
+}
+
 /// What the drawing leaves open or shows in a way that is not taken over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Doubt {
@@ -1552,12 +1602,18 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     if !curves.is_empty() {
         let bends = |end: Point, inner: Point| {
             let l = [end[0] - inner[0], end[1] - inner[1]];
-            around(cell(end)).filter_map(|c| curves.get(&c)).flatten().any(|(p, t, rough)| {
-                let n = l[0].hypot(l[1]) * t[0].hypot(t[1]);
-                dist(*p, end) <= TOUCH && n > 0.0 && (l[0] * t[0] + l[1] * t[1]) / n > if *rough { 0.3 } else { 0.98 }
+            let long = l[0].hypot(l[1]).max(TOUCH);
+            // Some corners begin a trace farther on in the row of the side.
+            let on = [end[0] + l[0] / long * ROUND_GAP, end[1] + l[1] / long * ROUND_GAP];
+            let places: BTreeSet<(i64, i64)> = around(cell(end)).chain(around(cell(on))).collect();
+            places.iter().filter_map(|c| curves.get(c)).flatten().any(|(p, t, rough)| {
+                let n = long * t[0].hypot(t[1]);
+                let gap = !*rough && dist(*p, end) <= ROUND_GAP && crate::labels::from_line(*p, end, on) <= SKEW;
+                (dist(*p, end) <= TOUCH || gap) && n > 0.0 && (l[0] * t[0] + l[1] * t[1]) / n > if *rough { 0.3 } else { 0.98 }
             })
         };
-        raw.retain(|p| sure(p) || !(bends(p.a(), p.b()) && bends(p.b(), p.a())));
+        let round = round_outlines(all, &dots);
+        raw.retain(|p| sure(p) || !(round.contains(&p.paths[0]) || bends(p.a(), p.b()) && bends(p.b(), p.a())));
     }
     let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| (widths.contains(&p.width) || sure(p)) && p.dash.len() < 4).cloned().collect() };
     let (marks, mut open) = (Marks::of(all, texts), Vec::new());

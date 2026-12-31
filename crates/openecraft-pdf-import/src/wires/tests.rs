@@ -726,3 +726,55 @@ fn a_protective_conductor_goes_on_round_a_corner_without_its_name() {
     assert!(!nets("M1", 0.0).0);
     assert!(!nets("PE", 1.0).0);
 }
+
+/// The body of a module 40 mm wide with a wavy edge at its top right and its bottom left, each side a path of its own,
+/// and two conductors that end at its left side.
+fn wavy_body() -> Vec<Path> {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let curve = |p: [Point; 4]| path(vec![Segment::Bezier(p)], [0; 3]);
+    vec![
+        curve([[80.0, 20.0], [71.0, 20.0], [64.0, 21.0], [64.0, 22.3]]),
+        curve([[40.0, 80.0], [50.0, 80.0], [58.4, 78.0], [58.4, 75.4]]),
+        line([40.0, 22.3], [40.0, 80.0]),
+        line([80.0, 20.0], [80.0, 75.4]),
+        line([40.0, 22.3], [64.0, 22.3]),
+        line([58.4, 75.4], [80.0, 75.4]),
+        line([20.0, 40.0], [40.0, 40.0]),
+        line([20.0, 50.0], [40.0, 50.0]),
+    ]
+}
+
+#[test]
+fn conductors_at_a_body_with_wavy_edges_are_not_joined_by_it() {
+    let nets = |all: &[Path]| {
+        let w = wiring(all);
+        let net = |y: f64| w.wires.iter().position(|l| l.a == [20.0, y] && l.b == [40.0, y]).map(|k| w.net_of[k]);
+        (net(40.0), net(50.0), w.wires.len())
+    };
+    let (one, other, wires) = nets(&wavy_body());
+    assert!(one.is_some() && other.is_some() && one != other && wires == 2);
+    // A dot on the side, a conductor that ends in a corner, and an outline that does not close: conductors as before.
+    let dot = Path { fill: Some([0; 3]), stroke: None, ..path(vec![Segment::Circle { c: [40.0, 40.0], r: 0.5 }], [0; 3]) };
+    let corner = path(vec![Segment::Line([80.0, 75.4], [110.0, 75.4])], [0; 3]);
+    for more in [dot, corner] {
+        let (_, _, wires) = nets(&[wavy_body(), vec![more]].concat());
+        assert!(wires > 3);
+    }
+    let mut open = wavy_body();
+    open.remove(5);
+    assert!(nets(&open).2 > 2);
+}
+
+#[test]
+fn a_rounded_corner_may_begin_a_trace_beyond_the_side() {
+    // The bottom of a panel with round corners, and two conductors that end at it.
+    let wires = |gap: f64| {
+        let corner = |x: f64, to: f64| path(vec![Segment::Bezier([[x, 50.0], [x + to * 0.55, 50.0], [x + to, 49.0], [x + to, 47.5]])], [0; 3]);
+        let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+        let w = wiring(&[corner(20.0 - gap, -2.5), corner(60.0 + gap, 2.5), line([20.0, 50.0], [60.0, 50.0]), line([30.0, 50.0], [30.0, 70.0]), line([40.0, 50.0], [40.0, 70.0])]);
+        (w.wires.len(), w.nets.len())
+    };
+    assert_eq!([wires(0.0), wires(0.09), wires(0.24)], [(2, 2); 3]);
+    // Too far away: it may be a conductor.
+    assert_eq!(wires(0.6), (5, 1));
+}
