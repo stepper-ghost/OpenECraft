@@ -258,6 +258,24 @@ fn a_contact_belongs_to_the_coil_of_its_tag() {
 }
 
 #[test]
+fn a_changeover_contact_is_connected_at_the_throw_drawn_apart_from_it() {
+    let mut s = circuit();
+    let (x, y) = (230.0, 80.0);
+    // The blade, its foot and the throw it rests at in one path; the other one is a path for each line.
+    for (a, b) in [((x, y), (x + 1.06, y - 3.18)), ((x, y), (x, y + 1.44)), ((x, y - 2.84), (x + 1.4, y - 2.84)), ((x, y - 2.84), (x, y - 4.23))] {
+        s.0 += &format!("{:.4} {:.4} m {:.4} {:.4} l ", a.0 * MM, (HEIGHT - a.1) * MM, b.0 * MM, (HEIGHT - b.1) * MM);
+    }
+    s.0 += "S\n";
+    s.line((x + 4.23, y - 2.84), (x + 5.63, y - 2.84)).line((x + 5.63, y - 2.84), (x + 5.63, y - 4.23));
+    s.line((x, y + 1.44), (x, 160.0)).line((200.0, 160.0), (x, 160.0)).line((x + 5.63, 40.0), (x + 5.63, y - 4.23)).line((200.0, 40.0), (x + 5.63, 40.0));
+    s.text((x - 3.0, y - 3.2), "12").text((x - 3.0, y + 2.2), "11").text((x + 6.2, y - 3.2), "14").text((x - 12.0, y - 0.5), "-K1");
+    let nets = nets(&read(&file(&[s], None), "").unwrap());
+    let with = |name: &str| nets.iter().find(|n| n.contains(&name.to_string())).unwrap();
+    assert!(with("-K1:14").contains(&"-F1:1".to_string()));
+    assert!(!with("-K1:11").contains(&"-K1:14".to_string()));
+}
+
+#[test]
 fn what_is_drawn_in_the_box_of_a_device_is_a_part_of_it() {
     let mut s = circuit();
     s.sides((220.0, 90.0), (60.0, 30.0)).text((214.0, 93.0), "-T1");

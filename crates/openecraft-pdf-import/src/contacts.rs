@@ -18,6 +18,10 @@ const BAR: std::ops::RangeInclusive<f64> = 1.0..=4.5;
 const DASH_GAP: f64 = 1.7;
 const ACTUATED: f64 = 12.0;
 const ACTUATOR: f64 = 6.5;
+/// The free throw of a changeover contact: how far its bar ends beside the blade, and how much it and its leg differ from
+/// those at which the blade rests.
+const FREE: std::ops::RangeInclusive<f64> = 1.2..=5.0;
+const ALIKE: f64 = 0.15;
 /// A motor, how far lines end from its edge, and the slanted ones together.
 const MOTOR: std::ops::RangeInclusive<f64> = 2.0..=10.0;
 const EDGE: f64 = 0.35;
@@ -47,6 +51,11 @@ pub fn join(page: &mut Page) {
     let mut joined: Vec<(usize, Vec<Segment>)> = Vec::new();
     for l in lines.iter().filter(|l| axis(l.line).is_none() && page.paths[l.path].segments.len() == 1) {
         if let Some(parts) = contact(page, &lines, &cells, l) {
+            joined.push((l.path, move_to(page, &mut taken, &parts)));
+        }
+    }
+    for l in lines.iter().filter(|l| axis(l.line).is_none()) {
+        if let Some(parts) = free_throw(page, &lines, &cells, l) {
             joined.push((l.path, move_to(page, &mut taken, &parts)));
         }
     }
@@ -185,6 +194,47 @@ fn contact(page: &Page, lines: &[Piece], cells: &Cells, blade: &Piece) -> Option
             out.extend(bars.filter(|l| ends(l.line).iter().any(|(a, b)| dist(*a, end) <= TOUCH && (b[m] - a[m]) * (tip[m] - foot[m]) > 0.0)).map(part));
             out.extend(actuation(page, lines, blade, (foot, end), k));
             return Some(out);
+        }
+    }
+    None
+}
+
+/// The bar and the leg of the free throw of a changeover contact with this blade: the mirror image of those at which the
+/// blade rests, at the same height and drawn apart from it.
+fn free_throw(page: &Page, lines: &[Piece], cells: &Cells, blade: &Piece) -> Option<Vec<(usize, Option<usize>)>> {
+    let long = |l: &Piece| dist(l.line.0, l.line.1);
+    let width = |l: &Piece| page.paths[l.path].stroke.as_ref().map(|s| s.width);
+    // The only line from `p` along the axis `k` in the direction `sign`.
+    let from = |p: Point, k: usize, sign: f64| {
+        let mut it = cells.at(p).map(|i| &lines[i]).filter(|l| axis(l.line) == Some(k) && ends(l.line).iter().any(|(a, b)| dist(*a, p) <= TOUCH && (b[k] - a[k]) * sign > 0.0));
+        it.next().filter(|_| it.next().is_none())
+    };
+    for (foot, tip) in ends(blade.line) {
+        for k in 0..2 {
+            let m = 1 - k;
+            let (run, side) = (tip[k] - foot[k], tip[m] - foot[m]);
+            if !GAP.contains(&run.abs()) || !BESIDE.contains(&side.abs()) || run.abs() <= side.abs() || from(foot, k, -run.signum()).is_none() {
+                continue;
+            }
+            // The bar at which the blade rests, from the axis of its foot, and the leg behind it.
+            let rests = lines.iter().filter(|l| axis(l.line) == Some(m) && BAR.contains(&long(l))).find_map(|l| {
+                let (a, b) = ends(l.line).into_iter().find(|(a, b)| (a[m] - foot[m]).abs() <= TOUCH && (b[m] - a[m]) * side > 0.0)?;
+                let at = (a[k] - tip[k]).abs() <= TIP && crate::labels::from_line(b, foot, tip) <= TIP;
+                let leg = from(a, k, run.signum()).filter(|leg| at && LEG.contains(&long(leg)))?;
+                Some((l, a, leg))
+            });
+            let Some((bar, corner, leg)) = rests else { continue };
+            let mut free = lines.iter().filter(|l| axis(l.line) == Some(m) && l.path != blade.path && (long(l) - long(bar)).abs() <= ALIKE && width(l) == width(bar)).filter_map(|l| {
+                let (outer, inner) = ends(l.line).into_iter().find(|(a, b)| (a[m] - b[m]) * side > 0.0)?;
+                let there = (outer[k] - corner[k]).abs() <= TOUCH && FREE.contains(&((inner[m] - tip[m]) * side.signum()));
+                let other = from(outer, k, run.signum()).filter(|o| there && o.path != blade.path && (long(o) - long(leg)).abs() <= ALIKE && width(o) == width(leg))?;
+                // Its end towards the blade is open, else it is a conductor.
+                let open = !cells.at(inner).map(|i| &lines[i]).any(|o| (o.path, o.segment) != (l.path, l.segment) && crate::labels::from_line(inner, o.line.0, o.line.1) <= TOUCH);
+                open.then_some([l, other])
+            });
+            if let Some(parts) = free.next().filter(|_| free.next().is_none()) {
+                return Some(parts.iter().map(|l| (l.path, Some(l.segment))).collect());
+            }
         }
     }
     None

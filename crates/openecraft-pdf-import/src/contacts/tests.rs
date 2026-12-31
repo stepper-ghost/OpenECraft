@@ -93,3 +93,19 @@ fn the_bars_of_an_earth_are_one_path_and_its_leg_stays() {
         assert_eq!(joined(all).paths.len(), before);
     }
 }
+
+/// A changeover contact whose free throw is drawn apart, `beside` the axis of its foot, and the conductor from it.
+fn changeover(beside: f64, more: Option<Path>) -> Vec<Path> {
+    let x = 50.0 + beside;
+    let blade = path(vec![Segment::Line([51.1, 46.8], [50.0, 50.0]), Segment::Line([50.0, 50.0], [50.0, 51.4]), Segment::Line([50.0, 47.2], [51.4, 47.2])]);
+    [line([50.0, 51.4], [50.0, 80.0]), blade, line([50.0, 47.2], [50.0, 45.8]), line([x, 47.2], [x - 1.4, 47.2]), line([x, 47.2], [x, 45.8]), line([x, 45.8], [x, 20.0])].into_iter().chain(more).collect()
+}
+
+#[test]
+fn the_free_throw_of_a_changeover_contact_is_a_part_of_it() {
+    let count = |p: Vec<Path>| joined(p).paths.iter().map(|p| p.segments.len()).collect::<Vec<_>>();
+    assert_eq!(count(changeover(5.6, None)), [1, 5, 1, 1]);
+    // Too far away, or something else goes on from its open end.
+    assert_eq!(count(changeover(9.0, None)), [1, 3, 1, 1, 1, 1]);
+    assert_eq!(count(changeover(5.6, Some(line([54.2, 47.2], [54.2, 60.0])))), [1, 3, 1, 1, 1, 1, 1]);
+}
