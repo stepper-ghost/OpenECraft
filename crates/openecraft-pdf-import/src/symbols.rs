@@ -1597,20 +1597,32 @@ struct Blade {
     axis: usize,
     /// Which way its root lies from the tip on this axis, 1 or -1.
     way: f64,
+    /// The conductor at the root, where the blade is all there is of the contact.
+    foot: Option<End>,
 }
 
-/// The slanted lines of symbols with a free tip whose other end goes on to a connection of the symbol in line.
-fn blades(page: &Page, groups: &[Group]) -> Vec<Blade> {
+/// The slanted lines of symbols with a free tip whose other end goes on to a connection of the symbol in line. A contact
+/// may be drawn as its blade alone: then the only conductor that ends at the root goes on from it in line, away from the tip.
+fn blades(page: &Page, groups: &[Group], ends: &[End]) -> Vec<Blade> {
     let mut out = Vec::new();
-    for (group, g) in groups.iter().enumerate().filter(|(_, g)| !g.pins.is_empty() && size(g.frame) <= SYMBOL_SIZE) {
+    for (group, g) in groups.iter().enumerate().filter(|(_, g)| size(g.frame) <= SYMBOL_SIZE) {
         let lines: Vec<Stretch> = g.paths.iter().map(|i| &page.paths[*i]).filter(|p| p.fill.is_none()).flat_map(|p| p.segments.iter().filter_map(is_line)).collect();
         for (n, &(a, b)) in lines.iter().enumerate().filter(|(_, l)| axis(**l).is_none() && BLADE_LONG.contains(&dist(l.0, l.1))) {
             for (root, tip) in [(a, b), (b, a)] {
                 let k = usize::from((root[1] - tip[1]).abs() > (root[0] - tip[0]).abs());
                 let way = (root[k] - tip[k]).signum();
                 let held = g.pins.iter().any(|p| (p.at[1 - k] - root[1 - k]).abs() <= TOUCH && (-TOUCH..=*LEG.end()).contains(&((p.at[k] - root[k]) * way)));
-                if held && lines.iter().enumerate().all(|(m, l)| m == n || from_line(tip, l.0, l.1) > TOUCH) {
-                    out.push(Blade { group, tip, root, axis: k, way });
+                let free = |p: Point| lines.iter().enumerate().all(|(m, l)| m == n || from_line(p, l.0, l.1) > TOUCH);
+                let foot = || {
+                    let mut at = ends.iter().filter(|e| dist(e.at, root) <= TOUCH);
+                    let (Some(e), None) = (at.next(), at.next()) else { return None };
+                    let edge = if way > 0.0 { g.frame[k + 2] } else { g.frame[k] };
+                    let taken = groups.iter().flat_map(|g| &g.pins).any(|p| dist(p.at, e.at) <= REACH);
+                    (e.dir.vector()[k] * way > 0.0 && (root[k] - edge).abs() <= TOUCH && free(root) && !taken).then_some(*e)
+                };
+                let foot = if g.pins.is_empty() { foot() } else { None };
+                if (held || foot.is_some()) && free(tip) {
+                    out.push(Blade { group, tip, root, axis: k, way, foot });
                 }
             }
         }
@@ -1651,14 +1663,18 @@ fn ends_with_bars(w: &Wiring) -> Vec<End> {
 }
 
 /// Conductors that end at the open side of a contact, where a gap or the tip of its blade is and no line of the symbol:
-/// the blade leads away from the other side of the gap. The connection is added to the only symbol with such a blade.
-fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) {
-    let blades = blades(page, groups);
+/// the blade leads away from the other side of the gap. The connection is added to the only symbol with such a blade. A
+/// blade alone is a contact when conductors of two nets end at it, one at each side. Gives the conductors at those.
+fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) -> HashSet<usize> {
+    let blades = blades(page, groups, ends);
+    let mut alone = HashSet::new();
     if blades.is_empty() {
-        return;
+        return alone;
     }
     let bars = ends_with_bars(w);
     let mut found: Vec<(usize, End)> = Vec::new();
+    // By the blade, for those alone.
+    let mut sides: BTreeMap<usize, Vec<End>> = BTreeMap::new();
     for (e, loose) in ends.iter().map(|e| (e, true)).chain(bars.iter().map(|e| (e, false))) {
         let (p, d) = (e.at, e.dir.vector());
         if groups.iter().any(|g| holds(g.frame, p, SEARCH) && g.pins.iter().any(|q| dist(q.at, p) <= REACH)) {
@@ -1676,11 +1692,14 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) {
         };
         let from = if loose && dist(start, p) <= *LEG.end() { turn() } else { None };
         let fits = |b: &Blade| {
+            if b.foot.is_some_and(|f| w.net_of[f.wire] == w.net_of[e.wire]) {
+                return false;
+            }
             let (across, along) = ((b.tip[q] - p[q]).abs(), (b.tip[m] - p[m]) * s);
             if b.axis == m {
                 // Straight towards the root over the gap, or right to the tip.
                 let gap = (b.root[q] - p[q]).abs() <= TOUCH && along.abs() <= BLADE_TIP && (SKEW..=BLADE).contains(&across);
-                return b.way == s && (gap || loose && dist(b.tip, p) <= BLADE_NEAR);
+                return b.way == s && (gap || loose && b.foot.is_none() && dist(b.tip, p) <= BLADE_NEAR);
             }
             // The conductor comes from the side away from the root and turns to the blade.
             if from != Some(-b.way) {
@@ -1690,9 +1709,23 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) {
             let closed = (b.root[m] - start[m]).abs() <= TOUCH && between(start, p, b.root, b.tip) <= REACH && from_line(b.tip, start, p) <= END_BAR && (b.root[q] - start[q]) * b.way > BLADE_TIP;
             throw || closed
         };
-        let hit: BTreeSet<usize> = blades.iter().filter(|b| fits(b)).map(|b| b.group).collect();
+        let hit: Vec<usize> = (0..blades.len()).filter(|k| fits(&blades[*k])).collect();
+        if hit.iter().any(|k| blades[*k].foot.is_some()) {
+            if let [k] = hit[..] {
+                sides.entry(k).or_default().push(*e);
+            }
+            continue;
+        }
+        let hit: BTreeSet<usize> = hit.into_iter().map(|k| blades[k].group).collect();
         if hit.len() == 1 {
             found.extend(hit.into_iter().map(|g| (g, *e)));
+        }
+    }
+    for (k, at) in sides {
+        let ([open], Some(foot)) = (&at[..], blades[k].foot) else { continue };
+        for e in [&foot, open] {
+            groups[blades[k].group].pins.push(Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) });
+            alone.insert(e.wire);
         }
     }
     for (g, e) in found {
@@ -1700,6 +1733,7 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) {
             groups[g].pins.push(Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) });
         }
     }
+    alone
 }
 
 /// An end at two symbols, one a pin in a plug box or a device within the other, belongs to the inner one alone:
@@ -1784,13 +1818,13 @@ pub fn recognise(page: &Page) -> Drawing {
         groups.push(Group { frame: frame.map(r3), paths: s.paths.clone(), pins, mark: false });
     }
     over_gaps(&w, &ends, &reach, &mut groups);
-    at_blades(&w, &ends, page, &mut groups);
+    let contacts = at_blades(&w, &ends, page, &mut groups);
     let mut plugs: Vec<Rect> = crate::tags::plug_boxes(page, &w).into_iter().map(|p| p.frame).collect();
     plugs.extend(crate::tags::device_boxes(page, &crate::tags::blocks(page, crate::tags::Style::Signed)).into_iter().map(|b| b.frame));
     inner_first(&mut groups, &plugs);
     not_at_the_edge(&mut groups, &plugs, &w);
     let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0 };
-    take_over(&mut out, page, &dashes);
+    take_over(&mut out, page, &dashes, &contacts);
     out
 }
 
@@ -1876,8 +1910,9 @@ fn is_sheet_frame(page: &Page, p: &Path) -> bool {
 }
 
 /// Decides which nets are taken over: those with at least one end where something else is, a symbol
-/// or an arrow with a reference, and that are no part of a symbol. The others stay graphics.
-fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
+/// or an arrow with a reference, and that are no part of a symbol. The others stay graphics. `contacts`: conductors that
+/// end at a contact drawn as its blade alone.
+fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &HashSet<usize>) {
     let w = &mut d.wiring;
     let used: HashSet<usize> = w.wires.iter().flat_map(|l| l.paths.iter().copied()).collect();
     let mut marks: Vec<Mark> = Vec::new();
@@ -1941,7 +1976,8 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
             continue;
         }
         let q = [p[0] - dir[0] * SEARCH, p[1] - dir[1] * SEARCH];
-        if near(p).chain(near(q)).any(|m| m.net != Some(net) && between(p, q, m.a, m.b) <= REACH) {
+        let contact = || contacts.contains(&e.wire) && d.groups.iter().flat_map(|g| &g.pins).any(|o| o.wire == Some(e.wire) && dist(o.at, p) <= TOUCH);
+        if near(p).chain(near(q)).any(|m| m.net != Some(net) && between(p, q, m.a, m.b) <= REACH) || contact() {
             held.insert(k);
         }
     }

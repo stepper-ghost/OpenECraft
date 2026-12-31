@@ -420,6 +420,45 @@ fn a_conductor_that_turns_to_the_blade_ends_at_it() {
     assert!(at_the_blade([32.0, 25.0], &[([39.0, 5.0], [39.0, 25.0]), ([39.0, 25.0], [34.0, 25.0])]).is_empty());
 }
 
+/// The nets at the connections of the symbol that is only a blade from (30, 30) to `tip` with `others`, and whether the
+/// conductors at them are taken over.
+fn at_a_blade_alone(tip: Point, others: &[Stretch]) -> Vec<(usize, bool)> {
+    let mut paths = vec![line(300, [30.0, 30.0], tip)];
+    paths.extend(others.iter().enumerate().map(|(k, l)| line(30 * k, l.0, l.1)));
+    paths.extend((0..4).map(|k| line(400 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let w = &d.wiring;
+    d.groups.iter().filter(|g| g.paths.contains(&0)).flat_map(|g| &g.pins).filter_map(|p| p.wire).map(|k| (w.net_of[k], w.nets[w.net_of[k]].real)).collect()
+}
+
+#[test]
+fn a_blade_alone_between_two_conductors_is_a_contact() {
+    let (below, above) = (([30.0, 30.0], [30.0, 60.0]), ([30.0, 5.0], [30.0, 25.0]));
+    let two = |tip: Point, others: &[Stretch]| {
+        let pins = at_a_blade_alone(tip, others);
+        pins.len() == 2 && pins[0].0 != pins[1].0 && pins.iter().all(|p| p.1)
+    };
+    assert!(two([28.0, 24.5], &[below, above]));
+    // Closed: the conductor from above turns under the tip.
+    assert!(two([31.5, 24.5], &[below, above, ([30.0, 25.0], [32.0, 25.0])]));
+    // One conductor alone, the other beside the line of the first or long before the tip, and both sides joined.
+    let round = [([30.0, 60.0], [50.0, 60.0]), ([50.0, 60.0], [50.0, 5.0]), ([50.0, 5.0], [30.0, 5.0])];
+    for others in [vec![below], vec![above], vec![below, ([31.0, 5.0], [31.0, 25.0])], vec![below, ([30.0, 5.0], [30.0, 22.0])], [&[below, above][..], &round].concat()] {
+        assert!(at_a_blade_alone([28.0, 24.5], &others).is_empty(), "{others:?}");
+    }
+    // The conductor at the root turns off: it does not go on in line.
+    assert!(at_a_blade_alone([28.0, 24.5], &[([30.0, 30.0], [60.0, 30.0]), above]).is_empty());
+}
+
+#[test]
+fn the_point_of_an_arrow_is_no_contact() {
+    let page = Page { width: 200.0, height: 100.0, paths: vec![line(100, [30.0, 30.0], [28.0, 25.0]), line(101, [30.0, 30.0], [32.0, 25.0]), line(0, [30.0, 30.0], [30.0, 60.0]), line(1, [30.0, 5.0], [30.0, 25.0])], ..Page::default() };
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::from([0, 1]));
+    let mut groups = vec![Group { frame: [28.0, 25.0, 32.0, 30.0], paths: vec![0, 1], pins: Vec::new(), mark: false }];
+    assert!(at_blades(&w, &ends_with_doubles(&w), &page, &mut groups).is_empty() && groups[0].pins.is_empty());
+}
+
 #[test]
 fn a_terminal_with_a_conductor_over_its_line_is_connected() {
     let circle = Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r: 1.0 }], ..line(200, [0.0; 2], [0.0; 2]) };
