@@ -2,6 +2,7 @@
 
 use super::symbols::{arc, LINE_SPACING, WIDTH};
 use super::{r2, Import, LICENSE, TEXTS};
+use crate::autoconnect;
 use crate::graphics::{wrapped, Dash, Form, Item, LeftOut, Placeholder, Text};
 use crate::project::{Page, Props};
 use crate::symbols::Shape;
@@ -165,6 +166,10 @@ impl<'a> Import<'a> {
             let height = self.sheet_height(Some(id));
             let drawing = self.graphics.page(id, &Default::default());
             for l in &drawing.left_out {
+                if *l == LeftOut::Class(autoconnect::LINE) && autoconnect::is_evaluated(page) {
+                    // It is a wire.
+                    continue;
+                }
                 let (kind, text, place) = match l {
                     LeftOut::HiddenLayer => (LossKind::Note, "drawing on a layer that is not shown", String::new()),
                     LeftOut::Class(c) => (LossKind::Missing, "drawing of an unknown kind", c.to_string()),

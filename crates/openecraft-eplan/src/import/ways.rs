@@ -16,17 +16,17 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 const NEAR: f64 = 0.03;
 
 /// A place in hundredths of a millimetre.
-type Key = (i64, i64);
+pub(super) type Key = (i64, i64);
 /// A straight piece of a way, the smaller end first.
 type Piece = (Key, Key);
 /// The index of a sheet and a way on it.
 type OnSheet = (usize, Vec<Key>);
 
-fn key(p: Point) -> Key {
+pub(super) fn key(p: Point) -> Key {
     ((p.0 * 100.0).round() as i64, (p.1 * 100.0).round() as i64)
 }
 
-fn point(k: Key) -> Point {
+pub(super) fn point(k: Key) -> Point {
     (k.0 as f64 / 100.0, k.1 as f64 / 100.0)
 }
 
@@ -40,10 +40,10 @@ fn on(q: Key, (a, b): Piece) -> bool {
 }
 
 /// A connection that may be drawn: its index and its way on the sheet.
-struct Drawn {
-    connection: usize,
-    net: usize,
-    way: Vec<Key>,
+pub(super) struct Drawn {
+    pub(super) connection: usize,
+    pub(super) net: usize,
+    pub(super) way: Vec<Key>,
 }
 
 /// Removes the ways that touch a connection point or a way of another net otherwise than by crossing it.
@@ -76,7 +76,7 @@ fn common<'a>(of: &[&'a Connection], value: impl Fn(&'a Connection) -> &'a str) 
 }
 
 /// The wires of the ways, each piece once, and the places where three or more meet beside a connection point.
-fn wires(ways: &[Drawn], connections: &[Connection], pins: &HashSet<Key>) -> (Vec<Wire>, Vec<Point>) {
+pub(super) fn wires(ways: &[Drawn], connections: &[Connection], pins: &HashSet<Key>) -> (Vec<Wire>, Vec<Point>) {
     let mut of: BTreeMap<Piece, Vec<&Connection>> = BTreeMap::new();
     let mut order: Vec<Piece> = Vec::new();
     let mut arms: BTreeMap<Key, BTreeSet<Key>> = BTreeMap::new();

@@ -6,6 +6,7 @@ pub(crate) mod data;
 pub(crate) mod drawing;
 mod exported;
 mod functions;
+mod lines;
 mod panels;
 mod parts;
 mod points;
@@ -66,6 +67,7 @@ pub fn read(bytes: &[u8], name: &str) -> Result<Source, String> {
     let mut import = Import::new(&project, &definitions, &libraries, &graphics, settings::read(&files, folder));
     import.out.name = Some(import.info(10011)).and_then(|t| t.lines().next().map(String::from)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| name.to_string());
     import.run();
+    import.drawn_lines(&autoconnect::lines::networks(&project, &graphics.instances, &libraries));
     import.ways(&found);
     if let Some(export) = files.export() {
         import.out.format = "epj".into();

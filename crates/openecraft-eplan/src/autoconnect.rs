@@ -5,12 +5,13 @@
 //! and T-pieces lead on to their other points. A symbol that is not in the libraries may stand in between: nothing is
 //! connected across it.
 
+pub(crate) mod lines;
 #[cfg(test)]
 mod tests;
 
-use crate::eod::{Prop, Record, Table};
+use crate::eod::{Prop, Record, Table, Value};
 use crate::graphics::place;
-use crate::project::{symbol, Connection, End, EndKind, Project, Props, SymbolRef};
+use crate::project::{symbol, Connection, End, EndKind, Page, Project, Props, SymbolRef};
 use crate::symbols::{own_points, Libraries, Pin};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -33,7 +34,8 @@ const CONDUCTOR: u16 = 59;
 const FUNCTIONS: [u16; 4] = [17, 88, 180, 183];
 const JOINT: u16 = 42;
 /// A line drawn between two places, with points of its own.
-const LINE: u16 = 33;
+pub(crate) const LINE: u16 = 33;
+const PART: u16 = 0xECB9;
 const BUNDLES: [u16; 2] = [130, 131];
 /// A branch at the end of another connection.
 const BRANCH: u16 = 231;
@@ -62,6 +64,7 @@ struct Object {
     class: u16,
     id: u32,
     role: Role,
+    at: (f64, f64),
     points: Vec<usize>,
 }
 
@@ -94,6 +97,14 @@ struct Sheet {
 
 /// The connections of the drawing.
 pub fn connections(project: &Project, instances: &Table, libraries: &Libraries) -> Found {
+    let mut out = Found::default();
+    for (page, sheet) in sheets(project, instances, libraries) {
+        sheet.connect(page, &mut out);
+    }
+    out
+}
+
+fn sheets(project: &Project, instances: &Table, libraries: &Libraries) -> BTreeMap<u32, Sheet> {
     let mut sheets: BTreeMap<u32, Sheet> = BTreeMap::new();
     let mut points: HashMap<SymbolRef, Option<(Vec<Pin>, bool)>> = HashMap::new();
     let tables = ["Function", "IPoint", "Potential"].into_iter().filter_map(|t| project.tables.get(t));
@@ -105,7 +116,7 @@ pub fn connections(project: &Project, instances: &Table, libraries: &Libraries) 
             continue;
         }
         if r.class == LINE {
-            sheet.add(r, at, &line(own_points(p)), false);
+            sheet.add(r, at, &line(line_ends(p)), false);
             continue;
         }
         let wanted = symbol(p);
@@ -122,20 +133,30 @@ pub fn connections(project: &Project, instances: &Table, libraries: &Libraries) 
         };
         sheet.add(r, at, pins, *breaks);
     }
-    let mut out = Found::default();
-    for (page, sheet) in sheets {
-        sheet.connect(page, &mut out);
-    }
-    out
+    sheets
+}
+
+pub(crate) fn is_evaluated(page: &Page) -> bool {
+    EVALUATED.contains(&page.kind.unwrap_or(1))
 }
 
 /// The page and the place of an object on an evaluated page.
 fn placed<'a>(project: &Project, r: &'a Record) -> Option<(u32, (f64, f64), &'a [Prop])> {
     let p = r.props.as_deref()?;
     let page = p.named(0xEBF2)?;
-    let kind = project.pages.get(page)?.kind.unwrap_or(1);
-    EVALUATED.contains(&kind).then_some(())?;
-    Some((page, place(p)?, p))
+    is_evaluated(project.pages.get(page)?).then_some(())?;
+    let within = || parts(p).find_map(place).filter(|_| r.class == LINE);
+    Some((page, place(p).or_else(within)?, p))
+}
+
+/// The parts of a drawn line in the database of a project: one has the first end, the other one the second and the place.
+fn parts(p: &[Prop]) -> impl Iterator<Item = &[Prop]> {
+    p.iter().filter(|q| q.id == PART).filter_map(|q| if let Value::Object(_, o) = &q.value { Some(o.as_slice()) } else { None })
+}
+
+fn line_ends(p: &[Prop]) -> Vec<Pin> {
+    let ends = own_points(p);
+    if ends.is_empty() { parts(p).flat_map(own_points).collect() } else { ends }
 }
 
 /// The two ends of a drawn line. Those of a level one point away from each other, though the file says up and down; at a
@@ -167,7 +188,7 @@ impl Sheet {
         if r.class == POTENTIAL {
             self.definitions.push(Definition { class: r.class, id: r.id, at });
         }
-        self.objects.push(Object { class: r.class, id: r.id, role, points });
+        self.objects.push(Object { class: r.class, id: r.id, role, at, points });
     }
 
     /// The point a line from this one leads to.
