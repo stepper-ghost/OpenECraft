@@ -40,6 +40,8 @@ const ROUND_LARGE: f64 = 2.0;
 const ROUND_PARTS: std::ops::RangeInclusive<usize> = 2..=16;
 const ROUND_WAY: f64 = 0.03;
 const ROUND_STEP: f64 = 5.0;
+/// How far on both sides of its edge a line reaches that goes on into the circle.
+const INTO: f64 = 0.2;
 /// Corners that are the same point, and a chord without length.
 const SAME: f64 = 0.01;
 const NO_LENGTH: f64 = 0.02;
@@ -153,10 +155,11 @@ fn bar(p: &Path) -> Option<(Rect, f64)> {
 /// Circles and arcs that some programs write as short chords, all in one path or each a path of its own, become round
 /// again: the socket of a plug, the circle of a terminal.
 fn round_off(page: &mut Page) {
+    let all: Vec<Stretch> = page.paths.iter().flat_map(|p| p.segments.iter().filter_map(is_line)).collect();
     let mut paths = std::mem::take(&mut page.paths).into_iter().peekable();
     while let Some(mut p) = paths.next() {
         let solid = p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
-        if let Some(round) = ring(&p.segments).filter(|_| solid) {
+        if let Some(round) = ring(&p.segments).filter(|round| solid && !goes_into(round, &all)) {
             p.segments = vec![round];
             page.paths.push(p);
             continue;
@@ -183,6 +186,12 @@ fn round_off(page: &mut Page) {
         }
         page.paths.extend(rounded(row));
     }
+}
+
+/// A line goes on from outside into the circle, as the conductor to the earth sign within one. At a motor it ends at the edge.
+fn goes_into(round: &Segment, lines: &[Stretch]) -> bool {
+    let Segment::Circle { c, r } = round else { return false };
+    lines.iter().map(|l| (dist(l.0, *c), dist(l.1, *c))).any(|(a, b)| a.min(b) < r - INTO && a.max(b) > r + INTO)
 }
 
 /// The circle that arcs and curves draw together: with few decimals in the file they are not read as one, and the same

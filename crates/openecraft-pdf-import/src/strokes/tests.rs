@@ -212,7 +212,11 @@ fn arcs_and_curves_all_the_way_round_are_a_circle() {
     // An oval, a ring with a gap, and a half circle.
     assert_eq!(of([vec![half.clone()], upper(0.8).to_vec()].concat()).len(), 3);
     assert_eq!(of(vec![half.clone(), upper(0.0)[0].clone()]).len(), 2);
-    assert!(matches!(of(vec![half])[..], [Segment::Arc { .. }]));
+    assert!(matches!(of(vec![half.clone()])[..], [Segment::Arc { .. }]));
+    // The conductor ends at the edge of a motor and goes on into the circle around an earth.
+    let round = || Path { segments: vec![half.clone(), arc(180.0, 270.0), arc(270.0, 360.0)], ..path(&[]) };
+    let parts = |end: f64| tidied(vec![round(), path(&[[50.0, 30.0], [50.0, end]])])[0].segments.len();
+    assert_eq!((parts(50.0 - r), parts(50.0)), (1, 3));
 }
 
 #[test]
