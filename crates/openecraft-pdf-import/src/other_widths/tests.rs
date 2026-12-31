@@ -1,0 +1,132 @@
+use super::*;
+use crate::page::{Stroke, Text};
+
+/// The conductors of the page, and another width that proves nothing.
+const MOST: f64 = 0.25;
+const OTHER: f64 = 0.13;
+
+fn drawn(width: f64, points: &[Point]) -> Path {
+    Path { segments: points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), stroke: Some(Stroke { color: [0; 3], width, dash: vec![] }), ..Path::default() }
+}
+
+fn line(a: Point, b: Point) -> Path {
+    drawn(OTHER, &[a, b])
+}
+
+fn ring(x: f64, y: f64) -> Path {
+    Path { segments: vec![Segment::Circle { c: [x, y], r: 1.0 }], ..line([0.0; 2], [0.0; 2]) }
+}
+
+/// A filled arrow from x = 60 to its tip at x = 63.
+fn arrow() -> Path {
+    Path { stroke: None, fill: Some([0; 3]), ..drawn(OTHER, &[[63.0, 20.0], [60.0, 21.0], [60.0, 19.0], [63.0, 20.0]]) }
+}
+
+fn name(x: f64) -> Text {
+    Text { text: "L1.3".into(), at: [x, 20.7], size: 2.0, width: 6.0, sure: true, ..Text::default() }
+}
+
+/// Which of these paths are conductors on a page with others in the width of most.
+fn taken_with(paths: Vec<Path>, texts: Vec<Text>) -> Vec<bool> {
+    let n = paths.len();
+    let mut all = paths;
+    all.push(drawn(MOST, &[[10.0, 80.0], [190.0, 80.0]]));
+    all.extend((1..=17).map(|k| drawn(MOST, &[[10.0 * k as f64 + 5.0, 80.0], [10.0 * k as f64 + 5.0, 95.0]])));
+    let mut page = Page { width: 200.0, height: 100.0, paths: all, texts, ..Page::default() };
+    mark(&mut page);
+    page.paths[..n].iter().map(|p| p.role == Role::Conductor).collect()
+}
+
+fn taken(paths: Vec<Path>) -> Vec<bool> {
+    taken_with(paths, vec![])
+}
+
+#[test]
+fn a_line_between_a_terminal_and_a_contact_is_a_conductor() {
+    let contact = |blade: Path| vec![line([30.0, 21.0], [30.0, 40.0]), line([30.0, 48.0], [30.0, 60.0]), ring(30.0, 20.0), ring(30.0, 61.0), blade];
+    assert_eq!(taken(contact(line([30.0, 40.0], [27.0, 49.0]))), [true, true, false, false, false]);
+    // Without a blade nothing is known of the ends.
+    assert_eq!(taken(contact(line([90.0, 40.0], [87.0, 49.0]))), [false; 5]);
+    // Contacts alone, as at the outline of a letter N.
+    assert_eq!(taken(vec![line([30.0, 21.0], [30.0, 40.0]), line([30.0, 40.0], [27.0, 49.0]), line([30.0, 48.0], [30.0, 60.0]), line([30.0, 21.0], [27.0, 12.0]), line([30.0, 13.0], [30.0, 5.0])]), [false; 5]);
+    // Something is drawn in the gap.
+    let mut paths = contact(line([30.0, 40.0], [27.0, 49.0]));
+    paths.push(drawn(0.5, &[[30.0, 42.0], [30.0, 46.0]]));
+    assert!(!taken(paths).contains(&true));
+}
+
+#[test]
+fn a_thick_line_between_a_terminal_and_a_fuse_is_a_conductor() {
+    let fuse = Path { segments: vec![Segment::Rect([28.5, 40.0], [31.5, 47.0])], ..line([0.0; 2], [0.0; 2]) };
+    let square = Path { segments: vec![Segment::Rect([29.2, 19.0], [30.8, 20.6])], ..line([0.0; 2], [0.0; 2]) };
+    assert_eq!(taken(vec![drawn(0.5, &[[30.0, 20.6], [30.0, 40.0]]), square, fuse]), [true, false, false]);
+}
+
+#[test]
+fn an_arrow_with_a_name_is_a_reference_and_one_at_a_line_a_dimension() {
+    let paths = |end: f64| vec![line([31.0, 20.0], [end, 20.0]), ring(30.0, 20.0), arrow()];
+    assert_eq!(taken_with(paths(60.0), vec![name(64.0)]), [true, false, false]);
+    assert_eq!(taken(paths(60.0)), [false; 3]);
+    // The line goes to the tip, or the arrow points to a line across it.
+    assert_eq!(taken_with(paths(63.0), vec![name(64.0)]), [false; 3]);
+    let mut dimension = paths(60.0);
+    dimension.push(line([63.0, 12.0], [63.0, 28.0]));
+    assert_eq!(taken_with(dimension, vec![name(64.0)]), [false; 4]);
+}
+
+#[test]
+fn every_end_of_a_net_counts() {
+    let net = |last: Path| vec![drawn(OTHER, &[[30.0, 21.0], [30.0, 40.0], [60.0, 40.0]]), line([45.0, 40.0], [45.0, 59.0]), ring(30.0, 20.0), ring(61.0, 40.0), last];
+    assert_eq!(taken(net(ring(45.0, 60.0))), [true, true, false, false, false]);
+    assert_eq!(taken(net(ring(90.0, 60.0))), [false; 5]);
+    // The edge of a housing that three leads come to.
+    let mut rail = vec![line([10.0, 20.0], [90.0, 20.0])];
+    for x in [30.0, 50.0, 70.0] {
+        rail.extend([line([x, 20.0], [x, 39.0]), ring(x, 40.0)]);
+    }
+    assert!(!taken(rail).contains(&true));
+}
+
+#[test]
+fn a_dot_is_no_terminal() {
+    let dot = |x| Path { fill: Some([0; 3]), ..ring(x, 20.0) };
+    let paths = |a, b| vec![line([31.0, 20.0], [59.0, 20.0]), a, b];
+    assert_eq!(taken(paths(ring(30.0, 20.0), ring(60.0, 20.0))), [true, false, false]);
+    assert_eq!(taken(paths(dot(30.0), dot(60.0))), [false; 3]);
+    // A terminal filled with white.
+    let white = |x| Path { fill: Some([255; 3]), ..ring(x, 20.0) };
+    assert_eq!(taken(paths(white(30.0), white(60.0))), [true, false, false]);
+}
+
+/// A line between two terminals, and what is drawn around it.
+fn between(more: Vec<Path>) -> bool {
+    let mut paths = vec![line([31.0, 20.0], [59.0, 20.0]), ring(30.0, 20.0), ring(60.0, 20.0)];
+    paths.extend(more);
+    taken(paths)[0]
+}
+
+#[test]
+fn drawings_of_things_have_no_conductors() {
+    assert!(between(vec![]));
+    // A tube between its sockets.
+    assert!(!between(vec![line([31.0, 20.5], [59.0, 20.5])]));
+    // The edge of a device with terminals at its corners.
+    assert!(!between(vec![line([30.0, 21.0], [30.0, 50.0]), line([60.0, 21.0], [60.0, 50.0])]));
+    // A grid with a circle at each of its places.
+    assert!(!between(vec![line([10.0, 20.0], [29.0, 20.0]), line([30.0, 10.0], [30.0, 32.0])]));
+    // Within a device from its edge on.
+    assert!(!between(vec![Path { segments: vec![Segment::Rect([30.0, 10.0], [90.0, 50.0])], ..line([0.0; 2], [0.0; 2]) }]));
+    // Walls go round.
+    let walls = [[30.0, 20.0], [60.0, 20.0], [60.0, 50.0], [30.0, 50.0], [30.0, 20.0]];
+    let mut paths: Vec<Path> = walls.windows(2).map(|w| line(w[0], w[1])).collect();
+    paths.extend([line([11.0, 30.0], [30.0, 30.0]), line([60.0, 30.0], [79.0, 30.0]), ring(10.0, 30.0), ring(80.0, 30.0)]);
+    assert!(!taken(paths).contains(&true));
+}
+
+#[test]
+fn what_its_layer_says_stays() {
+    let apart = Path { role: Role::Apart, ..line([31.0, 20.0], [59.0, 20.0]) };
+    let mut page = Page { width: 200.0, height: 100.0, paths: vec![apart, ring(30.0, 20.0), ring(60.0, 20.0)], ..Page::default() };
+    mark(&mut page);
+    assert_eq!(page.paths[0].role, Role::Apart);
+}

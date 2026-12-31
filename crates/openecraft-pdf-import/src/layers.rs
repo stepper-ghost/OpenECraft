@@ -11,7 +11,7 @@ pub enum Role {
     /// Nothing: its shape alone counts.
     #[default]
     Open,
-    /// It is a conductor.
+    /// It is a conductor; without a layer for it when what is at its ends shows it.
     Conductor,
     /// Neither a conductor nor a part of a symbol: a mechanical link, a text drawn in lines, the title block.
     Apart,

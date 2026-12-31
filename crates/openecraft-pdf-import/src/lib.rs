@@ -21,6 +21,7 @@ mod linkages;
 mod listed;
 mod notes;
 pub mod objects;
+mod other_widths;
 pub mod page;
 pub mod picture;
 mod places;
