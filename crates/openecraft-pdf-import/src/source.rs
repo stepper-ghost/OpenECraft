@@ -341,13 +341,16 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             drawing.interruptions.clear();
         }
         idle::leave_sheet_frame(page, &mut drawing);
-        let plan = plan(&mut drawing, *kind == Kind::Circuit);
-        let tags = if *kind == Kind::Circuit {
+        let mut plan = plan(&mut drawing, *kind == Kind::Circuit);
+        let mut tags = if *kind == Kind::Circuit {
             let signed = tags::with_signs(page, &known);
             tags::read(signed.as_ref().unwrap_or(page), &drawing, style)
         } else {
             tags::read_marks(page, &drawing)
         };
+        if *kind == Kind::Circuit {
+            idle::uncouple(&mut drawing, &mut plan, &mut tags);
+        }
         Some(Sheet { drawing, plan, tags })
     }).collect();
     for ((s, page), kind) in sheets.iter_mut().zip(&doc.pages).zip(&kinds) {
