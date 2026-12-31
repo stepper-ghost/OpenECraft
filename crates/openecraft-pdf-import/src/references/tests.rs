@@ -299,10 +299,12 @@ fn a_reference_may_name_the_place_of_the_arrow() {
 }
 
 #[test]
-fn ends_without_name_and_row_are_joined_at_one_height_or_when_they_are_the_only_ones() {
+fn ends_without_name_and_row_are_joined_when_they_are_the_only_ones() {
     let (a, b) = (([375.0, 50.0], 4.0, "/2.0", true), ([375.0, 70.0], 4.0, "/2.0", true));
     let (c, d) = (([22.0, 50.0], -4.0, "/1.9", false), ([22.0, 60.0], -4.0, "/1.9", false));
-    assert_eq!(nameless([&[a, b], &[c, d]], &[]), [[(0, 0), (1, 0)]]);
+    // Two on each sheet: the one height they share may be that of different conductors.
+    assert!(nameless([&[a, b], &[c, d]], &[]).is_empty());
+    assert!(nameless([&[a, b], &[c, ([22.0, 70.0], -4.0, "/1.9", false)]], &[]).is_empty());
     assert_eq!(nameless([&[b], &[d]], &[]), [[(0, 0), (1, 0)]]);
     // The same reference once more at something that is no recognised end.
     assert!(nameless([&[b], &[d]], &["/2.0"]).is_empty());
