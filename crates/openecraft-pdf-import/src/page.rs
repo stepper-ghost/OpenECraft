@@ -103,6 +103,8 @@ impl Segment {
 pub struct Path {
     pub segments: Vec<Segment>,
     pub stroke: Option<Stroke>,
+    /// How far its lines reach beyond their ends in print, millimetres: half the pen with round or square caps.
+    pub cap: f64,
     pub fill: Option<Rgb>,
     /// The form object or layer it belongs to; empty for the page itself.
     pub group: String,

@@ -43,6 +43,8 @@ const STROKE_SLOPE: std::ops::RangeInclusive<f64> = 0.5..=2.0;
 const CORES: usize = 2;
 const BEYOND: f64 = 5.0;
 const CELL: f64 = 10.0;
+/// Widest gap that the caps of two lines close.
+const CAPS: f64 = 1.0;
 /// How far a conductor runs on in the leg of a symbol at most.
 const OVERLAP: f64 = 5.0;
 /// How far before a corner that another conductor has too a slanted line cuts it off.
@@ -119,6 +121,8 @@ struct Piece {
     from: f64,
     to: f64,
     width: Width,
+    /// How far it reaches beyond its ends in print.
+    cap: f64,
     color: Rgb,
     dash: Vec<f64>,
     paths: Vec<usize>,
@@ -128,7 +132,7 @@ impl Piece {
     fn new(a: Point, b: Point, level: bool, path: &Path, id: usize) -> Piece {
         let (k, q) = if level { (0, 1) } else { (1, 0) };
         let stroke = path.stroke.as_ref();
-        Piece { level, at: (a[q] + b[q]) / 2.0, from: a[k].min(b[k]), to: a[k].max(b[k]), width: width_of(path).unwrap_or(0), color: stroke.map_or([0; 3], |s| s.color), dash: stroke.map_or(Vec::new(), |s| s.dash.clone()), paths: vec![id] }
+        Piece { level, at: (a[q] + b[q]) / 2.0, from: a[k].min(b[k]), to: a[k].max(b[k]), width: width_of(path).unwrap_or(0), cap: path.cap, color: stroke.map_or([0; 3], |s| s.color), dash: stroke.map_or(Vec::new(), |s| s.dash.clone()), paths: vec![id] }
     }
 
     fn a(&self) -> Point {
@@ -1468,6 +1472,8 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         out.nodes.push(Node { at, kind, wires: ids });
     }
 
+    join_at_caps(&st, all, &mut union, &mut out);
+
     let grid = Grid::new(&st);
     for (i, h) in st.iter().enumerate().filter(|p| p.1.level) {
         for (j, v) in grid.near(h).into_iter().map(|j| (j, &st[j])).filter(|p| !p.1.level) {
@@ -1502,6 +1508,69 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     }
     numbers(texts, &st, &mut out);
     out
+}
+
+/// Joins loose ends in a row that touch in print through their caps: some programs draw a conductor only up to the width of
+/// the pen before the leg of a symbol or the next conductor. Both then end where the shorter line does, as that is the leg.
+/// With a line across the gap or another end as near it is not clear.
+fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) {
+    let square = |p: Point| ((p[0] / CAPS).floor() as i64, (p[1] / CAPS).floor() as i64);
+    let ends: Vec<End> = std::mem::take(&mut out.ends);
+    let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    // One moved off a crossing is no end of its line.
+    for (k, e) in ends.iter().enumerate().filter(|(_, e)| [st[e.wire].a(), st[e.wire].b()].iter().any(|p| dist(*p, e.at) <= TOUCH)) {
+        at.entry(square(e.at)).or_default().push(k);
+    }
+    let facing = |k: usize| -> Vec<usize> {
+        let e = &ends[k];
+        let way = e.dir.back();
+        let v = way.vector();
+        let meets = |j: &usize| {
+            let f = &ends[*j];
+            let d = [f.at[0] - e.at[0], f.at[1] - e.at[1]];
+            let (gap, aside) = (d[0] * v[0] + d[1] * v[1], (d[0] * v[1] - d[1] * v[0]).abs());
+            f.dir == way && aside <= SKEW && gap > 0.0 && gap <= (st[e.wire].cap + st[f.wire].cap + SKEW).min(CAPS)
+        };
+        around(square(e.at)).filter_map(|c| at.get(&c)).flatten().copied().filter(meets).collect()
+    };
+    let across = |a: Point, b: Point, level: bool| {
+        let (middle, near, q) = ([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], dist(a, b) / 2.0, usize::from(level));
+        let crosses = |c: Point, d: Point| (c[q] - d[q]).abs() > SKEW && crate::labels::from_line(middle, c, d) <= near;
+        all.iter().flat_map(|(_, p)| &p.segments).any(|s| match s {
+            Segment::Line(c, d) => crosses(*c, *d),
+            Segment::Rect(c, d) => [([c[0], c[1]], [d[0], c[1]]), ([d[0], c[1]], [d[0], d[1]]), ([d[0], d[1]], [c[0], d[1]]), ([c[0], d[1]], [c[0], c[1]])].iter().any(|s| crosses(s.0, s.1)),
+            _ => false,
+        })
+    };
+    let mut joined = HashSet::new();
+    for (k, e) in ends.iter().enumerate() {
+        let near = facing(k);
+        let [j] = near[..] else { continue };
+        let f = &ends[j];
+        if j < k || facing(j) != [k] || across(e.at, f.at, st[e.wire].level) {
+            continue;
+        }
+        let to = if st[e.wire].length() <= st[f.wire].length() { e.at } else { f.at };
+        // Several may lie on top of each other.
+        let mut ids = BTreeSet::new();
+        for (i, p) in st.iter().enumerate().filter(|p| p.1.level == st[e.wire].level) {
+            for end in [e.at, f.at] {
+                if dist(p.a(), end) <= TOUCH {
+                    out.wires[i].a = to;
+                    ids.insert(i);
+                } else if dist(p.b(), end) <= TOUCH {
+                    out.wires[i].b = to;
+                    ids.insert(i);
+                }
+            }
+        }
+        for i in &ids {
+            union.join(e.wire, *i);
+        }
+        joined.extend([k, j]);
+        out.nodes.push(Node { at: to, kind: NodeKind::Straight, wires: ids.into_iter().collect() });
+    }
+    out.ends = ends.into_iter().enumerate().filter(|(k, _)| !joined.contains(k)).map(|e| e.1).collect();
 }
 
 /// Gives the wires their numbers: a short text along exactly one wire next to it. A wire with

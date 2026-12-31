@@ -37,6 +37,35 @@ fn conductors_in_a_row_with_small_gaps_stay_apart() {
     }
 }
 
+/// An upright conductor to y = 20 and the leg of a contact from `leg` on, both with caps of 0.125 mm.
+fn before_a_leg(leg: f64) -> Vec<Path> {
+    [([10.0, 5.0], [30.0, 5.0]), ([30.0, 5.0], [30.0, 20.0]), ([30.0, leg], [30.0, 23.0])].map(|(a, b)| Path { cap: 0.125, ..path(vec![Segment::Line(a, b)], [0; 3]) }).into()
+}
+
+#[test]
+fn lines_in_a_row_whose_caps_touch_are_one_conductor() {
+    let w = wiring(&before_a_leg(20.25));
+    assert_eq!((w.nets.len(), w.ends.len()), (1, 2));
+    // The conductor goes on to the leg.
+    assert!(w.wires.iter().any(|l| l.a == [30.0, 5.0] && l.b == [30.0, 20.25]));
+}
+
+#[test]
+fn lines_in_a_row_that_do_not_touch_in_print_stay_apart() {
+    // Wider apart than the caps reach.
+    assert_eq!(wiring(&before_a_leg(20.4)).nets.len(), 2);
+    // Without caps the drawing shows the gap.
+    let mut all = before_a_leg(20.25);
+    all.iter_mut().for_each(|p| p.cap = 0.0);
+    assert_eq!(wiring(&all).nets.len(), 2);
+    // An edge between two devices.
+    let mut all = before_a_leg(20.25);
+    all.push(Path { stroke: Some(Stroke { color: [0; 3], width: 0.1, dash: Vec::new() }), ..path(vec![Segment::Line([20.0, 20.12], [40.0, 20.12])], [0; 3]) });
+    let w = wiring(&all);
+    let net = |y: f64| w.wires.iter().position(|l| l.a == [30.0, y]).map(|k| w.net_of[k]);
+    assert_ne!(net(5.0), net(20.25));
+}
+
 #[test]
 fn short_dashes_do_not_join_the_conductors_at_their_ends() {
     let (count, dashed, open) = level(&row(&[(10.0, 30.0), (31.0, 33.0), (34.0, 36.0), (37.0, 39.0), (40.0, 60.0)]));

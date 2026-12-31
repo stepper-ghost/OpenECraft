@@ -120,6 +120,8 @@ fn operators(data: &[u8]) -> Operators {
 struct State {
     m: Matrix,
     width: f64,
+    /// Lines end in round or square caps.
+    caps: bool,
     dash: Vec<f64>,
     stroke_space: Option<Space>,
     fill_space: Option<Space>,
@@ -236,6 +238,7 @@ impl<'a, 's> Reader<'a, 's> {
         let state = State {
             m: base,
             width: 1.0,
+            caps: false,
             dash: Vec::new(),
             stroke_space: None,
             fill_space: None,
@@ -374,6 +377,7 @@ impl<'a, 's> Reader<'a, 's> {
                 }
                 b"cm" => s.m = mul(&[v[0], v[1], v[2], v[3], v[4], v[5]], &s.m),
                 b"w" => s.width = v[0],
+                b"J" => s.caps = v.first().is_some_and(|c| *c > 0.0),
                 b"d" => {
                     if let Some(Obj::Array(a)) = args.first() {
                         s.dash = nums(a);
@@ -383,6 +387,9 @@ impl<'a, 's> Reader<'a, 's> {
                     let Some(g) = args.first().and_then(Obj::name).and_then(|n| sub("ExtGState").and_then(|d| file.key(d, n).dict())) else { continue };
                     if let Some(w) = file.num(g, "LW") {
                         s.width = w;
+                    }
+                    if let Some(c) = file.num(g, "LC") {
+                        s.caps = c > 0.0;
                     }
                     if let Obj::Array(d) = file.key(g, "D") {
                         if let Some(Obj::Array(a)) = d.first().map(|a| file.get(a)) {
@@ -538,6 +545,7 @@ impl<'a, 's> Reader<'a, 's> {
         if stroke && s.stroke_cover > 0.0 {
             let k = (s.m[0] * s.m[3] - s.m[1] * s.m[2]).abs().sqrt();
             p.stroke = Some(Stroke { color: s.stroke, width: r4(s.width * k), dash: s.dash.iter().map(|v| r4(v * k)).collect() });
+            p.cap = if s.caps { r4(s.width * k / 2.0) } else { 0.0 };
         }
         if fill && s.fill_cover > 0.0 {
             p.fill = Some(s.fill);

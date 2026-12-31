@@ -200,6 +200,22 @@ fn a_printed_circuit_is_one_again() {
 }
 
 #[test]
+fn a_conductor_drawn_as_two_that_touch_through_their_caps_is_one() {
+    let mut whole = Sheet::default();
+    whole.line((170.0, 95.0), (170.0, 115.0));
+    let mut parts = Sheet::default();
+    parts.line((170.0, 95.0), (170.0, 105.0)).line((170.0, 105.24), (170.0, 115.0));
+    let circuit = circuit().0;
+    assert!(circuit.contains(&whole.0));
+    let drawn = |caps: &str| nets(&read(&file(&[Sheet(format!("{caps} J\n{}", circuit.replace(&whole.0, &parts.0)))], None), "Demo").unwrap());
+    let joined = vec!["-F3:2".to_string(), "-H1:A1".to_string()];
+    // Round and square caps reach over the gap, lines that end with their last point leave it open.
+    for (caps, together) in [("0", false), ("1", true), ("2", true)] {
+        assert_eq!(drawn(caps).contains(&joined), together, "{caps}");
+    }
+}
+
+#[test]
 fn a_contact_belongs_to_the_coil_of_its_tag() {
     let contact = |tag: &str| {
         let mut s = circuit();
