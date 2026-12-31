@@ -250,3 +250,18 @@ fn remarks_on_joined_potentials_leave_room_for_the_questions() {
     // A few remarks stand before all questions.
     assert_eq!(kinds(&asked(&with_lines(&lines), doubts(3, 2)).0), [false, false, false, true, true]);
 }
+
+#[test]
+fn a_page_that_may_be_a_circuit_is_asked_about() {
+    let page = |lines: usize| OfPage { maybe: (lines > 0).then_some(([30.0, 40.0], lines)), ..OfPage::default() };
+    let src = |pages: usize| Source { pages: (0..pages).map(|k| model::Page { name: (k + 1).to_string(), ..model::Page::default() }).collect(), ..Source::default() };
+    let (prj, told) = asked(&src(3), Doubts { pages: vec![page(0), page(4), page(9)], ..Doubts::default() });
+    let on: Vec<(u64, bool)> = prj.review.comments.iter().map(|c| (c.page, c.question.is_none())).collect();
+    assert_eq!(on, [(prj.pages[2].id, true), (prj.pages[1].id, true)]);
+    assert_eq!(prj.review.comments[0].pos, p(30.0, 40.0));
+    assert!(prj.review.comments[0].text.contains('9') && told[0].ends_with(": 2"), "{told:?}");
+    // Of many pages only those with the most lines, the others are told.
+    let (prj, told) = asked(&src(PAGES + 3), Doubts { pages: (0..PAGES + 3).map(|k| page(k + 3)).collect(), ..Doubts::default() });
+    assert_eq!((prj.review.comments.len(), prj.review.comments[0].page), (PAGES, prj.pages[PAGES + 2].id));
+    assert!(told.iter().any(|t| t.contains("symbol to symbol: 3 ")), "{told:?}");
+}

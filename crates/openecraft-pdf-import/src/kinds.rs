@@ -71,6 +71,18 @@ const HARDLY_ANY: usize = 2;
 const SAME_PLACE: f64 = 0.5;
 /// The connections of a terminal within a conductor are in one line.
 const IN_LINE: f64 = 0.1;
+/// A contact whose two sides are not in line by one shape: its blade and how far the tip is off its axis, the leg behind the
+/// root of the blade, how far the fixed side is from the root, and how close to the tip a hook ends or another line may.
+const CONTACT: f64 = 40.0;
+const BLADE_LONG: std::ops::RangeInclusive<f64> = 2.0..=15.0;
+const TIP_ASIDE: std::ops::RangeInclusive<f64> = 0.8..=4.5;
+const LEG: f64 = 5.0;
+const OPEN: std::ops::RangeInclusive<f64> = 2.0..=12.0;
+const HOOK: f64 = 1.0;
+const FREE: f64 = 0.3;
+const ON_AXIS: f64 = 0.15;
+/// How many lines that join symbols make it worth asking whether a page is a circuit.
+const JOINING: usize = 3;
 /// The section of all pages whose own has fewer than `SECTION` pages with wires: they are decided together.
 const SMALL: usize = usize::MAX;
 /// Potentials without a voltage in their name.
@@ -325,6 +337,56 @@ fn has_blade(page: &Page, g: &Group, l: &InLine) -> bool {
     (1..=2).contains(&blades) && slants.len() <= SLANTS
 }
 
+/// Contacts by their blade, though their two connections are not in line within one shape, and the shapes that are only the
+/// fixed side of one. The blade leads from a leg in line with its conductor to a tip aside. Either the conductor of the
+/// other side ends at a shape of its own on the axis ahead and nothing else is at the tip, or it comes over a hook from the
+/// side to the tip, as at a contact that is closed at rest. Valves, arrows and hatches have several slanted lines at one
+/// point.
+fn by_blade(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> (HashSet<usize>, HashSet<usize>) {
+    let distance = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let pins: Vec<(usize, Point, Point, usize)> = d.groups.iter().enumerate().flat_map(|(g, group)| group.pins.iter().filter_map(move |p| Some((g, p.at, p.dir?.vector(), d.wiring.net_of[p.wire?])))).filter(|p| real(p.3)).collect();
+    let (mut found, mut fixed) = (HashSet::new(), HashSet::new());
+    for (g, group) in d.groups.iter().enumerate().filter(|(_, g)| (0..2).all(|k| g.frame[k + 2] - g.frame[k] <= CONTACT)) {
+        let own: Vec<_> = pins.iter().filter(|p| p.0 == g).collect();
+        if own.is_empty() {
+            continue;
+        }
+        let lines: Vec<(Point, Point)> = group.paths.iter().map(|i| &page.paths[*i]).filter(|p| p.fill.is_none()).flat_map(|p| &p.segments).filter_map(|s| if let Segment::Line(a, b) = s { Some((*a, *b)) } else { None }).collect();
+        let slants: Vec<usize> = (0..lines.len()).filter(|n| {
+            let (a, b) = lines[*n];
+            (0..2).all(|k| (a[k] - b[k]).abs() > SLANT) && BLADE_LONG.contains(&distance(a, b))
+        }).collect();
+        if !(1..=SLANTS).contains(&slants.len()) {
+            continue;
+        }
+        let meets = |n: usize, p: Point| distance(lines[n].0, p).min(distance(lines[n].1, p)) <= FREE;
+        for &n in &slants {
+            for (root, tip) in [lines[n], (lines[n].1, lines[n].0)] {
+                let k = usize::from((tip[1] - root[1]).abs() > (tip[0] - root[0]).abs());
+                let (m, way, aside) = (1 - k, (tip[k] - root[k]).signum(), tip[1 - k] - root[1 - k]);
+                if !TIP_ASIDE.contains(&aside.abs()) || slants.iter().any(|o| *o != n && meets(*o, root)) {
+                    continue;
+                }
+                let on_axis = |p: Point| (p[m] - root[m]).abs() <= ON_AXIS;
+                let free = (0..lines.len()).all(|o| o == n || !meets(o, tip));
+                for leg in own.iter().filter(|p| on_axis(p.1) && p.2[k] * way < 0.0 && (-ON_AXIS..=LEG).contains(&((root[k] - p.1[k]) * way))) {
+                    for p in pins.iter().filter(|p| p.3 != leg.3) {
+                        let ahead = p.0 != g && free && on_axis(p.1) && p.2[k] * way > 0.0 && OPEN.contains(&((p.1[k] - root[k]) * way));
+                        let hook = p.0 == g && p.2[k] == 0.0 && p.2[m] * aside < 0.0 && distance(p.1, tip) <= HOOK;
+                        if ahead || hook {
+                            found.insert(g);
+                        }
+                        if ahead {
+                            fixed.insert(p.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (found, fixed)
+}
+
 /// Devices in line with their conductors that have a name beside them.
 fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     let names = names_of(page, is_device);
@@ -341,7 +403,11 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     let w = &d.wiring;
     let lines: Vec<(usize, Vec<InLine>)> = d.groups.iter().enumerate().map(|(k, g)| (k, in_line(g, w, &real))).filter(|l| !l.1.is_empty()).collect();
     let wired = d.groups.iter().filter(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| real(w.net_of[k])))).filter(|g| !(is_circle(page, g) && on_one_net(g, w))).count();
-    if lines.len() < ELECTRICAL || (lines.len() as f64) < IN_LINE_SHARE * wired as f64 {
+    let (contacts, fixed) = by_blade(page, d, &real);
+    let in_line: HashSet<usize> = lines.iter().map(|l| l.0).chain(contacts.iter().copied()).collect();
+    // The fixed side of a contact is no shape of its own.
+    let shapes = wired - fixed.difference(&in_line).count();
+    if in_line.len() < ELECTRICAL || (in_line.len() as f64) < IN_LINE_SHARE * shapes as f64 {
         return 0;
     }
     let connections: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0).map(|t| (t.text.trim().trim_start_matches(':'), t.size, t.bounds())).filter(|t| matches!(t.0.as_bytes(), [b'A', b'1' | b'2'] | [b'1'..=b'9', b'1'..=b'8'])).collect();
@@ -364,6 +430,7 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
             numbered.insert(*k);
         }
     }
+    found.extend(contacts);
     // Numbers at both sides of shapes without a name may be those of parts as well, when nothing else is electrical.
     if found.is_empty() { 0 } else { found.union(&numbered).count() }
 }
@@ -422,6 +489,18 @@ fn joins_nothing(d: &Drawing, real: impl Fn(usize) -> bool) -> bool {
     // Two connections at different places, of one symbol or of two.
     let joins = |at: &[(usize, Point)], one: bool| at.iter().enumerate().any(|(k, a)| at[..k].iter().any(|b| (a.0 == b.0) == one && dist(a.1, b.1) > SAME_PLACE));
     d.interruptions.is_empty() && !nets.values().any(|at| joins(at, false)) && (nets.len() <= HARDLY_ANY || nets.values().all(|at| joins(at, true)))
+}
+
+/// Where each line begins that joins two symbols or more.
+fn joining(d: &Drawing, real: impl Fn(usize) -> bool) -> Vec<Point> {
+    let w = &d.wiring;
+    let mut at: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for (g, group) in d.groups.iter().enumerate() {
+        for net in group.pins.iter().filter_map(|p| p.wire).map(|k| w.net_of[k]).filter(|n| real(*n)) {
+            at.entry(net).or_default().insert(g);
+        }
+    }
+    at.into_iter().filter(|(_, groups)| groups.len() >= 2).filter_map(|(net, _)| Some(w.wires[*w.nets[net].wires.first()?].a)).collect()
 }
 
 impl Signs {
@@ -545,6 +624,13 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         let (Some(s), Some(d)) = (&signs[p], d) else { continue };
         if *kind == Kind::Other {
             d.dropped = s.wires;
+        }
+        // Reports and tables say what they are.
+        if *kind != Kind::Circuit && s.tables < TABLES && !reports::is_report(doc, p) {
+            d.maybe = joining(d, |n| d.wiring.nets[n].real && !form[p].contains(&n));
+            if d.maybe.len() < JOINING {
+                d.maybe.clear();
+            }
         }
         let w = &mut d.wiring;
         for n in 0..w.nets.len() {

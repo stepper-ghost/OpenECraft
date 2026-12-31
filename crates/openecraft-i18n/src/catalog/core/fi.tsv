@@ -1477,6 +1477,7 @@ Inverter, DC/DC converter, charge controller	Vaihtosuuntaaja, DC/DC-muunnin, lat
 Ipk (kA)	Ipk (kA)
 Irregular tags of devices, cables and harnesses	Laitteiden, kaapelien ja johtosarjojen epäsäännölliset tunnukset
 Is UTF-16: save the file as UTF-8	On UTF-16-muodossa: tallenna tiedosto UTF-8-muodossa
+Is this page a circuit? The import could not tell and took it over as a drawing. If it is one, its lines from symbol to symbol are still to be drawn as wires: {}	Onko tämä sivu piirikaavio? Tuonti ei tunnistanut sitä ja toi sen piirustuksena. Jos on, sen viivat symbolista symboliin on vielä piirrettävä johtoina: {}
 Is {} the tag of these {} symbols?	Onko {} näiden {} symbolin tunnus?
 Is {} the tag of this symbol?	Onko {} tämän symbolin tunnus?
 Isolating and switching devices in the right places	Erotus- ja kytkinlaitteet oikeissa paikoissa
@@ -2002,6 +2003,7 @@ Not asked for their tag, as no free tag stands beside them: {} symbols	Tunnusta 
 Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Merkitystä ei kysytty, koska piirustus näyttää ne harvoin tai ilman johtoa tai koska ne ovat viivoja tai suuria kehyksiä: {} symbolia
 Not asked where they go on, as no other end has their name: {} wires	Jatkumista ei kysytty, koska millään muulla päällä ei ole samaa nimeä: {} johtoa
 Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Viivojen yhdistämistä ei kysytty, koska kohdassa ei yhdy kaksi erillistä johtoa tai samoista kahdesta kysytään toisessa kohdassa: {} kohtaa
+Not asked whether they are circuits, as others have more lines from symbol to symbol: {} pages	Ei kysytty, ovatko ne piirikaavioita, koska muilla on enemmän viivoja symbolista symboliin: {} sivua
 Not asked, as the list is full and they settle least: {} further questions	Ei kysytty, koska luettelo on täynnä ja nämä selventävät vähiten: {} muuta kysymystä
 Not bounds as min..max: {}	Ei ole rajat muodossa min..max: {}
 Not connected	Ei kytketty

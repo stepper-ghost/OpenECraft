@@ -1,7 +1,7 @@
 use super::*;
 use crate::page::{Bookmark, Path, Point, Segment, Stroke, Text};
 use crate::symbols::{recognise, Interruption, Pin};
-use crate::wires::{Net, Wire};
+use crate::wires::{Dir, Net, Wire};
 
 const NAMED: [&str; 6] = ["-F1", "-K1", "-F2", "-K2", "-F3", "-K3"];
 /// A box above and below; how far left of it its name starts.
@@ -400,4 +400,54 @@ fn a_page_whose_few_lines_join_nothing_is_no_circuit_among_circuits() {
     let mut leaves = drawn(&[&[(a, 0)]], &[[a, b]]);
     leaves.interruptions.push(Interruption { at: b, target: String::new(), more: Vec::new(), name: None, net: 0, leaves: true, path: 0, texts: Vec::new() });
     assert_eq!(third(leaves), Kind::Circuit);
+}
+
+/// Four contacts in branches of their own, drawn upwards from a leg at y = 54 with the tip `aside` of the axis. Closed at
+/// rest, the other conductor comes over a hook to the tip, else it ends at a shape of its own above. `more`: what else is
+/// drawn at each contact.
+fn contacts(aside: f64, at_rest: bool, more: &[(Point, Point)]) -> usize {
+    let (mut s, mut d) = (Sheet::default(), Drawing::default());
+    for k in 0..4 {
+        let x = 40.0 + 30.0 * f64::from(k);
+        let first = s.0.paths.len();
+        s.line([x, 54.0], [x, 50.0]);
+        s.line([x, 50.0], [x + aside, 42.0]);
+        for (a, b) in more {
+            s.line([x + a[0], a[1]], [x + b[0], b[1]]);
+        }
+        let pin = |at: Point, wire: usize, dir: Dir| Pin { at, wire: Some(wire), dir: Some(dir) };
+        let net = d.wiring.net_of.len();
+        d.wiring.net_of.extend([net, net + 1]);
+        let mut pins = vec![pin([x, 54.0], net, Dir::Down)];
+        if at_rest {
+            pins.push(pin([x + aside, 42.0], net + 1, Dir::Left));
+        } else {
+            d.groups.push(Group { frame: [x - 1.0, 40.0, x + 1.0, 42.0], pins: vec![pin([x, 40.0], net + 1, Dir::Up)], ..Group::default() });
+        }
+        d.groups.push(Group { frame: [x, 42.0, x + 2.0, 54.0], paths: (first..s.0.paths.len()).collect(), pins, mark: false });
+    }
+    electrical(&s.0, &d, |_| true)
+}
+
+#[test]
+fn contacts_are_told_by_their_blade_when_their_sides_are_apart() {
+    assert_eq!(contacts(1.5, false, &[]), 4);
+    assert_eq!(contacts(1.5, true, &[]), 4);
+    // Another slanted line from the root, as a valve has it, one on from the tip, and a tip as good as on the axis.
+    assert_eq!(contacts(1.5, false, &[([0.0, 50.0], [-1.5, 42.0])]), 0);
+    assert_eq!(contacts(1.5, false, &[([1.5, 42.0], [-1.5, 42.0])]), 0);
+    assert_eq!(contacts(0.3, true, &[]), 0);
+}
+
+#[test]
+fn a_page_with_lines_from_symbol_to_symbol_that_is_no_circuit_is_worth_a_question() {
+    let maybe = |page: Page| {
+        let mut drawings = vec![Some(recognise(&page))];
+        let kind = decide(&Document { pages: vec![page], ..Document::default() }, &mut drawings)[0];
+        (kind, drawings.remove(0).map_or(0, |d| d.maybe.len()))
+    };
+    // Two rails and a line between the two boxes of each branch.
+    assert_eq!(maybe(sheet(&["X1", "X2", "X3", "X4", "X5", "X6"], "", BOX, NEAR, false)), (Kind::Other, 5));
+    assert_eq!(maybe(sheet(&NAMED, "24VDC", BOX, NEAR, false)), (Kind::Circuit, 0));
+    assert_eq!(maybe(list()).1, 0);
 }

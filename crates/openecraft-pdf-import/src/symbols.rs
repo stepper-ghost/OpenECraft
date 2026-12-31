@@ -138,6 +138,9 @@ pub struct Drawing {
     pub dropped: usize,
     /// Nets that would be conductors but are lines of a form or of an outline.
     pub ruled: Vec<usize>,
+    /// On a page that is not taken for a circuit though nothing shows that it is none: where each line that joins symbols
+    /// begins.
+    pub maybe: Vec<Point>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -2113,7 +2116,7 @@ pub fn recognise(page: &Page) -> Drawing {
     plugs.extend(crate::tags::device_boxes(page, &crate::tags::blocks(page, crate::tags::Style::Signed)).into_iter().map(|b| b.frame));
     inner_first(&mut groups, &plugs);
     not_at_the_edge(&mut groups, &plugs, &w);
-    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, ruled: Vec::new() };
+    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, ruled: Vec::new(), maybe: Vec::new() };
     take_over(&mut out, page, &dashes, &contacts);
     // Last, as they say nothing about what is a conductor.
     for (g, pins) in led_over(page, &out) {

@@ -24,6 +24,8 @@ const SYMBOLS: usize = 60;
 /// The remarks on joined potentials that stand before the questions, at most; the others follow them as far as the list
 /// goes.
 const REMARKS: usize = 100;
+/// The pages asked about whether they are circuits, at most: those with the most lines that join symbols.
+const PAGES: usize = 10;
 /// A line is no symbol, and what is larger than one is the frame of a device or a sheet.
 const FLAT: f64 = 0.5;
 const LARGE: f64 = 40.0;
@@ -44,7 +46,7 @@ pub struct Doubts {
     pub ends: Vec<Open>,
 }
 
-/// What is not clear on a page with a circuit.
+/// What is not clear on a page with a circuit, and whether another one may be a circuit.
 #[derive(Debug, Default)]
 pub struct OfPage {
     /// Places where conductors of different nets may be joined: the nearest point of each.
@@ -57,6 +59,9 @@ pub struct OfPage {
     pub clashes: Vec<(Point, [String; 2])>,
     /// Where the cores of a cable run into one line.
     pub bundles: Vec<Point>,
+    /// A page that is taken over as a drawing but may be a circuit: where the first line that joins symbols begins, and how
+    /// many do.
+    pub maybe: Option<(Point, usize)>,
     /// All places where lines may be joined and all wires with several texts.
     pub places: usize,
     pub numbered: usize,
@@ -246,6 +251,14 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
     let told_symbols = symbols.iter().take(SYMBOLS).map(|s| s.keys.len()).sum::<usize>();
     let open: HashSet<u64> = src.pages.iter().flat_map(|q| &q.placements).filter(|q| q.definition == INTERRUPTION && q.label.is_empty()).filter_map(|q| Some(items.get(q.id.as_str())?.1)).collect();
     asked.extend(doubts.ends.iter().filter_map(|ends| about_ends(ends, &items, &open)));
+    let mut maybe: Vec<(usize, Point, usize)> = doubts.pages.iter().enumerate().filter_map(|(k, q)| q.maybe.map(|(at, lines)| (k, at, lines))).collect();
+    maybe.sort_by_key(|m| (std::cmp::Reverse(m.2), m.0));
+    let not_pages = maybe.len().saturating_sub(PAGES);
+    for (k, at, lines) in maybe.into_iter().take(PAGES) {
+        let [dx, dy] = moved(&src.pages[k], &prj.pages[k]);
+        let text = tr_fmt!("Is this page a circuit? The import could not tell and took it over as a drawing. If it is one, its lines from symbol to symbol are still to be drawn as wires: {}", lines);
+        asked.push(Asked { settles: lines, page: k, pos: p((at[0] + dx) as f32, (at[1] + dy) as f32), question: None, text });
+    }
     for (k, page) in doubts.pages.iter().enumerate() {
         asked.extend(about_tags(k, page, src, &items));
         let [dx, dy] = moved(&src.pages[k], &prj.pages[k]);
@@ -301,6 +314,7 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
         (not_places, tr_fmt!("Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places", not_places)),
         (not_numbers, tr_fmt!("Not asked for their number, as no text beside them looks like one or their net has one: {} wires", not_numbers)),
         (not_ends, tr_fmt!("Not asked where they go on, as no other end has their name: {} wires", not_ends)),
+        (not_pages, tr_fmt!("Not asked whether they are circuits, as others have more lines from symbol to symbol: {} pages", not_pages)),
         (full, tr_fmt!("Not asked, as the list is full and they settle least: {} further questions", full)),
         (not_remarked, tr_fmt!("Not noted, as the list is full: {} further places where different potentials are joined", not_remarked)),
     ];

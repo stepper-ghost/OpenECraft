@@ -371,7 +371,8 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     clear_conflicts(&mut sheets, &mut report);
     let pages = sheets.iter().zip(&doc.pages).zip(&kinds).map(|((s, page), kind)| match s {
         Some(s) if *kind == Kind::Circuit => questions::of_page(page, &s.drawing, &s.plan, &s.tags, style),
-        _ => questions::OfPage::default(),
+        Some(s) => questions::OfPage { maybe: s.drawing.maybe.first().map(|at| (*at, s.drawing.maybe.len())), ..questions::OfPage::default() },
+        None => questions::OfPage::default(),
     }).collect();
     let doubts = Doubts { pages, ends: joined.open };
 
