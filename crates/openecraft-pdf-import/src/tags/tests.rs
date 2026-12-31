@@ -618,3 +618,22 @@ fn names_in_the_box_of_a_device_are_a_row_of_its_connections() {
     // Alone with its letters, and beside the box, where the next device has its tag.
     assert!(!row("PE") && !row("Q32"));
 }
+
+#[test]
+fn a_relay_below_a_contactor_does_not_have_its_tag() {
+    let of = |text: &str| {
+        let texts = [("K3", 70.0, 45.0, 6.0), (text, 44.0, 66.0, 20.0)].map(|(s, x, y, width)| Text { text: s.into(), at: [x, y], width, size: 3.0, ..Text::default() }).to_vec();
+        let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+        // A contact and the frame of the contactor, a contact and the frame of the relay.
+        let frames = [[44.0, 50.0, 47.0, 59.0], [40.0, 40.0, 80.0, 60.0], [44.0, 70.0, 47.0, 78.0], [40.0, 61.0, 80.0, 80.0]];
+        let groups = frames.map(|frame| Group { frame, ..Group::default() }).to_vec();
+        let tagged = (0..4).map(|g| (g, Tagged { tag: "-K3".into(), block: Some((page.texts[0].bounds(), Side::Left)), ..Tagged::default() })).collect();
+        of_neighbours(&page, &Drawing { groups, ..Drawing::default() }, &BTreeSet::new(), &tagged)
+    };
+    assert_eq!(of("OL3"), [2, 3]);
+    assert_eq!(of("OL3 · 18 A"), [2, 3]);
+    // The name of a potential, words, and a tag of the form this plan has.
+    for text in ["GND3", "OL3 trips", "KM4"] {
+        assert!(of(text).is_empty(), "{text}");
+    }
+}

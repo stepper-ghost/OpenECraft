@@ -72,6 +72,8 @@ const MAY_BE: f64 = 8.0;
 const CHOICES: usize = 4;
 /// Two tags are equally close.
 const UNCLEAR: f64 = 2.0;
+/// How much nearer than its tag a text of its own is to a symbol.
+const NEIGHBOUR: f64 = 0.5;
 /// The name of a connection that looks like a tag without its sign stands this close to it.
 const AT_PIN: f64 = 3.5;
 /// How far a tag reaches into the symbol.
@@ -1323,6 +1325,9 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     }
     let fixed: BTreeSet<usize> = numbered.keys().chain(in_plug.keys()).copied().collect();
     at_their_places(page, &sheet, d, &groups, style, &fixed, &mut out);
+    for g in if style == Style::Bare { of_neighbours(page, d, &fixed, &out) } else { Vec::new() } {
+        out.remove(&g);
+    }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
@@ -1583,14 +1588,34 @@ const NO_CLASS: [&str; 34] = [
     "COM", "GND", "OUT", "VDC",
 ];
 
+/// Letters and a number that may be a tag: `DP03`, `YV8`, `OL3`.
+fn loose_tag(s: &str) -> bool {
+    let class = s.len() - s.trim_start_matches(|c: char| c.is_ascii_uppercase()).len();
+    let number = s[class..].strip_suffix(|c: char| c.is_ascii_uppercase()).unwrap_or(&s[class..]);
+    (2..=4).contains(&class) && (1..=4).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()) && !NO_CLASS.contains(&&s[..class])
+}
+
+/// The symbols of a plan without signs that have the tag of a neighbour: a text of their own that names a device is
+/// nearer, though its form is none of the tags here, as `OL3` at the relay below the contactor `K3`. A text outside a
+/// frame around the symbol and its tag does not count, nor the type of a part right at the tag.
+fn of_neighbours(page: &Page, d: &Drawing, fixed: &BTreeSet<usize>, out: &BTreeMap<usize, Tagged>) -> Vec<usize> {
+    // The tag alone or with a remark behind a sign: `OL3 · 18 A`.
+    let names = |s: &str| {
+        let mut words = s.split_whitespace();
+        words.next().is_some_and(|w| loose_tag(w) && !bare_tag(w)) && !words.next().is_some_and(|w| w.starts_with(char::is_alphanumeric))
+    };
+    let own: Vec<Rect> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK && names(&t.text)).map(Text::bounds).collect();
+    let nearer = |g: usize, tag: Rect| {
+        let r = d.groups[g].frame;
+        let around: Vec<Rect> = d.groups.iter().map(|o| o.frame).filter(|f| within(r, *f, 0.3) && holds(*f, middle(tag), 0.0)).collect();
+        own.iter().any(|t| between(*t, r) < between(tag, r) - NEIGHBOUR && between(*t, tag) > tag[3] - tag[1] && around.iter().all(|f| holds(*f, middle(*t), 0.0)))
+    };
+    out.iter().filter(|(g, t)| !fixed.contains(*g) && t.block.is_some_and(|b| nearer(**g, b.0))).map(|t| *t.0).collect()
+}
+
 /// Texts that are tags only where others of their kind of symbol have theirs, in a plan without signs: `DP03`, `YV8`.
 fn loose_tags(page: &Page, style: Style, blocks: &[Block]) -> Vec<Block> {
-    let tag = |s: &str| {
-        let class = s.len() - s.trim_start_matches(|c: char| c.is_ascii_uppercase()).len();
-        let number = s[class..].strip_suffix(|c: char| c.is_ascii_uppercase()).unwrap_or(&s[class..]);
-        (2..=4).contains(&class) && (1..=4).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()) && !NO_CLASS.contains(&&s[..class])
-    };
-    let texts = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK && tag(t.text.trim())).map(|t| (t.text.trim(), t.bounds()));
+    let texts = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK && loose_tag(t.text.trim())).map(|t| (t.text.trim(), t.bounds()));
     let sign = if style == Style::Bare { "-" } else { "" };
     texts.filter(|t| !blocks.iter().any(|b| b.frame == t.1)).map(|(s, frame)| Block { text: format!("{sign}{s}"), frame, terminal: false }).collect()
 }
