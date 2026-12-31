@@ -273,6 +273,13 @@ fn the_blade_of_a_contact_lies_in_the_gap() {
     assert!(!blade(&[([50.0, 30.0], [50.0, 20.0])]));
     assert!(!blade(&[([50.0, 40.0], [46.0, 31.0])]));
     assert!(!blade(&[([50.0, 30.0], [46.0, 21.0]); 3]));
+    // Three poles of a breaker, each with a cross on its fixed leg. Without the legs these are any slanted lines.
+    let poles = |legs: bool| -> Vec<(Point, Point)> {
+        let pole = |x: f64| [([x, 30.0], [x - 4.0, 21.0]), ([x - 0.7, 21.3], [x + 0.7, 22.7]), ([x + 0.7, 21.3], [x - 0.7, 22.7]), ([x, 20.0], [x, 22.0])];
+        [50.0, 60.0, 70.0].into_iter().flat_map(|x| pole(x).into_iter().take(if legs { 4 } else { 3 })).collect()
+    };
+    assert!(blade(&poles(true)));
+    assert!(!blade(&poles(false)));
 }
 
 #[test]

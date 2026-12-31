@@ -1066,6 +1066,13 @@ fn crosses(lines: &[Stretch]) -> Vec<(Point, usize)> {
     square.filter_map(|(a, _)| leg(middle(a)).map(|k| (middle(a), k))).collect()
 }
 
+/// The lines without those of the crosses that mark the poles of a breaker.
+pub fn without_crosses(lines: &[Stretch]) -> Vec<Stretch> {
+    let marks = crosses(lines);
+    let marked = |(a, b): Stretch| axis((a, b)).is_none() && CROSS.contains(&dist(a, b)) && marks.iter().any(|(m, _)| dist([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], *m) <= TOUCH);
+    lines.iter().copied().filter(|l| !marked(*l)).collect()
+}
+
 /// The open blade of a contact stands on the line of the leg with the cross at `m`, its free end beside the cross.
 fn stands_before((a, b): Stretch, m: Point, k: usize) -> bool {
     BLADE_LONG.contains(&dist(a, b))

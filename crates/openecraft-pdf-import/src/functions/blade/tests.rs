@@ -126,3 +126,20 @@ fn a_contact_that_opens_is_no_main_contact_whatever_its_numbers() {
     assert_eq!(function(&[UPPER, LOWER, BLADE]), Function::Contact(ContactKind::MainNo));
     assert_eq!(function(&[UPPER, LOWER, BLADE, BAR]), Function::Main);
 }
+
+#[test]
+fn a_breaker_is_a_device_of_its_own_and_no_contact() {
+    let mut devices = Devices::default();
+    let tagged = |tag: &str, names: [&str; 2]| Tagged { tag: tag.into(), names: names.map(String::from).to_vec(), ..Tagged::default() };
+    devices.add(&tagged("-K1", ["A1", "A2"]));
+    let (a, b) = (([-0.7, 2.3], [0.7, 3.7], false), ([0.7, 2.3], [-0.7, 3.7], false));
+    let function = |lines: &[(Point, Point, bool)], tag, names| {
+        let (page, g) = drawn(lines, lines.len());
+        devices.function(&page, &g, &tagged(tag, names))
+    };
+    assert_eq!(kind(&[UPPER, LOWER, BLADE, a, b], 5), None);
+    assert_eq!(function(&[UPPER, LOWER, BLADE, a, b], "-Q1", ["1", "2"]), Function::Main);
+    // Its cross tells it from a contact of the relay it stands beside.
+    assert_eq!(function(&[UPPER, LOWER, BLADE, a, b], "-K1", ["", ""]), Function::Main);
+    assert_eq!(function(&[UPPER, LOWER, BLADE], "-K1", ["", ""]), Function::Contact(ContactKind::No));
+}

@@ -11,7 +11,7 @@ pub(crate) mod device_tree;
 mod reports;
 
 use crate::page::{dist, Document, Page, Point, Rect, Segment};
-use crate::symbols::{Drawing, Group};
+use crate::symbols::{without_crosses, Drawing, Group};
 use crate::terminals::is_circle;
 use crate::wires::{Doubt, NodeKind, Wiring};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -328,7 +328,9 @@ fn has_blade(page: &Page, g: &Group, l: &InLine) -> bool {
         let all: Option<Vec<_>> = s.iter().map(|s| if let Segment::Line(a, b) = s { Some((*a, *b)) } else { None }).collect();
         all.filter(|l| l.len() <= SLANTS).unwrap_or_default()
     };
-    let slants: Vec<(Point, Point)> = g.paths.iter().flat_map(lines).filter(|(a, b)| {
+    // The poles of a breaker have a cross each.
+    let own: Vec<(Point, Point)> = g.paths.iter().flat_map(lines).collect();
+    let slants: Vec<(Point, Point)> = without_crosses(&own).into_iter().filter(|(a, b)| {
         let (long, short) = ((a[0] - b[0]).abs().max((a[1] - b[1]).abs()), (a[0] - b[0]).abs().min((a[1] - b[1]).abs()));
         long > BLADE_LEAST && short > SLANT * long && a[along].min(b[along]) >= from - BLADE_BEYOND && a[along].max(b[along]) <= to + BLADE_BEYOND
     }).collect();
