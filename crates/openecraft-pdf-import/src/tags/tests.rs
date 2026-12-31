@@ -637,3 +637,9 @@ fn a_relay_below_a_contactor_does_not_have_its_tag() {
         assert!(of(text).is_empty(), "{text}");
     }
 }
+
+#[test]
+fn a_numbered_output_is_no_tag() {
+    let page = Page { width: 420.0, height: 297.0, texts: ["K1", "COM1", "OUT3", "PE1", "YAG2"].iter().enumerate().map(|(k, s)| Text { text: s.to_string(), at: [50.0, 20.0 * (k + 1) as f64], width: 8.0, size: 3.0, ..Text::default() }).collect(), ..Page::default() };
+    assert_eq!(blocks(&page, Style::Bare).iter().map(|b| b.text.as_str()).collect::<Vec<_>>(), ["-K1", "-PE1", "-YAG2"]);
+}

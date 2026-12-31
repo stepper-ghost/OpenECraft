@@ -507,7 +507,7 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
         out.push(Block { text, frame, terminal: false });
     }
     if style == Style::Bare {
-        let bare = texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK && bare_tag(t.text.trim()) && !type_below(t, &texts));
+        let bare = texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK && bare_tag(t.text.trim()) && !numbered_signal(t.text.trim()) && !type_below(t, &texts));
         out.extend(bare.map(|t| Block { text: format!("-{}", t.text.trim()), frame: t.bounds(), terminal: false }));
         return out;
     }
@@ -1587,6 +1587,12 @@ const NO_CLASS: [&str; 34] = [
     "AC", "AI", "AO", "CH", "CN", "CO", "DB", "DC", "DI", "DO", "EN", "ID", "IN", "IO", "IP", "IW", "IX", "LN", "MX", "NC", "NO", "OB", "PE", "QD", "QW", "QX", "RJ", "RS", "UV", "VC",
     "COM", "GND", "OUT", "VDC",
 ];
+
+/// `COM1`, `OUT3`: connections of a control unit. Of two letters, as `PE1`, it may be a device.
+fn numbered_signal(s: &str) -> bool {
+    let class = s.trim_end_matches(|c: char| c.is_ascii_digit());
+    class.len() == 3 && class.len() < s.len() && NO_CLASS.contains(&class)
+}
 
 /// Letters and a number that may be a tag: `DP03`, `YV8`, `OL3`.
 fn loose_tag(s: &str) -> bool {
