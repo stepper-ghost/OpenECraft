@@ -95,11 +95,14 @@ fn axis((a, b): Stretch) -> Option<usize> {
     (0..2).find(|k| (a[1 - k] - b[1 - k]).abs() <= SKEW)
 }
 
+/// An end of a level or vertical line, its other end and its axis.
+type Leg = (Point, Point, usize);
+
 /// The slanted lines that go on in a leg at one end and have a fixed contact in line with it beyond the other.
 fn blades(page: &Page, used: &HashSet<usize>) -> Vec<Blade> {
     let mut slanted: Vec<Stretch> = Vec::new();
-    // The ends of the level and vertical lines, by the square millimetre: where, the other end, the axis.
-    let mut ends: HashMap<(i64, i64), Vec<(Point, Point, usize)>> = HashMap::new();
+    // By the square millimetre.
+    let mut ends: HashMap<(i64, i64), Vec<Leg>> = HashMap::new();
     let cell = |p: Point| (p[0].round() as i64, p[1].round() as i64);
     for (i, p) in page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()) {
         for s in &p.segments {

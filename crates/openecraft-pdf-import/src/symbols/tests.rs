@@ -452,6 +452,8 @@ fn at_a_blade_alone(tip: Point, others: &[Stretch]) -> Vec<(usize, bool)> {
     let mut paths = vec![line(300, [30.0, 30.0], tip)];
     paths.extend(others.iter().enumerate().map(|(k, l)| line(30 * k, l.0, l.1)));
     paths.extend((0..4).map(|k| line(400 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    // Conductors have corners.
+    paths.push(line(520, [100.0, 5.0], [130.0, 5.0]));
     let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
     let w = &d.wiring;
     d.groups.iter().filter(|g| g.paths.contains(&0)).flat_map(|g| &g.pins).filter_map(|p| p.wire).map(|k| (w.net_of[k], w.nets[w.net_of[k]].real)).collect()
@@ -614,6 +616,8 @@ fn a_dash_between_the_poles_of_a_device_is_no_conductor() {
         paths.extend([line(z, [x, 5.0], [x, 24.0]), line(z + 20, [x, 36.0], [x, 60.0])]);
     }
     paths.extend((0..4).map(|k| line(500 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    // Conductors have corners.
+    paths.push(line(620, [100.0, 5.0], [130.0, 5.0]));
     let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
     let real = |on: &dyn Fn(&wires::Wire) -> bool| d.wiring.wires.iter().enumerate().filter(|(_, l)| on(l)).map(|(k, _)| d.wiring.nets[d.wiring.net_of[k]].real).collect::<Vec<_>>();
     assert_eq!(real(&|l| l.a == [30.75, 30.0]), [false]);
