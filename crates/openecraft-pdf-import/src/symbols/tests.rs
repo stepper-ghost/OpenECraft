@@ -124,6 +124,32 @@ fn a_fuse_right_at_a_terminal_is_connected_with_it() {
     assert_eq!((fuse.len(), terminal.len(), fuse.intersection(&terminal).count()), (2, 2, 1));
 }
 
+#[test]
+fn a_conductor_from_the_foot_of_a_blade_to_a_terminal_is_one() {
+    // The conductor goes down from (30, 30); the leg of the switch lies over its first piece.
+    let foot = [30.0, 30.0];
+    let real = |blade: Point, frame: Rect, terminal: bool| {
+        let switch = Path { segments: vec![Segment::Line(blade, foot), Segment::Line(foot, [30.0, 30.7])], ..line(0, foot, foot) };
+        let circle = Path { segments: vec![Segment::Circle { c: [30.0, 60.7], r: 0.7 }], ..line(200, foot, foot) };
+        let page = Page { width: 200.0, height: 100.0, paths: vec![switch, line(100, foot, [30.0, 60.0]), circle], ..Page::default() };
+        let wiring = wires::recognise(&[(1, &page.paths[1])], &[], &BTreeSet::from([250]), &HashSet::new());
+        let pin = |at: Point, dir: Dir| vec![Pin { at, wire: Some(0), dir: Some(dir) }];
+        let mut groups = vec![Group { frame, paths: vec![0], pins: pin(foot, Dir::Down), mark: false }];
+        if terminal {
+            groups.push(Group { frame: [29.3, 60.0, 30.7, 61.4], paths: vec![2], pins: pin([30.0, 60.0], Dir::Up), mark: false });
+        }
+        let mut d = Drawing { groups, wiring, ..Drawing::default() };
+        take_over(&mut d, &page, &HashSet::new());
+        assert_eq!(d.wiring.nets.len(), 1);
+        d.wiring.nets[0].real && !d.wiring.wires[0].graphic
+    };
+    let up = ([28.3, 24.0], [28.3, 24.0, 30.0, 30.7]);
+    assert!(real(up.0, up.1, true));
+    // It leads to nothing else, or runs along the drawing it belongs to.
+    assert!(!real(up.0, up.1, false));
+    assert!(!real([28.3, 36.0], [28.3, 30.0, 30.0, 36.0], true));
+}
+
 /// A body from 27.3 to 32.7 with a line through it.
 fn fuse(half: f64, from: f64, to: f64) -> Vec<Path> {
     let c = [[30.0 - half, 27.3], [30.0 + half, 27.3], [30.0 + half, 32.7], [30.0 - half, 32.7]];

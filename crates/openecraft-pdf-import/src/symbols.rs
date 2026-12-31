@@ -26,6 +26,10 @@ const NEIGHBOUR_ORDER: usize = 2;
 /// End of a conductor at the graphics of a symbol, and how far along the conductor to look for them.
 const REACH: f64 = 0.35;
 const SEARCH: f64 = 1.5;
+/// A conductor leads away from a symbol that reaches at least this far back from its end and beyond it by no more than
+/// this share of that: a leg drawn over the conductor, the corner of a body.
+const BACK: f64 = 2.0;
+const BEYOND: f64 = 0.6;
 /// Arms of an open arrow, the largest filled one, and the shortest line an arrow ends.
 const ARROW: std::ops::RangeInclusive<f64> = 0.4..=2.5;
 /// How far the arms of an arrow made of two paths are from being mirror images.
@@ -1953,11 +1957,25 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let k = usize::from(v[0] == 0.0);
         d.groups.iter().any(|g| g.pins.iter().any(|p| p.wire == Some(e.wire) && dist(p.at, e.at) <= TOUCH) && (e.at[k] - if v[k] > 0.0 { g.frame[k + 2] } else { g.frame[k] }).abs() <= TOUCH)
     };
+    // The symbol with a connection at the end of a conductor.
+    let symbol_at = |e: &End| d.groups.iter().position(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| w.net_of[k] == w.net_of[e.wire]) && dist(p.at, e.at) <= TOUCH));
+    let leads_away = |e: &End| {
+        let v = e.dir.vector();
+        let k = usize::from(v[0] == 0.0);
+        symbol_at(e).is_some_and(|g| {
+            let r = d.groups[g].frame;
+            let (before, after) = (e.at[k] - r[k], r[k + 2] - e.at[k]);
+            let (back, beyond) = if v[k] > 0.0 { (before, after) } else { (after, before) };
+            back >= BACK && beyond <= BEYOND * back
+        })
+    };
     let (mut inner, mut held, mut goes_on) = (HashSet::new(), HashSet::new(), HashSet::new());
+    let mut from_slant = HashSet::new();
     for (k, e) in w.ends.iter().enumerate() {
         let (p, net, dir) = (e.at, w.net_of[e.wire], e.dir.vector());
         if !from_edge(e) && near(p).any(|m| m.net.is_none() && m.slant && dist(p, m.a).min(dist(p, m.b)) <= TOUCH) {
-            inner.insert(net);
+            let nets = if leads_away(e) { &mut from_slant } else { &mut inner };
+            nets.insert(net);
         }
         let along = |q: Point| (q[0] - p[0]) * dir[0] + (q[1] - p[1]) * dir[1];
         let open = arrows.iter().filter(|a| dist(a.1, p) <= REACH).min_by(|a, b| dist(a.1, p).total_cmp(&dist(b.1, p)));
@@ -1992,6 +2010,13 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     let mut by: Vec<Vec<usize>> = vec![Vec::new(); w.nets.len()];
     for (k, e) in w.ends.iter().enumerate() {
         by[w.net_of[e.wire]].push(k);
+    }
+    // From the slanted line of a symbol, as the blade of a switch, a conductor leads to other symbols with all its ends.
+    for n in from_slant {
+        let at: Vec<Option<usize>> = by[n].iter().map(|k| symbol_at(&w.ends[*k])).collect();
+        if at.contains(&None) || at.iter().all(|g| *g == at[0]) {
+            inner.insert(n);
+        }
     }
     // A dashed line that joins the poles of a device mechanically: over two symbols, at the connection of none.
     let coupling = |n: usize| {
