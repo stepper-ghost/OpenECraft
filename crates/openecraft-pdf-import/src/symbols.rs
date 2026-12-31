@@ -1046,7 +1046,7 @@ impl Sheet<'_> {
         }
         let graphics: Vec<Vec<Stretch>> = ids.iter().map(|i| all_stretches(path(*i))).collect();
         let pairs: Vec<(usize, usize)> = (0..ids.len()).flat_map(|i| (i + 1..ids.len()).map(move |j| (i, j))).filter(|(i, j)| touching(&graphics[*i], &graphics[*j], PATHS_TOUCH)).collect();
-        let mut free = HashSet::new();
+        let mut free = BTreeSet::new();
         for (id, (a, b)) in long {
             let others: Vec<usize> = (0..ids.len()).filter(|k| ids[*k] != id).collect();
             let near = |k: usize, p: Point| graphics[k].iter().any(|s| from_line(p, s.0, s.1) <= PATHS_TOUCH);
