@@ -23,11 +23,25 @@ const DASH: f64 = 4.0;
 /// A shorter line over a blade is the hook of its contact.
 const HOOK: f64 = 2.0;
 
+/// The arc of the pole of a breaker: how much of a circle it is in degrees, its radius, how far it is off the line of its
+/// linkage, and how far from its top the linkage ends.
+const ARC: std::ops::RangeInclusive<f64> = 120.0..=240.0;
+const RADIUS: std::ops::RangeInclusive<f64> = 1.0..=5.0;
+const OFF_TOP: f64 = 0.2;
+const AT_TOP: f64 = 1.0;
+
 /// The slanted line of a contact, and the axis along which its legs run.
 struct Blade {
     tip: Point,
     root: Point,
     axis: usize,
+}
+
+/// The middle of an open arc, the axis on which its bulge points and the way it points.
+struct Top {
+    at: Point,
+    axis: usize,
+    way: f64,
 }
 
 /// How a line is drawn: solid, as one dash, or as several of them.
@@ -40,23 +54,53 @@ enum Drawn {
 
 /// The nets among `runs` that link contacts. `used`: paths of conductors. `paths`: those of a net.
 pub fn linkages(page: &Page, used: &HashSet<usize>, runs: &[Run], paths: impl Fn(usize) -> Vec<usize>) -> HashSet<usize> {
-    let blades = blades(page, used);
-    if blades.is_empty() {
+    let (blades, tops) = (blades(page, used), tops(page));
+    if blades.is_empty() && tops.is_empty() {
         return HashSet::new();
     }
-    runs.iter().filter(|r| links(r, &blades, || drawn(page, &paths(r.net)))).map(|r| r.net).collect()
+    let how = |r: &Run| drawn(page, &paths(r.net));
+    runs.iter().filter(|r| links(r, &blades, || how(r)) || from_top_to_top(r, &tops) && how(r) == Drawn::Dashes).map(|r| r.net).collect()
+}
+
+/// A straight run leads from the top of one arc to that of another one whose bulge points the same way: one of them it
+/// leaves through its inside, as the linkage of a breaker does. Between two plugs a conductor meets both from outside.
+fn from_top_to_top(run: &Run, tops: &[Top]) -> bool {
+    let Some((at, k, from, to)) = straight(run) else { return false };
+    let near = |end: f64| tops.iter().filter(move |t| t.axis == k && (t.at[1 - k] - at).abs() <= OFF_TOP && (t.at[k] - end).abs() <= AT_TOP);
+    to - from > 2.0 * AT_TOP && near(from).any(|a| near(to).any(|b| a.way == b.way))
+}
+
+/// The middles of the open arcs that bulge along an axis.
+fn tops(page: &Page) -> Vec<Top> {
+    let top = |s: &Segment| {
+        let Segment::Arc { c, r, start, end, .. } = s else { return None };
+        if !ARC.contains(&(end - start).abs()) || !RADIUS.contains(r) {
+            return None;
+        }
+        let (sin, cos) = ((start + end) / 2.0).to_radians().sin_cos();
+        let v = [cos, sin];
+        let axis = (0..2).find(|k| (r * v[1 - k]).abs() <= OFF_TOP)?;
+        Some(Top { at: [c[0] + r * cos, c[1] + r * sin], axis, way: v[axis].signum() })
+    };
+    page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).flat_map(|p| &p.segments).filter_map(top).collect()
+}
+
+/// Where across a straight run is, the axis along which it goes, and from where to where.
+fn straight(run: &Run) -> Option<(f64, usize, f64, f64)> {
+    let (first, k) = run.lines.first().and_then(|l| Some((l.0, axis(*l)?)))?;
+    let at = first[1 - k];
+    if !run.lines.iter().all(|l| axis(*l) == Some(k) && (l.0[1 - k] - at).abs() <= SKEW) {
+        return None;
+    }
+    let from = run.lines.iter().map(|l| l.0[k].min(l.1[k])).fold(f64::MAX, f64::min);
+    let to = run.lines.iter().map(|l| l.0[k].max(l.1[k])).fold(f64::MIN, f64::max);
+    Some((at, k, from, to))
 }
 
 /// A straight run links contacts when it crosses two blades, or one as a dashed line, or when it begins and ends at
 /// one. A dashed line may also lead from one blade to a knob.
 fn links(run: &Run, blades: &[Blade], drawn: impl Fn() -> Drawn) -> bool {
-    let Some((first, k)) = run.lines.first().and_then(|l| Some((l.0, axis(*l)?))) else { return false };
-    let at = first[1 - k];
-    if !run.lines.iter().all(|l| axis(*l) == Some(k) && (l.0[1 - k] - at).abs() <= SKEW) {
-        return false;
-    }
-    let from = run.lines.iter().map(|l| l.0[k].min(l.1[k])).fold(f64::MAX, f64::min);
-    let to = run.lines.iter().map(|l| l.0[k].max(l.1[k])).fold(f64::MIN, f64::max);
+    let Some((at, k, from, to)) = straight(run) else { return false };
     let (mut over, mut before, mut after) = (0, false, false);
     for b in blades.iter().filter(|b| b.axis != k) {
         let part = (at - b.tip[1 - k]) / (b.root[1 - k] - b.tip[1 - k]);
