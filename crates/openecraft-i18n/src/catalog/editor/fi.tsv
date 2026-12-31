@@ -3310,6 +3310,7 @@ Placement schemes	Sijoitteluskeemat
 Placements: {} of {} checked	Sijoitukset: {}/{} valittu
 Places	Paikat
 Places it settles: {}	Selvitettäviä kohtia: {}
+Places that could not be drawn as pictures: {}. This can happen on a very large page	Kohdat, joita ei voitu piirtää kuviksi: {}. Näin voi käydä hyvin suurella sivulla
 Places the devices not placed yet one after the other: a click in the site plan below for each	Sijoittaa vielä sijoittamattomat laitteet yksi kerrallaan: yksi napsautus alla olevaan asemapiirrokseen kullekin
 Places the texts of every entry of the list, one row per entry; texts placed already stay where they are	Sijoittaa luettelon jokaisen tietueen tekstit, yhden rivin tietuetta kohden; jo sijoitetut tekstit pysyvät paikoillaan
 Placing symbols	Symbolien sijoittaminen
@@ -4958,6 +4959,7 @@ The report of this page is frozen	Tämän sivun raportti on jäädytetty
 The repository is set up	Tietovarasto on määritetty
 The repository is set up. The set-up can be run again, for example to add the workflow:	Tietovarasto on määritetty. Määrityksen voi ajaa uudelleen esimerkiksi työnkulun lisäämiseksi:
 The repository names submodules, which were not fetched: git submodule update --init gets them	Tietovarasto nimeää alimoduuleja, joita ei noudettu: git submodule update --init hakee ne
+The request is too large for the service ({}). Choose another service or model in the settings, or ask about less at once: {}	Pyyntö on liian suuri palvelulle ({}). Valitse asetuksissa toinen palvelu tai malli tai kysy vähemmän kerralla: {}
 The ribbon with the File tab replaces the menus; Ctrl+Shift+P finds any command.	Valintanauha Tiedosto-välilehtineen korvaa valikot; Ctrl+Shift+P löytää minkä tahansa komennon.
 The ribbon: File opens, saves, imports, exports and prints; the tabs hold the commands by topic. Alt shows the key tips, Ctrl+Shift+P finds any command, F6 moves between the panes, F1 opens the help of the pane in use.	Valintanauha: Tiedosto avaa, tallentaa, tuo, vie ja tulostaa; välilehdet ryhmittelevät komennot aiheittain. Alt näyttää näppäinvihjeet, Ctrl+Shift+P hakee minkä tahansa komennon, F6 siirtyy ruutujen välillä ja F1 avaa käytössä olevan ruudun ohjeen.
 The roofs of the building with their windows and PV arrays	Rakennuksen katot ikkunoineen ja aurinkopaneelikenttineen

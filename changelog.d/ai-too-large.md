@@ -1,0 +1,1 @@
+- **Clearer messages of the AI assistant when something is too large:** a request the service refuses for its size (413) says so and what to do, without the tags of a web page the server sent; places of an import that could not be drawn as pictures are told at the end of the analysis of its questions instead of being left out without a word.

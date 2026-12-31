@@ -190,13 +190,23 @@ impl Provider {
         // {"error": {"message": …}} (Anthropic, OpenAI), [{"error": …}] (Gemini).
         let v = v.as_array().and_then(|a| a.first()).cloned().unwrap_or(v);
         let message = v.pointer("/error/message").or_else(|| v.get("message")).or_else(|| v.get("error")).and_then(Value::as_str).map(str::to_string);
-        let message = message.unwrap_or_else(|| String::from_utf8_lossy(body).chars().take(300).collect());
+        let message = message.unwrap_or_else(|| plain(&String::from_utf8_lossy(body)).chars().take(300).collect());
         match status {
             401 | 403 => tr_fmt!("The service refused the key ({}): {}", status, message),
+            413 => tr_fmt!("The request is too large for the service ({}). Choose another service or model in the settings, or ask about less at once: {}", status, message),
             429 => tr_fmt!("The service is busy or the limit of the account is reached ({}): {}", status, message),
             _ => tr_fmt!("The service answered with an error ({}): {}", status, message),
         }
     }
+}
+
+/// The text of an answer that is no JSON: of a web page, as a server before the service sends it, without its tags.
+fn plain(body: &str) -> String {
+    if !body.trim_start().starts_with('<') {
+        return body.to_string();
+    }
+    let texts = body.split('<').filter_map(|part| part.split_once('>')).flat_map(|(_, text)| text.split_whitespace());
+    texts.collect::<Vec<_>>().join(" ")
 }
 
 fn headers(wire: Wire, key: &str, fallbacks: bool) -> Vec<(String, String)> {

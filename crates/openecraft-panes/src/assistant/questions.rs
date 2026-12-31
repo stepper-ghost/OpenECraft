@@ -22,6 +22,9 @@ use std::sync::{Arc, Mutex};
 /// The pictures of a batch, none for a question whose place cannot be drawn.
 type Pictures = Vec<Option<Vec<u8>>>;
 
+/// Bytes of an error answer that are read, at most: its message is at the start.
+const ERROR_BYTES: usize = 100_000;
+
 /// Minutes without a piece of the answer, and those of a whole answer, after which a request is given up: a model on this
 /// computer may think long before it begins.
 const SILENT: u32 = 5;
@@ -92,6 +95,8 @@ pub struct Analyst {
     /// The project (of the windows of the editor) the questions are of.
     project: Option<u32>,
     found: Vec<Noted>,
+    /// Questions of the analysis whose place could not be drawn: the model is not asked about them.
+    not_drawn: usize,
     /// Suggestions the editor noted with their questions.
     pub noted: usize,
     outcome: Option<Outcome>,
@@ -167,6 +172,7 @@ impl Analyst {
         let waiting: VecDeque<Vec<Asked>> = asked.chunks(BATCH).map(<[Asked]>::to_vec).collect();
         (self.project, self.noted, self.outcome) = (Some(project), 0, None);
         self.found.clear();
+        self.not_drawn = 0;
         if openecraft_ui::io::threads() {
             let generation = self.generation.load(Ordering::SeqCst);
             let (inbox, ctx, current, prj, batches) = (self.inbox.clone(), ctx.clone(), self.generation.clone(), prj.clone(), waiting.clone());
@@ -240,7 +246,10 @@ impl Analyst {
                 }
                 Event::Status(n, status) if n == number && !(200..300).contains(&status) => job.failed = Some((status, Vec::new())),
                 Event::Chunk(n, bytes) if n == number => match (&mut job.failed, &mut job.sent) {
-                    (Some((_, body)), _) => body.extend(bytes),
+                    (Some((_, body)), _) => {
+                        let room = ERROR_BYTES.saturating_sub(body.len());
+                        body.extend(bytes.into_iter().take(room));
+                    }
                     (None, Some((_, answer))) => match answer.feed(&bytes) {
                         Ok(true) => {}
                         // Longer than a list of suggestions: the rest is not read.
@@ -282,6 +291,7 @@ impl Analyst {
             }
             match job.drawn.pop_front() {
                 Some((batch, pictures)) => {
+                    self.not_drawn += pictures.iter().filter(|p| p.is_none()).count();
                     let asks = questions::request(&job.provider, &job.key, &batch, &pictures);
                     if let Some((_, held)) = &asks {
                         job.sent = Some((held.clone(), Answer::new(job.provider.kind.wire())));
@@ -306,6 +316,9 @@ impl Analyst {
         }
         // Everything is asked and answered, or a request failed: the suggestions read so far stay.
         let asked = job.asked;
+        if error.is_none() && self.not_drawn > 0 {
+            error = Some(tr_fmt!("Places that could not be drawn as pictures: {}. This can happen on a very large page", self.not_drawn));
+        }
         self.stop();
         self.outcome = Some(Outcome { asked, noted: 0, error });
     }

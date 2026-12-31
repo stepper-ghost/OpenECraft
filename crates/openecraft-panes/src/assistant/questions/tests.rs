@@ -229,3 +229,28 @@ fn an_analysis_ends_with_the_service_or_the_consent_taken_away() {
     analyst.follow(&Settings { consent: false, ..connected });
     assert!(!analyst.running());
 }
+
+#[test]
+fn questions_without_a_picture_are_told_at_the_end() {
+    let (prj, _) = project();
+    let ctx = egui::Context::default();
+    let mut analyst = sent(&prj);
+    let job = analyst.job.as_mut().unwrap();
+    // Nothing is sent for a batch without a picture.
+    (job.sent, job.drawn) = (None, VecDeque::from([(questions::asked(&prj), vec![None])]));
+    analyst.poll_at(&ctx, &prj, None, 0.0);
+    analyst.poll_at(&ctx, &prj, None, 0.0);
+    let outcome = analyst.take_outcome().unwrap();
+    assert!(outcome.error.is_some_and(|e| e.contains("pictures: 1.")) && !analyst.running());
+    assert_eq!(analyst.sending.load(Ordering::SeqCst), 1, "only the stop at the end");
+}
+
+#[test]
+fn an_error_answer_without_an_end_does_not_fill_the_memory() {
+    let (prj, _) = project();
+    let ctx = egui::Context::default();
+    let mut analyst = sent(&prj);
+    analyst.inbox.lock().unwrap().extend([Event::Status(0, 500), Event::Chunk(0, vec![b'x'; ERROR_BYTES - 1]), Event::Chunk(0, vec![b'x'; ERROR_BYTES])]);
+    analyst.poll_at(&ctx, &prj, None, 0.0);
+    assert_eq!(analyst.job.as_ref().unwrap().failed.as_ref().unwrap().1.len(), ERROR_BYTES);
+}

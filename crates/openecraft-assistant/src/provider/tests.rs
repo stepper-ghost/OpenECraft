@@ -53,3 +53,15 @@ fn models_and_errors_are_read_from_the_answers() {
     assert!(e.contains("API key not valid") && e.contains("401"), "{e}");
     assert!(p.error_message(500, b"oops").contains("oops"));
 }
+
+#[test]
+fn a_request_that_is_too_large_is_told_with_what_to_do() {
+    let p = Provider::new(Kind::Custom, "c");
+    // A server before the service answers with a page of its own.
+    let page = b"<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body><hr><center>gate</center></body></html>";
+    let e = p.error_message(413, page);
+    assert!(e.contains("too large for the service (413)") && e.ends_with("413 Request Entity Too Large gate"), "{e}");
+    let e = p.error_message(413, br#"{"error":{"message":"Request exceeds the maximum size"}}"#);
+    assert!(e.contains("Choose another service or model") && e.ends_with("Request exceeds the maximum size"), "{e}");
+    assert_eq!(plain("a < b"), "a < b");
+}
