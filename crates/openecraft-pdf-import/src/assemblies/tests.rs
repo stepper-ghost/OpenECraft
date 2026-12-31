@@ -100,3 +100,27 @@ fn a_device_is_a_macro_when_all_of_it_is_known() {
     assert_eq!(with(&[[(61.0, 65.0), (90.0, 65.0)]]), unclear);
     assert_eq!(with(&[[(66.0, 70.0), (66.0, 67.0)], [(66.0, 67.0), (64.0, 63.0)]]), unclear);
 }
+
+/// A box with three connections at its upper edge, each with a conductor, and these names at its lower one.
+fn boxed(names: &[&str]) -> usize {
+    let pins = (0..3).map(|k| Pin { name: format!("{}", k + 1), at: (10.0 * k as f64, 0.0), ..Pin::default() }).collect();
+    let graphics = vec![Graphic::Path { points: vec![(-5.0, 0.0), (35.0, 0.0), (35.0, 20.0), (-5.0, 20.0)], closed: true, filled: false, dashed: false, width: 0.25, color: None }];
+    let mut src = Source::default();
+    src.definitions.insert("a.box".into(), Definition { key: "a.box".into(), name: "a.box".into(), pins, graphics, ..Definition::default() });
+    let mut page = Sheet::default();
+    page.placements.push(Placement { id: "u".into(), definition: "a.box".into(), at: (100.0, 60.0), tag: "-U1".into(), ..Placement::default() });
+    page.wires = (0..3).map(|k| 100.0 + 10.0 * k as f64).map(|x| Wire { id: format!("w{x}"), points: vec![(x, 40.0), (x, 60.0)], ..Wire::default() }).collect();
+    page.texts = names.iter().enumerate().map(|(k, n)| openecraft_import::model::Text { at: (100.0 + 10.0 * k as f64, 78.5), text: n.to_string(), size: 2.5, ..Default::default() }).collect();
+    src.pages.push(page);
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src)
+}
+
+#[test]
+fn a_box_with_names_no_conductor_leads_to_is_no_macro() {
+    assert_eq!(boxed(&[]), 1);
+    // One may be a rating, and a name of its own twice is none more.
+    assert_eq!(boxed(&["16", "1"]), 1);
+    assert_eq!(boxed(&["13", "14"]), 0);
+    assert_eq!(boxed(&["LI1", "R1A"]), 0);
+}

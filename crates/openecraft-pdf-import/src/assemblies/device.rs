@@ -24,6 +24,10 @@ const LINES: usize = 200;
 /// A device is no smaller, and no larger than a sheet.
 const SMALL: f64 = 3.0;
 const SHEET: Spot = [250.0, 170.0];
+/// Names of connections stand this close to the edge of a box, and this close to their own connection. One may be a rating.
+const EDGE: f64 = 5.0;
+const AT_PIN: f64 = 4.5;
+const UNREAD: usize = 2;
 /// How far from the next pole one stands that was not recognised, and the length of a contact.
 const POLE: f64 = 9.0;
 const BLADE: std::ops::RangeInclusive<f64> = 2.0..=8.0;
@@ -69,6 +73,8 @@ pub struct Sheet<'a> {
     pub symbols: Vec<Option<Symbol<'a>>>,
     lines: Vec<Line>,
     conductors: Vec<Stroke>,
+    /// The names that may be those of connections, by their middle.
+    names: Vec<(Spot, &'a str)>,
 }
 
 /// What the symbols of a device beside each other are.
@@ -84,6 +90,13 @@ pub enum Kind {
 pub struct Group {
     pub symbols: Vec<usize>,
     pub kind: Kind,
+}
+
+/// `13`, `L1`, `LI1`.
+fn names_connection(s: &str) -> bool {
+    let number = s.bytes().all(|b| b.is_ascii_digit());
+    let word = s.starts_with(|c: char| c.is_ascii_uppercase()) && s.bytes().all(|b| b.is_ascii_alphanumeric()) && s.bytes().any(|b| b.is_ascii_digit());
+    !s.is_empty() && (number && s.len() <= 2 || word && s.len() <= 4)
 }
 
 /// A contact alone that belongs to a coil: the letters say relay, contactor or timer.
@@ -131,7 +144,13 @@ impl<'a> Sheet<'a> {
             let strokes = of_shape(s);
             Line { id: s.id, frame: frame(strokes.iter().flatten().copied()), strokes, straight: s.kind == ShapeKind::Line }
         }).filter(|l| !l.strokes.is_empty()).collect();
-        Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect() }
+        let names = page.texts.iter().filter(|t| names_connection(t.text.trim())).map(|t| {
+            let (at, size) = (spot(t.pos), f64::from(t.size));
+            let half = 0.3 * size * t.text.trim().len() as f64;
+            let upright = (f64::from(t.angle).rem_euclid(180.0) - 90.0).abs() < 1.0;
+            (if upright { [at[0] + size / 2.0, at[1] - half] } else { [at[0] + half, at[1] + size / 2.0] }, t.text.trim())
+        }).collect();
+        Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect(), names }
     }
 
     fn of(&self, group: &[usize]) -> Vec<&Symbol<'a>> {
@@ -184,6 +203,7 @@ impl<'a> Sheet<'a> {
             || own.len() > 1 && names.iter().collect::<HashSet<_>>().len() < names.len()
             || wide.max(high) < SMALL
             || wide >= SHEET[0] && high >= SHEET[1]
+            || self.has_unread(&own, &names)
             || self.others_at(group, &own, room)
             || self.contact_beside(group, room)
         {
@@ -194,6 +214,15 @@ impl<'a> Sheet<'a> {
             return Kind::Small;
         }
         Kind::Whole(shapes)
+    }
+
+    /// Names of connections stand inside a box at its edge where it has none: no conductor leads to them.
+    fn has_unread(&self, own: &[&Symbol], names: &[&str]) -> bool {
+        own.iter().filter(|s| s.pins.len() > 2).any(|s| {
+            let at_edge = |q: Spot| within([q[0], q[1], q[0], q[1]], s.frame) && !within([q[0], q[1], q[0], q[1]], grown(s.frame, -EDGE));
+            let unread = |(q, name): &&(Spot, &str)| at_edge(*q) && !names.contains(name) && s.pins.iter().all(|p| dist(*p, *q) > AT_PIN);
+            self.names.iter().filter(unread).map(|n| n.1).collect::<HashSet<_>>().len() >= UNREAD
+        })
     }
 
     /// Another symbol stands in the device, a pole without a tag beside it, or more main functions of it elsewhere on the page.
