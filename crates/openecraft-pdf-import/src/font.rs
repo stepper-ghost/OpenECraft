@@ -549,6 +549,11 @@ impl Font {
         !self.name.is_empty() && self.name == o.name && self.bold == o.bold && self.italic == o.italic
     }
 
+    /// The width of its space at a font size of 1.
+    pub fn space(&self) -> Option<f64> {
+        (!self.wide && (self.standard || self.widths.contains_key(&32))).then(|| self.advance(32))
+    }
+
     fn look_up(&self, code: u32) -> (String, bool) {
         if let Some(u) = self.map.chars.get(&code) {
             return self.told(code, u.clone());

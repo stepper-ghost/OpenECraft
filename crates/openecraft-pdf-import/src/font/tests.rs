@@ -84,3 +84,21 @@ fn a_raised_colon_is_one_where_the_version_of_the_font_is_known() {
         assert_eq!(of(font, version), [("X2\u{e092}3".to_string(), false)], "{font} {version}");
     }
 }
+
+#[test]
+fn letters_with_even_gaps_are_one_word() {
+    // Each letter is placed by itself; the width of a letter in this font is 0.5, of a space 0.25.
+    let of = |steps: &[(f64, &str)]| {
+        let widths = std::iter::once("250").chain(std::iter::repeat_n("500", 94)).collect::<Vec<_>>().join(" ");
+        let font = format!("<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FirstChar 32 /LastChar 126 /Widths [{widths}] /Encoding /WinAnsiEncoding >>");
+        let letters: String = steps.iter().map(|(x, s)| format!("{x} 0 Td ({s}) Tj ")).collect();
+        texts("/F 10 0 R", &[font.as_bytes()], &format!("BT /F 10 Tf 0 50 Td {letters}ET")).remove(0).0
+    };
+    assert_eq!(of(&[(5.0, "-"), (6.6, "7"), (6.8, "K"), (6.5, "2")]), "-7K2");
+    // The space the file writes stays.
+    assert_eq!(of(&[(5.0, "K"), (6.6, "2"), (6.6, " "), (2.5, "o"), (6.6, "n")]), "K2 on");
+    // Gaps as wide as a space, one gap among close letters, and two letters alone.
+    assert_eq!(of(&[(5.0, "1"), (7.6, "2"), (7.6, "3")]), "1 2 3");
+    assert_eq!(of(&[(5.0, "K"), (5.0, "1"), (7.0, "K"), (5.0, "2")]), "K1 K2");
+    assert_eq!(of(&[(5.0, "A"), (7.0, "B")]), "A B");
+}

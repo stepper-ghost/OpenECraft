@@ -144,6 +144,8 @@ struct State {
 struct Run {
     /// Each piece of text, where it starts and where it ends.
     letters: Vec<(String, Point, Point)>,
+    /// Which of them are spaces that stand for a gap; the file does not write them.
+    gaps: Vec<usize>,
     /// Where the next letter of the same command stands: after the end of the last one and the letter spacing.
     next: Point,
     /// The program places each letter itself and does not count the letter spacing.
@@ -152,12 +154,28 @@ struct Run {
     dir: Point,
     font: Rc<Font>,
     size: f64,
+    /// How much wider than high the letters are drawn.
+    stretch: f64,
     angle: f64,
     color: Rgb,
     sure: bool,
     hidden: bool,
     group: String,
     z: usize,
+}
+
+/// How equal the gaps between the letters of a spaced word are, in parts of the size of the letters.
+const EVEN_GAPS: f64 = 0.08;
+
+impl Run {
+    /// The letters stand apart by even gaps, each narrower than a space of the font: no gap divides words.
+    fn spaced(&self) -> bool {
+        let Some(space) = self.font.space() else { return false };
+        let letters: Vec<_> = self.letters.iter().enumerate().filter(|(k, _)| !self.gaps.contains(k)).map(|l| l.1).collect();
+        let beside: Vec<f64> = letters.windows(2).filter(|w| w.iter().all(|l| l.0 != " ")).map(|w| ((w[1].1[0] - w[0].2[0]) * self.dir[0] + (w[1].1[1] - w[0].2[1]) * self.dir[1]) / self.size).collect();
+        let (least, most) = beside.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |e, g| (e.0.min(*g), e.1.max(*g)));
+        beside.len() > 1 && most - least <= EVEN_GAPS && most < space * self.stretch
+    }
 }
 
 /// What the pages of a file share.
@@ -643,6 +661,7 @@ impl<'a, 's> Reader<'a, 's> {
             let same = (Rc::ptr_eq(&r.font, font) || r.font.same_face(font)) && (r.size - size).abs() < 1e-3 && (r.angle - angle).abs() < 0.05 && r.color == color && r.hidden == hidden && r.group == group;
             if same && across.abs() <= 0.05 * size && (-0.15 * size..=0.3 * size).contains(&along) {
                 if along > 0.15 * size && text != " " && r.letters.last().is_some_and(|l| l.0 != " ") {
+                    r.gaps.push(r.letters.len());
                     r.letters.push((" ".to_string(), last, at));
                 }
                 r.letters.push((text, at, end));
@@ -655,12 +674,20 @@ impl<'a, 's> Reader<'a, 's> {
         self.finish_run();
         let length = m[0].hypot(m[1]);
         let dir = if length > 0.0 { [m[0] / length, m[1] / length] } else { [0.0; 2] };
-        self.run = Some(Run { letters: vec![(text, at, end)], next, tight: false, dir, font: font.clone(), size, angle, color, sure, hidden, group, z: self.z });
+        self.run = Some(Run { letters: vec![(text, at, end)], gaps: Vec::new(), next, tight: false, dir, font: font.clone(), size, stretch: length / size, angle, color, sure, hidden, group, z: self.z });
         self.z += 1;
     }
 
     fn finish_run(&mut self) {
-        let Some(r) = self.run.take() else { return };
+        let Some(mut r) = self.run.take() else { return };
+        if !r.gaps.is_empty() && r.spaced() {
+            let mut k = 0;
+            let gaps = std::mem::take(&mut r.gaps);
+            r.letters.retain(|_| {
+                k += 1;
+                gaps.binary_search(&(k - 1)).is_err()
+            });
+        }
         let shown: Vec<_> = r.letters.iter().filter(|l| !l.0.trim().is_empty()).collect();
         let (Some(first), Some(last)) = (shown.first(), shown.last()) else { return };
         // Spaces around it do not belong to the text.
