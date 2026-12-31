@@ -21,6 +21,7 @@ pub mod picture;
 pub mod plan;
 pub mod questions;
 pub mod references;
+mod ruled;
 pub mod source;
 mod strokes;
 pub mod symbols;

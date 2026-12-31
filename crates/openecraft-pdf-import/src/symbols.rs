@@ -9,6 +9,7 @@
 use crate::labels::{self, from_line, Line};
 use crate::layers::Role;
 use crate::page::{dist, holds, union, within, Page, Path, Point, Rect, Segment};
+use crate::ruled::{self, Of, Run};
 use crate::terminals;
 use crate::wires::{self, points, r3, Dir, Doubt, End, Ends, Finding, NodeKind, Paths, Union, Width, Wiring, SKEW, TOUCH};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1879,6 +1880,8 @@ struct Mark {
     a: Point,
     b: Point,
     net: Option<usize>,
+    /// The path that draws it when it is no conductor.
+    path: usize,
     /// Not upright, as the blade of a contact.
     slant: bool,
 }
@@ -1954,7 +1957,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
             let may = head.is_none() && !matches!(s, Segment::Arc { .. }) && (matches!(s, Segment::Line(..)) || !small);
             for (a, b) in stretches(s) {
                 let long = dist(a, b);
-                marks.push(Mark { a, b, net: None, slant: may && long > 1e-9 && (b[0] - a[0]).abs().min((b[1] - a[1]).abs()) / long > 0.05 });
+                marks.push(Mark { a, b, net: None, path: i, slant: may && long > 1e-9 && (b[0] - a[0]).abs().min((b[1] - a[1]).abs()) / long > 0.05 });
             }
         }
         arrows.extend(head.map(|(tip, arms)| (i, tip, arms)));
@@ -1965,7 +1968,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
             }
         }
     }
-    marks.extend(w.wires.iter().enumerate().map(|(k, l)| Mark { a: l.a, b: l.b, net: Some(w.net_of[k]), slant: false }));
+    marks.extend(w.wires.iter().enumerate().map(|(k, l)| Mark { a: l.a, b: l.b, net: Some(w.net_of[k]), path: usize::MAX, slant: false }));
     let cells = Cells::new(marks.iter().map(|m| (m.a, m.b)));
     let near = |p: Point| cells.at(p).map(|k| &marks[k]);
     let lines: Vec<Line> = labels::lines(&page.texts);
@@ -2083,12 +2086,29 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let parts: BTreeSet<usize> = n.wires.iter().filter(|k| on_layer[**k]).map(|k| joined.find(*k)).collect();
         parts.len() == 1
     }).collect();
+    let mut real: Vec<bool> = by.iter().enumerate().map(|(n, ends)| {
+        let long: f64 = w.nets[n].wires.iter().map(|k| dist(w.wires[*k].a, w.wires[*k].b)).sum();
+        sure[n] || !couplings.contains(&n) && (!inner.contains(&n) || goes_on.contains(&n)) && long >= *LEG.start() && ends.iter().any(|k| held.contains(k))
+    }).collect();
+    // What may still be a line of a form: no arrow with a reference and no contact at its ends.
+    let (may, others): (Vec<usize>, Vec<usize>) = (0..by.len()).filter(|n| real[*n]).partition(|n| !sure[*n] && !goes_on.contains(n) && !by[*n].iter().any(|k| contacts.contains(&w.ends[*k].wire)));
+    let runs: Vec<Run> = may.iter().map(|n| {
+        let ends = by[*n].iter().map(|k| {
+            let (p, dir) = (w.ends[*k].at, w.ends[*k].dir.vector());
+            let q = [p[0] - dir[0] * SEARCH, p[1] - dir[1] * SEARCH];
+            let held = near(p).chain(near(q)).filter(|m| m.net != Some(*n) && between(p, q, m.a, m.b) <= REACH);
+            (p, held.map(|m| (m.net.map_or(Of::Path(m.path), Of::Net), (m.a, m.b))).collect())
+        }).collect();
+        Run { net: *n, lines: w.nets[*n].wires.iter().map(|k| (w.wires[*k].a, w.wires[*k].b)).collect(), ends }
+    }).collect();
+    let elsewhere: Vec<Point> = others.iter().flat_map(|n| &by[*n]).map(|k| w.ends[*k].at).collect();
+    for n in ruled::lines(page, &used, &runs, &elsewhere) {
+        real[n] = false;
+    }
     let mut graphics = Vec::new();
     for (n, ends) in by.iter().enumerate() {
-        let long: f64 = w.nets[n].wires.iter().map(|k| dist(w.wires[*k].a, w.wires[*k].b)).sum();
-        let real = sure[n] || !couplings.contains(&n) && (!inner.contains(&n) || goes_on.contains(&n)) && long >= *LEG.start() && ends.iter().any(|k| held.contains(k));
-        w.nets[n].real = real;
-        if real {
+        w.nets[n].real = real[n];
+        if real[n] {
             d.findings.extend(ends.iter().filter(|k| !held.contains(k)).map(|k| Finding { doubt: Doubt::OpenEnd, at: w.ends[*k].at, text: "The end of a wire without anything there".to_string() }));
             continue;
         }

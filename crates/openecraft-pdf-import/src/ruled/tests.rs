@@ -1,0 +1,66 @@
+use super::*;
+use crate::page::Stroke;
+
+fn path(lines: &[Stretch]) -> Path {
+    Path { segments: lines.iter().map(|(a, b)| Segment::Line(*a, *b)).collect(), stroke: Some(Stroke { color: Default::default(), width: 0.25, dash: Vec::new() }), ..Path::default() }
+}
+
+fn boxed([x0, y0, x1, y1]: Rect) -> [Stretch; 4] {
+    let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    [0, 1, 2, 3].map(|k| (c[k], c[(k + 1) % 4]))
+}
+
+/// Nets of one line each, held by what the paths and the other nets draw at their ends.
+fn runs(page: &Page, nets: &[Stretch]) -> Vec<Run> {
+    let drawn: Vec<(Of, Stretch)> = page.paths.iter().enumerate().flat_map(|(i, p)| p.segments.iter().filter_map(Segment::ends).map(move |l| (Of::Path(i), l))).chain(nets.iter().enumerate().map(|(n, l)| (Of::Net(n), *l))).collect();
+    let held = |n: usize, p: Point| drawn.iter().filter(|(of, l)| *of != Of::Net(n) && from_line(p, l.0, l.1) <= REACH).copied().collect();
+    nets.iter().enumerate().map(|(n, l)| Run { net: n, lines: vec![*l], ends: [l.0, l.1].map(|p| (p, held(n, p))).to_vec() }).collect()
+}
+
+fn found(paths: Vec<Path>, nets: &[Stretch]) -> Vec<usize> {
+    let page = Page { width: 420.0, height: 297.0, paths, ..Page::default() };
+    let mut out: Vec<usize> = lines(&page, &HashSet::new(), &runs(&page, nets), &[]).into_iter().collect();
+    out.sort_unstable();
+    out
+}
+
+/// The top of a title block right of a line of the form and one column line of it, a line from the frame to a symbol, one between two symbols.
+const NETS: [Stretch; 4] = [([250.0, 240.0], [400.0, 240.0]), ([300.0, 240.0], [300.0, 280.0]), ([20.0, 100.0], [98.0, 100.0]), ([102.0, 100.0], [148.0, 100.0])];
+
+fn symbols() -> Vec<Path> {
+    vec![path(&boxed([98.0, 97.0, 102.0, 103.0])), path(&boxed([148.0, 97.0, 152.0, 103.0]))]
+}
+
+#[test]
+fn what_hangs_on_the_frame_of_the_sheet_is_a_form() {
+    let left = path(&[([250.0, 10.0], [250.0, 280.0])]);
+    let sheet = [20.0, 10.0, 400.0, 280.0];
+    let one = [symbols(), vec![left.clone(), path(&boxed(sheet))]].concat();
+    assert_eq!(found(one, &NETS), [0, 1]);
+    // The frame drawn as four lines.
+    let four = [symbols(), vec![left.clone()], boxed(sheet).iter().map(|l| path(&[*l])).collect()].concat();
+    assert_eq!(found(four, &NETS), [0, 1]);
+    // Three of them are none.
+    let three = [symbols(), vec![left], boxed(sheet)[..3].iter().map(|l| path(&[*l])).collect()].concat();
+    assert!(found(three, &NETS).is_empty());
+}
+
+#[test]
+fn a_line_held_by_more_than_the_form_stays() {
+    // A symbol touches the end of the column line; the top of the block passes there and stays one of the form.
+    let paths = vec![path(&boxed([20.0, 10.0, 400.0, 280.0])), path(&[([250.0, 10.0], [250.0, 280.0])]), path(&[([298.0, 238.0], [302.0, 242.0])])];
+    assert_eq!(found(paths, &NETS[..2]), [0]);
+}
+
+#[test]
+fn the_partitions_of_a_box_are_no_conductors() {
+    let body = || path(&boxed([100.0, 50.0, 200.0, 90.0]));
+    let part = ([140.0, 50.0], [140.0, 90.0]);
+    let shelf = ([140.0, 70.0], [200.0, 70.0]);
+    assert_eq!(found(vec![body()], &[part, shelf]), [0, 1]);
+    // A conductor arrives at the edge from outside where the line in the box begins.
+    assert_eq!(found(vec![body()], &[part, shelf, ([140.0, 20.0], [140.0, 50.0])]), Vec::<usize>::new());
+    // One end is open, or at a symbol in the box.
+    assert!(found(vec![body()], &[([140.0, 50.0], [140.0, 80.0])]).is_empty());
+    assert!(found(vec![body(), path(&boxed([138.0, 80.0, 142.0, 84.0]))], &[([140.0, 50.0], [140.0, 80.0])]).is_empty());
+}

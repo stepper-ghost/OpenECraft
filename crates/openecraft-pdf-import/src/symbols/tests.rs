@@ -590,6 +590,21 @@ fn a_line_of_the_form_ends_at_the_frame_of_the_sheet() {
 }
 
 #[test]
+fn a_title_block_at_a_smaller_frame_is_no_conductor() {
+    // The frame leaves a margin of more than a tenth of the page. A title block hangs on it, a box between two
+    // conductors stands in it, one of them ends at the frame.
+    let boxed = |z: usize, [x0, y0, x1, y1]: Rect| {
+        let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(z, c[0], c[1]) }
+    };
+    let mut paths = vec![boxed(0, [20.0, 10.0, 180.0, 90.0]), line(50, [100.0, 75.0], [180.0, 75.0]), line(100, [100.0, 75.0], [100.0, 90.0])];
+    paths.extend([boxed(200, [60.0, 40.0, 70.0, 45.0]), line(250, [20.0, 42.0], [60.0, 42.0]), line(300, [70.0, 43.0], [110.0, 43.0])]);
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let real = |y: f64| d.wiring.wires.iter().position(|l| l.a[1] == y && l.b[1] == y).map(|k| d.wiring.nets[d.wiring.net_of[k]].real);
+    assert_eq!((real(75.0), real(42.0), real(43.0)), (Some(false), Some(true), Some(true)));
+}
+
+#[test]
 fn a_dash_between_the_poles_of_a_device_is_no_conductor() {
     // Two contacts with a conductor above and below each, and three dashes from blade to blade, drawn one by one: the
     // outer ones are part of the contacts, the one between them stands free.

@@ -1,0 +1,202 @@
+//! Lines that rule a sheet or a body: what hangs on the frame of the sheet, as its ticks, the title block and tables,
+//! and what parts a box. Many programs draw them as wide as conductors. Each of them ends on another one, a conductor
+//! sooner or later at something else.
+
+use crate::labels::from_line;
+use crate::page::{bounds, dist, within, Page, Path, Point, Rect, Segment};
+use crate::symbols::{Cells, Stretch};
+use crate::wires::TOUCH;
+use std::collections::HashSet;
+
+/// Part of the page the frame of the sheet takes at least, both ways.
+const SHARE: f64 = 0.6;
+/// A smaller one, on a page with room around it, is drawn twice: its shorter side, and the way between the two.
+const SHEET: f64 = 150.0;
+const NESTED: std::ops::RangeInclusive<f64> = -1.0..=20.0;
+/// Four lines that make a frame meet at its corners.
+const MEET: f64 = 0.3;
+/// More lines as long as the sheet are a hatch, more in one path a picture.
+const LONG_LINES: usize = 400;
+const PATH_LINES: usize = 200;
+/// How far a line of a form is off its axis.
+const LEVEL: f64 = 0.05;
+/// The longer and the shorter side of a box with partitions.
+const BOX_LONG: f64 = 40.0;
+const BOX_SHORT: f64 = 5.0;
+const BOX_SLACK: f64 = 0.1;
+/// An end of a conductor meets another one.
+const REACH: f64 = 0.35;
+/// How many lines hang on each other at most.
+const ROUNDS: usize = 40;
+
+/// What a line belongs to: a path that is no conductor, or a net.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Of {
+    Path(usize),
+    Net(usize),
+}
+
+/// The lines of a net, and its ends with the lines that hold them.
+#[derive(Clone, Debug, Default)]
+pub struct Run {
+    pub net: usize,
+    pub lines: Vec<Stretch>,
+    pub ends: Vec<(Point, Vec<(Of, Stretch)>)>,
+}
+
+/// A path of nothing but level and vertical lines, and its ends that lie on none of its own lines.
+struct Ruled {
+    path: usize,
+    lines: Vec<Stretch>,
+    ends: Vec<Point>,
+}
+
+/// The nets among `runs` that are lines of a form or part a box. `used`: paths of conductors. `others`: the ends of the
+/// nets that are none of the runs.
+pub fn lines(page: &Page, used: &HashSet<usize>, runs: &[Run], others: &[Point]) -> HashSet<usize> {
+    if runs.is_empty() {
+        return HashSet::new();
+    }
+    let drawn: Vec<(usize, Vec<Stretch>)> = page.paths.iter().enumerate().filter_map(|(i, p)| Some((i, level_lines(p)?))).collect();
+    let frame = frames(page, &drawn);
+    let start = drawn.iter().filter(|(i, _)| frame.contains(i)).flat_map(|(_, l)| l.iter().copied()).collect();
+    let free: Vec<Ruled> = drawn.iter().filter(|(i, _)| !frame.contains(i) && !used.contains(i)).filter_map(|(i, l)| ruled(*i, l)).collect();
+    let all: Vec<usize> = (0..runs.len()).collect();
+    let (more, ends) = grow(start, &free.iter().collect::<Vec<_>>(), runs, &all);
+    let form: HashSet<usize> = frame.union(&more).copied().collect();
+    let mut out: HashSet<usize> = hanging(runs, &all, &ends, &form, true).into_iter().map(|k| runs[k].net).collect();
+    for (i, l) in drawn.iter().filter(|(i, _)| !form.contains(i) && !used.contains(i) && page.paths[*i].stroke.as_ref().is_some_and(|s| s.dash.is_empty())) {
+        let Some(r) = closed(l).filter(|r| (r[2] - r[0]).max(r[3] - r[1]) > BOX_LONG && (r[2] - r[0]).min(r[3] - r[1]) > BOX_SHORT) else { continue };
+        let inside = |lines: &[Stretch]| bounds(lines.iter().flat_map(|l| [l.0, l.1])).is_some_and(|b| within(b, r, BOX_SLACK));
+        let (inner, outer): (Vec<usize>, Vec<usize>) = all.iter().partition(|k| inside(&runs[**k].lines));
+        // What goes on beyond the edge is a conductor through it.
+        let edge = |p: Point| l.iter().any(|(a, b)| from_line(p, *a, *b) <= TOUCH);
+        let beyond: Vec<Point> = others.iter().copied().chain(outer.iter().flat_map(|k| runs[*k].ends.iter().map(|e| e.0))).filter(|p| within([p[0], p[1], p[0], p[1]], r, 1.0)).collect();
+        let inner: Vec<usize> = inner.into_iter().filter(|k| !out.contains(&runs[*k].net) && !runs[*k].ends.iter().any(|e| edge(e.0) && beyond.iter().any(|p| dist(*p, e.0) <= REACH))).collect();
+        if inner.is_empty() {
+            continue;
+        }
+        let parts: Vec<&Ruled> = free.iter().filter(|f| f.path != *i && inside(&f.lines)).collect();
+        let (mut ids, ends) = grow(l.clone(), &parts, runs, &inner);
+        ids.insert(*i);
+        out.extend(hanging(runs, &inner, &ends, &ids, false).into_iter().map(|k| runs[k].net));
+    }
+    out
+}
+
+/// Takes what ends on the lines with all its ends, then what ends on that: the paths, and for each end of each of the
+/// runs `of` whether it lies on such a line.
+fn grow(start: Vec<Stretch>, free: &[&Ruled], runs: &[Run], of: &[usize]) -> (HashSet<usize>, Vec<Vec<bool>>) {
+    let mut taken = HashSet::new();
+    let mut open: Vec<(&Ruled, Vec<Point>)> = free.iter().map(|f| (*f, f.ends.clone())).collect();
+    let mut on: Vec<Vec<bool>> = of.iter().map(|k| vec![false; runs[*k].ends.len()]).collect();
+    let mut last = start;
+    for _ in 0..ROUNDS {
+        if last.is_empty() {
+            break;
+        }
+        let cells = Cells::new(last.iter().copied());
+        let holds = |p: Point| cells.at(p).any(|k| from_line(p, last[k].0, last[k].1) <= TOUCH);
+        for (k, flags) in of.iter().zip(&mut on) {
+            for (e, flag) in runs[*k].ends.iter().zip(flags.iter_mut()) {
+                *flag = *flag || holds(e.0);
+            }
+        }
+        open.iter_mut().for_each(|(_, ends)| ends.retain(|p| !holds(*p)));
+        let (held, rest): (Vec<_>, Vec<_>) = open.into_iter().partition(|(_, ends)| ends.is_empty());
+        open = rest;
+        taken.extend(held.iter().map(|(f, _)| f.path));
+        last = held.iter().flat_map(|(f, _)| f.lines.iter().copied()).collect();
+    }
+    (taken, on)
+}
+
+/// The runs `of` that end on the lines of the paths `ids` or on each other and are held by nothing else. `open`: an end
+/// without anything there does not matter.
+fn hanging(runs: &[Run], of: &[usize], on: &[Vec<bool>], ids: &HashSet<usize>, open: bool) -> Vec<usize> {
+    let mut out: Vec<(usize, &Vec<bool>)> = of.iter().copied().zip(on).filter(|(_, on)| on.contains(&true)).collect();
+    loop {
+        let nets: HashSet<usize> = out.iter().map(|(k, _)| runs[*k].net).collect();
+        let foreign = |p: Point, on: bool, (what, l): &(Of, Stretch)| match what {
+            Of::Path(i) if ids.contains(i) => false,
+            Of::Net(n) if nets.contains(n) => false,
+            // Something beside the line of the form does not hold what ends there.
+            _ => !on || from_line(p, l.0, l.1) <= TOUCH,
+        };
+        let before = out.len();
+        out.retain(|(k, on)| runs[*k].ends.iter().zip(on.iter()).all(|((p, held), on)| (open || *on || !held.is_empty()) && !held.iter().any(|h| foreign(*p, *on, h))));
+        if out.len() == before {
+            return out.into_iter().map(|(k, _)| k).collect();
+        }
+    }
+}
+
+/// The lines of a path without a fill that has only level and vertical ones.
+fn level_lines(p: &Path) -> Option<Vec<Stretch>> {
+    if p.fill.is_some() || p.segments.is_empty() || p.segments.len() > PATH_LINES {
+        return None;
+    }
+    if let [Segment::Rect(a, b)] = p.segments[..] {
+        let c = [a, [b[0], a[1]], b, [a[0], b[1]]];
+        return Some((0..4).map(|k| (c[k], c[(k + 1) % 4])).collect());
+    }
+    p.segments.iter().map(|s| match s {
+        Segment::Line(a, b) if (a[0] - b[0]).abs() <= LEVEL || (a[1] - b[1]).abs() <= LEVEL => Some((*a, *b)),
+        _ => None,
+    }).collect()
+}
+
+fn ruled(path: usize, lines: &[Stretch]) -> Option<Ruled> {
+    let own = |k: usize, p: Point| lines.iter().enumerate().any(|(m, l)| m != k && from_line(p, l.0, l.1) <= TOUCH);
+    let ends: Vec<Point> = lines.iter().enumerate().flat_map(|(k, l)| [l.0, l.1].into_iter().filter(move |p| !own(k, *p))).collect();
+    (!ends.is_empty()).then(|| Ruled { path, lines: lines.to_vec(), ends })
+}
+
+/// The rectangle that four lines, or five with the first one drawn on, make.
+fn closed(lines: &[Stretch]) -> Option<Rect> {
+    if !(4..=5).contains(&lines.len()) {
+        return None;
+    }
+    let r = bounds(lines.iter().flat_map(|l| [l.0, l.1]))?;
+    let lies = |l: &Stretch, side: usize| (l.0[side % 2] - r[side]).abs() <= TOUCH && (l.1[side % 2] - r[side]).abs() <= TOUCH;
+    let whole = |side: usize| {
+        let across = 1 - side % 2;
+        lines.iter().any(|l| lies(l, side) && (l.0[across] - l.1[across]).abs() > 0.9 * (r[across + 2] - r[across]))
+    };
+    (lines.iter().all(|l| (0..4).any(|s| lies(l, s))) && (0..4).all(whole)).then_some(r)
+}
+
+/// The paths that are the frame of a sheet: one around most of the page, or two in each other, or four lines from
+/// corner to corner.
+fn frames(page: &Page, drawn: &[(usize, Vec<Stretch>)]) -> HashSet<usize> {
+    let wide = [SHARE * page.width, SHARE * page.height];
+    let boxes: Vec<(usize, Rect)> = drawn.iter().filter_map(|(i, l)| Some((*i, closed(l)?))).collect();
+    let sheets: Vec<&(usize, Rect)> = boxes.iter().filter(|(_, r)| (r[2] - r[0]).min(r[3] - r[1]) >= SHEET).collect();
+    let around = |a: Rect, b: Rect| [b[0] - a[0], b[1] - a[1], a[2] - b[2], a[3] - b[3]].iter().all(|m| NESTED.contains(m));
+    let mut out: HashSet<usize> = boxes.iter().filter(|(_, r)| r[2] - r[0] >= wide[0] && r[3] - r[1] >= wide[1]).map(|b| b.0).collect();
+    out.extend(sheets.iter().filter(|(i, r)| sheets.iter().any(|(j, q)| i != j && (around(*r, *q) || around(*q, *r)))).map(|b| b.0));
+    // Lines as long as the sheet, by their axis: from, to, where and of which path.
+    let along = |k: usize| -> Vec<(f64, f64, f64, usize)> {
+        let level = |l: &&Stretch| (l.0[1 - k] - l.1[1 - k]).abs() <= LEVEL && (l.0[k] - l.1[k]).abs() >= wide[k];
+        drawn.iter().filter(|(i, _)| !out.contains(i)).flat_map(|(i, l)| l.iter().filter(level).map(move |l| (l.0[k].min(l.1[k]), l.0[k].max(l.1[k]), l.0[1 - k], *i))).collect()
+    };
+    let (level, upright) = (along(0), along(1));
+    if level.len() > LONG_LINES || upright.len() > LONG_LINES {
+        return out;
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= MEET;
+    for top in &level {
+        let from_top = |x: f64| upright.iter().filter(move |u| near(u.2, x) && near(u.0, top.2));
+        for left in from_top(top.0) {
+            for right in from_top(top.1) {
+                for foot in level.iter().filter(|f| near(f.0, top.0) && near(f.1, top.1) && near(f.2, left.1) && near(f.2, right.1)) {
+                    out.extend([top.3, left.3, right.3, foot.3]);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;
