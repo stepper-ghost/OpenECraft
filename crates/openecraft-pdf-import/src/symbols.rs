@@ -439,6 +439,8 @@ const SIDE_GAP: f64 = 1.5;
 const SIDE_SPREAD: f64 = 0.4;
 const SIDE_GAP_EQUAL: f64 = 0.3;
 const SIDE_GAP_LEAST: f64 = 0.15;
+/// The least gap between the dashes of a coupling: conductors may end a trace before the next one.
+const COUPLING_GAP: f64 = 0.5;
 
 /// A dash along its row, the place of the row and its path.
 struct Dash {
@@ -1999,7 +2001,34 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let on = |g: &&Group| meet(r, g.frame) && union(r, g.frame) != g.frame;
         l.dashed && !d.groups.iter().flat_map(|g| &g.pins).any(|p| p.wire == Some(k)) && d.groups.iter().filter(on).count() >= 2
     };
-    let couplings: HashSet<usize> = (0..w.nets.len()).filter(|n| coupling(*n)).collect();
+    // Dash by dash, where the symbols took the dashes before and after it: a piece in a row with others as long as it is,
+    // beyond a gap at both of its ends. A conductor reaches what it leads to.
+    let rests: Vec<(Stretch, Width)> = page.paths.iter().enumerate().filter(|(i, p)| !used.contains(i) && p.fill.is_none()).filter_map(|(_, p)| Some((p, wires::width_of(p)?))).flat_map(|(p, width)| p.segments.iter().filter_map(is_line).map(move |l| (l, width))).collect();
+    let one_dash = |n: usize| {
+        let of: Vec<&wires::Wire> = w.nets[n].wires.iter().map(|k| &w.wires[*k]).collect();
+        let Some(first) = of.first() else { return false };
+        // Along which way it runs, and from where to where.
+        let k = usize::from((first.a[0] - first.b[0]).abs() <= SKEW);
+        let in_row = |a: Point, b: Point| (a[1 - k] - first.a[1 - k]).abs() <= SKEW && (b[1 - k] - first.a[1 - k]).abs() <= SKEW;
+        if !of.iter().all(|l| in_row(l.a, l.b)) {
+            return false;
+        }
+        let own: BTreeSet<usize> = of.iter().flat_map(|l| l.paths.iter().copied()).collect();
+        let dashes: Vec<f64> = own.iter().filter_map(|i| only_line(&page.paths[*i])).map(|(a, b)| dist(a, b)).collect();
+        if dashes.len() < own.len() || dashes.iter().any(|l| *l > SIDE_DASH) {
+            return false;
+        }
+        let from = of.iter().map(|l| l.a[k].min(l.b[k])).fold(f64::MAX, f64::min);
+        let to = of.iter().map(|l| l.a[k].max(l.b[k])).fold(f64::MIN, f64::max);
+        let another = |gap: &dyn Fn(f64, f64) -> f64| {
+            rests.iter().any(|((a, b), width)| {
+                let next = gap(a[k].min(b[k]), a[k].max(b[k]));
+                *width == first.width && in_row(*a, *b) && (COUPLING_GAP..=SIDE_GAP).contains(&next) && dashes.iter().any(|l| (l - dist(*a, *b)).abs() <= SIDE_SPREAD)
+            })
+        };
+        another(&|_, end| from - end) && another(&|start, _| start - to)
+    };
+    let couplings: HashSet<usize> = (0..w.nets.len()).filter(|n| coupling(*n) || !goes_on.contains(n) && one_dash(*n)).collect();
     // What the layers show to be conductors is one whatever is at its ends, unless lines of another kind alone join them.
     let on_layer: Vec<bool> = w.wires.iter().map(|l| l.paths.iter().any(|i| page.paths[*i].role == Role::Conductor)).collect();
     let mut joined = Union::new(w.wires.len());
