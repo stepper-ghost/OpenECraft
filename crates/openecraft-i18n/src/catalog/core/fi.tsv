@@ -136,6 +136,7 @@ A project option switches page {} off: switch it on, or keep the pages	Projektiv
 A project option switches the page off	Projektivaihtoehto kytkee sivun pois päältä
 A property of the part is missing or cannot be right, such as a negative size, a voltage without its unit or a datasheet that is no address. Reports and calculations take it as it is. Fix: correct the property in the parts management.	Osan ominaisuus puuttuu tai ei voi pitää paikkaansa, kuten negatiivinen mitta, jännite ilman yksikköä tai datalehti, joka ei ole osoite. Raportit ja laskelmat ottavat sen sellaisenaan. Korjaus: korjaa ominaisuus osien hallinnassa.
 A protection is taken off by a person only: in the editor	Suojauksen voi poistaa vain ihminen: editorissa
+A protective conductor is joined with {} here: check that this is intended	Suojajohdin on tässä yhdistetty johtimeen {}: tarkista, että tämä on tarkoituksellista
 A pull request needs a title and a branch to merge into	Pull request tarvitsee otsikon ja haaran, johon yhdistetään
 A recorded save of this project was lost, the project is as it was before it: new files were gone ({})	Tämän projektin kirjattu tallennus menetettiin, ja projekti on sitä edeltävässä tilassa: uusia tiedostoja puuttui ({})
 A reflectance lies between 0 and 1	Heijastuskerroin on 0–1

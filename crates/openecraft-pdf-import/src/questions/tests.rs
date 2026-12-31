@@ -1,7 +1,7 @@
 use super::*;
 use crate::page::{Page, Text};
 use crate::symbols::{Group, Interruption, Pin};
-use crate::wires::{Finding, Net, Wire, Wiring};
+use crate::wires::{Dir, Finding, Net, Wire, Wiring};
 use openecraft_import::model::Placement;
 
 /// A symbol of strokes to and fro, `high` millimetres high, with its connections at these heights.
@@ -293,4 +293,56 @@ fn many_inputs_of_a_controller_on_one_conductor_get_one_remark() {
     // A net that stays graphics.
     d.wiring.nets[0].real = false;
     assert!(found(&mut d, ["I8.0", "I8.1", "I8.2", "I8.3"], ["", ""]).is_empty());
+}
+
+#[test]
+fn a_protective_conductor_on_one_net_with_a_phase_gets_a_remark() {
+    // From a dot down to three terminals, with a text below each of them in the device.
+    let lines = [([20.0, 50.0], [20.0, 60.0]), ([30.0, 40.0], [30.0, 60.0]), ([40.0, 50.0], [40.0, 60.0])];
+    let (mut d, mut plan) = drawing(&lines);
+    plan.symbols = vec![false; 3];
+    d.wiring.net_of = vec![0; 3];
+    d.groups = lines.iter().enumerate().map(|(k, l)| Group { pins: vec![Pin { at: l.1, wire: Some(k), dir: Some(Dir::Up) }], ..Group::default() }).collect();
+    let page = |names: [&str; 3]| {
+        let texts = names.iter().zip(lines).map(|(s, l)| Text { text: s.to_string(), at: [l.1[0] - 0.7, 63.5], width: 1.4, size: 2.0, sure: true, ..Text::default() }).collect();
+        Page { width: 420.0, height: 297.0, texts, ..Page::default() }
+    };
+    let found = |d: &Drawing, names: [&str; 3], tagged: &BTreeMap<usize, Tagged>| {
+        let of = of_page(&page(names), d, &plan, tagged, Style::Signed);
+        (of.earthed, of.clashes.len())
+    };
+    let none = BTreeMap::new();
+    let with = |at: Point, name: &str| (vec![(at, name.to_string())], 0);
+    assert_eq!(found(&d, ["L", "N", "PE"], &none), with([40.0, 60.0], "L"));
+    assert_eq!(found(&d, ["PE", "N", "L2"], &none), with([20.0, 60.0], "L2"));
+    // The name of a connection counts before a text beyond it.
+    let own = BTreeMap::from([(0, Tagged { names: vec!["U".into()], ..Tagged::default() })]);
+    assert_eq!(found(&d, ["L", "N", "PE"], &own), (vec![], 0));
+    // A neutral that is the protective conductor as well, a combined one, and no phase or no protective conductor.
+    for names in [["N", "N", "PE"], ["L", "PEN", "PE"], ["L", "N", "N"], ["1", "2", "PE"], ["", "", ""]] {
+        assert_eq!(found(&d, names, &none), (vec![], 0), "{names:?}");
+    }
+    // Drawn green, or green and yellow, between lines of other colours: with a neutral as well.
+    for color in [[0, 170, 0], [100, 190, 30]] {
+        d.wiring.wires[2].color = color;
+        assert_eq!(found(&d, ["1", "N", "2"], &none), with([40.0, 55.0], "N"), "{color:?}");
+        assert_eq!(found(&d, ["1", "PEN", "N"], &none), (vec![], 0));
+        assert_eq!(found(&d, ["1", "2", "3"], &none), (vec![], 0));
+    }
+    // A plan that draws all of it green or yellow.
+    d.wiring.wires[0].color = [0, 170, 0];
+    d.wiring.wires[1].color = [255, 230, 0];
+    assert_eq!(found(&d, ["1", "N", "2"], &none), (vec![], 0));
+    d.wiring.wires[0].color = [0, 0, 255];
+    let (earthed, _) = found(&d, ["1", "N", "2"], &none);
+    let (prj, told) = asked(&with_lines(&lines), Doubts { pages: vec![OfPage { earthed, ..OfPage::default() }], ..Doubts::default() });
+    let [comment] = &prj.review.comments[..] else { panic!("{:?}", prj.review.comments) };
+    assert!(comment.question.is_none() && comment.text.contains("with N here"), "{}", comment.text);
+    assert_eq!((comment.pos, told[0].ends_with(": 1")), (p(40.0, 55.0), true));
+    // Two names that clash are told already.
+    d.wiring.wires[0].number = Some("PE".into());
+    d.wiring.wires[1].number = Some("N".into());
+    assert_eq!(found(&d, ["", "", ""], &none), (vec![], 1));
+    d.wiring.nets[0].real = false;
+    assert_eq!(found(&d, ["L", "N", "PE"], &none), (vec![], 0));
 }

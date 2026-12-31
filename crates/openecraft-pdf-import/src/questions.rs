@@ -4,11 +4,12 @@
 //! nothing. So only those are asked that a person can answer from the drawing and that then change the project, once
 //! for all equal symbols and all ends of one name, those first whose answer settles most. How many are not asked is told.
 
-use crate::page::{self, dist, Point};
+use crate::layers::Role;
+use crate::page::{self, dist, Point, Rgb};
 use crate::plan::{place, point, Place, Plan, Run};
 use crate::references::Open;
 use crate::source::{ALIKE, INTERRUPTION};
-use crate::symbols::Drawing;
+use crate::symbols::{Drawing, Pin};
 use crate::tags::{self, Style, Tagged};
 use crate::wires::{Doubt, TOUCH};
 use openecraft_core::geom::{p, P};
@@ -40,6 +41,11 @@ const SUPPLY: std::ops::RangeInclusive<usize> = 2..=4;
 /// named.
 const ADDRESSES: usize = 3;
 const NAMED: usize = 4;
+/// The name of a connection without one of its own stands at most so far beyond it, and so far beside its line.
+const BEYOND: f64 = 5.0;
+const BESIDE: f64 = 1.5;
+/// How much stronger than its red and its blue the green of a protective conductor is.
+const GREEN: u8 = 40;
 /// Colours of cores as plans write them.
 const COLORS: [&str; 26] = [
     "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH", "PK", "GD", "TQ", "SR", "BL", "WT", "OR", "SW", "BR", "RT", "GE", "GR", "WS", "RS", "VI", "GNYE",
@@ -63,6 +69,8 @@ pub struct OfPage {
     pub tags: Vec<(usize, Vec<String>)>,
     /// Conductors with the names of two potentials that are never joined: where the second one stands, and both.
     pub clashes: Vec<(Point, [String; 2])>,
+    /// Protective conductors joined with a phase or a neutral: where, and the name of that one.
+    pub earthed: Vec<(Point, String)>,
     /// Nets with the names of several inputs or outputs of a controller: where the first one stands, and all of them.
     pub addresses: Vec<(Point, Vec<String>)>,
     /// Where the cores of a cable run into one line.
@@ -92,7 +100,9 @@ pub fn of_page(page: &page::Page, d: &Drawing, plan: &Plan, tagged: &BTreeMap<us
         }
     }
     let real = |k: usize| w.nets[w.net_of[k]].real;
-    out.clashes = clashes(d, tagged);
+    let clashes = clashes(d, tagged);
+    out.earthed = earthed(page, d, tagged).into_iter().filter(|e| !clashes.contains_key(&e.0)).map(|e| e.1).collect();
+    out.clashes = clashes.into_values().collect();
     out.addresses = addresses(d, tagged);
     out.bundles = w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).map(|f| f.at).collect();
     let known: HashSet<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].number.is_some()).map(|k| w.net_of[k]).collect();
@@ -166,7 +176,7 @@ fn clash(a: Potential, b: Potential) -> bool {
 
 /// The nets whose wires, arrows and connections name potentials that are never joined, each once. Either lines were joined
 /// that are not, or a text was taken for the wrong wire.
-fn clashes(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<(Point, [String; 2])> {
+fn clashes(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> BTreeMap<usize, (Point, [String; 2])> {
     let w = &d.wiring;
     let mut named: Vec<(usize, Point, &str)> = Vec::new();
     for (l, net) in w.wires.iter().zip(&w.net_of) {
@@ -195,7 +205,66 @@ fn clashes(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<(Point, [String
         }
         others.push((own, name));
     }
-    out.into_values().collect()
+    out
+}
+
+/// The text beyond a connection, in the device its conductor leads to.
+fn beyond<'a>(texts: &[(&'a str, Point)], pin: &Pin) -> Option<&'a str> {
+    let [dx, dy] = pin.dir?.vector();
+    let near = texts.iter().filter_map(|(s, at)| {
+        let v = [pin.at[0] - at[0], pin.at[1] - at[1]];
+        let (along, across) = (v[0] * dx + v[1] * dy, (v[0] * dy - v[1] * dx).abs());
+        ((0.0..=BEYOND).contains(&along) && across <= BESIDE).then_some((along, *s))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|n| n.1)
+}
+
+/// The nets on which a protective conductor meets a phase or a neutral: it is drawn green beside lines of another colour
+/// that are neither green nor yellow, or its connection is named so. A neutral at a connection named `PE` is no news when
+/// their names clash, and otherwise mostly drawn on purpose, as all of a conductor named `PEN`.
+fn earthed(page: &page::Page, d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> BTreeMap<usize, (Point, String)> {
+    let w = &d.wiring;
+    let middle = |a: Point, b: Point| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let phase = |s: &str| s.eq_ignore_ascii_case("L") || matches!(potential(s), Some(Potential::Phase(_)));
+    let texts: Vec<(&str, Point)> = page.texts.iter().filter(|t| t.sure && t.role != Role::Apart).filter(|t| phase(t.text.trim()) || potential(&t.text).is_some()).map(|t| {
+        let r = t.bounds();
+        (t.text.trim(), middle([r[0], r[1]], [r[2], r[3]]))
+    }).collect();
+    let mut named: Vec<(usize, Point, &str)> = w.wires.iter().zip(&w.net_of).filter_map(|(l, net)| Some((*net, middle(l.a, l.b), l.number.as_deref()?.trim()))).collect();
+    for (g, group) in d.groups.iter().enumerate() {
+        let names = tagged.get(&g).map(|t| t.names.as_slice()).unwrap_or_default();
+        for (k, pin) in group.pins.iter().enumerate() {
+            let Some(wire) = pin.wire else { continue };
+            let name = names.get(k).map(|n| n.trim()).filter(|n| !n.is_empty()).or_else(|| beyond(&texts, pin));
+            named.extend(name.map(|n| (w.net_of[wire], pin.at, n)));
+        }
+    }
+    let green = |c: Rgb| c[1] > c[0].saturating_add(GREEN) && c[1] > c[2].saturating_add(GREEN);
+    let yellow = |c: Rgb| c[0].min(c[1]) > c[2].saturating_add(GREEN) && c[0].abs_diff(c[1]) <= GREEN;
+    // Where each net is drawn green, and the nets drawn in another colour too.
+    let mut drawn: BTreeMap<usize, Point> = BTreeMap::new();
+    let mut other: HashSet<usize> = HashSet::new();
+    for (l, net) in w.wires.iter().zip(&w.net_of).filter(|l| !l.0.graphic) {
+        if green(l.color) {
+            drawn.entry(*net).or_insert_with(|| middle(l.a, l.b));
+        } else if !yellow(l.color) {
+            other.insert(*net);
+        }
+    }
+    let mut of: BTreeMap<usize, Vec<(Point, &str)>> = BTreeMap::new();
+    for (net, at, name) in named.into_iter().filter(|n| w.nets[n.0].real) {
+        of.entry(net).or_default().push((at, name));
+    }
+    of.into_iter().filter_map(|(net, names)| {
+        if names.iter().any(|n| n.1.trim_matches(|c: char| c.is_ascii_digit()).eq_ignore_ascii_case("PEN")) {
+            return None;
+        }
+        let first = |is: &dyn Fn(&str) -> bool| names.iter().find(|n| is(n.1));
+        let live = first(&phase);
+        let by_name = live.zip(first(&|s| potential(s) == Some(Potential::Earth))).map(|(l, e)| (e.0, l.1));
+        let by_color = || Some((*drawn.get(&net).filter(|_| other.contains(&net))?, live.or_else(|| first(&|s| potential(s) == Some(Potential::Neutral)))?.1));
+        by_name.or_else(by_color).map(|(at, name)| (net, (at, name.to_string())))
+    }).collect()
 }
 
 /// What an input or output of a controller is called without its number: `I` for `%I9.20`; nothing for other names.
@@ -304,6 +373,9 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
         let of = |q: Point| p((q[0] + dx) as f32, (q[1] + dy) as f32);
         for (at, [a, b]) in &page.clashes {
             asked.push(Asked { settles: usize::MAX, page: k, pos: of(*at), question: None, text: tr_fmt!("The potentials {} and {} are joined: check that this is intended", a, b) });
+        }
+        for (at, name) in &page.earthed {
+            asked.push(Asked { settles: usize::MAX, page: k, pos: of(*at), question: None, text: tr_fmt!("A protective conductor is joined with {} here: check that this is intended", name) });
         }
         for (at, names) in &page.addresses {
             let more = if names.len() > NAMED { ", …" } else { "" };
