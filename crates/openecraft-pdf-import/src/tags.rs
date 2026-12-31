@@ -1165,6 +1165,75 @@ fn group_text(page: &Page, name: &str, p: Point) -> Option<String> {
     found.next().filter(|_| found.next().is_none()).map(|u| u.text.trim().to_string())
 }
 
+/// Whether a name is one that connections of a device have by custom, beside another one that goes with it: `A1` and `A2`,
+/// `13` and `14`, `11` and `12` or `14`, `1/L1` and `2/T1`, `U1`, `V1` and `W1`. `own` are the names of the device in
+/// capitals. Alone it may be the number of a wire, as at the boxes of a terminal strip.
+fn customary(name: &str, own: &[String]) -> bool {
+    let has = |s: String| own.contains(&s);
+    let name = name.to_ascii_uppercase();
+    if let Some((before, after)) = name.split_once('/') {
+        let other = |n: u32| if n % 2 == 1 { n + 1 } else { n - 1 };
+        let Some(n) = before.parse::<u32>().ok().filter(|n| (1..=6).contains(n)) else { return false };
+        return match after.strip_prefix('L') {
+            Some(k) => has(format!("{}/T{k}", other(n))),
+            None => after.strip_prefix('T').is_some_and(|k| has(format!("{}/L{k}", other(n)))),
+        };
+    }
+    if let Some(kind) = name.strip_prefix(['U', 'V', 'W']) {
+        return matches!(kind, "" | "1" | "2") && ["U", "V", "W"].iter().all(|c| has(format!("{c}{kind}")));
+    }
+    match name.as_str() {
+        "A1" => return has("A2".into()),
+        "A2" => return has("A1".into()),
+        "X1" => return has("X2".into()),
+        "X2" => return has("X1".into()),
+        _ => {}
+    }
+    let Some(n) = name.parse::<u32>().ok().filter(|n| n.to_string() == name && *n < 100) else { return false };
+    let others = match (n, n % 10) {
+        (1 | 3 | 5, _) => vec![n + 1],
+        (2 | 4 | 6, _) => vec![n - 1],
+        (0..=10, _) => vec![],
+        (_, 1) => vec![n + 1, n + 3],
+        (_, 2) => vec![n - 1],
+        (_, 3 | 7) => vec![n + 1],
+        (_, 4) => vec![n - 1, n - 3],
+        (_, 5) => vec![n + 1, n + 3],
+        (_, 6) => vec![n - 1],
+        (_, 8) => vec![n - 1, n - 3],
+        _ => vec![],
+    };
+    others.iter().any(|o| has(o.to_string()))
+}
+
+/// Most connections of a device whose names are known by custom.
+const CUSTOMARY: usize = 6;
+
+/// Takes away the numbers of wires that are the names of connections: the text nearest to a connection that says its name
+/// is that name and tells nothing about the wire it stands along. The same number written on it once more stays. Whether
+/// any was taken away.
+pub fn without_names(page: &Page, d: &mut Drawing, tags: &BTreeMap<usize, Tagged>) -> bool {
+    let mut names: BTreeSet<usize> = BTreeSet::new();
+    for (g, t) in tags.iter().filter(|t| d.groups[*t.0].pins.len() <= CUSTOMARY) {
+        // `X1:3` is the plug and what stands beside its connection.
+        let last = |name: &str| name.rsplit(':').next().unwrap_or_default().to_string();
+        let own: Vec<String> = t.names.iter().map(|n| last(n).to_ascii_uppercase()).filter(|n| !n.is_empty()).collect();
+        for (pin, name) in d.groups[*g].pins.iter().zip(t.names.iter().map(|n| last(n))).filter(|n| customary(&n.1, &own)) {
+            let near = page.texts.iter().enumerate().filter(|(_, u)| u.text.trim() == name).map(|(k, u)| (from_frame(pin.at, u.bounds()), k)).min_by(|a, b| a.0.total_cmp(&b.0));
+            names.extend(near.filter(|n| n.0 <= NAME_DISTANCE).map(|n| n.1));
+        }
+    }
+    let mut any = false;
+    for w in d.wiring.wires.iter_mut().filter(|w| w.number.is_some()) {
+        w.texts.retain(|t| !names.contains(t));
+        if w.texts.is_empty() {
+            w.number = None;
+            any = true;
+        }
+    }
+    any
+}
+
 /// What the texts say about the symbols with connections, by their index.
 pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     let groups: Vec<usize> = (0..d.groups.len()).filter(|g| !d.groups[*g].pins.is_empty() && !frames_sheet(page, d.groups[*g].frame)).collect();

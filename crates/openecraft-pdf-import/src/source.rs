@@ -335,6 +335,12 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         };
         Some(Sheet { drawing, plan, tags })
     }).collect();
+    for ((s, page), kind) in sheets.iter_mut().zip(&doc.pages).zip(&kinds) {
+        let Some(s) = s else { continue };
+        if tags::without_names(page, &mut s.drawing, &s.tags) {
+            s.plan.runs = plan(&mut s.drawing, *kind == Kind::Circuit).runs;
+        }
+    }
     clear_conflicts(&mut sheets, &mut report);
     let pages = sheets.iter().zip(&doc.pages).zip(&kinds).map(|((s, page), kind)| match s {
         Some(s) if *kind == Kind::Circuit => questions::of_page(page, &s.drawing, &s.plan, &s.tags, style),

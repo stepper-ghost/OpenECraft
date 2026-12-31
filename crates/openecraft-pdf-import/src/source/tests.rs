@@ -216,6 +216,34 @@ fn a_conductor_drawn_as_two_that_touch_through_their_caps_is_one() {
 }
 
 #[test]
+fn the_name_of_a_connection_is_no_number_of_its_wire() {
+    // A device with a conductor from the left to its connection, and the texts along that.
+    let read = |texts: &[((f64, f64), &str)]| {
+        let mut s = circuit();
+        s.line((200.0, 40.0), (200.0, 80.0)).line((200.0, 80.0), (232.5, 80.0)).line((247.5, 80.0), (270.0, 80.0)).line((270.0, 80.0), (270.0, 160.0)).line((200.0, 160.0), (270.0, 160.0));
+        s.rect((235.0, 77.0), (10.0, 6.0)).line((232.5, 80.0), (235.0, 80.0)).line((245.0, 80.0), (247.5, 80.0)).text((237.0, 75.0), "-K7");
+        for (at, text) in texts {
+            s.text(*at, text);
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        let mut numbers: Vec<String> = src.pages[0].wires.iter().map(|w| w.number.clone()).filter(|n| !n.is_empty()).collect();
+        numbers.sort();
+        let mut names = src.pages[0].placements.iter().find(|p| p.tag == "-K7").map(|p| p.pin_names.clone()).unwrap();
+        names.sort();
+        (numbers, names)
+    };
+    let names = [((228.0, 79.0), "A1"), ((248.5, 79.0), "A2")];
+    let own = vec!["A1".to_string(), "A2".to_string()];
+    assert_eq!(read(&names), (Vec::new(), own.clone()));
+    // What stands on a wire itself is its number, also when it is the name of a connection too.
+    assert_eq!(read(&[names[0], names[1], ((210.0, 159.0), "118")]), (vec!["118".to_string()], own.clone()));
+    assert_eq!(read(&[names[0], names[1], ((205.0, 79.0), "A1")]), (vec!["A1".to_string()], own));
+    // Numbers of wires at a box are read as the names of its connections too: they stay.
+    let numbers = vec!["101".to_string(), "102".to_string()];
+    assert_eq!(read(&[((228.0, 79.0), "101"), ((248.5, 79.0), "102")]), (numbers.clone(), numbers));
+}
+
+#[test]
 fn a_contact_belongs_to_the_coil_of_its_tag() {
     let contact = |tag: &str| {
         let mut s = circuit();

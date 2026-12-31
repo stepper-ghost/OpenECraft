@@ -267,6 +267,19 @@ fn the_frame_of_a_sheet_is_no_device() {
 }
 
 #[test]
+fn names_by_custom_stand_beside_the_one_that_goes_with_them() {
+    let of = |name: &str, own: &[&str]| customary(name, &own.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    let known: [(&str, &[&str]); 6] = [("A1", &["A1", "A2"]), ("x2", &["X1", "X2"]), ("14", &["11", "12", "14"]), ("2", &["1", "2"]), ("1/L1", &["1/L1", "2/T1"]), ("V1", &["U1", "V1", "W1", "PE"])];
+    for (name, own) in known {
+        assert!(of(name, own), "{name}");
+    }
+    let alone: [(&str, &[&str]); 7] = [("A1", &["A1"]), ("13", &["13", "24"]), ("001", &["001", "002"]), ("101", &["101", "102"]), ("PE", &["PE", "N"]), ("U1", &["U1", "V1"]), ("9", &["9", "10"])];
+    for (name, own) in alone {
+        assert!(!of(name, own), "{name}");
+    }
+}
+
+#[test]
 fn a_rating_is_no_connection() {
     for s in ["250mA", "2.5A", "4.0A", "10AT", "1.5kW", "50Hz"] {
         assert!(!connection_name(s), "{s}");
