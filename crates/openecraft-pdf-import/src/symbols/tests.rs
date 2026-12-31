@@ -734,3 +734,44 @@ fn a_box_with_legs_stays_a_symbol_beside_the_dashes_of_its_handle() {
     // A line that holds on to one of the legs is no dash beside the box.
     assert_eq!(pins(&[link[2], ([18.0, 31.0], [18.0, 32.9])]), 0);
 }
+
+/// The body of a fuse and the line through it in one stroke, from the middle of its lower end up and around, with conductors
+/// on both sides.
+fn in_one_stroke(q: &[Point]) -> Page {
+    let segments: Vec<Segment> = q.windows(2).map(|w| Segment::Line(w[0], w[1])).collect();
+    let mut paths = vec![Path { segments, ..line(300, q[0], q[0]) }, line(0, [30.0, 5.0], [30.0, 26.0]), line(20, [30.0, 33.5], [30.0, 60.0])];
+    paths.extend((0..4).map(|k| line(400 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    // Conductors have corners.
+    paths.push(line(520, [60.0, 5.0], [90.0, 5.0]));
+    Page { width: 200.0, height: 100.0, paths, ..Page::default() }
+}
+
+#[test]
+fn a_fuse_drawn_in_one_stroke_with_its_line_parts_the_conductor() {
+    let fuse = [[30.0, 33.5], [30.0, 26.0], [28.5, 26.0], [28.5, 33.5], [31.5, 33.5], [31.5, 26.0], [30.0, 26.0]];
+    let page = in_one_stroke(&fuse);
+    let d = recognise(&page);
+    let g = d.groups.iter().find(|g| g.paths.contains(&0)).unwrap();
+    let mut at: Vec<Point> = g.pins.iter().map(|p| p.at).collect();
+    at.sort_by(|a, b| a[1].total_cmp(&b[1]));
+    assert_eq!(at, [[30.0, 26.0], [30.0, 33.5]]);
+    let nets: BTreeSet<usize> = g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
+    assert_eq!(nets.len(), 2);
+    assert!(nets.iter().all(|n| d.wiring.nets[*n].real));
+}
+
+#[test]
+fn only_a_whole_body_with_one_line_through_it_is_a_fuse() {
+    let of = |q: &[Point]| drawn_through(&in_one_stroke(q).paths[0]);
+    // The line last, and a body that lies.
+    assert!(of(&[[30.0, 26.0], [31.5, 26.0], [31.5, 33.5], [28.5, 33.5], [28.5, 26.0], [30.0, 26.0], [30.0, 33.5]]));
+    assert!(of(&[[33.5, 30.0], [26.0, 30.0], [26.0, 28.5], [33.5, 28.5], [33.5, 31.5], [26.0, 31.5], [26.0, 30.0]]));
+    // A side is missing, the line is beside the middle, it goes on beyond the body, the body is a square or as large as a device.
+    assert!(!of(&[[30.0, 33.5], [30.0, 26.0], [28.5, 26.0], [28.5, 33.5], [31.5, 33.5], [31.5, 28.0]]));
+    assert!(!of(&[[29.4, 33.5], [29.4, 26.0], [28.5, 26.0], [28.5, 33.5], [31.5, 33.5], [31.5, 26.0], [29.4, 26.0]]));
+    assert!(!of(&[[30.0, 37.0], [30.0, 26.0], [28.5, 26.0], [28.5, 33.5], [31.5, 33.5], [31.5, 26.0], [30.0, 26.0]]));
+    assert!(!of(&[[30.0, 33.5], [30.0, 26.0], [26.2, 26.0], [26.2, 33.5], [33.8, 33.5], [33.8, 26.0], [30.0, 26.0]]));
+    assert!(!of(&[[30.0, 46.0], [30.0, 26.0], [26.0, 26.0], [26.0, 46.0], [34.0, 46.0], [34.0, 26.0], [30.0, 26.0]]));
+    // A box alone is an outline as before, a conductor with corners is none.
+    assert!(!is_outline(&in_one_stroke(&[[30.0, 33.5], [30.0, 26.0], [40.0, 26.0]]).paths[0]));
+}

@@ -43,6 +43,8 @@ const BOX_ORDER: usize = 5;
 const BODY: f64 = 8.0;
 /// How much longer than wide it is at least: a line runs through the square knob of a drive too.
 const BODY_RATIO: f64 = 1.5;
+/// How many lines a body drawn in one stroke with the line through it has: one side may be begun in its middle.
+const BODY_LINES: std::ops::RangeInclusive<usize> = 5..=8;
 const TRIANGLE: f64 = 4.0;
 /// The line that joins the triangle of an arrow with its conductor: its length and its place in the drawing order.
 const LEAD: f64 = 3.0;
@@ -245,9 +247,44 @@ fn closed(p: &Path) -> bool {
     lines.len() >= 3 && dist(lines[0].0, lines[lines.len() - 1].1) <= TOUCH
 }
 
+/// A closed outline, or a body with the line through it.
+fn is_outline(p: &Path) -> bool {
+    closed(p) || drawn_through(p)
+}
+
+/// The body of a fuse drawn in one stroke with the line lengthwise through its middle: all of its sides once, the middle
+/// line once and nothing else. The conductors on both sides end at it.
+fn drawn_through(p: &Path) -> bool {
+    let Some(lines) = p.segments.iter().map(is_line).collect::<Option<Vec<Stretch>>>().filter(|l| BODY_LINES.contains(&l.len())) else { return false };
+    let Some(r) = p.bounds().filter(|_| p.fill.is_none() && lines.windows(2).all(|w| dist(w[0].1, w[1].0) <= SKEW)) else { return false };
+    let k = usize::from(r[3] - r[1] > r[2] - r[0]);
+    let (long, wide) = (r[k + 2] - r[k], r[3 - k] - r[1 - k]);
+    if wide <= 2.0 * TOUCH || long > BODY || long < BODY_RATIO * wide {
+        return false;
+    }
+    // How much is drawn on its long sides and the middle, and on its ends.
+    let (rows, ends) = ([r[1 - k], (r[1 - k] + r[3 - k]) / 2.0, r[3 - k]], [r[k], r[k + 2]]);
+    let (mut along, mut across) = ([0.0; 3], [0.0; 2]);
+    for l in lines.iter().filter(|l| dist(l.0, l.1) > SKEW) {
+        let on = |at: &[f64], v: f64| at.iter().position(|a| (a - v).abs() <= 2.0 * SKEW);
+        match crate::strokes::axis(*l) {
+            Some(x) if x == k => match on(&rows, l.0[1 - k]) {
+                Some(n) => along[n] += dist(l.0, l.1),
+                None => return false,
+            },
+            Some(_) => match on(&ends, l.0[k]) {
+                Some(n) => across[n] += dist(l.0, l.1),
+                None => return false,
+            },
+            None => return false,
+        }
+    }
+    along.iter().all(|v| (v - long).abs() <= 2.0 * SKEW) && across.iter().all(|v| (v - wide).abs() <= 4.0 * SKEW)
+}
+
 /// An open run with level and upright parts: so CAD programs draw conductors. On their layer any line is one.
 fn is_run(p: &Path, widths: &BTreeSet<Width>) -> bool {
-    could_be_wire(p, widths) && (p.role == Role::Conductor || !closed(p) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[1] - b[1]).abs() <= SKEW) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[0] - b[0]).abs() <= SKEW))
+    could_be_wire(p, widths) && (p.role == Role::Conductor || !is_outline(p) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[1] - b[1]).abs() <= SKEW) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[0] - b[0]).abs() <= SKEW))
 }
 
 /// An open arrow: its point and the ends of its arms.
@@ -1166,7 +1203,7 @@ impl Sheet<'_> {
             let graphics = plain.len() + bevelled.len() < g.len();
             let r = self.frame(&g);
             let symbol = Symbol { paths: g, plain, bevelled, ..Symbol::default() };
-            if graphics || symbol.paths.len() >= 3 && size(r) <= PLAIN_SIZE || symbol.plain.iter().any(|i| closed(path(i))) {
+            if graphics || symbol.paths.len() >= 3 && size(r) <= PLAIN_SIZE || symbol.plain.iter().any(|i| is_outline(path(i))) {
                 let straight = (r[2] - r[0]).min(r[3] - r[1]) <= 0.05 && !graphics;
                 if !straight {
                     out.push(symbol);
