@@ -51,3 +51,20 @@ fn a_row_of_devices_with_their_tags_at_the_right_keeps_each_its_own() {
     // With one more at the left of the first, they are those of the devices at their right.
     assert_eq!(found(&row, &[("S5", [33.0, 55.0, 38.0, 58.0]), tags[0], tags[1]]), named(&[(0, "S5"), (1, "S6"), (2, "S7")]));
 }
+
+#[test]
+fn a_long_line_along_a_row_of_terminals_makes_them_no_device() {
+    // Boxes of terminals 20 mm apart on a line a little aslant, and one tag at the first.
+    let frames: Vec<Rect> = (0..4).map(|k| 40.0 + 20.0 * f64::from(k)).map(|x| [x, 50.0, x + 4.0, 55.0]).collect();
+    let with_line = |to: Point| {
+        let page = Page { paths: vec![crate::page::Path { segments: vec![Segment::Line([38.0, 52.0], to)], ..Default::default() }], ..Page::default() };
+        let mut groups: Vec<Group> = frames.iter().map(|f| Group { frame: *f, ..Group::default() }).collect();
+        groups.push(Group { frame: [38.0, 52.0, to[0], to[1]], paths: vec![0], ..Group::default() });
+        let blocks = [Block { text: "Y1".into(), frame: [32.0, 51.0, 36.0, 53.5], terminal: false }];
+        let d = Drawing { groups, ..Drawing::default() };
+        (is_line(&page, &d.groups[4]), assign(&page, &d, &[0, 1, 2, 3, 4], &blocks).into_keys().collect::<Vec<_>>())
+    };
+    assert_eq!(with_line([108.0, 53.0]), (true, vec![0]));
+    // A short one may be a part of a device.
+    assert_eq!(with_line([60.0, 53.0]), (false, vec![0, 1, 4]));
+}

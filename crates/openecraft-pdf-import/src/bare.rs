@@ -1,7 +1,8 @@
 //! Tags without a sign, as AutoCAD plans write them: `Q101` stands beside its device on any side, mostly at its left.
 //! Each tag goes to one device, those nearest to each other first; what is as near to two is left out.
 
-use crate::page::{holds, union, Page, Rect};
+use crate::labels::from_line;
+use crate::page::{dist, holds, union, Page, Point, Rect, Segment};
 use crate::symbols::{Drawing, Group};
 use crate::tags::{between, middle, tags_at_right, Block};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +18,8 @@ const AT_PIN: f64 = 3.5;
 const POLES: f64 = 11.0;
 const EQUAL: f64 = 0.3;
 const SMALL: f64 = 3.5;
+/// From this length on a line alone is no part of a device.
+const LONG: f64 = 30.0;
 /// Parts of a device meet.
 const MEET: f64 = 0.05;
 
@@ -29,6 +32,21 @@ fn letters(s: &str) -> &str {
 fn cost(tag: Rect, g: Rect) -> f64 {
     let left = tag[0] < g[0] && tag[1] <= g[3] && tag[3] >= g[1];
     between(tag, g) + if left { 0.0 } else { OTHER_SIDE }
+}
+
+/// A symbol of nothing but one long straight line, whole or in dashes, as the one along a row of terminals: what meets it
+/// are different devices.
+fn is_line(page: &Page, g: &Group) -> bool {
+    let mut ends = Vec::new();
+    for s in g.paths.iter().flat_map(|i| &page.paths[*i].segments) {
+        let Segment::Line(a, b) = s else { return false };
+        ends.extend([*a, *b]);
+    }
+    let Some(&first) = ends.first() else { return false };
+    let far = |p: Point| ends.iter().copied().max_by(|a, b| dist(*a, p).total_cmp(&dist(*b, p))).unwrap_or(p);
+    let a = far(first);
+    let b = far(a);
+    dist(a, b) >= LONG && ends.iter().all(|p| from_line(*p, a, b) <= MEET)
 }
 
 /// `X1` and `X2`, each at a connection of one symbol, name these.
@@ -44,6 +62,7 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
     let frame = |g: usize| d.groups[g].frame;
     // The frame of a sheet or an area with several devices is none.
     let groups: Vec<usize> = groups.iter().copied().filter(|g| blocks.iter().filter(|b| holds(frame(*g), middle(b.frame), 0.0)).map(|b| &b.text).collect::<BTreeSet<_>>().len() < 2).collect();
+    let groups: Vec<usize> = groups.into_iter().filter(|g| !is_line(page, &d.groups[*g])).collect();
     let groups = &groups[..];
     let mut names: Vec<usize> = groups.iter().flat_map(|g| name_connections(blocks, &d.groups[*g])).collect();
     names.sort_unstable();
