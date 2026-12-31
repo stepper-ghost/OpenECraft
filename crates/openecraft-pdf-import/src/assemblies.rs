@@ -1,23 +1,40 @@
-//! Macros of what a plan draws again and again: devices wired to each other alone, such as the breaker, contactor and
-//! motor of a branch, and single devices with many connections. The project keeps them, no library is changed.
+//! Macros of the devices of a plan: all symbols of a device that stand beside each other are one, however often the plan
+//! draws it, and so are devices wired to each other alone, such as the breaker, contactor and motor of a branch, that it
+//! draws again. The project keeps them, no library is changed.
+//!
+//! A device of which something is not recognised is no macro. In a macro is nothing of its plan: no structure, numbers,
+//! texts or conductors to other devices. Its name comes from its drawing, so another plan names it the same, and one of
+//! that name in the library is used in place of it.
 //!
 //! A net of two connections ties its devices together, one of three or more is a rail and divides. The same symbols wired
 //! the same way are one assembly, however long the conductors are. One with a device without a tag is no macro.
 
 use crate::source::{form, near};
+use device::{Kind, Sheet};
+use drawing::Look;
 use openecraft_core::macros::{as_kept, capture};
-use openecraft_core::model::{Page, Project};
+use openecraft_core::model::{Page, Project, SymbolInst, Wire};
+use openecraft_core::ops::Clip;
 use openecraft_core::symbols::Func;
 use openecraft_core::symlib::PREFIX;
 use openecraft_import::model::{Definition, Source};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+mod device;
+mod drawing;
+
 /// An assembly is drawn at least this often.
 const TIMES: usize = 2;
-/// Connections of a device that is a macro by itself.
-const CONNECTIONS: usize = 4;
-/// Devices of an assembly; more are a whole circuit.
-const DEVICES: std::ops::RangeInclusive<usize> = 2..=24;
+/// Symbols of an assembly; more are a whole circuit.
+const SYMBOLS: std::ops::RangeInclusive<usize> = 3..=24;
+/// Devices of an assembly besides its terminals; two are a contact and what it switches.
+const DEVICES: usize = 3;
+/// Letters of a tag that say what a device is; a longer word is one of the plan.
+const LETTERS: usize = 2;
+/// A longer name of a connection is a text.
+const NAME: usize = 8;
+/// So many other macros of the same devices are named.
+const RELATED: usize = 3;
 const CATEGORY: &str = "PDF";
 
 type Place = (i64, i64);
@@ -47,7 +64,26 @@ struct Assembly {
     page: usize,
     symbols: Vec<usize>,
     items: BTreeSet<u64>,
+    /// The same for the same assembly in this plan, and one that is the same in another plan too.
     look: String,
+    print: u32,
+}
+
+/// The symbols of a device beside each other on a page. `unclear`: they are not all of it.
+struct Beside {
+    symbols: Vec<usize>,
+    unclear: bool,
+}
+
+/// Such symbols that are a macro.
+struct Device {
+    page: usize,
+    tag: String,
+    symbols: Vec<usize>,
+    shapes: Vec<u64>,
+    look: Look,
+    /// Names of its connections that are known.
+    told: usize,
 }
 
 /// The nets of a page: their wires and connections.
@@ -90,7 +126,16 @@ fn types(src: &Source) -> HashMap<String, usize> {
     }).collect()
 }
 
-fn of_page(prj: &Project, types: &HashMap<String, usize>, number: usize) -> Vec<Assembly> {
+/// A number for the drawing of each symbol that is the same in other plans.
+fn prints(src: &Source) -> HashMap<String, usize> {
+    src.definitions.values().map(|d| {
+        let leads = d.pins.iter().map(|p| drawing::Lead { at: [p.at.0, p.at.1], function: format!("{:?}", d.function), name: String::new() }).collect();
+        (format!("{PREFIX}{}", d.key), Look::new(leads, drawing::of_symbol(d, [0.0, 0.0])).print() as usize)
+    }).collect()
+}
+
+/// The assemblies of a page whose devices are all there, by the symbols of its devices.
+fn of_page(prj: &Project, types: &HashMap<String, usize>, prints: &HashMap<String, usize>, number: usize, devices: &[Beside]) -> Vec<Assembly> {
     let page = &prj.pages[number];
     let table = prj.symbol_table();
     let mut pins = Vec::new();
@@ -120,15 +165,17 @@ fn of_page(prj: &Project, types: &HashMap<String, usize>, number: usize) -> Vec<
     let terminal = |k: usize| table.get(&page.symbols[k].sym).is_some_and(|d| d.func == Func::Terminal);
     let mut out = Vec::new();
     for (group, mut symbols) in groups {
-        let single = symbols.len() == 1 && pins[symbols[0]].len() >= CONNECTIONS && !terminal(symbols[0]);
-        if !single && (!DEVICES.contains(&symbols.len()) || symbols.iter().all(|k| terminal(*k))) {
+        let tags: BTreeSet<&str> = symbols.iter().filter(|k| !terminal(**k)).map(|k| page.symbols[*k].tag.as_str()).collect();
+        let split = |d: &Beside| d.symbols.iter().any(|k| symbols.contains(k)) && (d.unclear || !d.symbols.iter().all(|k| symbols.contains(k)));
+        if !SYMBOLS.contains(&symbols.len()) || tags.len() < DEVICES || devices.iter().any(split) {
             continue;
         }
         symbols.sort_by_key(|k| place(page.symbols[*k].pos));
         let wires = between.iter().filter(|b| root(&mut of, b.0) == group).flat_map(|b| &b.1).map(|k| page.wires[*k].id);
         let items = symbols.iter().map(|k| page.symbols[*k].id).chain(wires).collect();
-        let look = symbols.iter().map(|k| walk(page, types, &pins, &other, *k)).min().unwrap_or_default();
-        out.push(Assembly { page: number, symbols, items, look });
+        let way = |types| symbols.iter().map(|k| walk(page, types, &pins, &other, *k)).min().unwrap_or_default();
+        let (look, print) = (way(types), drawing::number(&way(prints)));
+        out.push(Assembly { page: number, symbols, items, look, print });
     }
     out
 }
@@ -153,12 +200,23 @@ fn walk(page: &Page, types: &HashMap<String, usize>, pins: &[Vec<Place>], other:
     out
 }
 
+/// The name read for a connection is the tag of its device once more.
+fn is_tag(name: &str, tag: &str) -> bool {
+    tag.rsplit(['-', '+', '=']).next() == Some(name)
+}
+
+/// The letters of a tag, by IEC 81346 the class of the device.
+fn class(tag: &str) -> String {
+    let tag = tag.rsplit(['-', ' ']).next().unwrap_or(tag);
+    let word: String = tag.trim_start_matches(|c: char| !c.is_ascii_alphabetic()).chars().take_while(char::is_ascii_alphabetic).collect();
+    let letters = if word.len() > LETTERS || word.bytes().any(|b| b.is_ascii_lowercase()) { 1 } else { LETTERS };
+    word.chars().take(letters).collect::<String>().to_ascii_uppercase()
+}
+
 /// The letters of the devices, `Q-K-M`.
-fn letters(page: &Page, symbols: &[usize]) -> String {
+fn letters<'a>(tags: impl Iterator<Item = &'a str>) -> String {
     let mut out: Vec<String> = Vec::new();
-    for tag in symbols.iter().map(|k| page.symbols[*k].tag.as_str()).filter(|t| !t.is_empty()) {
-        let tag = tag.rsplit(['-', ' ']).next().unwrap_or(tag);
-        let word: String = tag.trim_start_matches(|c: char| !c.is_alphabetic()).chars().take_while(|c| c.is_alphabetic()).collect();
+    for word in tags.map(class) {
         if !word.is_empty() && !out.contains(&word) {
             out.push(word);
         }
@@ -166,37 +224,124 @@ fn letters(page: &Page, symbols: &[usize]) -> String {
     out.join("-")
 }
 
-/// Keeps the assemblies of the project written from `src` as its macros and gives their number.
+/// The clip without what belongs to its plan: the structure, texts and values, the numbers of tags and terminals.
+fn clean(clip: Clip, terminals: &BTreeSet<u64>) -> Clip {
+    let mut tags: BTreeMap<String, String> = BTreeMap::new();
+    let mut used: BTreeMap<String, usize> = BTreeMap::new();
+    let mut last: BTreeMap<String, usize> = BTreeMap::new();
+    let mut symbols = Vec::new();
+    for s in &clip.symbols {
+        let tag = tags.entry(s.tag.clone()).or_insert_with(|| {
+            let letters = Some(class(&s.tag)).filter(|l| !l.is_empty()).unwrap_or_else(|| "A".into());
+            let n = used.entry(letters.clone()).or_default();
+            *n += 1;
+            format!("-{letters}{n}")
+        }).clone();
+        let label = if terminals.contains(&s.id) {
+            let n = last.entry(tag.clone()).or_default();
+            *n += 1;
+            n.to_string()
+        } else {
+            String::new()
+        };
+        let pins = s.pins.iter().map(|n| if n.contains(':') || n.chars().count() > NAME || is_tag(n.trim(), &s.tag) { String::new() } else { n.clone() }).collect();
+        symbols.push(SymbolInst { id: s.id, sym: s.sym.clone(), pos: s.pos, rot: s.rot, mirror: s.mirror, tag, label, pins, auxiliary: s.auxiliary, tag_offset: s.tag_offset, ..SymbolInst::default() });
+    }
+    let wires = clip.wires.iter().map(|w| Wire { id: w.id, a: w.a, b: w.b, ..Wire::default() }).collect();
+    Clip { magic: clip.magic, symbols, symbol_defs: clip.symbol_defs, wires, shapes: clip.shapes, ..Clip::default() }
+}
+
+/// The devices of the plan by their drawing, the one that says most about its connections first, and those of each page.
+fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Vec<Beside>>) {
+    let mut times: HashMap<&str, usize> = HashMap::new();
+    for s in prj.pages.iter().flat_map(|p| &p.symbols).filter(|s| !s.tag.is_empty()) {
+        *times.entry(&s.tag).or_default() += 1;
+    }
+    let (mut all, mut pages) = (Vec::new(), Vec::new());
+    for (number, page) in prj.pages.iter().enumerate() {
+        let sheet = Sheet::new(prj, page, src);
+        let mut out = Vec::new();
+        for group in sheet.devices(&times) {
+            out.push(Beside { symbols: group.symbols.clone(), unclear: matches!(group.kind, Kind::Unclear) });
+            if let Kind::Whole(shapes) = group.kind {
+                let look = sheet.look(&group.symbols, &shapes);
+                let told = group.symbols.iter().flat_map(|k| &page.symbols[*k].pins).filter(|n| !n.is_empty()).count();
+                all.push(Device { page: number, tag: page.symbols[group.symbols[0]].tag.clone(), symbols: group.symbols, shapes, look, told });
+            }
+        }
+        pages.push(out);
+    }
+    all.sort_by_key(|d| std::cmp::Reverse(d.told));
+    let mut kinds: Vec<Vec<Device>> = Vec::new();
+    for d in all {
+        match kinds.iter_mut().find(|k| k[0].look.alike(&d.look)) {
+            Some(k) => k.push(d),
+            None => kinds.push(vec![d]),
+        }
+    }
+    kinds.sort_by_key(|k| (k[0].page, k[0].symbols[0]));
+    (kinds, pages)
+}
+
+/// The drawn items of a page as a macro of the project, with nothing of the plan in it. The same name shall not stand
+/// for two drawings.
+fn add(prj: &mut Project, page: usize, items: &BTreeSet<u64>, what: &str, print: u32, description: String) -> Option<usize> {
+    let mut m = capture(prj, page, Some(items), "").ok()?;
+    let table = prj.symbol_table();
+    let terminals = m.clip.symbols.iter().filter(|s| table.get(&s.sym).is_some_and(|d| d.func == Func::Terminal)).map(|s| s.id).collect();
+    m.clip = clean(m.clip, &terminals);
+    m.properties = Default::default();
+    let name = format!("PDF {what}{}{print:08x}", if what.is_empty() { "" } else { " " });
+    let taken = |name: &str| prj.component_classes.iter().any(|k| k.name == name);
+    m.name = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}"))).find(|n| !taken(n))?;
+    m.category = CATEGORY.into();
+    m.description = description;
+    prj.component_classes.push(as_kept(&m).into());
+    Some(prj.component_classes.len() - 1)
+}
+
+/// Keeps the devices and assemblies of the project written from `src` as its macros and gives their number.
 pub fn keep(prj: &mut Project, src: &Source) -> usize {
-    let types = types(src);
+    let (types, prints) = (types(src), prints(src));
+    let (kinds, pages) = devices(prj, src);
+    let before = prj.component_classes.len();
     let mut all: BTreeMap<String, Vec<Assembly>> = BTreeMap::new();
-    for number in 0..prj.pages.len() {
-        for a in of_page(prj, &types, number) {
+    for (number, beside) in pages.iter().enumerate() {
+        for a in of_page(prj, &types, &prints, number, beside) {
             all.entry(a.look.clone()).or_default().push(a);
         }
     }
-    let mut found: Vec<Vec<Assembly>> = all.into_values().filter(|l| l[0].symbols.len() == 1 || l.len() >= TIMES).collect();
+    let mut found: Vec<Vec<Assembly>> = all.into_values().filter(|l| l.len() >= TIMES).collect();
     found.sort_by_key(|l| (l[0].page, l[0].items.first().copied()));
-    let mut kept = 0;
     for list in found {
         // The one that says most about its devices.
         let of = |a: &Assembly| a.symbols.iter().map(|k| prj.pages[a.page].symbols[*k].clone()).collect::<Vec<_>>();
         let told = |a: &&Assembly| of(a).iter().flat_map(|s| s.pins.clone()).filter(|n| !n.is_empty()).count();
         let Some(best) = list.iter().rev().filter(|a| of(a).iter().all(|s| !s.tag.is_empty())).max_by_key(told) else { continue };
-        let Ok(mut m) = capture(prj, best.page, Some(&best.items), "") else { continue };
-        let what = letters(&prj.pages[best.page], &best.symbols);
-        // The same name in two projects shall not stand for different drawings.
-        let print = openecraft_core::macro_boxes::fingerprint(&m.clip) as u32;
-        m.name = format!("PDF {what}{}{print:08x}", if what.is_empty() { "" } else { " " });
-        m.category = CATEGORY.into();
-        m.description = format!("{what} ×{}", list.len());
-        if prj.component_classes.iter().any(|k| k.name == m.name) {
-            continue;
-        }
-        prj.component_classes.push(as_kept(&m).into());
-        kept += 1;
+        let what = letters(of(best).iter().map(|s| s.tag.as_str()));
+        add(prj, best.page, &best.items, &what, best.print, format!("{what} ×{}", list.len()));
     }
-    kept
+    let mut kept: Vec<(usize, BTreeSet<&str>)> = Vec::new();
+    for list in &kinds {
+        let best = &list[0];
+        let items: BTreeSet<u64> = best.symbols.iter().map(|k| prj.pages[best.page].symbols[*k].id).chain(best.shapes.iter().copied()).collect();
+        let what = letters(std::iter::once(best.tag.as_str()));
+        if let Some(k) = add(prj, best.page, &items, &what, best.look.print(), format!("{what} ×{}", list.len()).trim().to_string()) {
+            kept.push((k, list.iter().map(|d| d.tag.as_str()).collect()));
+        }
+    }
+    // The coil of a contactor and its main contacts are two macros of one device: each says which the other is.
+    for (k, tags) in &kept {
+        let mut other: Vec<(usize, usize)> = kept.iter().filter(|o| o.0 != *k).map(|o| (o.1.intersection(tags).count(), o.0)).filter(|o| o.0 > 0).collect();
+        other.sort_by_key(|o| (std::cmp::Reverse(o.0), o.1));
+        let names: Vec<String> = other.iter().take(RELATED).map(|o| prj.component_classes[o.1].name.clone()).collect();
+        if !names.is_empty() {
+            let mut m = (*prj.component_classes[*k]).clone();
+            m.description = format!("{} + {}", m.description, names.join(", "));
+            prj.component_classes[*k] = m.into();
+        }
+    }
+    prj.component_classes.len() - before
 }
 
 #[cfg(test)]

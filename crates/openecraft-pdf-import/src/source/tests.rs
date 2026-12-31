@@ -592,3 +592,65 @@ fn the_coil_leads_its_device_whatever_sheet_comes_first() {
     assert_eq!(of("-F2"), [(Function::Main, false)]);
     assert_eq!(of("-K2"), [(Function::Coil, false)]);
 }
+
+/// The three main contacts of the contactor `tag` from `x` on, each between the rails.
+fn poles(x: f64, tag: &str) -> Sheet {
+    let mut s = circuit();
+    s.line((200.0, 40.0), (x + 20.0, 40.0)).line((200.0, 160.0), (x + 20.0, 160.0));
+    for (x, names) in [(x, ["1", "2"]), (x + 10.0, ["3", "4"]), (x + 20.0, ["5", "6"])] {
+        contact(&mut s, x, tag, names);
+    }
+    s
+}
+
+fn contact(s: &mut Sheet, x: f64, tag: &str, names: [&str; 2]) {
+    s.line((x, 60.0), (x, 61.8)).line((x, 65.3), (x, 67.1)).line((x, 65.3), (x - 2.4, 61.2)).line((x, 40.0), (x, 60.0)).line((x, 67.1), (x, 160.0));
+    s.text((x + 0.5, 60.5), names[0]).text((x + 0.5, 69.0), names[1]).text((x - 9.0, 65.0), tag);
+}
+
+/// The finished project with its macros.
+fn finished(s: Sheet) -> openecraft_core::model::Project {
+    let src = read(&file(&[s], None), "Demo").unwrap();
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    crate::assemblies::keep(&mut prj, &src);
+    prj
+}
+
+#[test]
+fn the_symbols_of_a_device_beside_each_other_are_a_macro() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut prj = finished(poles(230.0, "-K1"));
+    let macros = &prj.component_classes;
+    // What is wired to each other alone are two devices: no macro of both.
+    assert!(macros.iter().all(|m| m.clip.symbols.iter().map(|s| &s.tag).collect::<BTreeSet<_>>().len() == 1));
+    let m = macros.iter().find(|m| m.clip.symbols.len() == 3).unwrap();
+    assert!(m.clip.symbols.iter().all(|s| s.tag == "-K1"));
+    assert_eq!(m.clip.symbols.iter().flat_map(|s| s.pins.clone()).collect::<BTreeSet<_>>().len(), 6);
+    assert!(m.clip.wires.is_empty() && m.clip.texts.is_empty());
+    // The coil is another macro, and both say so.
+    let coil = macros.iter().find(|c| c.clip.symbols[0].pins == ["A1", "A2"]).unwrap();
+    assert!(m.description.contains(&coil.name) && coil.description.contains(&m.name), "{} / {}", m.description, coil.description);
+    assert!(macros.iter().any(|f| f.description == "F ×3"));
+
+    // Another plan, tag and place, the same name; nothing of the tag stays.
+    let other = finished(poles(263.7, "-K2"));
+    let same = other.component_classes.iter().find(|o| o.name == m.name).unwrap();
+    assert!(same.clip.symbols.iter().all(|s| s.tag == "-K1"));
+
+    // Placed, it is one new device.
+    let m = (**m).clone();
+    let ids = openecraft_core::macro_boxes::place(&mut prj, 0, &m, &BTreeMap::new(), openecraft_core::geom::p(300.0, 200.0)).unwrap();
+    let tags: BTreeSet<&str> = prj.pages[0].symbols.iter().filter(|s| ids.contains(&s.id)).map(|s| s.tag.as_str()).collect();
+    assert!(tags.len() == 1 && !tags.contains("-K1") && !tags.contains("-K2"), "{tags:?}");
+}
+
+#[test]
+fn a_lone_auxiliary_contact_is_no_macro() {
+    let with = |tag: &str| {
+        let mut s = circuit();
+        s.line((200.0, 40.0), (230.0, 40.0)).line((200.0, 160.0), (230.0, 160.0));
+        contact(&mut s, 230.0, tag, ["13", "14"]);
+        finished(s).component_classes.iter().filter(|m| m.clip.symbols.iter().any(|s| s.pins == ["13", "14"])).count()
+    };
+    assert_eq!((with("-K1"), with("-S1")), (0, 1));
+}

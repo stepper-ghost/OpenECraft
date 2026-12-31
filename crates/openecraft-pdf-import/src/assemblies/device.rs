@@ -1,0 +1,278 @@
+//! The symbols of one device that stand beside each other on a page, and whether they are all of it.
+
+use super::drawing::{around, dist, frame, gap, grown, meet, of_shape, of_symbol, off, overlap, pattern, spot, within, Frame, Lead, Look, Spot, Stroke};
+use super::{holds, place, Place};
+use crate::tags;
+use openecraft_core::model::{Page, Project, ShapeKind};
+use openecraft_core::symbols::{ContactKind, Func};
+use openecraft_core::symlib::PREFIX;
+use openecraft_import::model::Source;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+/// The room between the poles of a device side by side, and between its symbols one below the other.
+const ROOM: [f64; 2] = [12.0, 5.0];
+/// Lines that near touch.
+const TOUCH: f64 = 0.35;
+/// The gap in a dashed line drawn as single dashes.
+const DASH: f64 = 1.6;
+/// What belongs to a device reaches out this far.
+const REACH: f64 = 14.0;
+/// What stands on the conductor side of a connection, such as the half circle of a main contact.
+const BESIDE: f64 = 1.5;
+/// More lines than that at a symbol are another drawing.
+const LINES: usize = 200;
+/// A device is no smaller, and no larger than a sheet.
+const SMALL: f64 = 3.0;
+const SHEET: Spot = [250.0, 170.0];
+/// How far from the next pole one stands that was not recognised, and the length of a contact.
+const POLE: f64 = 9.0;
+const BLADE: std::ops::RangeInclusive<f64> = 2.0..=8.0;
+
+pub struct Symbol<'a> {
+    tag: &'a str,
+    names: Vec<&'a str>,
+    /// The function of its drawing, and the one it has in its device.
+    drawn: Func,
+    function: Func,
+    pins: Vec<Spot>,
+    wired: Vec<bool>,
+    /// A conductor or another symbol is at each connection.
+    joined: bool,
+    bridged: bool,
+    frame: Frame,
+    strokes: Vec<Stroke>,
+}
+
+impl Symbol<'_> {
+    fn is_device(&self) -> bool {
+        !matches!(self.drawn, Func::Interruption | Func::Graphic | Func::Terminal | Func::Potential | Func::Junction)
+    }
+
+    fn is_coil(&self) -> bool {
+        self.drawn == Func::Main { mirror: true }
+    }
+
+    fn is_lead(&self) -> bool {
+        matches!(self.function, Func::Main { .. } | Func::Aux(ContactKind::MainNo))
+    }
+}
+
+struct Line {
+    id: u64,
+    frame: Frame,
+    strokes: Vec<Stroke>,
+    straight: bool,
+}
+
+/// A page with what is drawn on it.
+pub struct Sheet<'a> {
+    pub symbols: Vec<Option<Symbol<'a>>>,
+    lines: Vec<Line>,
+    conductors: Vec<Stroke>,
+}
+
+/// What the symbols of a device beside each other are.
+pub enum Kind {
+    /// All of it, with the shapes of the page that belong to it.
+    Whole(Vec<u64>),
+    /// Nothing is missing, but it says too little to be a macro of its own.
+    Small,
+    /// Something is not recognised, or stands elsewhere.
+    Unclear,
+}
+
+pub struct Group {
+    pub symbols: Vec<usize>,
+    pub kind: Kind,
+}
+
+/// A contact alone that belongs to a coil: the letters say relay, contactor or timer.
+fn of_relay(tag: &str) -> bool {
+    let own = tag.split('(').next().unwrap_or_default().rsplit(['-', '+', '=']).next().unwrap_or_default();
+    let word: String = own.split('/').next().unwrap_or_default().trim_start_matches(|c: char| c.is_ascii_digit()).chars().take_while(char::is_ascii_alphabetic).collect();
+    let word = word.to_ascii_uppercase();
+    word.starts_with('K') || word == "T"
+}
+
+impl<'a> Sheet<'a> {
+    pub fn new(prj: &Project, page: &'a Page, src: &Source) -> Sheet<'a> {
+        let table = prj.symbol_table();
+        let wires: Vec<(Place, Place)> = page.wires.iter().map(|w| (place(w.a), place(w.b))).collect();
+        let pins: Vec<Vec<openecraft_core::geom::P>> = page.symbols.iter().map(|s| table.get(&s.sym).map(|d| (0..d.pins.len()).map(|i| d.pin_world(i, s.pos, s.rot, s.mirror)).collect()).unwrap_or_default()).collect();
+        let mut at: HashMap<Place, usize> = HashMap::new();
+        for own in &pins {
+            for q in own.iter().map(|q| place(*q)).collect::<BTreeSet<_>>() {
+                *at.entry(q).or_default() += 1;
+            }
+        }
+        let symbols = page.symbols.iter().zip(&pins).map(|(s, pins)| {
+            let def = table.get(&s.sym)?;
+            let d = src.definitions.get(s.sym.strip_prefix(PREFIX)?)?;
+            let wired: Vec<bool> = pins.iter().map(|q| place(*q)).map(|q| wires.iter().any(|w| w.0 == q || w.1 == q || holds(*w, q))).collect();
+            let joined = pins.iter().zip(&wired).all(|(q, w)| *w || at.get(&place(*q)).is_some_and(|n| *n > 1));
+            let pins: Vec<Spot> = pins.iter().map(|q| spot(*q)).collect();
+            let strokes = of_symbol(d, spot(s.pos));
+            Some(Symbol {
+                tag: &s.tag,
+                // The tag read once more is no name.
+                names: (0..pins.len()).map(|i| s.pins.get(i).map(|n| n.trim()).filter(|n| !super::is_tag(n, &s.tag)).unwrap_or_default()).collect(),
+                drawn: def.func,
+                function: s.func(&def),
+                frame: frame(pins.iter().copied().chain(strokes.iter().flatten().copied())),
+                pins,
+                wired,
+                joined,
+                bridged: !d.bridges.is_empty(),
+                strokes,
+            })
+        }).collect();
+        // A filled shape is a mark of the page or a watermark.
+        let lines = page.graphics().shapes().iter().filter(|s| !s.fill).map(|s| {
+            let strokes = of_shape(s);
+            Line { id: s.id, frame: frame(strokes.iter().flatten().copied()), strokes, straight: s.kind == ShapeKind::Line }
+        }).filter(|l| !l.strokes.is_empty()).collect();
+        Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect() }
+    }
+
+    fn of(&self, group: &[usize]) -> Vec<&Symbol<'a>> {
+        group.iter().filter_map(|k| self.symbols[*k].as_ref()).collect()
+    }
+
+    /// The devices of the page. `times`: how often each tag stands in the plan.
+    pub fn devices(&self, times: &HashMap<&str, usize>) -> Vec<Group> {
+        let mut by: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (k, s) in self.symbols.iter().enumerate().filter_map(|(k, s)| Some((k, s.as_ref()?))) {
+            // A contact image has no conductor.
+            if !s.tag.is_empty() && s.is_device() && s.wired.contains(&true) {
+                by.entry(s.tag).or_default().push(k);
+            }
+        }
+        let beside = |a: usize, b: usize| {
+            let (Some(a), Some(b)) = (&self.symbols[a], &self.symbols[b]) else { return false };
+            let gap = gap(a.frame, b.frame);
+            gap[1] == 0.0 && gap[0] <= ROOM[0] || gap[0] == 0.0 && gap[1] <= ROOM[1]
+        };
+        let mut out = Vec::new();
+        for mut left in by.into_values() {
+            while let Some(first) = left.pop() {
+                let mut group = vec![first];
+                let mut k = 0;
+                while k < group.len() {
+                    let (near, far): (Vec<usize>, Vec<usize>) = left.iter().copied().partition(|o| beside(group[k], *o));
+                    group.extend(near);
+                    left = far;
+                    k += 1;
+                }
+                group.sort_unstable();
+                let kind = self.kind(&group, times);
+                out.push(Group { symbols: group, kind });
+            }
+        }
+        out.sort_by_key(|g| g.symbols[0]);
+        out
+    }
+
+    fn kind(&self, group: &[usize], times: &HashMap<&str, usize>) -> Kind {
+        let own = self.of(group);
+        let room = around(own.iter().map(|s| s.frame));
+        let (wide, high) = (room[2] - room[0], room[3] - room[1]);
+        let names: Vec<&str> = own.iter().flat_map(|s| s.names.iter().copied()).filter(|n| !n.is_empty()).collect();
+        let alone = own.len() == 1 && own[0].pins.len() == 2 && !own[0].is_coil();
+        if own.iter().any(|s| s.pins.len() < 2 || s.bridged)
+            || !own.iter().any(|s| s.is_lead())
+            || alone && times.get(own[0].tag).is_some_and(|n| *n > 1)
+            || own.len() > 1 && names.iter().collect::<HashSet<_>>().len() < names.len()
+            || wide.max(high) < SMALL
+            || wide >= SHEET[0] && high >= SHEET[1]
+            || self.others_at(group, &own, room)
+            || self.contact_beside(group, room)
+        {
+            return Kind::Unclear;
+        }
+        let Some(shapes) = self.drawn_with(group, &own, room) else { return Kind::Unclear };
+        if tags::is_strip(own[0].tag) || alone && of_relay(own[0].tag) || own.iter().any(|s| !s.joined) {
+            return Kind::Small;
+        }
+        Kind::Whole(shapes)
+    }
+
+    /// Another symbol stands in the device, a pole without a tag beside it, or more main functions of it elsewhere on the page.
+    fn others_at(&self, group: &[usize], own: &[&Symbol], room: Frame) -> bool {
+        let inner = grown(room, -0.3);
+        self.symbols.iter().enumerate().filter(|(k, _)| !group.contains(k)).filter_map(|(_, s)| s.as_ref()).any(|s| {
+            let pole = |o: &&Symbol| {
+                let gap = gap(s.frame, o.frame);
+                gap[1] == 0.0 && gap[0] <= ROOM[0] && (s.frame[1] - o.frame[1]).abs() <= 0.6 && (s.frame[3] - o.frame[3]).abs() <= 0.6 && s.pins.len() == o.pins.len()
+            };
+            s.drawn != Func::Interruption && overlap(s.frame, inner)
+                || s.is_device() && s.tag.is_empty() && !s.pins.is_empty() && own.iter().any(pole)
+                || s.tag == own[0].tag && s.pins.len() > 1 && s.wired.contains(&true) && matches!(s.drawn, Func::Main { mirror: false } | Func::Aux(ContactKind::MainNo)) && own.iter().any(|o| !o.is_coil())
+        })
+    }
+
+    /// The blade of a contact beside the device, on an upright line, belongs to no symbol with a tag.
+    fn contact_beside(&self, group: &[usize], room: Frame) -> bool {
+        let free = self.symbols.iter().enumerate().filter(|(k, _)| !group.contains(k)).filter_map(|(_, s)| s.as_ref()).filter(|s| s.tag.is_empty()).flat_map(|s| &s.strokes);
+        let near = |s: &&Stroke| overlap(frame(s.iter().copied()), grown(room, POLE + 3.0));
+        let blades: Vec<&Stroke> = self.lines.iter().flat_map(|l| &l.strokes).chain(free).filter(near).filter(|[a, b]| {
+            let (w, h) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
+            let away = (a[0].min(b[0]) - room[2]).max(room[0] - a[0].max(b[0]));
+            let level = a[1].max(b[1]).min(room[3]) - a[1].min(b[1]).max(room[1]);
+            BLADE.contains(&w.hypot(h)) && w >= 0.8 && h > w + 0.15 && away > 0.0 && away <= POLE && level >= 0.8 * h
+        }).collect();
+        if blades.is_empty() {
+            return false;
+        }
+        let drawn = self.symbols.iter().flatten().flat_map(|s| &s.strokes);
+        let upright: Vec<&Stroke> = self.lines.iter().flat_map(|l| &l.strokes).chain(&self.conductors).chain(drawn).filter(near).filter(|[a, b]| (a[0] - b[0]).abs() <= 0.05 && (a[1] - b[1]).abs() >= 0.5).collect();
+        blades.iter().any(|&&[a, b]| [(a, b), (b, a)].into_iter().any(|(foot, tip)| upright.iter().any(|&&[c, d]| {
+            [(c, d), (d, c)].into_iter().any(|(end, far)| dist(end, foot) <= 0.2 && (far[1] - end[1]) * (tip[1] - foot[1]) < 0.0)
+        })))
+    }
+
+    /// The shapes of the page that belong to the device: the linkage of its poles, its handle. `None` if they lead to
+    /// something else.
+    fn drawn_with(&self, group: &[usize], own: &[&Symbol], room: Frame) -> Option<Vec<u64>> {
+        let wide = grown(room, REACH + 10.0);
+        // A frame around the device is not its own.
+        let near: Vec<&Line> = self.lines.iter().filter(|l| overlap(l.frame, wide) && !within(room, grown(l.frame, -0.5))).collect();
+        let mut taken = vec![false; near.len()];
+        let mut found: Vec<usize> = Vec::new();
+        let mut take = |from: &[Stroke]| {
+            let next: Vec<usize> = (0..near.len()).filter(|k| !taken[*k] && (meet(from, &near[*k].strokes, TOUCH) || near[*k].straight && meet(from, &near[*k].strokes, DASH))).collect();
+            next.iter().for_each(|k| taken[*k] = true);
+            next
+        };
+        for s in own {
+            found.extend(take(&s.strokes));
+        }
+        let mut k = 0;
+        while k < found.len() {
+            if found.len() > LINES {
+                return None;
+            }
+            found.extend(take(&near[found[k]].strokes));
+            k += 1;
+        }
+        // What is drawn at the coil of a relay is the image of its contacts.
+        if !found.is_empty() && of_relay(own[0].tag) && own.iter().any(|s| s.is_coil()) {
+            return None;
+        }
+        let others: Vec<&Symbol> = self.symbols.iter().enumerate().filter(|(k, _)| !group.contains(k)).filter_map(|(_, s)| s.as_ref()).filter(|s| overlap(s.frame, wide)).collect();
+        let fits = |l: &Line| {
+            within(l.frame, grown(room, REACH))
+                && !others.iter().any(|s| meet(&l.strokes, &s.strokes, TOUCH))
+                && !meet(&l.strokes, &self.conductors, 0.1)
+                && (within(l.frame, grown(room, BESIDE)) || !own.iter().flat_map(|s| &s.pins).any(|q| l.strokes.iter().any(|s| off(*q, *s) <= TOUCH)))
+        };
+        found.iter().all(|k| fits(near[*k])).then(|| found.iter().map(|k| near[*k].id).collect())
+    }
+
+    /// The drawing of these symbols with these shapes of the page.
+    pub fn look(&self, group: &[usize], shapes: &[u64]) -> Look {
+        let own = self.of(group);
+        let leads = own.iter().flat_map(|s| s.pins.iter().zip(&s.names).map(move |(q, n)| Lead { at: *q, function: format!("{:?}", s.drawn), name: pattern(n) })).collect();
+        let more = self.lines.iter().filter(|l| shapes.contains(&l.id)).flat_map(|l| &l.strokes);
+        Look::new(leads, own.iter().flat_map(|s| &s.strokes).chain(more).copied().collect())
+    }
+}

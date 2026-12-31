@@ -1,6 +1,7 @@
 use super::*;
 use openecraft_core::netlist::Netlist;
-use openecraft_import::model::{Graphic, Page as Sheet, Pin, Placement, Wire};
+use openecraft_core::macros::Macro;
+use openecraft_import::model::{Graphic, Page as Sheet, Pin, Placement, Shape, Wire};
 use openecraft_core::macro_boxes;
 use openecraft_core::macros::MacroLibrary;
 
@@ -27,14 +28,22 @@ fn plan(branches: &[(f64, f64)]) -> (Project, Source) {
     (openecraft_import::output::project(&src).unwrap().0, src)
 }
 
+/// The macros of several devices, and those of one.
+fn kept(prj: &Project) -> (Vec<&Macro>, Vec<&Macro>) {
+    prj.component_classes.iter().map(|m| &**m).partition(|m| m.clip.symbols.iter().map(|s| &s.tag).collect::<BTreeSet<_>>().len() > 1)
+}
+
 #[test]
 fn branches_drawn_alike_are_one_macro() {
     let (mut prj, src) = plan(&[(60.0, 120.0), (100.0, 120.0), (140.0, 120.0), (200.0, 130.0)]);
     // One without a name is counted but not taken.
     prj.pages[0].symbols[0].set_tag(String::new());
     let (was, nets) = (prj.pages.clone(), Netlist::build(&prj, true).nets.len());
-    assert_eq!(keep(&mut prj, &src), 1);
-    let m = &prj.component_classes[0];
+    // The breaker is a macro too: the motor has an open connection, a contactor of two connections is a contact.
+    assert_eq!(keep(&mut prj, &src), 2);
+    let (several, single) = kept(&prj);
+    assert_eq!((several.len(), single[0].description.as_str()), (1, "Q ×3"));
+    let m = several[0];
     assert!(m.name.starts_with("PDF Q-K-M "), "{}", m.name);
     assert_eq!((m.clip.symbols.len(), m.clip.wires.len(), m.description.as_str()), (3, 2, "Q-K-M ×4"));
     assert_eq!(m.clip.symbol_defs.len(), 3);
@@ -62,10 +71,32 @@ fn what_is_drawn_once_or_has_no_names_is_no_macro() {
     for (k, key) in [(1, 0), (3, 2)] {
         other.pages[0].symbols[k].sym = other.pages[0].symbols[key].sym.clone();
     }
-    assert_eq!(keep(&mut other, &src), 0);
+    keep(&mut other, &src);
+    assert!(kept(&other).0.is_empty());
     let (mut nameless, src) = plan(&[(60.0, 120.0), (100.0, 120.0), (140.0, 120.0)]);
     for s in nameless.pages[0].symbols.iter_mut().step_by(3) {
         s.set_tag(String::new());
     }
     assert_eq!(keep(&mut nameless, &src), 0);
+}
+
+#[test]
+fn a_device_is_a_macro_when_all_of_it_is_known() {
+    let with = |lines: &[[(f64, f64); 2]]| {
+        let (_, mut src) = plan(&[(60.0, 120.0), (100.0, 120.0), (140.0, 120.0)]);
+        src.pages[0].shapes = lines.iter().map(|l| Shape { kind: "Line".into(), points: l.to_vec(), width: 0.25, ..Shape::default() }).collect();
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        let (several, single) = kept(&prj);
+        let told = |l: Vec<&Macro>| l.iter().map(|m| (m.description.clone(), m.clip.shapes.len())).collect::<Vec<_>>();
+        (told(several), told(single))
+    };
+    let of = |text: &str, shapes: usize| (text.to_string(), shapes);
+    assert_eq!(with(&[]), (vec![of("Q-K-M ×3", 0)], vec![of("Q ×3", 0)]));
+    // A handle at the first breaker is a part of it, and makes it another drawing.
+    assert_eq!(with(&[[(61.0, 65.0), (64.0, 65.0)]]).1, [of("Q ×1", 1), of("Q ×2", 0)]);
+    // A line that leads away says that it is not all there, and so does the contact of a pole beside it.
+    let unclear = (vec![of("Q-K-M ×2", 0)], vec![of("Q ×2", 0)]);
+    assert_eq!(with(&[[(61.0, 65.0), (90.0, 65.0)]]), unclear);
+    assert_eq!(with(&[[(66.0, 70.0), (66.0, 67.0)], [(66.0, 67.0), (64.0, 63.0)]]), unclear);
 }
