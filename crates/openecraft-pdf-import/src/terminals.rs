@@ -3,7 +3,7 @@
 
 use crate::labels::from_line;
 use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
-use crate::symbols::{only_line, Group, Pin, Stretch};
+use crate::symbols::{only_line, Drawing, Group, Pin, Stretch};
 use crate::tags::is_strip;
 use crate::wires::{rectangle, Union, TOUCH};
 
@@ -85,6 +85,39 @@ pub fn is_terminal(page: &Page, g: &Group, tag: &str) -> bool {
 /// address of a card is no terminal, nor is a circle on the edge of a box, which inverts an input.
 pub fn ends_at(page: &Page, g: &Group, tag: &str, number: &str) -> bool {
     g.pins.len() == 1 && is_strip(tag) && !is_address(number) && is_circle(page, g) && !on_edge(page, g)
+}
+
+/// The connection of a terminal across from its only conductor: the end of its other line, in one row with the circles
+/// and the first one, where nothing else is.
+pub fn free_side(page: &Page, d: &Drawing, g: &Group) -> Option<Point> {
+    let [pin] = &g.pins[..] else { return None };
+    let (circles, free) = parts(page, g)?;
+    let [one, other] = free[..] else { return None };
+    let (own, (end, start)) = match [one, other].map(|(e, o)| from_line(pin.at, e, o) <= BEFORE) {
+        [true, false] => (one, other),
+        [false, true] => (other, one),
+        _ => return None,
+    };
+    let k = axis(&(end, start)).filter(|k| axis(&own) == Some(*k))?;
+    let row = |p: Point| (p[1 - k] - end[1 - k]).abs() <= EDGE;
+    let opposite = (end[k] - start[k]) * (own.0[k] - own.1[k]) < 0.0;
+    if !opposite || !row(own.0) || !circles.iter().all(|c| row(c.0)) {
+        return None;
+    }
+    let crossed = |s: &Segment| match *s {
+        Segment::Line(a, b) => from_line(end, a, b) <= MIDDLE,
+        Segment::Rect(a, b) => {
+            let c = [a, [b[0], a[1]], b, [a[0], b[1]]];
+            (0..4).any(|k| from_line(end, c[k], c[(k + 1) % 4]) <= MIDDLE)
+        }
+        _ => {
+            let b = s.bounds();
+            (0..2).all(|k| b[k] - MIDDLE <= end[k] && end[k] <= b[k + 2] + MIDDLE)
+        }
+    };
+    let drawn = || page.paths.iter().enumerate().filter(|(i, p)| p.stroke.is_some() && !g.paths.contains(i)).flat_map(|(_, p)| &p.segments).any(crossed);
+    let wired = d.wiring.wires.iter().any(|w| from_line(end, w.a, w.b) <= BEFORE) || d.groups.iter().flat_map(|g| &g.pins).any(|p| dist(p.at, end) <= BEFORE);
+    (!wired && !drawn()).then_some(end)
 }
 
 /// `I0.2`, `Q4.0`.

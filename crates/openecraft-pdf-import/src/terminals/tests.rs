@@ -141,6 +141,28 @@ fn a_terminal_of_a_strip_may_be_connected_on_one_side() {
 }
 
 #[test]
+fn a_terminal_has_a_connection_at_its_free_side() {
+    let one = group(3, &[ABOVE]);
+    let free = |others: Vec<Path>, more: Vec<Group>| {
+        let mut page = terminal(1.0);
+        page.paths.extend(others);
+        free_side(&page, &Drawing { groups: [vec![one.clone()], more].concat(), ..Drawing::default() }, &one)
+    };
+    assert_eq!(free(Vec::new(), Vec::new()), Some([30.0, 32.0]));
+    // A line or a circle there, and the connection of another symbol. What is farther off does not count.
+    assert_eq!(free(vec![line(3, [20.0, 32.0], [40.0, 32.0])], Vec::new()), None);
+    assert_eq!(free(vec![path(3, vec![Segment::Circle { c: [30.0, 32.5], r: 0.5 }])], Vec::new()), None);
+    assert_eq!(free(Vec::new(), vec![group(0, &[([30.0, 32.2], 1, Dir::Down)])]), None);
+    assert_eq!(free(vec![line(3, [20.0, 33.0], [40.0, 33.0])], Vec::new()), Some([30.0, 32.0]));
+    // Both sides connected, and a line to the side instead of across.
+    let page = terminal(1.0);
+    assert_eq!(free_side(&page, &Drawing::default(), &group(3, &[ABOVE, BELOW])), None);
+    let mut corner = terminal(1.0);
+    corner.paths[2] = line(2, [31.0, 30.0], [32.0, 30.0]);
+    assert_eq!(free_side(&corner, &Drawing::default(), &one), None);
+}
+
+#[test]
 fn a_circle_on_the_edge_of_a_box_is_no_terminal() {
     let circle = path(0, vec![Segment::Circle { c: [30.0, 30.0], r: 0.5 }]);
     let with = |other: Path| Page { width: 200.0, height: 100.0, paths: vec![circle.clone(), line(1, [27.0, 30.0], [29.5, 30.0]), other], ..Page::default() };

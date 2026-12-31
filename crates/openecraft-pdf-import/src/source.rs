@@ -211,12 +211,14 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
     for (g, group) in s.drawing.groups.iter().enumerate().filter(|g| s.plan.symbols[g.0]) {
         let t = s.tags.get(&g).unwrap_or(&nothing);
         let from = place([group.frame[0], group.frame[1]]);
-        let pins: Vec<Pin> = group.pins.iter().map(|p| {
-            let at = place(p.at);
+        let one = terminals::ends_at(page, group, &t.tag, &t.number);
+        let free = if one { terminals::free_side(page, &s.drawing, group) } else { None };
+        let pins: Vec<Pin> = group.pins.iter().map(|p| p.at).chain(free).map(|p| {
+            let at = place(p);
             Pin { at: ((at.0 - from.0) as f64 / 100.0, (at.1 - from.1) as f64 / 100.0), ..Pin::default() }
         }).collect();
         held.extend(group.pins.iter().map(|p| point(place(p.at))));
-        let terminal = terminals::is_terminal(page, group, &t.tag) || terminals::ends_at(page, group, &t.tag, &t.number);
+        let terminal = terminals::is_terminal(page, group, &t.tag) || one;
         let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names);
         let bridges = if terminal || joined { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
         let function = if terminal && !t.tag.is_empty() || joined && tags::is_strip(&t.tag) { Function::Terminal } else { symbols.devices.function(page, group, t) };
