@@ -604,6 +604,43 @@ fn a_terminal_with_a_conductor_over_its_line_is_connected() {
     assert_eq!(at, [28.6, 32.0]);
 }
 
+/// The connections of a circle at (30, 30) over the conductor from (30, 5) down to a box, with other lines there.
+fn over_conductor(r: f64, others: &[(usize, Stretch)]) -> Vec<(Point, Option<Dir>)> {
+    let c = [[27.0, 60.0], [33.0, 60.0], [33.0, 66.0], [27.0, 66.0]];
+    let mut paths = vec![line(0, [30.0, 5.0], [30.0, 60.0])];
+    paths.extend((0..4).map(|k| line(60 + k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(80, [60.0, 5.0], [90.0, 5.0]));
+    paths.push(Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(100, c[0], c[1]) });
+    paths.push(Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r }], ..line(150, [0.0; 2], [0.0; 2]) });
+    paths.extend(others.iter().map(|(z, l)| line(*z, l.0, l.1)));
+    paths.sort_by_key(|p| p.z);
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let Some(g) = d.groups.iter().find(|g| holds(g.frame, [30.0, 30.0], 0.0) && g.frame[3] < 40.0) else { return Vec::new() };
+    let nets: BTreeSet<usize> = g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
+    assert!(nets.len() <= 1);
+    let mut out: Vec<_> = g.pins.iter().map(|p| (p.at, p.dir)).collect();
+    out.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
+    out
+}
+
+#[test]
+fn a_conductor_drawn_on_over_a_terminal_is_connected_on_both_sides() {
+    let (up, down) = (Some(Dir::Up), Some(Dir::Down));
+    assert_eq!(over_conductor(0.9, &[]), [([30.0, 29.1], up), ([30.0, 30.9], down)]);
+    // A terminal with lines of its own under the conductor, and one where another conductor ends.
+    assert_eq!(over_conductor(0.9, &[(151, ([30.0, 29.1], [30.0, 27.0])), (152, ([30.0, 30.9], [30.0, 33.0]))]), [([30.0, 27.0], up), ([30.0, 33.0], down)]);
+    assert_eq!(over_conductor(0.9, &[(20, ([30.0, 30.0], [50.0, 30.0]))]), [([30.0, 29.1], up), ([30.9, 30.0], Some(Dir::Right)), ([30.0, 30.9], down)]);
+}
+
+#[test]
+fn a_circle_where_lines_cross_or_meet_is_no_terminal_of_the_conductor() {
+    // A line across, one beside the middle, a slanted one, and the ring that draws a dot.
+    assert!(over_conductor(0.9, &[(20, ([10.0, 30.0], [50.0, 30.0]))]).is_empty());
+    assert!(over_conductor(0.9, &[(20, ([10.0, 30.8], [50.0, 30.8]))]).is_empty());
+    assert!(over_conductor(0.9, &[(20, ([25.0, 25.0], [35.0, 35.0]))]).is_empty());
+    assert!(over_conductor(0.2, &[]).is_empty());
+}
+
 #[test]
 fn a_leg_that_ends_at_a_dot_is_connected() {
     // A capacitor at y = 30 with its legs from 26 to 34, a conductor along the end of the upper one.

@@ -220,7 +220,7 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         }).collect();
         held.extend(group.pins.iter().map(|p| point(place(p.at))));
         let terminal = terminals::is_terminal(page, group, &t.tag) || one;
-        let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names);
+        let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names) || terminals::runs_through(page, group, &s.drawing.wiring);
         let bridges = if terminal || joined { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
         let function = if terminal && !t.tag.is_empty() || joined && tags::is_strip(&t.tag) { Function::Terminal } else { symbols.devices.function(page, group, t) };
         // The project takes the connections of a changeover contact in one order: common, opening, closing.

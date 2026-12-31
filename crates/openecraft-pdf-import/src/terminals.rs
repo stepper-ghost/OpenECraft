@@ -5,7 +5,7 @@ use crate::labels::from_line;
 use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
 use crate::symbols::{only_line, Drawing, Group, Pin, Stretch};
 use crate::tags::is_strip;
-use crate::wires::{rectangle, Union, TOUCH};
+use crate::wires::{rectangle, Union, Wiring, TOUCH};
 
 /// Largest radius of a terminal, and how exact its parts are.
 const RADIUS: f64 = 1.0;
@@ -164,6 +164,15 @@ pub fn leads_through(page: &Page, g: &Group, names: &[String]) -> bool {
         dist([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], c) <= r
     });
     in_line && named.len() < 2 && is_circle(page, g) && !letter()
+}
+
+/// One conductor is drawn on over the only circle of a symbol, from one of its two connections to the other.
+pub fn runs_through(page: &Page, g: &Group, w: &Wiring) -> bool {
+    let [a, b] = &g.pins[..] else { return false };
+    let (Some(wire), Some(c)) = (a.wire.filter(|k| b.wire == Some(*k)).map(|k| &w.wires[k]), circle(page, g)) else { return false };
+    // The connections lie on the wire on both sides of the middle, not at its ends around the circle.
+    let sides = (a.at[0] - c[0]) * (b.at[0] - c[0]) + (a.at[1] - c[1]) * (b.at[1] - c[1]);
+    sides < 0.0 && [a.at, b.at, c].iter().all(|p| from_line(*p, wire.a, wire.b) <= MIDDLE)
 }
 
 /// It is drawn as a terminal, which a connection of a device may be too.

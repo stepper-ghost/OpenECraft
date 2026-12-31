@@ -107,6 +107,17 @@ fn a_conductor_through_one_circle_is_one_potential() {
 }
 
 #[test]
+fn a_conductor_drawn_on_over_one_circle_runs_through_it() {
+    let wiring = |b: Point| Wiring { wires: vec![crate::wires::Wire { a: [30.0, 5.0], b, width: 250, color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false }], ..Wiring::default() };
+    let one = |below: Point| group(3, &[ABOVE, (below, 0, Dir::Down)]);
+    assert!(runs_through(&terminal(1.0), &one(BELOW.0), &wiring([30.0, 60.0])));
+    // It ends before the circle, or both connections are on one side of it.
+    assert!(!runs_through(&terminal(1.0), &one(BELOW.0), &wiring([30.0, 28.0])));
+    assert!(!runs_through(&terminal(1.0), &one([30.0, 28.5]), &wiring([30.0, 60.0])));
+    assert!(!runs_through(&terminal(1.0), &group(3, &[ABOVE, BELOW]), &Wiring { net_of: vec![0, 0], ..wiring([30.0, 60.0]) }));
+}
+
+#[test]
 fn what_may_be_a_device_is_not_led_through() {
     let both = || group(3, &[ABOVE, BELOW]);
     // Two names, a letter in the circle, a corner, one side alone, one conductor on both sides.

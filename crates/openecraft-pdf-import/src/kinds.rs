@@ -201,10 +201,17 @@ fn is_name(s: &str) -> bool {
     device || unit.len() < s.len() && matches!(unit.trim_start(), "V" | "VAC" | "VDC" | "V AC" | "V DC")
 }
 
+/// Its connections are all on one net, as those of a circle a line is drawn over: that may be anything.
+fn on_one_net(g: &Group, w: &Wiring) -> bool {
+    let mut nets = g.pins.iter().map(|p| p.wire.map(|k| w.net_of[k]));
+    let first = nets.next().flatten();
+    g.pins.len() >= 2 && first.is_some() && nets.all(|n| n == first)
+}
+
 fn devices(page: &Page, d: &Drawing) -> usize {
     let count = |name: &str| page.texts.iter().filter(|t| t.text.trim() == name).count();
     let within = |g: &&Group| matches!(&g.pins[..], [a, b] if a.wire.is_some() && b.wire.is_some() && (0..2).any(|k| (a.at[k] - b.at[k]).abs() < IN_LINE));
-    count("A1").min(count("A2")) + d.groups.iter().filter(within).filter(|g| is_circle(page, g)).count()
+    count("A1").min(count("A2")) + d.groups.iter().filter(within).filter(|g| is_circle(page, g) && !on_one_net(g, &d.wiring)).count()
 }
 
 /// `-K1`, `Q101`: letters and a number, nothing else.
@@ -333,7 +340,7 @@ fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usiz
 fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     let w = &d.wiring;
     let lines: Vec<(usize, Vec<InLine>)> = d.groups.iter().enumerate().map(|(k, g)| (k, in_line(g, w, &real))).filter(|l| !l.1.is_empty()).collect();
-    let wired = d.groups.iter().filter(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| real(w.net_of[k])))).count();
+    let wired = d.groups.iter().filter(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| real(w.net_of[k])))).filter(|g| !(is_circle(page, g) && on_one_net(g, w))).count();
     if lines.len() < ELECTRICAL || (lines.len() as f64) < IN_LINE_SHARE * wired as f64 {
         return 0;
     }

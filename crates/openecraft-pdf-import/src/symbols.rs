@@ -54,6 +54,8 @@ const ARROW_LINE: f64 = 5.0;
 const NO_ARROW_LONG: f64 = 2.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
+/// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
+const TERMINAL_RADIUS: f64 = 0.4;
 /// The least part of the radius a conductor ending at a circle leads away from its middle.
 const OUTWARD: f64 = 0.5;
 /// The shortest leg of a symbol that ends right at a joint of conductors.
@@ -1680,7 +1682,7 @@ fn m3(m: Point) -> (i64, i64) {
 }
 
 /// Conductors running through the middles of several terminals, as a bridge does: by the middles, the
-/// conductor and the place on it. One running through a single circle meets nothing.
+/// conductor and the place on it. For one running through a single circle see [`led_over`].
 fn bridged(w: &Wiring, middles: &[Vec<Point>]) -> HashMap<(i64, i64), Vec<(usize, Point)>> {
     let mut out: HashMap<_, Vec<_>> = HashMap::new();
     for (k, l) in w.wires.iter().enumerate() {
@@ -1696,6 +1698,71 @@ fn bridged(w: &Wiring, middles: &[Vec<Point>]) -> HashMap<(i64, i64), Vec<(usize
         }
     }
     out
+}
+
+/// The connections of terminals over which the conductor is drawn on: one on each side where it leads away, all on its
+/// net. Where several conductors only cross, or something else is at the circle, nothing tells that they meet it.
+fn led_over(page: &Page, d: &Drawing) -> Vec<(usize, Vec<Pin>)> {
+    let w = &d.wiring;
+    let open: Vec<(usize, Point, f64)> = d.groups.iter().enumerate().filter(|(_, g)| g.pins.is_empty() && !g.mark && g.paths.iter().all(|i| page.paths[*i].fill.is_none()) && terminals::is_circle(page, g)).filter_map(|(k, g)| {
+        let mut round = g.paths.iter().map(|i| &page.paths[*i]).filter_map(circle);
+        let (Some((m, r)), None) = (round.next(), round.next()) else { return None };
+        (r >= TERMINAL_RADIUS && 2.0 * r <= TERMINAL).then_some((k, m, r))
+    }).collect();
+    if open.is_empty() {
+        return Vec::new();
+    }
+    let shapes: Vec<(usize, Stretch)> = page.paths.iter().enumerate().flat_map(|(i, p)| all_stretches(p).into_iter().map(move |l| (i, l))).collect();
+    let (around, wires) = (Cells::new(shapes.iter().map(|s| s.1)), Cells::new(w.wires.iter().map(|l| (l.a, l.b))));
+    open.into_iter().filter_map(|(k, m, r)| {
+        let over: BTreeSet<usize> = wires.at(m).filter(|n| from_line(m, w.wires[*n].a, w.wires[*n].b) <= MIDDLE).collect();
+        let net = w.net_of[*over.first()?];
+        if !w.nets[net].real || over.iter().any(|n| w.net_of[*n] != net || w.wires[*n].graphic) || w.nodes.iter().any(|n| n.kind == NodeKind::Dot && dist(n.at, m) <= r) {
+            return None;
+        }
+        // Where the conductor leads away from the circle, and with which wire.
+        let mut ways: BTreeMap<Dir, usize> = BTreeMap::new();
+        for n in &over {
+            for end in [w.wires[*n].a, w.wires[*n].b].into_iter().filter(|e| dist(*e, m) > r + REACH) {
+                let v = [end[0] - m[0], end[1] - m[1]];
+                let dir = match (v[0].abs() <= MIDDLE, v[1].abs() <= MIDDLE) {
+                    (false, true) => if v[0] > 0.0 { Dir::Right } else { Dir::Left },
+                    (true, false) => if v[1] > 0.0 { Dir::Down } else { Dir::Up },
+                    _ => return None,
+                };
+                ways.entry(dir).or_insert(*n);
+            }
+        }
+        // Four ways may be a crossing, two around a corner no terminal.
+        if !(2..=3).contains(&ways.len()) || !ways.keys().any(|v| ways.contains_key(&v.back())) {
+            return None;
+        }
+        let on_way = |(a, b): Stretch| ways.keys().any(|v| {
+            let across = usize::from(v.vector()[0] != 0.0);
+            (a[across] - m[across]).abs().max((b[across] - m[across]).abs()) <= MIDDLE
+        });
+        let own = &d.groups[k].paths;
+        let mut legs = own.iter().flat_map(|i| &page.paths[*i].segments).filter_map(is_line);
+        let touched = around.at(m).map(|s| shapes[s]).any(|(i, l)| !own.contains(&i) && !on_way(l) && from_line(m, l.0, l.1) <= r + MIDDLE);
+        let covered = || page.paths.iter().enumerate().any(|(i, p)| !own.contains(&i) && p.fill.is_some() && p.bounds().is_some_and(|b| size(b) <= INNER_SIZE && holds(b, m, 0.0)));
+        let lettered = || page.texts.iter().filter(|t| !t.text.trim().is_empty()).map(|t| t.bounds()).any(|b| dist([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], m) <= r);
+        if touched || !legs.all(on_way) || covered() || lettered() {
+            return None;
+        }
+        // At the edge of the circle, or at the end of its own line.
+        let tips: Vec<Point> = own.iter().flat_map(|i| &page.paths[*i].segments).filter_map(is_line).flat_map(|(a, b)| [a, b]).collect();
+        let pins = ways.iter().map(|(dir, n)| {
+            let (v, l) = (dir.vector(), &w.wires[*n]);
+            let ahead = |p: Point| (p[0] - m[0]) * v[0] + (p[1] - m[1]) * v[1];
+            let far = tips.iter().map(|p| ahead(*p)).fold(r, f64::max).min(ahead(l.a).max(ahead(l.b)));
+            let mut at = [m[0] + v[0] * far, m[1] + v[1] * far];
+            // Right on the conductor.
+            let across = usize::from(v[0] != 0.0);
+            at[across] = (l.a[across] + l.b[across]) / 2.0;
+            Pin { at: at.map(r3), wire: Some(*n), dir: Some(*dir) }
+        }).collect();
+        Some((k, pins))
+    }).collect()
 }
 
 struct Reach {
@@ -2028,6 +2095,10 @@ pub fn recognise(page: &Page) -> Drawing {
     not_at_the_edge(&mut groups, &plugs, &w);
     let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, ruled: Vec::new() };
     take_over(&mut out, page, &dashes, &contacts);
+    // Last, as they say nothing about what is a conductor.
+    for (g, pins) in led_over(page, &out) {
+        out.groups[g].pins = pins;
+    }
     out
 }
 

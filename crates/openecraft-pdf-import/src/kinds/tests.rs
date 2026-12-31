@@ -121,6 +121,14 @@ fn named_devices_in_line_with_conductors_make_a_circuit_alone() {
 }
 
 #[test]
+fn a_circle_a_line_is_drawn_over_shows_no_device() {
+    let group = |wires: &[Option<usize>]| Group { pins: wires.iter().map(|w| crate::symbols::Pin { at: [0.0; 2], wire: *w, dir: None }).collect(), ..Group::default() };
+    let w = Wiring { net_of: vec![0, 0, 1], ..Wiring::default() };
+    assert!(on_one_net(&group(&[Some(0), Some(0)]), &w) && on_one_net(&group(&[Some(0), Some(1)]), &w));
+    assert!(!on_one_net(&group(&[Some(0), Some(2)]), &w) && !on_one_net(&group(&[Some(0)]), &w) && !on_one_net(&group(&[None, None]), &w));
+}
+
+#[test]
 fn few_names_make_no_circuit_alone() {
     assert_eq!(kind(sheet(&["-F1", "-K1", "-F2", "-K2", "-F3", ""], "24VDC", BOX, NEAR, false)), Kind::Other);
     assert_eq!(kind(sheet(&["-F1"; 6], "24VDC", BOX, NEAR, false)), Kind::Other);
