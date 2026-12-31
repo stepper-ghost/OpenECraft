@@ -510,3 +510,12 @@ fn a_terminal_joins_its_two_sides_whatever_its_tag() {
     assert!(net(false).contains(&"-K4:A1".to_string()));
     assert!(!net(true).contains(&"-K4:A1".to_string()));
 }
+
+#[test]
+fn a_line_that_ends_far_off_the_sheet_changes_nothing() {
+    let read = |s: Sheet| nets(&read(&file(&[s], None), "Demo").unwrap());
+    let mut far = circuit();
+    // Longer than all memory has room for, looked up square by square.
+    far.line((300.0, 200.0), (3.5e9, 200.0)).line((310.0, 210.0), (310.0, 3.5e9));
+    assert_eq!(read(far), read(circuit()));
+}

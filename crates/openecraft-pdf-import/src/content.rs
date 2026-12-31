@@ -12,6 +12,8 @@ use std::rc::Rc;
 const MAX_OPERATORS: usize = 10_000_000;
 const MAX_PATHS: usize = 2_000_000;
 const MAX_DEPTH: usize = 24;
+/// Farther out than any sheet, in mm: lines are cut there, since they are looked up later by the squares along them.
+const FAR: f64 = 10_000.0;
 
 pub type Matrix = [f64; 6];
 const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -31,6 +33,34 @@ fn r4(v: f64) -> f64 {
 
 fn r4p(p: Point) -> Point {
     [r4(p[0]), r4(p[1])]
+}
+
+/// The part of a line or rectangle that is not far off every sheet; nothing of what has no place at all.
+fn cut_far(s: Segment) -> Option<Segment> {
+    if !s.bounds().iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let near = |p: &Point| p.iter().all(|v| v.abs() <= FAR);
+    match s {
+        Segment::Line(a, b) if !(near(&a) && near(&b)) => {
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let (mut from, mut to) = (0.0_f64, 1.0_f64);
+            for k in 0..2 {
+                if d[k] == 0.0 {
+                    if a[k].abs() > FAR {
+                        return None;
+                    }
+                    continue;
+                }
+                let (u, v) = ((-FAR - a[k]) / d[k], (FAR - a[k]) / d[k]);
+                (from, to) = (from.max(u.min(v)), to.min(u.max(v)));
+            }
+            let at = |t: f64| if t == 0.0 { a } else if t == 1.0 { b } else { [a[0] + d[0] * t, a[1] + d[1] * t] };
+            (from <= to).then(|| Segment::Line(at(from), at(to)))
+        }
+        Segment::Rect(a, b) => Some(Segment::Rect(a.map(|v| v.clamp(-FAR, FAR)), b.map(|v| v.clamp(-FAR, FAR)))),
+        s => Some(s),
+    }
 }
 
 type Operators = Vec<(Vec<u8>, Vec<Obj>)>;
@@ -501,7 +531,10 @@ impl<'a, 's> Reader<'a, 's> {
         if !self.visible() || segments.is_empty() {
             return;
         }
-        let mut p = Path { segments: arcs(segments), ..Path::default() };
+        let mut p = Path { segments: arcs(segments).into_iter().filter_map(cut_far).collect(), ..Path::default() };
+        if p.segments.is_empty() {
+            return self.note(NoteKind::Info, "Paths outside the visible area are left out");
+        }
         if stroke && s.stroke_cover > 0.0 {
             let k = (s.m[0] * s.m[3] - s.m[1] * s.m[2]).abs().sqrt();
             p.stroke = Some(Stroke { color: s.stroke, width: r4(s.width * k), dash: s.dash.iter().map(|v| r4(v * k)).collect() });
