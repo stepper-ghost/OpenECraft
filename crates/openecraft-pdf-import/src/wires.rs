@@ -82,6 +82,8 @@ const LETTER_BEYOND: f64 = 14.0;
 const HEATER: std::ops::RangeInclusive<f64> = 1.0..=8.0;
 const HEATER_BESIDE: f64 = 3.5;
 const HEATER_LINES: usize = 13;
+/// How long the line on both sides of a heater is at least that is a device of its own.
+const HEATER_LEG: f64 = 2.5;
 /// How far before a side the curve of a rounded corner may end that goes on to it, and how many lines and curves an
 /// outline has at most.
 const ROUND_GAP: f64 = 0.3;
@@ -1107,6 +1109,22 @@ fn heaters(pieces: &[Piece], dots: &[(Point, usize)]) -> Vec<(Point, Vec<usize>)
     out
 }
 
+/// The paths of a heater that is a device: solid lines of their own, and at both of its ends the line it is in goes on for
+/// a while. Between the steps of a resistor, at a lever and in an outline it does not.
+fn heater_alone(pieces: &[Piece], step: &[usize]) -> Option<Vec<usize>> {
+    let paths: BTreeSet<usize> = step.iter().flat_map(|k| pieces[*k].paths.iter().copied()).collect();
+    let others = || pieces.iter().enumerate().filter(|(k, _)| !step.contains(k)).map(|p| p.1);
+    if step.iter().any(|k| !pieces[*k].dash.is_empty()) || others().any(|p| p.paths.iter().any(|i| paths.contains(i))) {
+        return None;
+    }
+    let corners: Vec<Point> = step.iter().flat_map(|k| [pieces[*k].a(), pieces[*k].b()]).collect();
+    let mut sides: Vec<&Piece> = others().filter(|p| [p.a(), p.b()].iter().any(|e| corners.iter().any(|c| dist(*e, *c) <= TOUCH))).collect();
+    sides.dedup_by(|a, b| a.level == b.level && (a.from - b.from).abs() <= TOUCH && (a.at - b.at).abs() <= TOUCH);
+    let [a, b] = sides[..] else { return None };
+    let leads = |p: &Piece| p.dash.is_empty() && p.to - p.from >= HEATER_LEG;
+    (a.level == b.level && (a.at - b.at).abs() <= TOUCH && leads(a) && leads(b)).then(|| paths.into_iter().collect())
+}
+
 /// One line goes on in the other: two single straight ones of the same look that overlap a little at their ends, as the
 /// leg of a symbol and its conductor. A third one that ends there may belong to either.
 fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> bool {
@@ -1629,6 +1647,9 @@ pub struct Wiring {
     pub findings: Vec<Finding>,
     /// Wires with several texts that may be their number, and these texts.
     pub unnumbered: Vec<(usize, Vec<String>)>,
+    /// The paths of each step in a line that is drawn like the heater of a relay, where they show nothing else and a
+    /// conductor leads there from both sides.
+    pub heaters: Vec<Vec<usize>>,
 }
 
 /// Recognises the wires among `paths` in the line widths `widths`, those in `without` left out.
@@ -1738,6 +1759,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     for (at, _) in &found {
         out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: "A small detour of a line is drawn like the heater of a relay; it connects nothing".to_string() });
     }
+    out.heaters = found.iter().filter(|h| !h.1.iter().any(|k| sure(&st[*k]))).filter_map(|h| heater_alone(&st, &h.1)).collect();
     let heater: HashSet<usize> = found.into_iter().flat_map(|h| h.1).collect();
     let mut k = 0;
     st.retain(|p| {

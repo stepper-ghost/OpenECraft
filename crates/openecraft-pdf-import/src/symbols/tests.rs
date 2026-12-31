@@ -977,3 +977,14 @@ fn a_conductor_ends_at_an_earth_drawn_as_wide_as_itself() {
     // No conductor of its own is left among the bars.
     assert!(d.wiring.wires.iter().all(|w| w.a[0].min(w.b[0]) > 40.0 || w.a[0] == w.b[0]));
 }
+
+#[test]
+fn the_heater_of_an_overload_relay_connects_two_conductors_and_joins_them_not() {
+    let way = [[30.0, 5.0], [30.0, 30.0], [31.5, 30.0], [31.5, 33.0], [30.0, 33.0], [30.0, 60.0]];
+    let mut paths: Vec<Path> = way.windows(2).enumerate().map(|(k, w)| line(50 * k, w[0], w[1])).collect();
+    paths.extend((0..4).map(|k| line(300 + 50 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let g = d.groups.iter().find(|g| g.paths == [1, 2, 3]).unwrap();
+    let nets: BTreeSet<usize> = g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
+    assert_eq!((g.pins.len(), nets.len()), (2, 2));
+}

@@ -2066,6 +2066,11 @@ pub fn recognise(page: &Page) -> Drawing {
     if sheet.last_sides(&mut symbols, &w) {
         w = sheet.wires(&excluded(&symbols));
     }
+    // The heater of an overload relay without a box around it: a conductor ends at each side of it.
+    if !w.heaters.is_empty() {
+        symbols.extend(std::mem::take(&mut w.heaters).into_iter().map(|paths| Symbol { plain: paths.clone(), paths, ..Symbol::default() }));
+        w = sheet.wires(&excluded(&symbols));
+    }
     let mut findings = Vec::new();
     doubtful.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     doubtful.dedup();

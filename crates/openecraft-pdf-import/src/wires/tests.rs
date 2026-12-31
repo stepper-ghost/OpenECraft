@@ -841,3 +841,17 @@ fn a_dash_drawn_in_many_short_pieces_is_no_conductor() {
     assert_eq!(found(&[&dash[..], &[30.0]].concat()), 1);
     assert_eq!(found(&[20.0, 39.72, 40.0, 60.0]), 3);
 }
+
+#[test]
+fn a_heater_with_a_conductor_on_both_sides_is_a_device() {
+    let heaters = |first: f64, last: f64, dash: &[f64]| {
+        let way = [[30.0, first], [30.0, 30.0], [31.5, 30.0], [31.5, 33.0], [30.0, 33.0], [30.0, last]];
+        let mut all: Vec<Path> = way.windows(2).map(|w| path(vec![Segment::Line(w[0], w[1])], [0; 3])).collect();
+        all.iter_mut().filter_map(|p| p.stroke.as_mut()).for_each(|s| s.dash = dash.to_vec());
+        wiring(&all).heaters
+    };
+    assert_eq!(heaters(5.0, 70.0, &[]), [vec![1, 2, 3]]);
+    // The lever of a contact, and a linkage that goes round something.
+    assert!(heaters(28.8, 34.2, &[]).is_empty());
+    assert!(heaters(5.0, 70.0, &[2.0, 1.0]).is_empty());
+}
