@@ -314,6 +314,21 @@ fn a_rating_is_no_connection() {
     }
 }
 
+#[test]
+fn main_contacts_are_named_with_their_number_and_their_conductor() {
+    let of = |texts: [&str; 2]| {
+        let pin = |y: f64, dir: Dir| Pin { at: [102.0, y], wire: None, dir: Some(dir) };
+        let group = Group { frame: [100.0, 100.0, 102.0, 108.0], pins: vec![pin(100.0, Dir::Up), pin(108.0, Dir::Down)], ..Group::default() };
+        let page = drawn_page(&[], &[("-K1", [87.0, 105.0]), (texts[0], [102.5, 100.5]), (texts[1], [102.5, 111.0])]);
+        read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed).remove(&0).map_or(Vec::new(), |t| t.names)
+    };
+    assert_eq!(of(["1/L1", "2/T1"]), ["1/L1", "2/T1"]);
+    assert_eq!(of(["5/L3", "6/T3"]), ["5/L3", "6/T3"]);
+    // Numbers that do not go with the conductor, the sheet and the column of a reference.
+    assert!(of(["1/L2", "3/T1"]).is_empty() && of(["1/4", "2/7"]).is_empty());
+    assert_eq!(terminal_number("1/L1"), None);
+}
+
 /// A page with these lines and tags, the tags as large as those of devices.
 fn drawn_page(lines: &[(Point, Point)], tags: &[(&str, Point)]) -> Page {
     let paths = lines.iter().map(|(a, b)| crate::page::Path { segments: vec![Segment::Line(*a, *b)], ..Default::default() }).collect();

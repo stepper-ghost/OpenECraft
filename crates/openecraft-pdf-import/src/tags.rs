@@ -365,9 +365,9 @@ fn type_below(t: &Text, texts: &[&Text]) -> bool {
     })
 }
 
-/// The name of a connection: `13`, `A1`, `1.2`, `PE`.
+/// The name of a connection: `13`, `A1`, `1.2`, `PE`, `1/L1`.
 fn connection_name(s: &str) -> bool {
-    if matches!(s, "PE" | "N" | "U" | "V" | "W") {
+    if matches!(s, "PE" | "N" | "U" | "V" | "W" | "1/L1" | "2/T1" | "3/L2" | "4/T2" | "5/L3" | "6/T3") {
         return true;
     }
     let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
@@ -1507,7 +1507,7 @@ fn terminal_number(s: &str) -> Option<&str> {
     let digits = |n: &str| (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
     let letter = |c: &str| c.len() == 1 && c.as_bytes()[0].is_ascii_lowercase();
     let number = s.split_once(' ').filter(|(n, c)| digits(n) && letter(c)).map_or(s, |p| p.0);
-    (connection_name(number) && !is_connector(number)).then_some(number)
+    (connection_name(number) && !number.contains('/') && !is_connector(number)).then_some(number)
 }
 
 /// Symbols whose tag at the left is not theirs: it stands nearer above or below a much smaller symbol, another device or an
