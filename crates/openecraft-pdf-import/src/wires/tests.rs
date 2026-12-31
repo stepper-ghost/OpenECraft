@@ -113,6 +113,31 @@ fn a_dashed_conductor_is_one() {
 }
 
 #[test]
+fn a_protective_conductor_with_dots_between_its_dashes_is_one() {
+    // Dashes of 8 mm with a dot of 0.4 mm between them.
+    let pieces: Vec<(f64, f64)> = (0..7).map(|k| 10.0 + 5.7 * f64::from(k)).enumerate().map(|(k, x)| if k % 2 == 0 { (x, x + 8.0) } else { (x + 3.8, x + 4.2) }).collect();
+    let named = |pieces: &[(f64, f64)], text: &str, y: f64| {
+        let all = row(pieces);
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let name = Text { text: text.into(), at: [20.0, y], size: 2.5, width: 4.0, sure: true, ..Text::default() };
+        let w = recognise(&paths, &[name], &BTreeSet::from([250]), &HashSet::new());
+        let level: Vec<&Wire> = w.wires.iter().filter(|w| w.a[1] == w.b[1]).collect();
+        level.len() == 1 && level[0].dashed && w.nets.len() == 1
+    };
+    assert!(named(&pieces, "PE", 9.0) && named(&pieces, "GN/YE", 9.0));
+    // The outline of a device or an axis, without the name or with it farther away.
+    assert!(!named(&pieces, "M1", 9.0) && !named(&pieces, "", 9.0) && !named(&pieces, "PE", 2.0));
+    // Two dots between the dashes, and once one and once two.
+    let two = [(10.0, 18.0), (19.5, 20.0), (21.5, 22.0), (23.5, 31.5), (33.0, 33.5), (35.0, 35.5), (37.0, 45.0)];
+    assert!(named(&two, "PE", 9.0));
+    let mixed = [(10.0, 18.0), (19.5, 20.0), (21.5, 22.0), (23.5, 31.5), (33.0, 33.5), (35.0, 43.0)];
+    assert!(!named(&mixed, "PE", 9.0));
+    // Dashes of different lengths.
+    let uneven = [(10.0, 18.0), (19.5, 20.0), (21.5, 26.0), (27.5, 28.0), (29.5, 37.5), (39.0, 39.5), (41.0, 49.0)];
+    assert!(!named(&uneven, "PE", 9.0));
+}
+
+#[test]
 fn conductors_drawn_twice_are_no_table() {
     // A rail with a branch down, held at its ends by lines of another width; each line drawn `times` times.
     let sheet = |lines: &[(Point, Point)], times: usize| {
