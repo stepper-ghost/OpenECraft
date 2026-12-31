@@ -1185,7 +1185,8 @@ fn bundles(pieces: &[Piece], every: &[Piece], texts: &[Text], dots: &[Point]) ->
         let ends_here: Vec<usize> = touching(bar).into_iter().filter(|j| [whole[*j].from, whole[*j].to].iter().any(|e| (e - whole[bar].at).abs() <= TOUCH)).collect();
         let cores: Vec<(usize, bool, &str)> = ends_here.iter().filter_map(|j| {
             let mut own = named.get(j)?.iter();
-            Some((*j, (whole[*j].from - whole[bar].at).abs() <= TOUCH, *own.next()?)).filter(|_| own.next().is_none())
+            let name = *own.next()?;
+            own.next().is_none().then_some((*j, (whole[*j].from - whole[bar].at).abs() <= TOUCH, name))
         }).collect();
         let names: BTreeSet<&str> = cores.iter().map(|c| c.2).collect();
         let different = names.len();

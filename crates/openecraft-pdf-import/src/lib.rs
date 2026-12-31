@@ -11,6 +11,7 @@ pub mod font;
 pub mod forms;
 mod functions;
 pub mod graphics;
+mod hidden;
 mod joints;
 pub mod kinds;
 pub mod labels;
