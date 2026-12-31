@@ -1167,3 +1167,30 @@ fn windings_are_as_large_as_each_other_and_overlap() {
         assert!(!are_windings(ring(30.0, 30.0, 4.0), other));
     }
 }
+
+/// A fuse of several pieces between circles at `left` and at (39, 30). The conductor from the right was drawn before it and
+/// is so long that the body is no symbol with it and its circle at first: whether one device has both conductors.
+fn after_its_conductor(left: Point) -> bool {
+    let c = [[31.0, 29.7], [37.4, 26.5], [37.9, 28.3], [31.5, 31.5], [31.0, 29.7]];
+    let mut paths = vec![line(5, [39.6, 30.0], [75.0, 30.0]), small_circle(10, left), small_circle(11, [39.0, 30.0])];
+    paths.push(Path { segments: vec![Segment::Line(c[0], c[1]), Segment::Line(c[1], c[2])], ..line(12, c[0], c[1]) });
+    paths.push(Path { segments: vec![Segment::Line(c[2], c[3]), Segment::Line(c[3], c[4])], ..line(13, c[2], c[3]) });
+    paths.push(line(14, c[2], [38.4, 29.7]));
+    paths.push(line(100, [5.0, left[1]], [left[0] - 0.6, left[1]]));
+    paths.extend((0..4).map(|k| line(200 + 50 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(400, [100.0, 5.0], [130.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    d.groups.iter().any(|g| size(g.frame) < 15.0 && g.pins.iter().filter(|p| p.wire.is_some()).count() == 2)
+}
+
+#[test]
+fn a_fuse_drawn_after_its_conductor_has_both_circles() {
+    assert!(after_its_conductor([30.0, 30.0]));
+}
+
+#[test]
+fn a_circle_too_far_from_such_a_fuse_is_not_its_side() {
+    // Farther away on its line, and beside it.
+    assert!(!after_its_conductor([27.0, 30.0]));
+    assert!(!after_its_conductor([30.0, 31.0]));
+}

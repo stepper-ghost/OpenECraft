@@ -1104,7 +1104,8 @@ impl Sheet<'_> {
         }
         let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect());
         let groups = self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_bars(groups)))));
-        self.with_windings(self.with_crosses(groups))
+        // A body whose circle was with its conductor first is whole only now, and finds its other circle.
+        self.with_windings(self.with_crosses(self.with_side_circles(groups)))
     }
 
     /// Parts of one symbol: they touch and were drawn by turns.
