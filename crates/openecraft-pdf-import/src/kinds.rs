@@ -6,6 +6,8 @@
 //! A page shows it alone when many devices with a name each stand in line with conductors and it names a potential, or
 //! when some of them show what they are: names of two connections that belong together, the blade of a contact, a terminal.
 
+mod reports;
+
 use crate::page::{Document, Page, Point, Rect, Segment};
 use crate::symbols::{Drawing, Group};
 use crate::terminals::is_circle;
@@ -463,12 +465,12 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         let least = if section.is_none() { SECTION.min(wired) } else { SECTION };
         sure >= least && sure as f64 >= SECTION_SHARE * wired as f64
     }).map(|s| *s.0).collect();
-    signs.iter().enumerate().zip(drawings).map(|((p, s), d)| {
-        let (Some(s), Some(d)) = (s, d) else { return Kind::Other };
+    let mut kinds: Vec<Kind> = signs.iter().enumerate().map(|(p, s)| {
+        let Some(s) = s else { return Kind::Other };
         let section = sections.get(&p).copied();
         let own = s.crossings > 0 || s.dots > 0;
         let circuit = circuits.contains(&section) && counts(section, s);
-        let kind = if circuit && s.references > 0 {
+        if circuit && s.references > 0 {
             // Lists have no arrows at the ends of their lines.
             Kind::Circuit
         } else if s.wires == 0 {
@@ -481,21 +483,29 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Unclear
         } else {
             Kind::Other
-        };
-        if kind == Kind::Other {
+        }
+    }).collect();
+    // What repeats the connections of the circuits, or lists parts, says so in its title. Alone it repeats nothing.
+    let repeats: Vec<bool> = kinds.iter().enumerate().map(|(p, kind)| *kind == Kind::Circuit && reports::is_report(doc, p)).collect();
+    if kinds.iter().zip(&repeats).any(|(kind, repeats)| *kind == Kind::Circuit && !repeats) {
+        kinds.iter_mut().zip(&repeats).filter(|k| *k.1).for_each(|k| *k.0 = Kind::Unclear);
+    }
+    for (p, (d, kind)) in drawings.iter_mut().zip(&kinds).enumerate() {
+        let (Some(s), Some(d)) = (&signs[p], d) else { continue };
+        if *kind == Kind::Other {
             d.dropped = s.wires;
         }
         let w = &mut d.wiring;
         for n in 0..w.nets.len() {
-            if w.nets[n].real && (kind != Kind::Circuit || form[p].contains(&n)) {
+            if w.nets[n].real && (*kind != Kind::Circuit || form[p].contains(&n)) {
                 w.nets[n].real = false;
                 for k in w.nets[n].wires.clone() {
                     w.wires[k].graphic = true;
                 }
             }
         }
-        kind
-    }).collect()
+    }
+    kinds
 }
 
 #[cfg(test)]

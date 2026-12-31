@@ -239,6 +239,33 @@ fn the_blade_of_a_contact_lies_in_the_gap() {
 }
 
 #[test]
+fn a_page_whose_title_names_a_report_is_no_circuit() {
+    let with = |at: Point, size: f64, text: &str| {
+        let mut page = sheet(&NAMED, "24VDC", BOX, NEAR, false);
+        page.texts.push(Text { text: text.into(), at, size, width: 0.5 * size * text.len() as f64, sure: true, ..Text::default() });
+        page
+    };
+    // Beside a page that shows the circuit.
+    let kind = |page: Page| kinds(vec![page, sheet(&NAMED, "24VDC", BOX, NEAR, false)], Vec::new())[0];
+    // In the title block or as the heading.
+    assert_eq!(kind(with([120.0, 190.0], 2.5, "Terminal diagram -X1")), Kind::Unclear);
+    assert_eq!(kind(with([10.0, 12.0], 5.0, "Klemmenplan")), Kind::Unclear);
+    assert_eq!(kind(with([120.0, 190.0], 2.5, "Terminal voltage")), Kind::Circuit);
+    // The page before or after this one, named at the edge.
+    assert_eq!(kind(with([5.0, 190.0], 2.5, "Terminal diagram -X1")), Kind::Circuit);
+    // A text of the drawing.
+    assert_eq!(kind(with([120.0, 100.0], 2.5, "Terminal diagram")), Kind::Circuit);
+    // Alone it repeats nothing.
+    assert_eq!(kinds(vec![with([10.0, 12.0], 5.0, "Klemmenplan")], Vec::new()), [Kind::Circuit]);
+    let bookmark = |title: &str| vec![Bookmark { title: title.into(), page: Some(0), level: 0 }];
+    assert_eq!(kinds(vec![with([120.0, 190.0], 2.5, "Pump"), sheet(&NAMED, "24VDC", BOX, NEAR, false)], bookmark("12 Diagrama de bornes +-X2")), [Kind::Unclear, Kind::Circuit]);
+    assert_eq!(kinds(vec![with([120.0, 190.0], 2.5, "Pump")], bookmark("12 Pump")), [Kind::Circuit]);
+    // A name in the form of every page is no title.
+    let page = || with([120.0, 190.0], 2.5, "Parts list");
+    assert_eq!(kinds(vec![page(), page()], Vec::new()), [Kind::Circuit, Kind::Circuit]);
+}
+
+#[test]
 fn names_of_devices_and_potentials_are_told_apart() {
     for s in ["24VDC", "+5 V", "132 kV", "0V", "L1", "GND"] {
         assert!(is_potential(s), "{s}");
