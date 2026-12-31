@@ -10,9 +10,19 @@ fn joined(titles: [&str; 2], ends: [&[Mark]; 2]) -> Vec<Option<String>> {
 }
 
 fn both(titles: [&str; 2], ends: [&[Mark]; 2]) -> Joined {
+    with_links(titles, ends, [&[], &[]])
+}
+
+/// The links of a sheet by the places they lie on, with the part of the other sheet they show.
+type Shown<'a> = &'a [(Point, Rect)];
+
+fn with_links(titles: [&str; 2], ends: [&[Mark]; 2], links: [Shown; 2]) -> Joined {
     let bookmarks = titles.iter().enumerate().map(|(k, t)| Bookmark { title: t.to_string(), page: Some(k), level: 0 }).collect();
     let page = || Page { width: 420.0, height: 297.0, texts: (0..10).map(|k| Text { text: k.to_string(), at: [20.0 + 40.0 * f64::from(k), 5.0], width: 1.0, size: 2.0, ..Text::default() }).collect(), ..Page::default() };
-    let doc = Document { pages: vec![page(), page()], bookmarks, ..Document::default() };
+    let mut doc = Document { pages: vec![page(), page()], bookmarks, ..Document::default() };
+    for (k, all) in links.into_iter().enumerate() {
+        doc.pages[k].links = all.iter().map(|([x, y], frame)| Link { bounds: [x - 2.0, y - 2.0, x + 2.0, y + 2.0], page: Some(1 - k), frame: Some(*frame), ..Link::default() }).collect();
+    }
     let drawings: Vec<Option<Drawing>> = ends.iter().map(|all| {
         let interruptions = all.iter().enumerate().map(|(net, (at, name, to, leaves))| Interruption { at: *at, target: to.first().map_or(String::new(), |t| t.to_string()), more: to.iter().skip(1).map(|t| t.to_string()).collect(), name: Some(name.to_string()), net, leaves: *leaves, path: 0, texts: Vec::new() }).collect();
         Some(Drawing { interruptions, ..Drawing::default() })
@@ -108,4 +118,80 @@ fn a_place_on_the_line_between_two_fields_is_in_both() {
     let marks: Vec<(f64, String)> = (0..4).map(|k| (10.0 + 20.0 * f64::from(k), k.to_string())).collect();
     assert!(in_field(&marks, 20.0, "0") && in_field(&marks, 20.0, "1") && !in_field(&marks, 20.0, "2"));
     assert!(in_field(&marks, 28.0, "1") && !in_field(&marks, 28.0, "0"));
+}
+
+/// The frame of 140 mm around a place.
+fn around(p: Point) -> Rect {
+    [p[0] - 70.0, p[1] - 70.0, p[0] + 70.0, p[1] + 70.0]
+}
+
+#[test]
+fn a_frame_moved_from_the_edge_of_the_sheet_still_shows_its_place() {
+    let sheets = ["=A+P/1 Supply", "=A+P/2 Drive"];
+    let (a, b) = ([380.0, 50.0], [20.0, 50.0]);
+    let found = |there: Rect, back: Rect| with_links(sheets, [&[(a, "L1", &["2.0"], true)], &[(b, "L1", &["1.9"], false)]], [&[(a, there)], &[(b, back)]]).names.len();
+    assert_eq!(found(around(b), around(a)), 2);
+    // Moved to the left edge, moved to the right one, cut at both, and the whole sheet.
+    assert_eq!(found([0.0, -20.0, 140.0, 120.0], around(a)), 2);
+    assert_eq!(found(around(b), [280.0, -20.0, 420.0, 120.0]), 2);
+    assert_eq!(found([0.0, 0.0, 90.0, 120.0], [310.0, 0.0, 420.0, 120.0]), 2);
+    assert_eq!(found([0.0, 0.0, 420.0, 297.0], around(a)), 2);
+    // Not at an edge, another height, and the half of the sheet the place is not in.
+    assert_eq!(found([5.0, -20.0, 145.0, 120.0], around(a)), 0);
+    assert_eq!(found([0.0, 0.0, 140.0, 60.0], around(a)), 0);
+    assert_eq!(found(around(b), [0.0, -20.0, 140.0, 120.0]), 0);
+}
+
+#[test]
+fn ends_whose_links_show_each_other_are_joined() {
+    // Sheets without numbers, and two conductors that cross between them.
+    let sheets = ["Supply", "Drive"];
+    let (a, b, c, d) = ([380.0, 30.0], [380.0, 38.0], [100.0, 30.0], [100.0, 38.0]);
+    let left: &[Mark] = &[(a, "", &["2.0"], true), (b, "", &["2.0"], true)];
+    let right: &[Mark] = &[(c, "", &["1.9"], false), (d, "", &["1.9"], false)];
+    let names = |links: [Shown; 2]| with_links(sheets, [left, right], links).names;
+    let found = names([&[(a, around(d)), (b, around(c))], &[(c, around(b)), (d, around(a))]]);
+    assert_eq!(found.len(), 4);
+    assert_eq!((&found[&(0, 0)], &found[&(0, 1)]), (&found[&(1, 1)], &found[&(1, 0)]));
+    assert_ne!(found[&(0, 0)], found[&(0, 1)]);
+    // Without links, with links of one side only, with links that do not agree, and with a frame that shows both ends.
+    assert!(names([&[], &[]]).is_empty());
+    assert!(names([&[(a, around(d)), (b, around(c))], &[]]).is_empty());
+    assert!(names([&[(a, around(d))], &[(d, around(b))]]).is_empty());
+    assert!(names([&[(a, [0.0, 0.0, 420.0, 297.0])], &[(d, around(a))]]).is_empty());
+}
+
+#[test]
+fn links_do_not_join_ends_of_different_names() {
+    let (a, b) = ([380.0, 50.0], [100.0, 50.0]);
+    let found = |one: &str, other: &str| with_links(["Supply", "Drive"], [&[(a, one, &["2.2"], true)], &[(b, other, &["1.9"], false)]], [&[(a, around(b))], &[(b, around(a))]]).names;
+    assert_eq!(found("24 V", "24V").len(), 2);
+    assert_eq!(found("L1", "").values().map(String::as_str).collect::<Vec<_>>(), ["L1", "L1"]);
+    assert!(found("L1", "L2").is_empty());
+    assert!(found("-24V", "24V").is_empty());
+}
+
+#[test]
+fn links_do_not_prove_the_numbers_of_sheets() {
+    // Three pairs by links, and one of references that fit if the order of the pages were the numbers of the sheets.
+    let (a, b) = (|k: usize| [380.0, 50.0 + 20.0 * k as f64], |k: usize| [100.0, 50.0 + 20.0 * k as f64]);
+    let left: Vec<Mark> = (0..4).map(|k| (a(k), ["L1", "L2", "L3", "N"][k], if k < 3 { &["7.2"][..] } else { &["2.2"] }, true)).collect();
+    let right: Vec<Mark> = (0..4).map(|k| (b(k), ["L1", "L2", "L3", "N"][k], if k < 3 { &["6.9"][..] } else { &["1.9"] }, false)).collect();
+    let (there, back): (Vec<_>, Vec<_>) = (0..3).map(|k| ((a(k), around(b(k))), (b(k), around(a(k))))).unzip();
+    let names = with_links(["Supply", "Drive"], [&left, &right], [&there, &back]).names;
+    assert_eq!(names.keys().copied().collect::<Vec<_>>(), [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]);
+}
+
+#[test]
+fn the_link_of_an_end_may_lie_on_its_text() {
+    let text = |at: Point| Text { text: "2.0".into(), at, width: 6.0, size: 2.5, ..Text::default() };
+    let link = |x: f64, page: usize| Link { bounds: [x - 1.0, 45.0, x + 7.0, 52.0], page: Some(page), ..Link::default() };
+    let page = |links: Vec<Link>| Page { texts: vec![text([110.0, 50.0]), text([130.0, 50.0])], links, ..Page::default() };
+    let of = Interruption { at: [100.0, 50.0], target: "2.0".into(), more: Vec::new(), name: None, net: 0, leaves: true, path: 0, texts: vec![0, 1] };
+    let found = |links: Vec<Link>| link_of(&page(links), &of).and_then(|l| l.page);
+    assert_eq!(found(vec![link(110.0, 1)]), Some(1));
+    assert_eq!(found(vec![link(110.0, 1), link(130.0, 1)]), Some(1));
+    assert_eq!(found(vec![link(110.0, 1), link(130.0, 2)]), None);
+    // That over the arrow counts first.
+    assert_eq!(found(vec![link(110.0, 1), link(130.0, 2), link(97.0, 3)]), Some(3));
 }

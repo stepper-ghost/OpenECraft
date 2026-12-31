@@ -3,11 +3,12 @@
 //! An end is joined with one on another sheet only when both refer to each other: the same name, a
 //! reference to the sheet of the other one and to the column it stands in, and arrows of opposite
 //! directions, or of the same one when no other end can be meant. Where a name is missing, the row must fit too and no other text on the two sheets may refer to the same
-//! place. Links of the file must not say otherwise. All other ends stay without a name.
+//! place. Links of the file must not say otherwise, and two ends whose links show exactly each other need no more than
+//! names that agree. All other ends stay without a name.
 
 use crate::kinds::Kind;
 use crate::labels::{before_row, is_voltage, lines};
-use crate::page::{holds, Document, Link, Page, Point, Text};
+use crate::page::{holds, Document, Link, Page, Point, Rect, Text};
 use crate::symbols::{Drawing, Interruption};
 use crate::wires::Union;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -30,6 +31,10 @@ const SHEET_DIGITS: usize = 4;
 const PROOF: usize = 3;
 /// The middle of the target of a link from the other end.
 const LINK_TARGET: f64 = 3.0;
+/// How close to the edge of the sheet the frame of a link ends that was moved or cut to stay on it.
+const LINK_EDGE: f64 = 0.5;
+/// The reference of an end that only its link pairs.
+const LINKED: usize = usize::MAX;
 
 /// The folder of the bookmarks a sheet is in, its structure and its number.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -305,6 +310,60 @@ fn link_at(links: &[Link], p: Point) -> Option<&Link> {
     links.iter().filter(|l| holds(l.bounds, p, 0.0)).min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
+/// Where on the sheet the place is that a link shows with this frame: in its middle. Of a frame that would leave the
+/// sheet programs move or cut the side beyond the edge, then the place is anywhere between this side and the middle.
+fn shown(frame: Rect, page: &Page) -> Rect {
+    let mut out = [0.0; 4];
+    for (k, long) in [page.width, page.height].into_iter().enumerate() {
+        let (from, to) = (frame[k], frame[k + 2]);
+        let middle = (from + to) / 2.0;
+        let least = if from.abs() <= LINK_EDGE { from } else { middle };
+        let most = if (to - long).abs() <= LINK_EDGE { to } else { middle };
+        (out[k], out[k + 2]) = (least - LINK_TARGET, most + LINK_TARGET);
+    }
+    out
+}
+
+/// The link of an end: the one over its arrow, else the one over its texts.
+fn link_of<'a>(page: &'a Page, of: &Interruption) -> Option<&'a Link> {
+    if let Some(link) = link_at(&page.links, of.at) {
+        return Some(link);
+    }
+    let mut found = of.texts.iter().filter_map(|t| page.texts.get(*t)).filter_map(|t| {
+        let r = t.bounds();
+        link_at(&page.links, [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
+    });
+    let first = found.next()?;
+    found.all(|l| l.page == first.page && l.frame == first.frame).then_some(first)
+}
+
+/// For each end the one on another sheet that its link shows, when it is the only one there and its own link shows this
+/// end. That is what the program knew of the conductor, so it needs no number of a sheet, no column and no row.
+fn linked(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Vec<Option<usize>> {
+    let ends: Vec<(usize, &Interruption)> = drawings.iter().enumerate().flat_map(|(p, d)| d.iter().flat_map(|d| &d.interruptions).map(move |i| (p, i))).collect();
+    let to: Vec<Option<usize>> = ends.iter().map(|(p, of)| {
+        let link = link_of(&doc.pages[*p], of).filter(|_| kinds[*p] == Kind::Circuit)?;
+        let page = link.page.filter(|q| q != p && kinds.get(*q) == Some(&Kind::Circuit))?;
+        // A frame that may show a whole part of the sheet proves nothing.
+        let place = shown(link.frame?, &doc.pages[page]);
+        if (place[2] - place[0]).min(place[3] - place[1]) > 2.0 * LINK_TARGET + LINK_EDGE {
+            return None;
+        }
+        let mut there = (0..ends.len()).filter(|k| ends[*k].0 == page && holds(place, ends[*k].1.at, 0.0));
+        let (one, None) = (there.next()?, there.next()) else { return None };
+        Some(one)
+    }).collect();
+    let agree = |a: &Interruption, b: &Interruption| {
+        let [x, y] = [a, b].map(|i| i.name.iter().flat_map(|n| n.split_whitespace()).collect::<String>());
+        match (x.is_empty(), y.is_empty()) {
+            (true, true) => !a.target.trim().is_empty() && !b.target.trim().is_empty(),
+            (false, false) => same_name(&x, &y),
+            _ => true,
+        }
+    };
+    to.iter().enumerate().map(|(k, other)| other.filter(|o| to[*o] == Some(k) && agree(ends[k].1, ends[*o].1))).collect()
+}
+
 struct End<'a> {
     page: usize,
     index: usize,
@@ -348,7 +407,9 @@ impl Grid {
     }
 }
 
-fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sheets: &HashMap<usize, Sheet>, grids: &[Grid]) -> Pairs<'a> {
+/// The pairs by the references and by the links of the file, `linked`.
+fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sheets: &HashMap<usize, Sheet>, grids: &[Grid], linked: &[Option<usize>]) -> Pairs<'a> {
+    let by_link = |k: usize| linked.get(k).copied().flatten();
     let mut doubts = Vec::new();
     let mut pages: HashMap<&Sheet, Vec<usize>> = HashMap::new();
     for (p, s) in sheets {
@@ -358,6 +419,7 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     for (page, d) in drawings.iter().enumerate() {
         for (index, of) in d.iter().flat_map(|d| &d.interruptions).enumerate() {
             let own = sheets.get(&page).filter(|_| kinds[page] == Kind::Circuit);
+            let known = by_link(ends.len()).is_some();
             let to = std::iter::once(&of.target).chain(&of.more).filter_map(|reference| {
                 let own = own?;
                 let mut place = target(reference, &own.structure)?;
@@ -375,7 +437,9 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
                 if let [p] = found[..] {
                     return Some((p, place));
                 }
-                doubts.push((Doubt::Target, page));
+                if !known {
+                    doubts.push((Doubt::Target, page));
+                }
                 None
             }).collect();
             ends.push(End { page, index, of, to });
@@ -386,11 +450,13 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     let only = |e: &End| matches!(&e.to[..], [(_, to)] if !to.row.is_empty()) && !grids[e.page].columns.is_empty() && !grids[e.page].rows.is_empty() && grids[e.page].targets.get(e.of.target.trim()) == Some(&1);
     let nameless = |a: &End, b: &End| a.name().is_empty() || b.name().is_empty();
     let same = |a: &End, b: &End| if nameless(a, b) { only(a) && only(b) } else { same_name(a.name(), b.name()) };
+    // Nothing is left to find for an end with one reference and the other end by its link.
+    let settled = |k: usize| by_link(k).is_some() && ends[k].of.more.is_empty();
     // The two ends of a pair, each with which of its references leads to the other one.
-    let mut pairs: Vec<[(usize, usize); 2]> = Vec::new();
-    for (i, a) in ends.iter().enumerate() {
+    let mut pairs: Vec<[(usize, usize); 2]> = (0..ends.len()).filter_map(|i| by_link(i).filter(|j| i < *j).map(|j| [(i, LINKED), (j, LINKED)])).collect();
+    for (i, a) in ends.iter().enumerate().filter(|e| !settled(e.0)) {
         for (k, to) in a.to.iter().enumerate() {
-            let others = ends.iter().enumerate().filter(|(j, b)| *j != i && leads(to, b) && same(a, b));
+            let others = ends.iter().enumerate().filter(|(j, b)| *j != i && !settled(*j) && leads(to, b) && same(a, b));
             let back: Vec<(usize, usize)> = others.flat_map(|(j, b)| b.to.iter().enumerate().filter(|(_, t)| leads(t, a)).map(move |(n, _)| (j, n))).collect();
             let mut found: Vec<(usize, usize)> = back.iter().copied().filter(|(j, _)| ends[*j].of.leaves != a.of.leaves).collect();
             if found.is_empty() {
@@ -419,7 +485,7 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
             if a.to.len() > 1 {
                 return !a.to.iter().any(|t| l.page == Some(t.0));
             }
-            l.page != Some(b.page) || l.frame.is_some_and(|r| ((r[0] + r[2]) / 2.0 - b.of.at[0]).abs() > LINK_TARGET || ((r[1] + r[3]) / 2.0 - b.of.at[1]).abs() > LINK_TARGET)
+            l.page != Some(b.page) || l.frame.is_some_and(|r| !holds(shown(r, &doc.pages[b.page]), b.of.at, 0.0))
         })
     };
     pairs.retain(|&[one, other]| {
@@ -500,7 +566,8 @@ fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &
     let ways: BTreeSet<BTreeMap<usize, String>> = found.into_values().chain([order]).filter(|w| w.len() >= 2 && w.values().collect::<BTreeSet<_>>().len() == w.len()).collect();
     let mut best: Vec<Way> = ways.into_iter().map(|w| {
         let sheets: HashMap<usize, Sheet> = w.into_iter().map(|(p, number)| (p, Sheet { folder: None, structure: String::new(), number })).collect();
-        let pairs = pairs(doc, drawings, kinds, &sheets, grids).pairs;
+        // Links lead to the same ends with all numbers, so they prove none.
+        let pairs = pairs(doc, drawings, kinds, &sheets, grids, &[]).pairs;
         (pairs.len(), pairs.into_iter().collect(), sheets)
     }).collect();
     best.sort_by_key(|b| std::cmp::Reverse(b.0));
@@ -522,7 +589,7 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
     if !missing.is_empty() {
         sheets.extend(proved(doc, drawings, kinds, &grids, &missing));
     }
-    let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids);
+    let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids, &linked(doc, drawings, kinds));
     let mut out = Joined { doubts, open: open(&ends, &pairs, kinds, &sheets), ..Joined::default() };
     let structure = |e: &End| sheets.get(&e.page).map_or("", |s| s.structure.as_str());
     let joined: HashSet<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
