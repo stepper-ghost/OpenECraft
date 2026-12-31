@@ -5,7 +5,7 @@
 use crate::labels::from_line;
 use crate::layers::Role;
 use crate::page::{bounds, dist, union, within, Page, Path, Point, Rect, Segment};
-use crate::symbols::{is_line, meet, only_line, Stretch};
+use crate::symbols::{is_line, meet, only_line, terminal_circle, Stretch};
 use crate::wires::{SKEW, TOUCH};
 
 /// A dot of rings: its largest radius and the widest gap between two of them.
@@ -55,6 +55,7 @@ const TIP: f64 = 6.0;
 const DOTTED_MOST: usize = 2000;
 
 pub fn tidy(page: &mut Page) {
+    open_circles(page);
     fill_hatched(page);
     fill_bars(page);
     round_off(page);
@@ -65,6 +66,19 @@ pub fn tidy(page: &mut Page) {
     apart(page);
     elements(page);
     crate::contacts::join(page);
+}
+
+/// The circle of a terminal filled with the colour of the paper is an open one: it hides what is below it, but it is no dot
+/// that joins the conductors there.
+fn open_circles(page: &mut Page) {
+    let light = |c: &[u8; 3]| c.iter().all(|v| *v >= crate::hidden::LIGHT);
+    for p in page.paths.iter_mut().filter(|p| p.fill.as_ref().is_some_and(light)) {
+        let Some(s) = p.stroke.as_ref().filter(|s| !light(&s.color)) else { continue };
+        // Nothing of the fill shows within a pen as wide as the circle.
+        if terminal_circle(p).is_some() && p.bounds().is_some_and(|r| r[2] - r[0] > 2.0 * s.width) {
+            p.fill = None;
+        }
+    }
 }
 
 /// The point of an arrow filled with parallel lines, with or without a notch at its foot, becomes a filled triangle.

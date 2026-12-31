@@ -945,3 +945,20 @@ fn only_lines_past_all_sides_of_a_circle_go_around_it() {
     // The four legs of a terminal lead to it.
     assert!(!around(&[([5.0, 10.0], [9.0, 10.0]), ([11.0, 10.0], [15.0, 10.0]), ([10.0, 5.0], [10.0, 9.0]), ([10.0, 11.0], [10.0, 15.0])]));
 }
+
+#[test]
+fn a_conductor_that_ends_in_the_middle_of_a_small_square_is_connected_with_it() {
+    let pins = |side: f64, end: f64| {
+        let (a, b) = (30.0 - side / 2.0, 30.0 + side / 2.0);
+        let c = [[a, 60.0 - side / 2.0], [b, 60.0 - side / 2.0], [b, 60.0 + side / 2.0], [a, 60.0 + side / 2.0]];
+        let square = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+        let mut paths = vec![square, line(50, [30.0, 10.0], [30.0, end])];
+        paths.extend((0..4).map(|k| line(100 + 50 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        d.groups.iter().filter(|g| holds(g.frame, [30.0, 60.0], 0.0)).flat_map(|g| &g.pins).filter(|p| p.wire.is_some()).count()
+    };
+    assert_eq!(pins(1.6, 60.0), 1);
+    // One that ends anywhere else in it, or in the middle of a device.
+    assert_eq!(pins(2.4, 59.4), 0);
+    assert_eq!(pins(6.0, 60.0), 0);
+}

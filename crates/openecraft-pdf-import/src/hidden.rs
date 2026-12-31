@@ -6,7 +6,7 @@ use crate::wires::SKEW;
 
 /// The least side of a box that covers lines, and how light its fill is at least: a dot or a bar joins what it covers.
 const SIDE: f64 = 2.0;
-const LIGHT: u8 = 242;
+pub const LIGHT: u8 = 242;
 /// How far inside a line runs at least.
 const INSIDE: f64 = 0.2;
 

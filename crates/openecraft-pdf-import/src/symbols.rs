@@ -54,6 +54,8 @@ const ARROW_LINE: f64 = 5.0;
 const NO_ARROW_LONG: f64 = 2.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
+/// The least side of the square of a terminal.
+const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
 const TERMINAL_RADIUS: f64 = 0.4;
 /// The least part of the radius a conductor ending at a circle leads away from its middle.
@@ -1588,6 +1590,18 @@ impl Sheet<'_> {
         found
     }
 
+    /// The middles of the small open squares of a symbol: some programs draw a terminal like that, with the conductor to
+    /// its middle.
+    fn sockets(&self, s: &Symbol) -> Vec<Point> {
+        let square = |p: &&Path| p.fill.is_none() && p.stroke.is_some();
+        let middle = |p: &Path| {
+            let r = wires::rectangle(p)?;
+            let (w, h) = (r[2] - r[0], r[3] - r[1]);
+            ((w - h).abs() <= TOUCH && (SOCKET..=TERMINAL).contains(&w)).then_some([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
+        };
+        s.paths.iter().map(|i| &self.page.paths[*i]).filter(square).filter_map(middle).collect()
+    }
+
     /// The middles of the open terminal circles of a symbol.
     fn middles(&self, s: &Symbol) -> Vec<Point> {
         s.paths.iter().map(|i| &self.page.paths[*i]).filter(|p| p.fill.is_none()).filter_map(terminal_circle).collect()
@@ -2064,6 +2078,7 @@ pub fn recognise(page: &Page) -> Drawing {
     let (mut reach, mut groups) = (Vec::new(), Vec::new());
     for (s, middles) in symbols.iter().zip(&middles) {
         let (graphics, frame) = (sheet.graphics(&s.paths), sheet.frame(&s.paths));
+        let sockets = sheet.sockets(s);
         let bare: Vec<usize> = s.paths.iter().copied().filter(|i| !s.legs.contains(i)).collect();
         let body = if s.outline { sheet.frame(&bare) } else { frame };
         let from_inside = |e: &End| {
@@ -2074,7 +2089,7 @@ pub fn recognise(page: &Page) -> Drawing {
         let mut pins: Vec<Pin> = ends
             .iter()
             .filter(|e| holds(frame, e.at, 1.0) && !(s.outline && from_inside(e)))
-            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || middles.iter().any(|m| dist(e.at, *m) <= MIDDLE))
+            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || middles.iter().chain(&sockets).any(|m| dist(e.at, *m) <= MIDDLE))
             .map(|e| Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) })
             .collect();
         for m in middles {

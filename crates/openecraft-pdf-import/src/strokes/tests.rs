@@ -214,3 +214,16 @@ fn arcs_and_curves_all_the_way_round_are_a_circle() {
     assert_eq!(of(vec![half.clone(), upper(0.0)[0].clone()]).len(), 2);
     assert!(matches!(of(vec![half])[..], [Segment::Arc { .. }]));
 }
+
+#[test]
+fn a_circle_filled_with_the_colour_of_the_paper_is_no_dot() {
+    let filled = |fill: [u8; 3], line: [u8; 3], width: f64| {
+        let stroke = Some(Stroke { color: line, width, dash: Vec::new() });
+        tidied(vec![Path { segments: vec![Segment::Circle { c: [50.0, 50.0], r: 0.7 }], fill: Some(fill), stroke, ..Path::default() }])[0].fill.is_some()
+    };
+    assert!(!filled([255; 3], [0; 3], 0.25));
+    // A dot, one in a light colour with nothing around it, and one whose outline fills it.
+    assert!(filled([0; 3], [0; 3], 0.25));
+    assert!(filled([255; 3], [255; 3], 0.25));
+    assert!(filled([255; 3], [0; 3], 0.8));
+}
