@@ -75,9 +75,13 @@ fn place(s: &str) -> bool {
     s.split_once('.').is_some_and(|(a, b)| digits(a) && digits(b))
 }
 
-/// `2.0/A`, a sheet, a column and the letter of a row: the first two.
+/// `2.0/A` or `2.0:A`, a sheet, a column and the letter of a row: the first two. Before a colon the place may also stand
+/// behind a `/`, as in `/2.0:A` and `=K1/2.0:A`.
 pub fn before_row(s: &str) -> Option<(&str, &str)> {
-    s.trim().rsplit_once('/').filter(|(a, b)| place(a) && b.len() == 1 && b.starts_with(|c: char| c.is_ascii_uppercase()))
+    let s = s.trim();
+    let row = |b: &str| b.len() == 1 && b.starts_with(|c: char| c.is_ascii_uppercase());
+    let behind = |a: &str| a.split_once('/').map_or(place(a), |(head, a)| (head.is_empty() || is_structure(head.trim_end())) && place(a.trim_start()));
+    s.rsplit_once('/').filter(|(a, b)| place(a) && row(b)).or_else(|| s.rsplit_once(':').filter(|(a, b)| behind(a) && row(b)))
 }
 
 /// A reference like `/2.2` or `=S1/12.3` is in the text.
@@ -85,8 +89,9 @@ fn refers(s: &str) -> bool {
     before_row(s).is_some() || s.match_indices('/').any(|(k, _)| s[k + 1..].trim_start().starts_with(|c: char| c.is_ascii_digit()))
 }
 
-/// The whole text is a reference: `2.1`, `/2.1`, `=K1/2.1`.
+/// The whole text is a reference: `2.1`, `/2.1`, `=K1/2.1`, `2.1:A`.
 fn is_reference(s: &str) -> bool {
+    let s = before_row(s).filter(|_| s.contains(':')).map_or(s, |p| p.0);
     let head = s.trim_end_matches(|c: char| c.is_ascii_digit());
     let Some(before) = head.strip_suffix('.').filter(|_| head.len() < s.len()) else { return false };
     let head = before.trim_end_matches(|c: char| c.is_ascii_digit());
@@ -131,7 +136,8 @@ fn target_first(s: &str) -> bool {
 fn placed(s: &str) -> Option<String> {
     let (a, b) = s.trim().split_once('/')?;
     let (head, b) = (a.trim_end(), b.trim());
-    (is_structure(head) && head.len() < a.len() && place(b)).then(|| format!("{head}/{b}"))
+    let to = b.split_once(':').filter(|_| before_row(b).is_some()).map_or(b, |t| t.0);
+    (is_structure(head) && head.len() < a.len() && place(to)).then(|| format!("{head}/{b}"))
 }
 
 /// With a letter, or a voltage such as `+24`.
@@ -179,7 +185,8 @@ fn sheet_reference(s: &str) -> bool {
 
 /// What the texts on the axis of a conductor say: the name in front of the point of the arrow or behind it, over the
 /// axis, and its references in the row of the name, behind a `/`, or right above or below it. With several possible names
-/// or references it says nothing of them. `along`: the axis, 0 for a level conductor.
+/// or references it says nothing of them. A sign alone, as the name of a pole, is one only with a reference. `along`: the
+/// axis, 0 for a level conductor.
 fn on_axis(texts: &[Text], tip: Point, along: usize) -> Option<Label> {
     let across = 1 - along;
     let mut nearest: [Option<(f64, usize)>; 2] = [None; 2];
@@ -194,12 +201,13 @@ fn on_axis(texts: &[Text], tip: Point, along: usize) -> Option<Label> {
             *side = Some((away, k));
         }
     }
-    let name = |s: &str| lettered(s) && short(s) && !s.contains('/') && !sheet_reference(s) && worded(s).is_none() && row_first(s).is_none();
+    let pole = |s: &str| matches!(s, "+" | "-");
+    let name = |s: &str| (pole(s) || lettered(s)) && short(s) && !s.contains('/') && !sheet_reference(s) && worded(s).is_none() && row_first(s).is_none();
     let found: Vec<Label> = nearest.into_iter().flatten().filter(|(_, k)| name(texts[*k].text.trim())).map(|(_, k)| {
         let ids = references_of(texts, k);
         let mut targets = ids.iter().map(|i| texts[*i].text.trim().to_string()).filter(|s| s != "/");
         Label { target: targets.next().unwrap_or_default(), more: targets.collect(), name: Some(texts[k].text.trim().to_string()), ids: [&[k][..], &ids[..]].concat() }
-    }).collect();
+    }).filter(|l| !l.target.is_empty() || !l.name.as_deref().is_some_and(pole)).collect();
     let full = found.iter().filter(|l| !l.target.is_empty()).count();
     single(found.into_iter().filter(|l| full == 0 || !l.target.is_empty()))
 }
@@ -269,7 +277,9 @@ pub fn at_arrow(p: Point, lines: &[Line], texts: &[Text], tip: Point, dir: Point
     } else {
         return near;
     };
-    let Some(own) = on_axis(texts, tip, along) else { return near };
+    // The texts of an arrow into the conductor stand at its tail, where the conductor ends.
+    let at_tail = || on_axis(texts, p, along).filter(|l| !l.target.is_empty());
+    let Some(own) = on_axis(texts, tip, along).or_else(at_tail) else { return near };
     if !own.target.is_empty() {
         return Some(own);
     }

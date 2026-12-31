@@ -296,7 +296,7 @@ fn same_name(a: &str, b: &str) -> bool {
 
 /// The name with what the sheet leaves out because it is its own.
 fn full(structure: &str, name: &str) -> String {
-    if structure.is_empty() || name.is_empty() {
+    if structure.is_empty() || matches!(name, "" | "+" | "-") {
         name.to_string()
     } else if name.starts_with('-') {
         format!("{structure}{name}")
@@ -539,7 +539,10 @@ fn open(ends: &[End], pairs: &[(usize, usize)], kinds: &[Kind], sheets: &HashMap
     for &k in &named {
         let e = &ends[k];
         let structure = sheets.get(&e.page).map_or("", |s| s.structure.as_str());
-        alike.join(k, *names.entry(full(structure, e.name())).or_insert(k));
+        // The sign of a pole is the name of many conductors.
+        if !matches!(e.name().trim(), "+" | "-") {
+            alike.join(k, *names.entry(full(structure, e.name())).or_insert(k));
+        }
         joined.join(k, *nets.entry((e.page, e.of.net)).or_insert(k));
         for other in e.to.iter().filter_map(|t| on.get(&t.0)).flatten().filter(|o| same_name(e.name(), ends[**o].name())) {
             alike.join(k, *other);

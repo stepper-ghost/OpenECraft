@@ -48,6 +48,43 @@ fn a_reference_may_end_with_the_letter_of_a_row() {
 }
 
 #[test]
+fn the_letter_of_a_row_may_stand_behind_a_colon() {
+    assert_eq!([before_row("4.9:A"), before_row("/10.3:I"), before_row("=K1/2.0:B")], [Some(("4.9", "A")), Some(("/10.3", "I")), Some(("=K1/2.0", "B"))]);
+    for s in ["X1/2.0:A", "4.9:a", "4.9:12", "K4.9:A", "4:A", "4.9:AB"] {
+        assert_eq!(before_row(s), None, "{s}");
+    }
+    assert!(is_reference("4.9:A") && sheet_reference("/10.3:I") && target_first("4.9:A / L1"));
+    assert!(!is_reference("-X1:A") && !sheet_reference("-X1.4:A"));
+    assert_eq!(placed("+P1 /1.6:A").as_deref(), Some("+P1/1.6:A"));
+    // The reference in front of the name at an arrow into the conductor, and behind it at one out of it.
+    assert_eq!(arrow(&[("4.9:A", 40.0, 50.6, 2.2), ("/", 47.0, 50.6, 2.2), ("L1", 49.0, 51.0, 3.1)], [55.0, 50.0], [1.0, 0.0]), says("L1", &["4.9:A"]));
+    assert_eq!(arrow(&[("L1", 52.0, 51.0, 3.1), ("/", 56.2, 50.6, 2.2), ("5.0:A", 58.2, 50.6, 2.2)], [51.0, 50.0], [-1.0, 0.0]), says("L1", &["5.0:A"]));
+}
+
+#[test]
+fn a_sign_with_a_reference_is_the_name_of_a_pole() {
+    let at = |sign: &str, more: &[(&str, f64, f64, f64)]| arrow(&[&[(sign, 52.0, 51.0, 3.1)][..], more].concat(), [51.0, 50.0], [-1.0, 0.0]);
+    let to = [("/", 54.5, 50.6, 2.2), ("15.0", 56.5, 50.6, 2.2)];
+    assert_eq!(at("+", &to), says("+", &["15.0"]));
+    assert_eq!(at("-", &to), says("-", &["15.0"]));
+    // Alone it tells nothing.
+    assert_eq!(at("-", &[]), None);
+}
+
+#[test]
+fn the_texts_of_an_arrow_into_the_conductor_stand_at_its_tail() {
+    // The conductor begins at the tail of the arrow at x = 50, its point is 4 mm farther.
+    let read = |all: &[(&str, f64)]| {
+        // The name is lower than its reference, as in a larger type.
+        let texts: Vec<Text> = all.iter().map(|(s, x)| Text { text: s.to_string(), at: [*x, if *s == "L1" { 51.0 } else { 50.6 }], width: 1.5 * s.len() as f64, size: 2.5, ..Text::default() }).collect();
+        at_arrow([50.0, 50.0], &lines(&texts), &texts, [54.0, 50.0], [1.0, 0.0]).map(|l| (l.name.unwrap_or_default(), l.target))
+    };
+    assert_eq!(read(&[("1.3", 37.0), ("/", 42.2), ("L1", 44.5)]), Some(("L1".to_string(), "1.3".to_string())));
+    // Farther than a name stands from its arrow.
+    assert_ne!(read(&[("1.3", 34.0), ("/", 39.2), ("L1", 41.5)]), Some(("L1".to_string(), "1.3".to_string())));
+}
+
+#[test]
 fn a_name_and_a_smaller_reference_off_its_baseline_are_one_text() {
     let t = |text: &str, x: f64, y: f64, width: f64| Text { text: text.into(), at: [x, y], width, size: 2.0, ..Text::default() };
     let lines = lines(&[t("+24VDC", 20.0, 50.41, 8.0), t("/", 28.6, 50.15, 0.6), t("4.0", 29.8, 50.15, 2.0)]);

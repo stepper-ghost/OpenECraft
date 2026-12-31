@@ -91,6 +91,25 @@ fn references_name_a_sheet_and_a_column() {
 }
 
 #[test]
+fn a_reference_may_name_the_row_behind_a_colon() {
+    assert_eq!(target("=K1/2.0:B", ""), Some(Place { structure: "=K1".into(), sheet: "2".into(), column: "0".into(), row: "B".into() }));
+    assert_eq!(target("/ 10.3:I", "=S1").map(|p| (p.structure, p.row)), Some(("=S1".to_string(), "I".to_string())));
+    let sheets = ["=A+P/1 Supply", "=A+P/2 Drive"];
+    assert_eq!(joined(sheets, [&[([380.0, 50.0], "L1", &["2.0:A"], true)], &[([20.0, 50.0], "L1", &["1.9:A"], false)]]), vec![Some("L1".to_string()); 2]);
+}
+
+#[test]
+fn the_poles_of_several_circuits_are_not_one_conductor() {
+    let sheets = ["=A+P/1 Supply", "=A+P/2 Drive"];
+    let ends: [&[Mark]; 2] = [&[([380.0, 50.0], "+", &["2.0"], true), ([380.0, 60.0], "-", &["2.0"], true), ([180.0, 50.0], "+", &["2.4"], true)], &[([20.0, 50.0], "+", &["1.9"], false), ([20.0, 60.0], "-", &["1.9"], false), ([180.0, 50.0], "+", &["1.4"], false)]];
+    let [a, b, c] = ["+", "-", "+#2"].map(|n| Some(n.to_string()));
+    assert_eq!(joined(sheets, ends), [a.clone(), b.clone(), c.clone(), a, b, c]);
+    // One that leads elsewhere is not asked about with those of other circuits.
+    let open = both(sheets, [&[([380.0, 50.0], "+", &["7.0"], true)], &[([20.0, 50.0], "+", &["8.9"], false)]]).open;
+    assert!(open.is_empty());
+}
+
+#[test]
 fn a_title_block_with_cells_names_structure_and_sheet() {
     let block = |cells: &[(f64, f64, &str)]| {
         let texts = cells.iter().map(|(x, y, s)| Text { text: s.to_string(), at: [*x, *y], width: 1.5, size: 1.6, ..Text::default() }).collect();
