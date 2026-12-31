@@ -194,6 +194,8 @@ pub struct Page {
     pub scan: bool,
     /// Line widths the document draws symbols with, but no conductors, in thousandths of a millimetre.
     pub symbol_widths: Vec<i64>,
+    /// Where conductors meet that the document draws with a slant: joints on purpose.
+    pub joints: Vec<Point>,
 }
 
 #[derive(Clone, Debug, Default)]

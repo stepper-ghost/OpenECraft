@@ -130,15 +130,18 @@ fn branches(page: &mut Page) {
         let others = lines.iter().filter(|l| !on(slant.0, **l) && !on(slant.1, **l));
         !others.flat_map(|l| [l.0, l.1]).any(|p| on(p, way) && dist(p, way.0) > TOUCH && dist(p, way.1) > TOUCH)
     };
+    let mut corners = Vec::new();
     for s in page.paths.iter_mut().filter(|p| p.role == Role::Conductor).flat_map(|p| &mut p.segments) {
         let Some((a, b)) = is_line(s).filter(|l| axis(*l).is_none() && dist(l.0, l.1) > SKEW) else { continue };
         let ways: Vec<Stretch> = [[a[0], b[1]], [b[0], a[1]]].into_iter().filter_map(|c| if drawn(a, c) { Some((c, b)) } else { drawn(c, b).then_some((a, c)) }).collect();
         if let [(from, to)] = ways[..] {
             if free((from, to), (a, b)) {
                 *s = Segment::Line(from, to);
+                corners.push(if to == b { from } else { to });
             }
         }
     }
+    page.joints.extend(corners);
 }
 
 /// Some programs write what lies end to end as one path: a conductor, the leg of a symbol and the symbol itself. It is

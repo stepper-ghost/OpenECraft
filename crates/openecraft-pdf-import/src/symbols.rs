@@ -350,6 +350,7 @@ pub fn join_nodes(page: &mut Page) {
         }
         page.paths[k].segments = parts;
     }
+    page.joints.extend(nodes.iter().map(|n| n.1));
     let mut k = 0;
     page.paths.retain(|_| {
         k += 1;
