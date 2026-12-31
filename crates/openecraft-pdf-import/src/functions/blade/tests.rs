@@ -113,3 +113,16 @@ fn a_half_circle_at_the_fixed_leg_tells_a_main_contact() {
     assert_eq!(function(&[UPPER, LOWER, BLADE, BAR], 3.0, true, "-K1"), Function::Main);
     assert_eq!(function(&[UPPER, LOWER, BLADE], 3.0, true, "-Q1"), Function::Main);
 }
+
+#[test]
+fn a_contact_that_opens_is_no_main_contact_whatever_its_numbers() {
+    let mut devices = Devices::default();
+    let tagged = |names: [&str; 2]| Tagged { tag: "-K1".into(), names: names.map(String::from).to_vec(), ..Tagged::default() };
+    devices.add(&tagged(["A1", "A2"]));
+    let function = |lines: &[(Point, Point, bool)]| {
+        let (page, g) = drawn(lines, lines.len());
+        devices.function(&page, &g, &tagged(["1", "2"]))
+    };
+    assert_eq!(function(&[UPPER, LOWER, BLADE]), Function::Contact(ContactKind::MainNo));
+    assert_eq!(function(&[UPPER, LOWER, BLADE, BAR]), Function::Main);
+}
