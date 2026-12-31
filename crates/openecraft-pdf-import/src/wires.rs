@@ -47,6 +47,10 @@ const CELL: f64 = 10.0;
 const CUT_OFF: f64 = 1.0;
 /// Lines drawn twice are conductors and not small drawings when the longest of them is as long as this.
 const TWICE: f64 = 2.5;
+/// How many lines beside each other are one thick line.
+const THICK: usize = 3;
+/// How far apart they are at most, in widths.
+const BESIDE: f64 = 1.1;
 /// Conductors thinner than the symbols they lead to. Only lines of this length count: how many of them there are at
 /// least and how many shorter ones are among them, the share of ends at lines of another width (the rows of a table all
 /// end there) and the largest of free ends, and the least share of free ends among the lines of symbols.
@@ -809,6 +813,37 @@ fn boxes(pieces: &[Piece]) -> HashSet<usize> {
     out
 }
 
+/// Three or more parallel lines from the same place to the same place, each closer to the next one than their width: one
+/// thick line, as some programs draw a cable or a bar. Its cores would all be joined at it.
+fn side_by_side(pieces: &[Piece]) -> BTreeSet<usize> {
+    let mut order: Vec<usize> = (0..pieces.len()).collect();
+    order.sort_by(|a, b| pieces[*a].at.total_cmp(&pieces[*b].at));
+    let mut like: BTreeMap<(bool, Width), Vec<usize>> = BTreeMap::new();
+    for k in order {
+        like.entry((pieces[k].level, pieces[k].width)).or_default().push(k);
+    }
+    let mut out = BTreeSet::new();
+    for ((_, width), group) in like {
+        let most = BESIDE * width as f64 / 1000.0;
+        for (n, &first) in group.iter().enumerate() {
+            let (p, mut row) = (&pieces[first], vec![first]);
+            for &k in &group[n + 1..] {
+                let (q, last) = (&pieces[k], pieces[row[row.len() - 1]].at);
+                if q.at - last > most {
+                    break;
+                }
+                if q.at - last > SKEW && (q.from - p.from).abs() <= TOUCH && (q.to - p.to).abs() <= TOUCH {
+                    row.push(k);
+                }
+            }
+            if row.len() >= THICK {
+                out.extend(row);
+            }
+        }
+    }
+    out
+}
+
 /// Pairs of paths running on top of each other for a while: the drawing does not show which goes where.
 fn overlaid(pieces: &[Piece]) -> HashSet<(usize, usize)> {
     let mut rows: HashMap<(bool, i64), Vec<&Piece>> = HashMap::new();
@@ -1124,6 +1159,15 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
         st.retain(|p| sure(p) || !p.paths.iter().any(|q| paths.contains(q)));
         out.findings.push(Finding { doubt: Doubt::Table, at: [r3(at[0]), r3(at[1])], text: "Lines as wide as conductors enclosing several areas (a table, frame or strip) are not taken over as conductors".to_string() });
     }
+    let thick = side_by_side(&st);
+    if let Some(p) = thick.iter().next().map(|k| &st[*k]) {
+        out.findings.push(Finding { doubt: Doubt::Connection, at: p.a().map(r3), text: "Lines drawn side by side as one thick line may be a cable; they join nothing".to_string() });
+    }
+    let mut k = 0;
+    st.retain(|p| {
+        k += 1;
+        sure(p) || !thick.contains(&(k - 1))
+    });
     let boxed = boxes(&st);
     let mut k = 0;
     st.retain(|p| {

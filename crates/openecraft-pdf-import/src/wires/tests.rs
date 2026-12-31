@@ -367,3 +367,21 @@ fn a_conductor_that_turns_onto_another_one_is_joined_with_it_at_its_end_only() {
     let w = wiring(&[line(&[[30.0, 10.0], [30.0, 40.0]]), line(&[[30.0, 38.0], [30.0, 42.0]]), line(&[[30.0, 40.0], [60.0, 40.0]])]);
     assert!(w.net_of.iter().all(|n| *n == w.net_of[0]));
 }
+
+#[test]
+fn lines_side_by_side_as_one_thick_line_join_nothing() {
+    // Two cores, at 20 and at 40, end on lines from one to the other; a cable goes up from their middle.
+    let joined = |lines: &[f64]| {
+        let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+        let mut all: Vec<Path> = [20.0, 40.0].map(|x| line([x, 30.0], [x, 60.0])).to_vec();
+        all.extend(lines.iter().map(|y| line([20.0, *y], [40.0, *y])));
+        let w = wiring(&all);
+        let net = |x: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x).map(|k| w.net_of[k]).unwrap();
+        net(20.0) == net(40.0)
+    };
+    assert!(!joined(&[29.8, 30.0, 30.2]));
+    // One line is a conductor, also when it is drawn twice, and so are lines with room between them.
+    assert!(joined(&[30.0]));
+    assert!(joined(&[30.0, 30.0, 30.0]));
+    assert!(joined(&[28.0, 30.0, 32.0]));
+}
