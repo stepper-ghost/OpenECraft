@@ -95,6 +95,17 @@ fn the_tags_tell_how_a_plan_writes_them() {
     assert_eq!(of(&["R12", "C3", "U1", "L1", "A1"]), Style::Signed);
 }
 
+#[test]
+fn a_few_types_of_parts_do_not_hide_the_bare_tags() {
+    let of = |bare: usize| {
+        let tags = (1..=bare).map(|k| format!("K{k}")).chain(["3AB1", "3AC13", "5CD2"].map(String::from));
+        let page = Page { width: 420.0, height: 297.0, texts: tags.map(|text| Text { text, at: [50.0, 50.0], ..Text::default() }).collect(), ..Page::default() };
+        style([&page].into_iter())
+    };
+    assert_eq!(of(20), Style::Bare);
+    assert_eq!(of(6), Style::BySheet);
+}
+
 fn tag(text: &str, x: f64, y: f64) -> Block {
     Block { text: text.into(), frame: [x, y, x + 8.0, y + 2.4], terminal: false }
 }

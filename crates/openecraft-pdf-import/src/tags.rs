@@ -317,7 +317,8 @@ pub fn style<'a>(pages: impl Iterator<Item = &'a Page>) -> Style {
         }
     }
     let [signed, by_sheet, bare] = found.map(|f| f.len());
-    if signed == 0 && by_sheet >= UNSIGNED {
+    // Types of parts look like those with the number of the sheet: `3SB1`.
+    if signed == 0 && by_sheet >= UNSIGNED && BARE_SHARE * by_sheet >= bare {
         Style::BySheet
     } else if bare >= BARE && bare >= BARE_SHARE * signed {
         Style::Bare
