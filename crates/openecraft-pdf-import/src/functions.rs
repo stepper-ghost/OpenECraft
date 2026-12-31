@@ -8,7 +8,7 @@ use crate::symbols::Group;
 use crate::tags::Tagged;
 use openecraft_core::symbols::ContactKind;
 use openecraft_import::model::Function;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 /// A blade leaves the direction of the sheet by at least this much, in millimetres, on both axes.
 const SLANT: f64 = 0.5;
@@ -26,7 +26,8 @@ enum Named {
 fn named(names: &[String]) -> Option<Named> {
     let mut names: Vec<&str> = names.iter().map(|n| n.trim()).collect();
     names.sort_unstable();
-    if names == ["A1", "A2"] {
+    // What else touches the frame of a coil may be taken for a connection.
+    if names == ["A1", "A2"] || names == ["", "A1", "A2"] {
         return Some(Named::Coil);
     }
     // `1/L1` and `1` are the same connection of a main circuit.
@@ -58,6 +59,8 @@ fn has_blade(page: &Page, g: &Group) -> bool {
 pub struct Devices {
     coils: HashSet<String>,
     whole: HashSet<String>,
+    /// Those whose coil is known by its drawing.
+    drawn: HashSet<String>,
 }
 
 impl Devices {
@@ -78,7 +81,32 @@ impl Devices {
         }
     }
 
+    /// Finds the coils that names do not tell, among all symbols with a tag: the only one of its device that looks like
+    /// a coil, with a name of one or a contact beside it.
+    pub fn add_drawn(&mut self, all: &[(&Page, &Group, &Tagged)]) {
+        let mut found: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
+        for (page, g, t) in all.iter().filter(|s| !s.2.tag.is_empty()) {
+            let of = found.entry(t.tag.as_str()).or_default();
+            if coil::may_be(page, g, t) {
+                of.0 += 1;
+                of.1 |= t.names.iter().any(|n| !n.trim().is_empty());
+            } else {
+                of.0 += usize::from(named(&t.names) == Some(Named::Coil));
+                of.1 |= coil::has_one_blade(page, g);
+            }
+        }
+        let clear: Vec<&str> = found.into_iter().filter(|(tag, (coils, sure))| *coils == 1 && *sure && !self.coils.contains(*tag)).map(|f| f.0).collect();
+        for tag in clear {
+            self.drawn.insert(tag.into());
+            self.coils.insert(tag.into());
+            self.whole.insert(tag.into());
+        }
+    }
+
     pub fn function(&self, page: &Page, g: &Group, t: &Tagged) -> Function {
+        if self.drawn.contains(&t.tag) && coil::may_be(page, g, t) {
+            return Function::Coil;
+        }
         match named(&t.names) {
             Some(Named::Coil) => Function::Coil,
             Some(Named::Contact(kind)) if self.whole.contains(&t.tag) && has_blade(page, g) && blade::contact(page, g).is_none_or(|c| c.kind == kind) => Function::Contact(kind),
@@ -91,6 +119,8 @@ impl Devices {
         }
     }
 }
+
+mod coil;
 
 #[cfg(test)]
 mod tests;

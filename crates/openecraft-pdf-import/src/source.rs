@@ -342,6 +342,9 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             symbols.devices.add(t);
         }
     }
+    let circuits = sheets.iter().zip(&doc.pages).zip(&kinds).filter(|s| *s.1 == Kind::Circuit).filter_map(|((s, page), _)| Some((s.as_ref()?, page)));
+    let tagged: Vec<_> = circuits.flat_map(|(s, page)| s.tags.iter().filter(move |t| s.plan.symbols[*t.0]).map(move |(g, t)| (page, &s.drawing.groups[*g], t))).collect();
+    symbols.devices.add_drawn(&tagged);
     for (k, page) in doc.pages.iter().enumerate() {
         let title = &titles[k];
         let frame = format!("PDF {} × {} mm", round_to(page.width, 1), round_to(page.height, 1));
