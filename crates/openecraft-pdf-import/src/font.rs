@@ -21,7 +21,7 @@ const GLYPHS: &[(&str, &str)] = &[
     ("ae", "æ"), ("AE", "Æ"), ("oe", "œ"), ("OE", "Œ"), ("quotedblleft", "“"), ("quotedblright", "”"), ("quotesinglbase", "‚"), ("quotedblbase", "„"), ("guillemotleft", "«"), ("guillemotright", "»"), ("guilsinglleft", "‹"),
     ("guilsinglright", "›"), ("dagger", "†"), ("daggerdbl", "‡"), ("perthousand", "‰"), ("Euro", "€"), ("cent", "¢"), ("sterling", "£"), ("yen", "¥"), ("currency", "¤"), ("brokenbar", "¦"), ("dieresis", "¨"), ("macron", "¯"),
     ("acute", "´"), ("cedilla", "¸"), ("ordfeminine", "ª"), ("ordmasculine", "º"), ("logicalnot", "¬"), ("sfthyphen", "\u{ad}"), ("onesuperior", "¹"), ("twosuperior", "²"), ("threesuperior", "³"), ("onequarter", "¼"),
-    ("onehalf", "½"), ("threequarters", "¾"), ("questiondown", "¿"), ("exclamdown", "¡"), ("periodcentered", "·"), ("Eth", "Ð"), ("eth", "ð"), ("Thorn", "Þ"), ("thorn", "þ"), ("dotlessi", "ı"), ("minus", "−"), ("fi", "ﬁ"),
+    ("onehalf", "½"), ("threequarters", "¾"), ("questiondown", "¿"), ("exclamdown", "¡"), ("periodcentered", "·"), ("Eth", "Ð"), ("eth", "ð"), ("Thorn", "Þ"), ("thorn", "þ"), ("dotlessi", "ı"), ("Zdot", "Ż"), ("zdot", "ż"), ("Dcroat", "Đ"), ("dcroat", "đ"), ("minus", "−"), ("fi", "ﬁ"),
     ("fl", "ﬂ"), ("florin", "ƒ"), ("circumflex", "ˆ"), ("tilde", "˜"), ("ring", "˚"), ("caron", "ˇ"), ("breve", "˘"), ("dotaccent", "˙"), ("hungarumlaut", "˝"), ("ogonek", "˛"), ("nbspace", "\u{a0}"), ("Omega", "Ω"),
     ("Ohm", "Ω"), ("Delta", "Δ"), ("increment", "∆"), ("lozenge", "◊"), ("partialdiff", "∂"), ("summation", "∑"), ("product", "∏"), ("radical", "√"), ("infinity", "∞"), ("integral", "∫"), ("approxequal", "≈"), ("notequal", "≠"),
     ("lessequal", "≤"), ("greaterequal", "≥"), ("arrowright", "\u{2192}"), ("arrowleft", "\u{2190}"), ("arrowup", "\u{2191}"), ("arrowdown", "\u{2193}"),
@@ -38,13 +38,24 @@ const ACCENTS: &[(&str, &str)] = &[
     ("tilde", "AÃaãIĨiĩNÑnñOÕoõUŨuũ"),
     ("ring", "AÅaåUŮuů"),
     ("cedilla", "CÇcçSŞsşTŢtţ"),
-    ("caron", "CČcčDĎdďEĚeěNŇnňRŘrřSŠsšTŤtťZŽzž"),
+    ("commaaccent", "GĢgģKĶkķLĻlļNŅnņRŖrŗSȘsșTŢtţ"),
+    ("caron", "CČcčDĎdďEĚeěLĽlľNŇnňRŘrřSŠsšTŤtťZŽzž"),
     ("breve", "AĂaăGĞgğUŬuŭ"),
     ("macron", "AĀaāEĒeēIĪiīOŌoōUŪuū"),
     ("ogonek", "AĄaąEĘeęIĮiįUŲuų"),
     ("dotaccent", "CĊcċEĖeėGĠgġIİZŻzż"),
     ("hungarumlaut", "OŐoőUŰuű"),
     ("slash", "DĐdđHĦhħLŁlłOØoøTŦtŧ"),
+];
+
+/// Private characters the font Inter 4 has for forms of its own of common characters: those for tables, between capitals
+/// and with other shapes. The first one, its glyph in the upright fonts, and what they stand for by the substitutions the font
+/// itself lists.
+#[rustfmt::skip]
+const INTER: &[(u32, u32, &str)] = &[
+    (0xe071, 1361, "0123456789"), (0xe081, 1448, "()"), (0xe088, 1473, "-–‒—•"), (0xe092, 1508, ":"), (0xe093, 1377, ",.:"), (0xe096, 1381, ";"), (0xe097, 1531, "<>≤≥=≠+−×÷±≈~"),
+    (0xe1d2, 1818, "←"), (0xe1d7, 1823, "→"), (0xe1dc, 1828, "↔"),
+    (0xee47, 1380, ":"), (0xee48, 1382, "()"), (0xee4e, 1388, "()"), (0xee54, 1394, "--"), (0xee56, 1396, "<>≤≥=≠+−×÷±≈~*"), (0xee64, 1410, "<>≤≥=≠+−×÷±≈~*"),
 ];
 
 const CP1252: &str = "€\u{0}‚ƒ„…†‡ˆ‰Š‹Œ\u{0}Ž\u{0}\u{0}‘’“”•–—˜™š›œ\u{0}žŸ";
@@ -171,6 +182,24 @@ fn truetype(data: &[u8]) -> HashMap<u32, char> {
     };
     read();
     out
+}
+
+/// The version an embedded TrueType font gives itself: `Version 4.000`.
+fn version(data: &[u8]) -> Option<String> {
+    let tables = be(data, 4, 2)?.min(64) as usize;
+    let at = (0..tables).find(|k| data.get(12 + 16 * k..16 + 16 * k) == Some(b"name")).and_then(|k| be(data, 20 + 16 * k, 4))? as usize;
+    let texts = at + be(data, at + 4, 2)? as usize;
+    (0..be(data, at + 2, 2)?.min(1000) as usize).map(|k| at + 6 + 12 * k).find(|r| be(data, r + 6, 2) == Some(5)).and_then(|r| {
+        let from = texts + be(data, r + 10, 2)? as usize;
+        let text = data.get(from..from + be(data, r + 8, 2)? as usize)?;
+        // Two bytes a character on all platforms but the Macintosh.
+        Some(if be(data, r, 2)? == 1 { text.iter().map(|b| *b as char).collect() } else { utf16(text) })
+    })
+}
+
+/// A character without a meaning of its own.
+fn private(c: char) -> bool {
+    ('\u{e000}'..='\u{f8ff}').contains(&c)
 }
 
 /// A character map of a font: which codes there are, what they mean and which glyphs they name.
@@ -304,6 +333,10 @@ pub struct Font {
     encoding: Vec<Option<String>>,
     encoding_sure: bool,
     unknown: HashSet<u32>,
+    /// The embedded font is Inter 4, whose private characters are known.
+    inter: bool,
+    /// The glyphs of the codes of a drawn font that is named Inter, where it names them by their number: `g551`.
+    drawn: HashMap<u32, u32>,
     widths: HashMap<u32, f64>,
     default_width: f64,
     /// One of the standard fonts, without widths of its own.
@@ -314,11 +347,12 @@ pub struct Font {
 
 impl Font {
     pub fn read(file: &File, d: &Dict, note: &mut dyn FnMut(String)) -> Font {
-        let base = file.key(d, "BaseFont").name().unwrap_or_default();
-        let name = base.split_once('+').filter(|(p, _)| p.len() == 6 && p.bytes().all(|b| b.is_ascii_uppercase())).map_or(base, |(_, n)| n).to_string();
-        let lower = name.to_lowercase();
         let empty = Dict::new();
         let descriptor = file.key(d, "FontDescriptor").dict().unwrap_or(&empty);
+        // Fonts of drawings have their name in the descriptor alone.
+        let base = file.key(d, "BaseFont").name().or_else(|| file.key(descriptor, "FontName").name()).unwrap_or_default();
+        let name = base.split_once('+').filter(|(p, _)| p.len() == 6 && p.bytes().all(|b| b.is_ascii_uppercase())).map_or(base, |(_, n)| n).to_string();
+        let lower = name.to_lowercase();
         let flags = file.num(descriptor, "Flags").unwrap_or(0.0) as u32;
         let mut f = Font { bold: lower.contains("bold") || lower.contains("black") || flags & 1 << 18 != 0, italic: lower.contains("italic") || lower.contains("oblique") || flags & 64 != 0, name, default_width: 1000.0, scale: 0.001, ..Font::default() };
         let to_unicode = file.key(d, "ToUnicode");
@@ -374,11 +408,14 @@ impl Font {
         let flags = file.num(descriptor, "Flags").unwrap_or(0.0) as u32;
         self.bold |= flags & 1 << 18 != 0;
         self.italic |= flags & 64 != 0;
+        let program = file.key(descriptor, "FontFile2");
+        if self.named_inter() && matches!(program, Obj::Stream(..)) {
+            self.inter = file.decoded(program).ok().and_then(|data| version(&data)).is_some_and(|v| v.starts_with("Version 4."));
+        }
         if !self.map.chars.is_empty() || !self.map.ranges.is_empty() {
             return;
         }
         // Without a character map: the characters of the embedded font's glyphs.
-        let program = file.key(descriptor, "FontFile2");
         if matches!(program, Obj::Stream(..)) {
             let chars = file.decoded(program).map(|data| truetype(&data)).unwrap_or_default();
             if !chars.is_empty() {
@@ -424,12 +461,16 @@ impl Font {
             self.encoding = encoding(base.unwrap_or("WinAnsiEncoding"));
             self.encoding_sure = !symbolic || base.is_some();
         }
+        let drawn = file.key(d, "Subtype").name() == Some("Type3") && self.named_inter();
         if let Some(Obj::Array(diff)) = enc.dict().map(|e| file.key(e, "Differences")) {
             let mut code = 0usize;
             for v in diff {
                 match file.get(v) {
                     Obj::Num(n) => code = *n as usize,
                     Obj::Name(n) if code < 256 => {
+                        if drawn {
+                            self.drawn.extend(n.strip_prefix('g').and_then(|g| u32::from_str_radix(g, 16).ok()).map(|g| (code as u32, g)));
+                        }
                         self.encoding[code] = glyph(n);
                         if self.encoding[code].is_none() {
                             self.unknown.insert(code as u32);
@@ -481,9 +522,36 @@ impl Font {
         t
     }
 
+    fn named_inter(&self) -> bool {
+        matches!(self.name.split(['-', ',']).next(), Some("Inter" | "InterDisplay" | "InterVariable"))
+    }
+
+    /// What the file says a code means. A private character says nothing, unless it is one of a font whose own are known.
+    fn told(&self, code: u32, u: String) -> (String, bool) {
+        if !u.chars().any(private) {
+            return (u, true);
+        }
+        let glyph = self.drawn.get(&code);
+        let known = |c: char| {
+            INTER.iter().find_map(|(first, number, chars)| {
+                let k = u32::from(c).checked_sub(*first)?;
+                chars.chars().nth(k as usize).filter(|_| self.inter || glyph == Some(&(number + k)))
+            })
+        };
+        match u.chars().map(|c| if private(c) { known(c) } else { Some(c) }).collect::<Option<String>>() {
+            Some(meant) => (meant, true),
+            None => (u, false),
+        }
+    }
+
+    /// The same typeface, though another part of it in the file.
+    pub fn same_face(&self, o: &Font) -> bool {
+        !self.name.is_empty() && self.name == o.name && self.bold == o.bold && self.italic == o.italic
+    }
+
     fn look_up(&self, code: u32) -> (String, bool) {
         if let Some(u) = self.map.chars.get(&code) {
-            return (u.clone(), true);
+            return self.told(code, u.clone());
         }
         if let Some((lo, _, to)) = self.map.ranges.iter().find(|(lo, hi, _)| (*lo..=*hi).contains(&code)) {
             // The last characters count on.
@@ -495,7 +563,7 @@ impl Font {
                 add >>= 8;
             }
             if to.len() % 2 == 0 {
-                return (utf16(&to), true);
+                return self.told(code, utf16(&to));
             }
         }
         if self.wide {
@@ -503,7 +571,7 @@ impl Font {
                 let cid = self.cid(code);
                 let glyph = if g.by_cid.is_empty() { cid } else { be(&g.by_cid, 2 * cid as usize, 2).unwrap_or(0) };
                 if let Some(c) = g.chars.get(&glyph) {
-                    return (c.to_string(), true);
+                    return self.told(code, c.to_string());
                 }
             }
             let c = char::from_u32(code).filter(|_| self.ucs2 && (32..0xd800).contains(&code));
@@ -531,3 +599,6 @@ impl Font {
         f64::from(w) / 1000.0
     }
 }
+
+#[cfg(test)]
+mod tests;

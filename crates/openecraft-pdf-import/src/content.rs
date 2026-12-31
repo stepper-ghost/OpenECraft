@@ -640,7 +640,7 @@ impl<'a, 's> Reader<'a, 's> {
             // a letter that stands behind the spacing is one of the next text.
             let ends = [from(r.next), from(last)];
             let (along, across) = if first && r.tight || ends[1].0.abs() < ends[0].0.abs() { ends[1] } else { ends[0] };
-            let same = Rc::ptr_eq(&r.font, font) && (r.size - size).abs() < 1e-3 && (r.angle - angle).abs() < 0.05 && r.color == color && r.hidden == hidden && r.group == group;
+            let same = (Rc::ptr_eq(&r.font, font) || r.font.same_face(font)) && (r.size - size).abs() < 1e-3 && (r.angle - angle).abs() < 0.05 && r.color == color && r.hidden == hidden && r.group == group;
             if same && across.abs() <= 0.05 * size && (-0.15 * size..=0.3 * size).contains(&along) {
                 if along > 0.15 * size && text != " " && r.letters.last().is_some_and(|l| l.0 != " ") {
                     r.letters.push((" ".to_string(), last, at));
