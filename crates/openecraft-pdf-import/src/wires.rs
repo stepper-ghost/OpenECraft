@@ -1444,7 +1444,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
             out.crossings.push((at, ids));
             continue;
         }
-        let (mut join, mut apart): (Vec<(usize, usize)>, Vec<(usize, usize)>) = Default::default();
+        let [mut join, mut apart]: [Vec<(usize, usize)>; 2] = Default::default();
         for (n, &i) in ids.iter().enumerate() {
             for &j in &ids[n + 1..] {
                 if dot || may_join(i, j, p, &mut out.findings) { &mut join } else { &mut apart }.push((i, j));

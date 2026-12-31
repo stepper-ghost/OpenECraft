@@ -1019,7 +1019,9 @@ impl Naming<'_> {
                         }
                     }
                 }
-                let mut best: Option<((usize, f64, f64), BTreeMap<usize, usize>)> = None;
+                // The names by their connections, and how well they fit: how many, and how near.
+                type Best = ((usize, f64, f64), BTreeMap<usize, usize>);
+                let mut best: Option<Best> = None;
                 for s in &spots {
                     let t = texts[s.1].2;
                     for m in 0..3 {

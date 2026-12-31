@@ -243,7 +243,7 @@ fn a_question_is_stored_and_merged_with_its_comment() {
     assert!(stored.ends_with(r#""question":{"kind":"continuation","items":[4,9]}}"#), "{stored}");
     assert_eq!(serde_json::from_str::<Comment>(&stored).unwrap(), asked);
     let answered = Comment { rev: 2, status: Status::Resolved, ..asked.clone() };
-    assert_eq!(merge_records(&[asked.clone()], &[answered.clone()]), [answered]);
+    assert_eq!(merge_records(std::slice::from_ref(&asked), std::slice::from_ref(&answered)), [answered]);
     // A point that is not a number is the same as itself, another point is not.
     let at = |x: f32| Comment { question: Some(Question { points: vec![p(x, 1.0)], ..Default::default() }), ..asked.clone() };
     assert!(at(f32::NAN).same(&at(f32::NAN)) && !at(f32::NAN).same(&at(1.0)) && !at(1.0).same(&at(2.0)) && !at(1.0).same(&asked));

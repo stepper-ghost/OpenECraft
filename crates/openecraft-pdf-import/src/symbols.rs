@@ -797,7 +797,8 @@ fn leads(a: Stretch, b: Stretch, k: usize, near: &[(usize, Stretch)]) -> Option<
         hits.next().is_none().then_some(first)
     };
     let free = [a.0, a.1, b.0, b.1].iter().all(|p| near.iter().all(|(_, l)| from_line(*p, l.0, l.1) > TOUCH));
-    Some([lead(a, b)?, lead(b, a)?]).filter(|_| free)
+    let leads = [lead(a, b)?, lead(b, a)?];
+    free.then_some(leads)
 }
 
 pub fn meet(a: Rect, b: Rect) -> bool {
