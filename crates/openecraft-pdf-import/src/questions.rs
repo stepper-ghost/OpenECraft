@@ -56,6 +56,10 @@ const COLORS: [&str; 26] = [
 pub struct Doubts {
     pub pages: Vec<OfPage>,
     pub ends: Vec<Open>,
+    /// Ends that fit several without a name.
+    pub bundles: Vec<crate::references::Bundle>,
+    /// All ends without a name that are not joined, by their page and index.
+    pub nameless: Vec<(usize, usize)>,
 }
 
 /// What is not clear on a page with a circuit, and whether another one may be a circuit.
@@ -338,7 +342,7 @@ struct Asked {
 fn rank(kind: QuestionKind) -> usize {
     match kind {
         QuestionKind::Connection => 0,
-        QuestionKind::Continuation => 1,
+        QuestionKind::Continuation | QuestionKind::Bundle => 1,
         QuestionKind::Tag => 2,
         QuestionKind::Symbol => 3,
         QuestionKind::Number => 4,
@@ -358,6 +362,7 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
     let told_symbols = symbols.iter().take(SYMBOLS).map(|s| s.keys.len()).sum::<usize>();
     let open: HashSet<u64> = src.pages.iter().flat_map(|q| &q.placements).filter(|q| q.definition == INTERRUPTION && q.label.is_empty()).filter_map(|q| Some(items.get(q.id.as_str())?.1)).collect();
     asked.extend(doubts.ends.iter().filter_map(|ends| about_ends(ends, &items, &open)));
+    asked.extend(doubts.bundles.iter().filter_map(|ends| about_bundle(ends, &items, &open)));
     let mut maybe: Vec<(usize, Point, usize)> = doubts.pages.iter().enumerate().filter_map(|(k, q)| q.maybe.map(|(at, lines)| (k, at, lines))).collect();
     maybe.sort_by_key(|m| (std::cmp::Reverse(m.2), m.0));
     let not_pages = maybe.len().saturating_sub(PAGES);
@@ -407,13 +412,14 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
     let of_kind = |kind: QuestionKind| asked.iter().filter_map(|a| a.question.as_ref()).filter(move |q| q.kind == kind);
     let settled = |kind| of_kind(kind).map(|q| q.items.len()).sum::<usize>();
     let all = |count: fn(&OfPage) -> usize| doubts.pages.iter().map(count).sum::<usize>();
-    let told_ends = of_kind(QuestionKind::Continuation).flat_map(|q| &q.items).filter(|i| open.contains(*i)).count();
+    let told_ends: HashSet<u64> = of_kind(QuestionKind::Continuation).chain(of_kind(QuestionKind::Bundle)).flat_map(|q| &q.items).filter(|i| open.contains(*i)).copied().collect();
+    let not_nameless = doubts.nameless.iter().filter_map(|(page, k)| items.get(end_id(*page, *k).as_str())).filter(|i| open.contains(&i.1) && !told_ends.contains(&i.1)).count();
     let untagged = src.pages.iter().flat_map(|q| &q.placements).filter(|q| q.definition != INTERRUPTION && q.tag.is_empty()).count();
     let not_symbols = unknown_symbols.saturating_sub(told_symbols);
     let not_tags = untagged.saturating_sub(settled(QuestionKind::Tag));
     let not_places = all(|q| q.places).saturating_sub(of_kind(QuestionKind::Connection).count());
     let not_numbers = all(|q| q.numbered).saturating_sub(of_kind(QuestionKind::Number).count());
-    let not_ends = open.len().saturating_sub(told_ends);
+    let not_ends = open.len().saturating_sub(told_ends.len() + not_nameless);
     // They are sorted to the front.
     let remarks = asked.iter().take_while(|a| a.settles == usize::MAX).count();
     if remarks > REMARKS {
@@ -429,6 +435,7 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
         (not_places, tr_fmt!("Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places", not_places)),
         (not_numbers, tr_fmt!("Not asked for their number, as no text beside them looks like one or their net has one: {} wires", not_numbers)),
         (not_ends, tr_fmt!("Not asked where they go on, as no other end has their name: {} wires", not_ends)),
+        (not_nameless, tr_fmt!("Not asked where they go on, as they have no name and their references offer no choice of ends: {} wires", not_nameless)),
         (not_pages, tr_fmt!("Not asked whether they are circuits, as others have more lines from symbol to symbol: {} pages", not_pages)),
         (full, tr_fmt!("Not asked, as the list is full and they settle least: {} further questions", full)),
         (not_remarked, tr_fmt!("Not noted, as the list is full: {} further places where different potentials are joined", not_remarked)),
@@ -535,9 +542,28 @@ fn about_symbol(s: &Symbol, items: &HashMap<&str, Item>) -> Option<Asked> {
     Some(Asked { settles: on.len(), page, pos, question: Some(Question { kind: QuestionKind::Symbol, items: on.iter().map(|i| i.1).collect(), ..Question::default() }), text })
 }
 
+/// The id of an end of a conductor in the source, by its page and index.
+fn end_id(page: usize, k: usize) -> String {
+    format!("pdf-{page}-i{k}")
+}
+
+/// Which ends of one sheet go on at which of another one, where the references fit all of them. None of them goes on yet.
+fn about_bundle(all: &crate::references::Bundle, items: &HashMap<&str, Item>, open: &HashSet<u64>) -> Option<Asked> {
+    let of = |ends: &[(usize, usize)]| ends.iter().map(|(page, k)| items.get(end_id(*page, *k).as_str()).filter(|i| open.contains(&i.1)).copied()).collect::<Option<Vec<Item>>>();
+    let (on, to) = (of(&all.ends)?, of(&all.to)?);
+    let &(page, _, pos) = on.first()?;
+    let text = match (on.len(), to.len()) {
+        (n, 1) => tr_fmt!("Which of these {} wires goes on at the end on the other page? The references fit all of them.", n),
+        (1, m) => tr_fmt!("At which of these {} ends does this wire go on? The references fit all of them.", m),
+        (n, m) => tr_fmt!("Which of these {} wires goes on at which of the {} ends on the other page? The references fit all of them.", n, m),
+    };
+    let question = Question { kind: QuestionKind::Bundle, items: on.iter().chain(&to).map(|i| i.1).collect(), asked: on.len(), choices: vec![all.name.clone()], ..Question::default() };
+    Some(Asked { settles: 2 * on.len().min(to.len()), page, pos, question: Some(question), text })
+}
+
 /// The first end is the one asked about: it has no name in the project yet.
 fn about_ends(all: &Open, items: &HashMap<&str, Item>, open: &HashSet<u64>) -> Option<Asked> {
-    let on: Vec<&Item> = all.ends.iter().filter_map(|(page, k)| items.get(format!("pdf-{page}-i{k}").as_str())).collect();
+    let on: Vec<&Item> = all.ends.iter().filter_map(|(page, k)| items.get(end_id(*page, *k).as_str())).collect();
     let &&(page, first, pos) = on.first()?;
     if on.len() < 2 || !open.contains(&first) {
         return None;

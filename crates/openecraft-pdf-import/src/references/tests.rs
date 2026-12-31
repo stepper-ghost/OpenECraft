@@ -256,6 +256,15 @@ fn the_link_of_an_end_may_lie_on_its_text() {
 /// Two sheets with columns and rows and ends without a name: for each the place of the end, how far its arrow goes on
 /// from there, its reference, and whether it leaves. Which ends are joined.
 fn nameless(ends: [&[(Point, f64, &str, bool)]; 2], more: &[&str]) -> Vec<Vec<(usize, usize)>> {
+    let mut by: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
+    for (end, name) in without_names(ends, more).names {
+        by.entry(name).or_default().push(end);
+    }
+    by.into_values().collect()
+}
+
+/// All that is found out about these ends.
+fn without_names(ends: [&[(Point, f64, &str, bool)]; 2], more: &[&str]) -> Joined {
     let text = |s: &str, at: Point| Text { text: s.to_string(), at, width: 1.0, size: 2.0, ..Text::default() };
     let mut doc = Document { bookmarks: (0..2).map(|k| Bookmark { title: format!("=A+P/{} Drive", k + 1), page: Some(k), level: 0 }).collect(), ..Document::default() };
     let mut drawings = Vec::new();
@@ -268,11 +277,7 @@ fn nameless(ends: [&[(Point, f64, &str, bool)]; 2], more: &[&str]) -> Vec<Vec<(u
         doc.pages.push(page);
         drawings.push(Some(Drawing { interruptions: all.iter().enumerate().map(|(k, (at, _, to, leaves))| Interruption { at: *at, target: to.to_string(), more: Vec::new(), name: None, net: k, leaves: *leaves, path: k, texts: Vec::new() }).collect(), ..Drawing::default() }));
     }
-    let mut by: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
-    for (end, name) in join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit]).names {
-        by.entry(name).or_default().push(end);
-    }
-    by.into_values().collect()
+    join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit])
 }
 
 #[test]
@@ -310,6 +315,33 @@ fn ends_without_name_and_row_are_joined_when_they_are_the_only_ones() {
     assert!(nameless([&[b], &[d]], &["/2.0"]).is_empty());
     // Only one of the two refers to the other.
     assert!(nameless([&[b], &[([22.0, 70.0], -4.0, "/1.4", false)]], &[]).is_empty());
+}
+
+#[test]
+fn ends_without_a_name_that_fit_several_are_told_with_all_they_may_go_on_at() {
+    let bundles = |ends: [&[(Point, f64, &str, bool)]; 2], more: &[&str]| without_names(ends, more).bundles.into_iter().map(|b| (b.name, b.ends, b.to)).collect::<Vec<_>>();
+    let out = |y: f64, to: &'static str| ([375.0, y], 4.0, to, true);
+    let back = |x: f64, y: f64, to: &'static str| ([x, y], -4.0, to, false);
+    // Two that go to one column and two that go to another one: each two have the same choice.
+    let left = [out(50.0, "/2.0"), out(70.0, "/2.0"), out(100.0, "/2.3"), out(120.0, "/2.3")];
+    let right = [back(22.0, 50.0, "/1.9"), back(22.0, 60.0, "/1.9"), back(142.0, 50.0, "/1.9"), back(142.0, 70.0, "/1.9")];
+    let found = bundles([&left, &right], &[]);
+    assert_eq!(found, [("/1.9".to_string(), vec![(0, 0), (0, 1)], vec![(1, 0), (1, 1)]), ("/1.9".to_string(), vec![(0, 2), (0, 3)], vec![(1, 2), (1, 3)])]);
+    // Both ends come from the row of the first conductor.
+    let found = bundles([&[out(50.0, "2.0/A"), out(70.0, "2.0/A")], &[back(22.0, 40.0, "1.9/A"), back(22.0, 50.0, "1.9/A")]], &[]);
+    assert_eq!(found, [("1.9/A".to_string(), vec![(0, 0)], vec![(1, 0), (1, 1)])]);
+    let found = bundles([&[out(40.0, "2.0/A"), out(50.0, "2.0/A")], &[back(22.0, 40.0, "1.9/A"), back(22.0, 50.0, "1.9/A")]], &[]);
+    assert_eq!(found, [("1.9/A".to_string(), vec![(0, 0), (0, 1)], vec![(1, 0), (1, 1)])]);
+    // Two for one place.
+    assert_eq!(bundles([&left[..2], &right[..1]], &[])[0].2, [(1, 0)]);
+    // One that is joined, one whose reference stands at an end that was not recognised too, and references that lead
+    // elsewhere or the same way.
+    assert!(bundles([&left[..1], &right[..1]], &[]).is_empty());
+    let other = without_names([&left[..1], &right[..1]], &["/2.0"]);
+    assert!(other.names.is_empty() && other.bundles.is_empty());
+    assert_eq!(other.nameless, [(0, 0), (1, 0)]);
+    assert!(bundles([&left[..2], &[back(22.0, 50.0, "/1.4"), back(22.0, 60.0, "/1.4")]], &[]).is_empty());
+    assert!(bundles([&left[..2], &[([22.0, 50.0], -4.0, "/1.9", true), ([22.0, 60.0], -4.0, "/1.9", true)]], &[]).is_empty());
 }
 
 /// Two sheets of a ladder diagram whose lines are counted from 1101 and from `second`, 10 mm apart, with the ends of

@@ -82,6 +82,30 @@ fn an_answer_leads_to_the_next_question() {
 }
 
 #[test]
+fn the_ends_chosen_for_a_bundle_are_its_answer() {
+    let (session, [symbol, joined, on], ends) = asked();
+    let mut prj = Project::clone(&session.prj);
+    prj.review.comments.retain(|c| ![symbol, joined].contains(&c.id));
+    let c = prj.review.comments.iter_mut().find(|c| c.id == on).unwrap();
+    let q = c.question.as_mut().unwrap();
+    (q.kind, q.asked) = (QuestionKind::Bundle, 1);
+    let c = c.clone();
+    let q = c.question.clone().unwrap();
+    assert_eq!(places(&prj, &c, &q).iter().map(|p| p.item).collect::<Vec<_>>(), [ends[0]]);
+    assert!(!at_once(&q));
+    let mut session = Session::new(prj, None);
+    let (ctx, mut editor, mut st) = (egui::Context::default(), Editor::default(), ReviewUi::default());
+    assert_eq!(st.show_questions(&session.prj), 1);
+    st.question.of = on;
+    st.question.pairs = BTreeMap::from([(ends[0], ends[2])]);
+    let out = click(&ctx, "Answer", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    let name = |id: u64| find_symbol(&session.prj, id).unwrap().1.label.clone();
+    assert!(!name(ends[0]).is_empty() && name(ends[0]) == name(ends[2]) && name(ends[1]).is_empty());
+    assert_eq!(questions::open(&session.prj).count(), 0);
+}
+
+#[test]
 fn questions_and_comments_of_people_are_listed_apart() {
     let (mut session, ..) = asked();
     let page = session.prj.pages[0].id;

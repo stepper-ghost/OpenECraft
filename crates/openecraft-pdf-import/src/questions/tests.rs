@@ -185,6 +185,38 @@ fn plan_of_coils() -> Source {
     plan(vec![definition(1, Function::Coil, 10.0, &[0.0])], &[&[1, 1, 1]])
 }
 
+/// Two pages with ends of conductors at these heights, each with its name in the project.
+fn with_ends(ends: [&[(f64, &str)]; 2]) -> Source {
+    let end = Definition { key: INTERRUPTION.into(), name: "End".into(), function: Function::Interruption, pins: vec![model::Pin::default()], ..Definition::default() };
+    let mut src = Source { definitions: [(end.key.clone(), end)].into_iter().collect(), ..Source::default() };
+    for (p, all) in ends.into_iter().enumerate() {
+        let mut page = model::Page { name: (p + 1).to_string(), ..model::Page::default() };
+        for (k, (y, name)) in all.iter().enumerate() {
+            page.placements.push(Placement { id: format!("pdf-{p}-i{k}"), definition: INTERRUPTION.into(), at: (100.0, *y), label: name.to_string(), ..Placement::default() });
+            page.wires.push(model::Wire { id: format!("w{k}"), points: vec![(60.0, *y), (100.0, *y)], ..model::Wire::default() });
+        }
+        src.pages.push(page);
+    }
+    src
+}
+
+#[test]
+fn ends_without_a_name_that_fit_several_are_one_question_and_the_others_are_told_with_their_reason() {
+    let bundle = |ends: &[(usize, usize)], to: &[(usize, usize)]| crate::references::Bundle { name: "/1.9".into(), ends: ends.to_vec(), to: to.to_vec() };
+    let src = with_ends([&[(40.0, ""), (50.0, ""), (90.0, ""), (100.0, "")], &[(40.0, ""), (50.0, "")]]);
+    // The third end of the first page has no other one, the fourth has a name without another end.
+    let doubts = Doubts { bundles: vec![bundle(&[(0, 0), (0, 1)], &[(1, 0), (1, 1)])], nameless: vec![(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)], ..Doubts::default() };
+    let (prj, told) = asked(&src, doubts);
+    assert_eq!(questions(&prj), [&Question { kind: QuestionKind::Bundle, items: ids(&prj, &[(0, 0), (0, 1), (1, 0), (1, 1)]), asked: 2, choices: vec!["/1.9".into()], ..Question::default() }]);
+    let reasons: Vec<&String> = told.iter().filter(|t| t.starts_with("Not asked where they go on")).collect();
+    assert_eq!(reasons.len(), 2, "{told:?}");
+    assert!(reasons[0].contains("no other end has their name") && reasons[0].contains(": 1 "), "{told:?}");
+    assert!(reasons[1].contains("they have no name") && reasons[1].contains(": 1 "), "{told:?}");
+    // An end that goes on already is not offered, so the question would not be complete.
+    let src = with_ends([&[(40.0, ""), (50.0, "")], &[(40.0, ""), (50.0, "A")]]);
+    assert!(questions(&asked(&src, Doubts { bundles: vec![bundle(&[(0, 0), (0, 1)], &[(1, 0), (1, 1)])], ..Doubts::default() }).0).is_empty());
+}
+
 #[test]
 fn names_of_potentials_are_told_from_other_names() {
     use Potential::{Earth, Neutral, Phase, Plus, Zero};

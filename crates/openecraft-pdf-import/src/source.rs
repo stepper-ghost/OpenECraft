@@ -384,7 +384,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         Some(s) => questions::OfPage { maybe: s.drawing.maybe.first().map(|at| (*at, s.drawing.maybe.len())), ..questions::OfPage::default() },
         None => questions::OfPage::default(),
     }).collect();
-    let doubts = Doubts { pages, ends: joined.open };
+    let doubts = Doubts { pages, ends: joined.open, bundles: joined.bundles, nameless: joined.nameless };
 
     let mut src = Source { name: name.into(), format: "pdf".into(), ..Source::default() };
     let mut descriptions: HashMap<usize, &str> = HashMap::new();

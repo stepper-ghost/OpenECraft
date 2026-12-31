@@ -366,6 +366,44 @@ fn ends_that_go_on_elsewhere_already_are_not_joined() {
     assert!(why.contains('A') && why.contains('B'), "{why}");
 }
 
+/// Ends at the wires 20 and 21 of the first page, asked about, and at 22 and 23 of the second one.
+fn with_a_bundle() -> (Project, u64) {
+    let mut prj = with_ends();
+    prj.pages[0].symbols.push(placed(63, END, p(50.0, 80.0), "", "", 1));
+    let id = ask(&mut prj, 1, p(50.0, 20.0), QuestionKind::Bundle, &[60, 63, 61, 62], &[], &["/1.9"]);
+    let question = prj.review.comments.iter_mut().find(|c| c.id == id).unwrap().question.as_mut().unwrap();
+    question.asked = 2;
+    (prj, id)
+}
+
+#[test]
+fn ends_of_a_bundle_go_on_at_those_the_answer_names_each_under_a_name_of_its_own() {
+    let (mut prj, id) = with_a_bundle();
+    let q = open(&prj).next().unwrap().1.clone();
+    assert_eq!(choices(&q), ["60=61", "60=62", "63=61", "63=62"]);
+    assert_eq!((suggestible(&q).len(), places(&prj, &q)), (0, 4));
+    let back = ask(&mut prj, 2, p(50.0, 80.0), QuestionKind::Continuation, &[62, 60], &[], &[]);
+    let done = answer(&mut prj, id, "60=62 63=61").unwrap();
+    assert_eq!((done.places, done.also), (4, vec![back]));
+    assert!(joined(&prj, 20, 23) && joined(&prj, 21, 22) && !joined(&prj, 20, 21) && !joined(&prj, 20, 22));
+    assert_eq!((at(&prj, 60).label.as_str(), at(&prj, 63).label.as_str()), ("/1.9", "/1.9#2"));
+}
+
+#[test]
+fn an_answer_about_a_bundle_joins_two_ends_each_and_leaves_the_others() {
+    let (mut prj, id) = with_a_bundle();
+    // All at once, one end for two, two ends of one side, an end that is none of them, no pair.
+    for text in [ALL, "60=61 63=61", "60=61 60=62", "60=63", "60=999", "61=60", "60", "60=", ",", "60=61 x"] {
+        refused(&mut prj, id, text);
+    }
+    let mut taken = prj.clone();
+    taken.pages[1].symbols.iter_mut().find(|s| s.id == 61).unwrap().label = "A".into();
+    assert!(refused(&mut taken, id, "60=61").contains('A'));
+    assert_eq!(answer(&mut prj, id, "#63=#62").unwrap().places, 2);
+    assert!(joined(&prj, 21, 23) && !joined(&prj, 20, 22));
+    assert!(at(&prj, 60).label.is_empty() && at(&prj, 61).label.is_empty());
+}
+
 #[test]
 fn a_released_page_stays_as_it_is() {
     let mut prj = project();

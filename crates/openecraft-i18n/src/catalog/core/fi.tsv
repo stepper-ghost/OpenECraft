@@ -324,6 +324,7 @@ Asset number	Omaisuusnumero
 Assigned part position	Määritetyn osan positio
 Assigned part position {} does not exist on this device	Määritetyn osan positiota {} ei ole tässä laitteessa
 Assumed	Oletettu
+At which of these {} ends does this wire go on? The references fit all of them.	Mistä näistä {} päästä tämä johto jatkuu? Viittaukset sopivat niihin kaikkiin.
 Attribute mapping needs NAME=target, got {}	Attribuuttikuvaus vaatii muodon NIMI=kohde, saatiin {}
 Author of the last revision	Viimeisimmän revision tekijä
 Automatic function text	Automaattinen toimintoteksti
@@ -2003,6 +2004,7 @@ Not asked for their number, as no text beside them looks like one or their net h
 Not asked for their tag, as no free tag stands beside them: {} symbols	Tunnusta ei kysytty, koska vieressä ei ole vapaata tunnusta: {} symbolia
 Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Merkitystä ei kysytty, koska piirustus näyttää ne harvoin tai ilman johtoa tai koska ne ovat viivoja tai suuria kehyksiä: {} symbolia
 Not asked where they go on, as no other end has their name: {} wires	Jatkumista ei kysytty, koska millään muulla päällä ei ole samaa nimeä: {} johtoa
+Not asked where they go on, as they have no name and their references offer no choice of ends: {} wires	Jatkumista ei kysytty, koska niillä ei ole nimeä eivätkä niiden viittaukset tarjoa päitä valittavaksi: {} johtoa
 Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Viivojen yhdistämistä ei kysytty, koska kohdassa ei yhdy kaksi erillistä johtoa tai samoista kahdesta kysytään toisessa kohdassa: {} kohtaa
 Not asked whether they are circuits, as others have more lines from symbol to symbol: {} pages	Ei kysytty, ovatko ne piirikaavioita, koska muilla on enemmän viivoja symbolista symboliin: {} sivua
 Not asked, as the list is full and they settle least: {} further questions	Ei kysytty, koska luettelo on täynnä ja nämä selventävät vähiten: {} muuta kysymystä
@@ -3383,6 +3385,8 @@ The edit would change the released pages {}: start the next revision to change t
 The embedded copy of the reference drawing is damaged	Viitepiirustuksen upotettu kopio on vioittunut
 The embedded document {} is damaged	Upotettu dokumentti {} on vahingoittunut
 The emergency stop ends the run, and its release does not start the motor again	Hätäpysäytys lopettaa ajon, eikä sen vapauttaminen käynnistä moottoria uudelleen
+The end {} goes on elsewhere already: {}	Pää {} jatkuu jo muualla: {}
+The end {} is named twice, but goes on at one other end only	Pää {} on annettu kahdesti, mutta se jatkuu vain yhdestä toisesta päästä
 The ends named {} are now named {}, as they belong together	Päiden nimi {} on nyt {}, koska ne kuuluvat yhteen
 The export holds no schematic pages	Vienti ei sisällä piirikaaviosivuja
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Vientiprofiili {} tulee standardista {}: muuttaaksesi projektin omaa poista se standardista tai poista standardi listasta
@@ -4072,6 +4076,8 @@ What was cloned until then could not be removed from {}: {}	Siihen mennessä klo
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Missä {} viittaukseen päättyvää johtoa jatkuu: mikään toisen lehden viittaus ei osoita takaisin
 Which number does this wire have?	Mikä numero tällä johdolla on?
 Which of these tags does the symbol have?	Mikä näistä tunnuksista symbolilla on?
+Which of these {} wires goes on at the end on the other page? The references fit all of them.	Mikä näistä {} johdosta jatkuu toisen sivun päästä? Viittaukset sopivat niihin kaikkiin.
+Which of these {} wires goes on at which of the {} ends on the other page? The references fit all of them.	Mikä näistä {} johdosta jatkuu mistäkin toisen sivun {} päästä? Viittaukset sopivat niihin kaikkiin.
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Mikä viittaus jatkaa johtoa toisella lehdellä: {} viittausparia yhdistettiin järjestyksessään
 While the motor turns one way, the button of the other way does nothing	Moottorin pyöriessä yhteen suuntaan toisen suunnan painike ei tee mitään
 Who approved a page or the project, and when, is entered by a person: in the properties in the editor	Henkilö kirjaa, kuka hyväksyi sivun tai projektin ja milloin: editorin ominaisuuksissa
@@ -4496,6 +4502,7 @@ yellow	keltainen
 {} is no name of a standard: lowercase letters, digits and _	{} ei ole standardin nimi: vain pienet kirjaimet, numerot ja _
 {} is no name of an input: lowercase letters, digits and _, not a word of the format language	{} ei ole syötteen nimi: pieniä kirjaimia, numeroita ja _, ei muotoilukielen sana
 {} is no other work tree of this repository	{} ei ole tämän tietovaraston toinen työhakemisto
+{} is no pair of the ends asked about; name each pair as {}	{} ei ole kysyttyjen päiden pari; anna jokainen pari muodossa {}
 {} is no parameter of the macro {}	{} ei ole makron {} parametri
 {} is no parameter that chooses a macro from a list	{} ei ole parametri, joka valitsee makron luettelosta
 {} is no property a binding can write here	{} ei ole ominaisuus, johon sidonta voi kirjoittaa täällä

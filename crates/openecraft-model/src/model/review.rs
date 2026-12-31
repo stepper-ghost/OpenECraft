@@ -52,6 +52,9 @@ pub struct Question {
     /// Ids of the items it is about: all placements of the symbol, the ends that may belong together, …
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<u64>,
+    /// Of a [`QuestionKind::Bundle`], how many of the items are asked about: the ones behind them may be their other ends.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub asked: usize,
     /// Points on the page of the comment it is about (the ends of lines that may be joined).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<P>,
@@ -90,6 +93,8 @@ pub enum QuestionKind {
     Number,
     /// Where an interruption goes on: the first item, the others may be its other ends.
     Continuation,
+    /// Which of several interruptions goes on at which: the first [`Question::asked`] items, each at one of the others.
+    Bundle,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

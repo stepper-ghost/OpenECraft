@@ -609,6 +609,20 @@ fn ends_without_a_proved_partner_are_asked_about() {
 }
 
 #[test]
+fn conductors_of_a_bundle_without_names_are_asked_about_together() {
+    use openecraft_core::review::QuestionKind;
+    // Three whose rows tell which goes on where, and two that refer to one column: one height is no proof.
+    let mut sheets = unnamed(&[(40.0, "2-A0", "1-A9"), (70.0, "2-B0", "1-B9"), (100.0, "2-C0", "1-C9"), (50.0, "/2.0", "/1.9"), (60.0, "/2.0", "/1.9")]);
+    sheets[0].coil(260.0, 120.0, "-K7", 50.0).coil(320.0, 120.0, "-K8", 60.0).line((200.0, RAIL), (320.0, RAIL));
+    sheets[1].coil(320.0, 120.0, "-K9", 50.0).coil(380.0, 120.0, "-K10", 60.0).line((260.0, RAIL), (380.0, RAIL));
+    let (project, _) = asked(&sheets);
+    let found: Vec<_> = project.review.comments.iter().filter_map(|c| c.question.as_ref()).filter(|q| q.kind == QuestionKind::Bundle).collect();
+    let [q] = found[..] else { panic!("{} questions", found.len()) };
+    let on = |id: &u64| project.pages.iter().enumerate().find_map(|(k, p)| p.symbols.iter().find(|s| s.id == *id).map(|s| (k, s.label.is_empty()))).unwrap();
+    assert_eq!((q.asked, q.items.iter().map(on).collect::<Vec<_>>()), (2, vec![(0, true), (0, true), (1, true), (1, true)]));
+}
+
+#[test]
 fn a_terminal_joins_its_two_sides_whatever_its_tag() {
     // A branch more, over a terminal; the same place with two circles is a contact and stays open.
     let net = |contact: bool| {

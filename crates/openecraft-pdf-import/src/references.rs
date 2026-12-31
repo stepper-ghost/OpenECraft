@@ -80,6 +80,9 @@ pub struct Joined {
     pub names: BTreeMap<(usize, usize), String>,
     pub doubts: Vec<(Doubt, usize)>,
     pub open: Vec<Open>,
+    pub bundles: Vec<Bundle>,
+    /// The ends without a name that are not joined, by their page and index.
+    pub nameless: Vec<(usize, usize)>,
 }
 
 /// Ends of one name that may belong together, by their page and index: the first one is not joined.
@@ -87,6 +90,15 @@ pub struct Joined {
 pub struct Open {
     pub name: String,
     pub ends: Vec<(usize, usize)>,
+}
+
+/// Ends of one sheet and those of another one that each of them may go on at, as all their references lead to each other:
+/// nothing tells which goes on at which. By their page and index, with the reference that joined ends are named by.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bundle {
+    pub name: String,
+    pub ends: Vec<(usize, usize)>,
+    pub to: Vec<(usize, usize)>,
 }
 
 fn number(s: &str) -> String {
@@ -542,6 +554,22 @@ impl Grid {
     }
 }
 
+/// The reference `to` leads to the end `b`, or with `arrow` to the far side of its arrow.
+fn leads(grids: &[Grid], to: &(usize, Place), b: &End, arrow: bool) -> bool {
+    to.0 == b.page && (grids[b.page].holds(&to.1, b.of.at) || arrow && grids[b.page].holds(&to.1, b.far))
+}
+
+/// The link of the end `a` leads elsewhere than to `b`.
+fn against(doc: &Document, a: &End, b: &End) -> bool {
+    link_at(&doc.pages[a.page].links, a.of.at).is_some_and(|l| {
+        // The link of an end with several references is that of one of them.
+        if a.to.len() > 1 {
+            return !a.to.iter().any(|t| l.page == Some(t.0));
+        }
+        l.page != Some(b.page) || l.frame.is_some_and(|r| !holds(shown(r, &doc.pages[b.page]), b.of.at, 0.0))
+    })
+}
+
 /// The pairs by the references and by the links of the file, `linked`.
 fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sheets: &HashMap<usize, Sheet>, grids: &[Grid], linked: &[Option<usize>]) -> Pairs<'a> {
     let by_link = |k: usize| linked.get(k).copied().flatten();
@@ -581,7 +609,6 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
             ends.push(End { page, index, of, inside: inside.map(|n| n.0), far: far_side(&doc.pages[page], of), to });
         }
     }
-    let leads = |to: &(usize, Place), b: &End, arrow: bool| to.0 == b.page && (grids[b.page].holds(&to.1, b.of.at) || arrow && grids[b.page].holds(&to.1, b.far));
     let mut referring: HashMap<(usize, &str), usize> = HashMap::new();
     for e in &ends {
         *referring.entry((e.page, e.of.target.trim())).or_default() += 1;
@@ -606,8 +633,8 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
         for (k, to) in a.to.iter().enumerate() {
             // Without names all that may be meant count, with them the arrows only when no end is at the place.
             let there = |arrow: bool| -> Vec<(usize, usize)> {
-                let others = ends.iter().enumerate().filter(|(j, b)| *j != i && !settled(*j) && leads(to, b, arrow || nameless(a, b)) && same(a, b));
-                others.flat_map(|(j, b)| b.to.iter().enumerate().filter(move |(_, t)| leads(t, a, arrow || nameless(a, b))).map(move |(n, _)| (j, n))).collect()
+                let others = ends.iter().enumerate().filter(|(j, b)| *j != i && !settled(*j) && leads(grids, to, b, arrow || nameless(a, b)) && same(a, b));
+                others.flat_map(|(j, b)| b.to.iter().enumerate().filter(move |(_, t)| leads(grids, t, a, arrow || nameless(a, b))).map(move |(n, _)| (j, n))).collect()
             };
             let back = Some(there(false)).filter(|b| !b.is_empty()).unwrap_or_else(|| there(true));
             let mut found: Vec<(usize, usize)> = back.iter().copied().filter(|(j, _)| ends[*j].of.leaves != a.of.leaves).collect();
@@ -631,20 +658,11 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     for one in pairs.iter().flatten() {
         *uses.entry(*one).or_default() += 1;
     }
-    let against = |a: &End, b: &End| {
-        link_at(&doc.pages[a.page].links, a.of.at).is_some_and(|l| {
-            // The link of an end with several references is that of one of them.
-            if a.to.len() > 1 {
-                return !a.to.iter().any(|t| l.page == Some(t.0));
-            }
-            l.page != Some(b.page) || l.frame.is_some_and(|r| !holds(shown(r, &doc.pages[b.page]), b.of.at, 0.0))
-        })
-    };
     pairs.retain(|&[one, other]| {
         let (a, b) = (one.0, other.0);
         let doubt = if uses[&one] > 1 || uses[&other] > 1 {
             Doubt::Several
-        } else if against(&ends[a], &ends[b]) || against(&ends[b], &ends[a]) {
+        } else if against(doc, &ends[a], &ends[b]) || against(doc, &ends[b], &ends[a]) {
             Doubt::Link
         } else {
             return true;
@@ -697,6 +715,39 @@ fn open(ends: &[End], pairs: &[(usize, usize)], kinds: &[Kind], sheets: &HashMap
         (all.len() > 1).then(|| Open { name: short(ends[first].name()).to_string(), ends: all })
     }).collect();
     out.sort_by_key(|o| o.ends[0]);
+    out
+}
+
+/// The ends that are not joined, each with all on the other sheet that it may go on at, one of the two without a name and
+/// their references leading to each other. Those with the same choice are told together, from the first of the two sheets.
+/// Not told is a single one that fits a single one: the end it goes on at may be one that was not recognised.
+fn bundles(doc: &Document, ends: &[End], pairs: &[(usize, usize)], grids: &[Grid]) -> Vec<Bundle> {
+    let paired: HashSet<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
+    // Without the numbers of the columns every end of the sheet would fit.
+    let single = |e: &End| e.to.len() == 1 && e.of.more.is_empty() && !grids[e.page].columns.is_empty();
+    let free: Vec<usize> = (0..ends.len()).filter(|k| !paired.contains(k) && single(&ends[*k])).collect();
+    let fits = |a: &End, b: &End| {
+        a.page != b.page && a.of.leaves != b.of.leaves && (a.name().is_empty() || b.name().is_empty())
+            && leads(grids, &a.to[0], b, true) && leads(grids, &b.to[0], a, true) && !against(doc, a, b) && !against(doc, b, a)
+    };
+    let mut times: HashMap<usize, usize> = HashMap::new();
+    let mut found: BTreeMap<(usize, Vec<usize>), Vec<usize>> = BTreeMap::new();
+    for &a in free.iter().filter(|a| ends[**a].page < ends[**a].to[0].0) {
+        let to: Vec<usize> = free.iter().copied().filter(|b| fits(&ends[a], &ends[*b])).collect();
+        for b in &to {
+            *times.entry(*b).or_default() += 1;
+        }
+        if !to.is_empty() {
+            found.entry((ends[a].page, to)).or_default().push(a);
+        }
+    }
+    let of = |all: &[usize]| all.iter().map(|k| (ends[*k].page, ends[*k].index)).collect::<Vec<_>>();
+    let mut out: Vec<Bundle> = found.into_iter().filter(|((_, to), _)| to.len() > 1 || to.iter().any(|b| times[b] > 1)).map(|((_, to), all)| {
+        // Named as those that are joined: by the place the conductor comes from.
+        let from = if ends[all[0]].of.leaves { to[0] } else { all[0] };
+        Bundle { name: ends[from].of.target.trim().to_string(), ends: of(&all), to: of(&to) }
+    }).collect();
+    out.sort_by_key(|b| b.ends[0]);
     out
 }
 
@@ -776,8 +827,10 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
     }
     let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids, &known);
     let mut out = Joined { doubts, open: open(&ends, &pairs, kinds, &sheets), ..Joined::default() };
+    out.bundles = bundles(doc, &ends, &pairs, &grids);
     let structure = |e: &End| sheets.get(&e.page).map_or("", |s| s.structure.as_str());
     let joined: HashSet<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
+    out.nameless = ends.iter().enumerate().filter(|(k, e)| !joined.contains(k) && e.name().trim().is_empty()).map(|(_, e)| (e.page, e.index)).collect();
     // A pair without a name on one side has that of the other one, without any that of the place it comes from.
     let mut given: HashMap<usize, String> = HashMap::new();
     for &(a, b) in &pairs {

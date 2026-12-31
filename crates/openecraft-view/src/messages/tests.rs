@@ -104,4 +104,9 @@ fn a_comment_of_an_import_names_its_question() {
     for (name, value) in [("comment.question", "continuation"), ("comment.items", "5 6 7"), ("comment.points", "1.5,2"), ("comment.choices", "6 | 7 | all"), ("comment.suggestion", "6"), ("comment.suggestion_reason", "Both are named L1")] {
         assert_eq!(row.value(name), Some(Value::Text(value.into())), "{name}");
     }
+    // Ends of a bundle, two of them asked about: each pair is an answer.
+    prj.review.comments[0].question = Some(Question { kind: QuestionKind::Bundle, items: vec![5, 6, 7], asked: 2, ..Default::default() });
+    let found = rows(&prj, &Index::build(&prj), &view("comments")).unwrap();
+    let row = found.rows[0].comment().unwrap();
+    assert_eq!((row.value("comment.question"), row.value("comment.choices")), (Some(Value::Text("bundle".into())), Some(Value::Text("5=7 | 6=7".into()))));
 }

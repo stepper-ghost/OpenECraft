@@ -89,7 +89,7 @@ pub struct CommentRow {
 
 /// The names a view of comments reads: number, status (`open`, `in_progress`, `resolved`,
 /// `rejected`), page, author, date, text and whether it is done (resolved or rejected); of a
-/// question of an import its kind (`symbol`, `tag`, `connection`, `number`, `continuation`), the
+/// question of an import its kind (`symbol`, `tag`, `connection`, `number`, `continuation`, `bundle`), the
 /// ids of its items, its points (`x,y`), its possible answers (apart by ` | `) and the answer an assistant suggests
 /// with its reason, else empty.
 pub const COMMENT_NAMES: [&str; 13] = [
@@ -162,6 +162,7 @@ fn question_key(kind: QuestionKind) -> &'static str {
         QuestionKind::Connection => "connection",
         QuestionKind::Number => "number",
         QuestionKind::Continuation => "continuation",
+        QuestionKind::Bundle => "bundle",
     }
 }
 

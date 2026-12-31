@@ -12,6 +12,7 @@ use openecraft_core::review::{Comment, Question, QuestionKind};
 use openecraft_core::structure::page_full_name;
 use openecraft_i18n::{tr, tr_fmt};
 use openecraft_ui::icons::{self, Icon};
+use std::collections::BTreeMap;
 
 /// What is typed and shown for the question selected.
 #[derive(Default)]
@@ -22,6 +23,8 @@ pub struct QuestionUi {
     pub answer: String,
     /// The text the functions are searched by.
     pub find: String,
+    /// The ends of a bundle with those chosen for them.
+    pairs: BTreeMap<u64, u64>,
     /// The place Show goes to next, counted through all placements.
     place: usize,
 }
@@ -40,6 +43,7 @@ pub fn places(prj: &Project, c: &Comment, q: &Question) -> Vec<Place> {
     let items: Vec<Place> = match q.kind {
         QuestionKind::Symbol | QuestionKind::Tag => q.items.iter().filter_map(item).collect(),
         QuestionKind::Continuation => q.items.iter().take(1).filter_map(item).collect(),
+        QuestionKind::Bundle => questions::sides(q).0.iter().filter_map(item).collect(),
         QuestionKind::Connection | QuestionKind::Number => Vec::new(),
     };
     if !items.is_empty() {
@@ -94,7 +98,7 @@ pub struct Accepted {
 /// Whether the suggestion may be accepted with others at once. One that joins wires a person reads by itself: a wrong
 /// connection is worse than an open question.
 pub fn at_once(q: &Question) -> bool {
-    q.suggestion.is_some() && !matches!(q.kind, QuestionKind::Connection | QuestionKind::Continuation)
+    q.suggestion.is_some() && !matches!(q.kind, QuestionKind::Connection | QuestionKind::Continuation | QuestionKind::Bundle)
 }
 
 /// Answers the open questions with their suggestions in the order of the list, but for those about joined wires. Each
@@ -178,6 +182,7 @@ pub(super) fn question_card(session: &mut Session, editor: &mut Editor, st: &mut
             QuestionKind::Number => typed(q, form, tr("Wire number"), ui),
             QuestionKind::Connection => connection(ui),
             QuestionKind::Continuation => ends(&session.prj, editor, q, out, ui),
+            QuestionKind::Bundle => bundle(&session.prj, editor, q, form, out, ui),
         };
         answer = accepted.or(answer.take());
         openecraft_ui::ui_kit::hairline(ui);
@@ -261,19 +266,62 @@ fn connection(ui: &mut egui::Ui) -> Option<String> {
     chosen
 }
 
+/// An end by its page and its place there, and where to show it.
+fn end_at(prj: &Project, id: u64) -> Option<(String, Place)> {
+    let (page, end) = find_symbol(prj, id)?;
+    let name = tr_fmt!("Page {}", page_full_name(&prj.pages[page]));
+    Some((format!("{name} · {:.0} / {:.0} mm", end.pos.x, end.pos.y), Place { page, item: id, at: end.pos }))
+}
+
+/// The ends asked about, each with a list of those it may go on at. One chosen for another end is not offered again, and
+/// an end without a choice stays as it is.
+fn bundle(prj: &Project, editor: &mut Editor, q: &Question, form: &mut QuestionUi, out: &mut ReviewOut, ui: &mut egui::Ui) -> Option<String> {
+    let (asked, others) = questions::sides(q);
+    for &id in asked {
+        let Some((title, place)) = end_at(prj, id) else { continue };
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tr("Show")).clicked() {
+                go(editor, out, place);
+            }
+            ui.label(title);
+            let before = form.pairs.get(&id).copied();
+            let mut chosen = before;
+            let of = |id: Option<u64>| id.and_then(|id| end_at(prj, id));
+            egui::ComboBox::from_id_salt(("question_end", id)).selected_text(of(before).map_or_else(|| "–".to_string(), |e| e.0)).show_ui(ui, |ui| {
+                ui.selectable_value(&mut chosen, None, "–");
+                for &other in others.iter().filter(|o| before == Some(**o) || !form.pairs.values().any(|p| p == *o)) {
+                    if let Some((title, _)) = end_at(prj, other) {
+                        ui.selectable_value(&mut chosen, Some(other), title);
+                    }
+                }
+            });
+            if chosen != before {
+                match chosen {
+                    Some(other) => form.pairs.insert(id, other),
+                    None => form.pairs.remove(&id),
+                };
+                if let Some((_, place)) = of(chosen) {
+                    go(editor, out, place);
+                }
+            }
+        });
+    }
+    let ready = !form.pairs.is_empty();
+    let sent = ui.add_enabled(ready, egui::Button::new(tr("Answer"))).clicked();
+    sent.then(|| form.pairs.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join(" "))
+}
+
 /// The ends the line may go on at, each with a button that shows it.
 fn ends(prj: &Project, editor: &mut Editor, q: &Question, out: &mut ReviewOut, ui: &mut egui::Ui) -> Option<String> {
     let mut chosen = None;
     for &id in q.items.iter().skip(1) {
-        let Some((page, end)) = find_symbol(prj, id) else { continue };
-        let at = end.pos;
+        let Some((title, place)) = end_at(prj, id) else { continue };
         ui.horizontal_wrapped(|ui| {
-            let name = tr_fmt!("Page {}", page_full_name(&prj.pages[page]));
-            if ui.button(format!("{name} · {:.0} / {:.0} mm", at.x, at.y)).on_hover_text(tr("The line goes on here")).clicked() {
+            if ui.button(title).on_hover_text(tr("The line goes on here")).clicked() {
                 chosen = Some(id.to_string());
             }
             if ui.button(tr("Show")).clicked() {
-                go(editor, out, Place { page, item: id, at });
+                go(editor, out, place);
             }
         });
     }

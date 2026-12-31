@@ -69,7 +69,8 @@ pub fn offered() -> Vec<&'static FunctionDef> {
 }
 
 /// The answers a question offers: those found in the drawing, the two of a connection, the ids of the ends a line may go
-/// on at and, of several, [`ALL`]. None for a symbol, which takes every function [`offered`]; a tag and a number take any other text too.
+/// on at and, of several, [`ALL`], of a bundle each pair of ends as `12=34`, of which an answer may name several apart by
+/// spaces. None for a symbol, which takes every function [`offered`]; a tag and a number take any other text too.
 pub fn choices(q: &Question) -> Vec<String> {
     match q.kind {
         QuestionKind::Symbol => Vec::new(),
@@ -79,14 +80,25 @@ pub fn choices(q: &Question) -> Vec<String> {
             let ends = q.items.iter().skip(1).map(u64::to_string);
             ends.chain((q.items.len() > 2).then(|| ALL.to_string())).collect()
         }
+        QuestionKind::Bundle => {
+            let (asked, others) = sides(q);
+            asked.iter().flat_map(|a| others.iter().map(move |b| format!("{a}={b}"))).collect()
+        }
     }
 }
 
+/// The ends of a [`QuestionKind::Bundle`] that are asked about, and those they may go on at.
+pub fn sides(q: &Question) -> (&[u64], &[u64]) {
+    q.items.split_at(q.asked.min(q.items.len()))
+}
+
 /// The answers that can be suggested for a question: its [`choices`], for a symbol the keys of the functions
-/// [`offered`]. A tag or a number that does not stand in the drawing is typed by a person, never suggested.
+/// [`offered`]. A tag or a number that does not stand in the drawing is typed by a person, never suggested; nor is which
+/// end of a bundle goes on at which, as the drawing does not show it.
 pub fn suggestible(q: &Question) -> Vec<String> {
     match q.kind {
         QuestionKind::Symbol => offered().iter().map(|d| d.key.clone()).collect(),
+        QuestionKind::Bundle => Vec::new(),
         _ => choices(q),
     }
 }
@@ -120,6 +132,10 @@ pub fn places(prj: &Project, q: &Question) -> usize {
         }
         QuestionKind::Tag | QuestionKind::Number => q.items.len().max(1),
         QuestionKind::Continuation => q.items.len().max(1),
+        QuestionKind::Bundle => {
+            let (asked, others) = sides(q);
+            (2 * asked.len().min(others.len())).max(1)
+        }
         QuestionKind::Connection => 1,
     }
 }
@@ -176,6 +192,7 @@ fn settle(prj: &mut Project, before: &Project, c: &Comment, text: &str) -> Resul
         QuestionKind::Number => number(prj, c, &q, text, &mut out)?,
         QuestionKind::Connection => connection(prj, c, &q, text, &mut out)?,
         QuestionKind::Continuation => continuation(prj, c.id, &q, text, &mut out)?,
+        QuestionKind::Bundle => bundle(prj, c.id, &q, text, &mut out)?,
     };
     untouched_released(before, prj)?;
     if let Some(joins) = joins {
@@ -634,6 +651,63 @@ fn free_name(prj: &Project, base: &str) -> String {
     (first..).map(|n| format!("{base}#{n}")).find(|name| !taken.contains(name.as_str())).unwrap_or_default()
 }
 
+/// Gives an interruption point this name in this scope.
+fn name_end(prj: &mut Project, id: u64, name: &str, scope: &str) -> Result<(), String> {
+    let (page, end) = find_symbol(prj, id).ok_or_else(gone)?;
+    if end.label == name && end.values.connection_scope() == scope {
+        return Ok(());
+    }
+    let Some(end) = prj.pages[page].symbols.iter_mut().find(|s| s.id == id) else { return Ok(()) };
+    end.label = name.to_string();
+    if scope.is_empty() {
+        end.values.remove(SCOPE);
+    } else {
+        end.values.insert(SCOPE.into(), scope.to_string());
+    }
+    Ok(())
+}
+
+/// The questions about nothing but these ends: the answer that joined them settles them too.
+fn settled_too(prj: &Project, comment: u64, ends: &[u64]) -> Vec<u64> {
+    let about = |q: &Question| matches!(q.kind, QuestionKind::Continuation | QuestionKind::Bundle) && !q.items.is_empty() && q.items.iter().all(|id| ends.contains(id));
+    open(prj).filter(|(c, q)| c.id != comment && about(q)).map(|(c, _)| c.id).collect()
+}
+
+/// Lets ends of a bundle go on at others, as the pairs of the answer say: each pair gets a name of its own, and an end no
+/// pair names stays as it is. No end is in two pairs or goes on already, as different conductors would then be one.
+fn bundle(prj: &mut Project, comment: u64, q: &Question, text: &str, out: &mut Answered) -> Result<Option<Joins>, String> {
+    let (asked, others) = sides(q);
+    let example = choices(q).into_iter().next().unwrap_or_default();
+    let mut pairs: Vec<(u64, u64)> = Vec::new();
+    for one in text.split([' ', ',', ';']).filter(|one| !one.is_empty()) {
+        let id = |s: &str| s.trim_start_matches('#').parse::<u64>().ok();
+        let pair = one.split_once('=').and_then(|(a, b)| Some((id(a)?, id(b)?))).filter(|(a, b)| asked.contains(a) && others.contains(b));
+        let (a, b) = pair.ok_or_else(|| tr_fmt!("{} is no pair of the ends asked about; name each pair as {}", one, example))?;
+        if let Some(twice) = pairs.iter().flat_map(|p| [p.0, p.1]).find(|id| [a, b].contains(id)) {
+            return Err(tr_fmt!("The end {} is named twice, but goes on at one other end only", twice));
+        }
+        pairs.push((a, b));
+    }
+    if pairs.is_empty() {
+        return Err(tr("The answer is empty").into());
+    }
+    let ends: Vec<u64> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
+    for id in &ends {
+        let (name, _) = name_of(prj, *id)?;
+        if !name.is_empty() {
+            return Err(tr_fmt!("The end {} goes on elsewhere already: {}", id, name));
+        }
+    }
+    for &(a, b) in &pairs {
+        let name = free_name(prj, q.choices.first().map_or("", |c| c.trim()));
+        name_end(prj, a, &name, "")?;
+        name_end(prj, b, &name, "")?;
+    }
+    out.also = settled_too(prj, comment, &ends);
+    out.places = ends.len();
+    Ok(Some(Joins { all: pairs.iter().map(|(a, b)| (Node::Point(*a, 0), Node::Point(*b, 0))).collect(), ..Default::default() }))
+}
+
 /// Lets the line go on at the interruption point the answer names, or joins all ends asked about: they get one name, as
 /// the ends an import is sure of have.
 fn continuation(prj: &mut Project, comment: u64, q: &Question, text: &str, out: &mut Answered) -> Result<Option<Joins>, String> {
@@ -664,20 +738,9 @@ fn continuation(prj: &mut Project, comment: u64, q: &Question, text: &str, out: 
         out.notes.push(tr_fmt!("The ends named {} are now named {}, as they belong together", old, name));
     }
     for id in group {
-        let (page, end) = find_symbol(prj, id).ok_or_else(gone)?;
-        if end.label == name && end.values.connection_scope() == scope {
-            continue;
-        }
-        let Some(end) = prj.pages[page].symbols.iter_mut().find(|s| s.id == id) else { continue };
-        end.label = name.clone();
-        if scope.is_empty() {
-            end.values.remove(SCOPE);
-        } else {
-            end.values.insert(SCOPE.into(), scope.clone());
-        }
+        name_end(prj, id, &name, &scope)?;
     }
-    // Questions about nothing but these ends are answered too.
-    out.also = open(prj).filter(|(c, asked)| c.id != comment && asked.kind == QuestionKind::Continuation && !asked.items.is_empty() && asked.items.iter().all(|id| ends.contains(id))).map(|(c, _)| c.id).collect();
+    out.also = settled_too(prj, comment, &ends);
     out.places = ends.len();
     let joins = ends[1..].iter().map(|id| (Node::Point(own, 0), Node::Point(*id, 0))).collect();
     Ok(Some(Joins { all: joins, ..Default::default() }))

@@ -152,7 +152,7 @@ fn facts(prj: &Project, q: &Question) -> Vec<String> {
             };
             q.items.iter().skip(1).filter_map(end).collect()
         }
-        QuestionKind::Tag | QuestionKind::Number | QuestionKind::Connection => Vec::new(),
+        QuestionKind::Tag | QuestionKind::Number | QuestionKind::Connection | QuestionKind::Bundle => Vec::new(),
     }
 }
 
