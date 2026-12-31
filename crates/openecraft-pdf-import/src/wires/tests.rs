@@ -445,8 +445,9 @@ fn two_lines_that_overlap_at_their_ends_are_one_conductor() {
         (of(0) == of(1), w.findings.len())
     };
     assert_eq!(nets(&[]), (true, 0));
-    // A third one ends where they lie on each other: which of them it belongs to is not shown.
-    assert!(!nets(&[line([30.0, 39.0], [60.0, 39.0])]).0);
+    // A third one ends where they lie on each other: in print a branch, but which of them it belongs to is a question.
+    let (joined, findings) = nets(&[line([30.0, 39.0], [60.0, 39.0])]);
+    assert!(joined && findings > 0);
     // One that lies wholly on the other, a long way together, and another width.
     let two = |a: [f64; 2], b: [f64; 2], width: f64| {
         let mut all = [line([30.0, a[0]], [30.0, a[1]]), line([30.0, b[0]], [30.0, b[1]])];

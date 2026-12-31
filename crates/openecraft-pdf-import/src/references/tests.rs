@@ -174,7 +174,7 @@ fn links_do_not_join_ends_of_different_names() {
 #[test]
 fn links_do_not_prove_the_numbers_of_sheets() {
     // Three pairs by links, and one of references that fit if the order of the pages were the numbers of the sheets.
-    let (a, b) = (|k: usize| [380.0, 50.0 + 20.0 * k as f64], |k: usize| [100.0, 50.0 + 20.0 * k as f64]);
+    let (a, b) = (|k: usize| [380.0, 45.0 + 20.0 * k as f64], |k: usize| [100.0, 45.0 + 20.0 * k as f64]);
     let left: Vec<Mark> = (0..4).map(|k| (a(k), ["L1", "L2", "L3", "N"][k], if k < 3 { &["7.2"][..] } else { &["2.2"] }, true)).collect();
     let right: Vec<Mark> = (0..4).map(|k| (b(k), ["L1", "L2", "L3", "N"][k], if k < 3 { &["6.9"][..] } else { &["1.9"] }, false)).collect();
     let (there, back): (Vec<_>, Vec<_>) = (0..3).map(|k| ((a(k), around(b(k))), (b(k), around(a(k))))).unzip();
