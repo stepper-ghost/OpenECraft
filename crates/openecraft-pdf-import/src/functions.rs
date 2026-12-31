@@ -1,6 +1,8 @@
 //! What a symbol is in its device: a coil, a contact, a terminal. Names of its connections and its lines have to say
 //! the same, and a contact needs another symbol of its device it belongs to; everything else is a device of its own.
 
+mod blade;
+
 use crate::page::{Page, Segment};
 use crate::symbols::Group;
 use crate::tags::Tagged;
@@ -79,8 +81,12 @@ impl Devices {
     pub fn function(&self, page: &Page, g: &Group, t: &Tagged) -> Function {
         match named(&t.names) {
             Some(Named::Coil) => Function::Coil,
-            Some(Named::Contact(kind)) if self.whole.contains(&t.tag) && has_blade(page, g) => Function::Contact(kind),
+            Some(Named::Contact(kind)) if self.whole.contains(&t.tag) && has_blade(page, g) && blade::contact(page, g).is_none_or(|c| c.kind == kind) => Function::Contact(kind),
             Some(Named::Poles) if self.coils.contains(&t.tag) && has_blade(page, g) => Function::Contact(ContactKind::MainNo),
+            _ if self.coils.contains(&t.tag) => match blade::contact(page, g) {
+                Some(c) if blade::names_agree(&t.names, c.kind).unwrap_or(c.alone) => Function::Contact(c.kind),
+                _ => Function::Main,
+            },
             _ => Function::Main,
         }
     }
