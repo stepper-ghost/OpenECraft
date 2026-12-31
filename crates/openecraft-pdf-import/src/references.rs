@@ -27,6 +27,11 @@ const FIELD_EDGE: f64 = 1.0;
 /// Numbers of sheets at one place of the title blocks: how close they are, their longest, and how many pairs of
 /// references prove them.
 const SPOT: f64 = 1.0;
+/// Words before the number of a sheet, and those between it and the number of all sheets.
+const SHEET_WORDS: [&str; 11] = ["blatt", "bl", "seite", "sheet", "page", "folio", "foglio", "folha", "hoja", "pagina", "página"];
+const OF: [&str; 6] = ["von", "v", "of", "de", "sur", "di"];
+/// The longest name in front of a reference in one text with it.
+const NAME_LENGTH: usize = 20;
 const SHEET_DIGITS: usize = 4;
 const PROOF: usize = 3;
 /// The middle of the target of a link from the other end.
@@ -209,6 +214,33 @@ struct Place {
     sheet: String,
     column: String,
     row: String,
+}
+
+/// `2L/3.2` and `PE/=F1.E0/1.2` → the name of the conductor and the reference behind it.
+fn named(text: &str) -> Option<(&str, &str)> {
+    let (name, reference) = text.split_once('/').map(|(a, b)| (a.trim(), b.trim())).filter(|_| target(text, "").is_none())?;
+    (name.chars().count() <= NAME_LENGTH && name.contains(char::is_alphabetic) && target(reference, "").is_some()).then_some((name, reference))
+}
+
+/// The number of the sheet behind its word: `Bl. 1 v. 5`, `Folio: 8 / 98`.
+fn worded(text: &str) -> Option<(String, String)> {
+    let parts: Vec<&str> = text.split(|c: char| c.is_whitespace() || matches!(c, ':' | '/')).map(|p| p.trim_end_matches('.')).filter(|p| !p.is_empty()).collect();
+    let k = parts.iter().position(|p| SHEET_WORDS.contains(&p.to_lowercase().as_str()))?;
+    let n = parts.get(k + 1).filter(|n| sheet_number(n))?;
+    let alone = match parts[k + 2..] {
+        [] => true,
+        [all] => all_digits(all),
+        [of, all] => OF.contains(&of.to_lowercase().as_str()) && all_digits(all),
+        _ => false,
+    };
+    alone.then(|| (parts[k].to_lowercase(), number(n)))
+}
+
+/// The structure a title block names, `=F1.E0`, alone or at the end of a text. None where there are several.
+fn named_structure(page: &Page) -> Option<String> {
+    let low = page.texts.iter().filter(|t| t.at[1] >= page.height - TITLE);
+    let found: BTreeSet<&str> = low.filter_map(|t| t.text.split_whitespace().next_back()).filter(|s| s.strip_prefix('=').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_alphanumeric()) && r.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_')))).collect();
+    if found.len() == 1 { found.first().map(|s| s.to_string()) } else { None }
 }
 
 /// What a reference on a sheet leads to: `/2.2`, `=.7/6.0` (below the structure of the sheet), `+P1/1.6`, `3.0`.
@@ -462,6 +494,8 @@ struct End<'a> {
     page: usize,
     index: usize,
     of: &'a Interruption,
+    /// The name in front of the reference in one text with it.
+    inside: Option<&'a str>,
     /// The far side of its arrow: some programs name the place of the arrow and not that of the end.
     far: Point,
     /// The pages and the places there it refers to.
@@ -470,7 +504,7 @@ struct End<'a> {
 
 impl End<'_> {
     fn name(&self) -> &str {
-        self.of.name.as_deref().unwrap_or_default()
+        self.inside.or(self.of.name.as_deref()).unwrap_or_default()
     }
 }
 
@@ -523,7 +557,8 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
         for (index, of) in d.iter().flat_map(|d| &d.interruptions).enumerate() {
             let own = sheets.get(&page).filter(|_| kinds[page] == Kind::Circuit);
             let known = by_link(ends.len()).is_some();
-            let to = std::iter::once(&of.target).chain(&of.more).filter_map(|reference| {
+            let inside = named(&of.target);
+            let to = std::iter::once(inside.map_or(of.target.as_str(), |n| n.1)).chain(of.more.iter().map(String::as_str)).filter_map(|reference| {
                 let own = own?;
                 let mut place = target(reference, &own.structure)?;
                 let there = |s: &Sheet| pages.get(s).cloned().unwrap_or_default();
@@ -545,7 +580,7 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
                 }
                 None
             }).collect();
-            ends.push(End { page, index, of, far: far_side(&doc.pages[page], of), to });
+            ends.push(End { page, index, of, inside: inside.map(|n| n.0), far: far_side(&doc.pages[page], of), to });
         }
     }
     let leads = |to: &(usize, Place), b: &End, arrow: bool| to.0 == b.page && (grids[b.page].holds(&to.1, b.of.at) || arrow && grids[b.page].holds(&to.1, b.far));
@@ -562,7 +597,9 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     let without_row = |e: &End| matches!(&e.to[..], [(_, to)] if to.row.is_empty()) && !grids[e.page].columns.is_empty();
     let once = |e: &End| grids[e.page].targets.get(e.of.target.trim()) == Some(&1);
     let one_place = |a: &End, b: &End| without_row(a) && without_row(b) && (once(a) && once(b) || (a.of.at[1] - b.of.at[1]).abs() <= LEVEL);
-    let same = |a: &End, b: &End| if nameless(a, b) { only(a) && only(b) || one_place(a, b) } else { same_name(a.name(), b.name()) };
+    // Several conductors of a bundle have one text of name and reference: only one that stands there once tells enough.
+    let clear = |a: &End, b: &End| a.inside.is_none() && b.inside.is_none() || once(a) && once(b);
+    let same = |a: &End, b: &End| if nameless(a, b) { only(a) && only(b) || one_place(a, b) } else { same_name(a.name(), b.name()) && clear(a, b) };
     // Nothing is left to find for an end with one reference and the other end by its link.
     let settled = |k: usize| by_link(k).is_some() && ends[k].of.more.is_empty();
     // The two ends of a pair, each with which of its references leads to the other one.
@@ -668,13 +705,19 @@ fn open(ends: &[End], pairs: &[(usize, usize)], kinds: &[Kind], sheets: &HashMap
 /// How often the references of sheets with these numbers lead to each other, and which do.
 type Way = (usize, BTreeSet<(usize, usize)>, HashMap<usize, Sheet>);
 
-/// The numbers of the sheets where no bookmark and no word tells them: numbers that stand at one place of the title
-/// blocks, or the order of the pages. Only those are right with which the references of the sheets lead to each other,
+/// The numbers of the sheets where no bookmark and no title block with clear cells tells them: numbers that stand at one
+/// place of the title blocks or behind one word there, or the order of the pages; each of them also as the number within
+/// the structure the title block names, where numbers may repeat. Only those are right with which the references of the sheets lead to each other,
 /// more often than with all others.
 fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &[Grid], circuits: &[usize]) -> HashMap<usize, Sheet> {
     let mut found: BTreeMap<(i64, i64), BTreeMap<usize, String>> = BTreeMap::new();
+    let mut words: BTreeMap<String, BTreeMap<usize, BTreeSet<String>>> = BTreeMap::new();
+    let structures: BTreeMap<usize, String> = circuits.iter().filter_map(|p| Some((*p, named_structure(&doc.pages[*p])?))).collect();
     for &p in circuits {
         let page = &doc.pages[p];
+        for (word, n) in page.texts.iter().filter(|t| t.at[1] >= page.height - TITLE).filter_map(|t| worded(&t.text)) {
+            words.entry(word).or_default().entry(p).or_default().insert(n);
+        }
         for t in page.texts.iter().filter(|t| t.at[1] >= page.height - TITLE && sheet_number(t.text.trim()) && t.text.trim().len() <= SHEET_DIGITS) {
             // Numbers of different length begin, end or have their middle at one place.
             for (k, x) in [t.at[0], t.at[0] + t.width / 2.0, t.at[0] + t.width].into_iter().enumerate() {
@@ -683,9 +726,25 @@ fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &
         }
     }
     let order = circuits.iter().map(|p| (*p, (p + 1).to_string())).collect();
-    let ways: BTreeSet<BTreeMap<usize, String>> = found.into_values().chain([order]).filter(|w| w.len() >= 2 && w.values().collect::<BTreeSet<_>>().len() == w.len()).collect();
+    let words = words.into_values().map(|w| w.into_iter().filter(|(_, n)| n.len() == 1).flat_map(|(p, n)| n.into_iter().map(move |n| (p, n))).collect::<BTreeMap<usize, String>>());
+    let mut ways: BTreeSet<BTreeMap<usize, (String, String)>> = BTreeSet::new();
+    for way in found.into_values().chain(words).chain([order]) {
+        if way.keys().any(|p| structures.contains_key(p)) {
+            let within: BTreeMap<usize, (String, String)> = way.iter().map(|(p, n)| (*p, (structures.get(p).cloned().unwrap_or_default(), n.clone()))).collect();
+            let mut times: HashMap<&(String, String), usize> = HashMap::new();
+            for s in within.values() {
+                *times.entry(s).or_default() += 1;
+            }
+            // Of two sheets with one number no reference tells which it means.
+            ways.insert(within.iter().filter(|(_, s)| times[s] == 1).map(|(p, s)| (*p, s.clone())).collect());
+        }
+        if way.values().collect::<BTreeSet<_>>().len() == way.len() {
+            ways.insert(way.into_iter().map(|(p, n)| (p, (String::new(), n))).collect());
+        }
+    }
+    ways.retain(|w| w.len() >= 2);
     let mut best: Vec<Way> = ways.into_iter().map(|w| {
-        let sheets: HashMap<usize, Sheet> = w.into_iter().map(|(p, number)| (p, Sheet { folder: None, structure: String::new(), number })).collect();
+        let sheets: HashMap<usize, Sheet> = w.into_iter().map(|(p, (structure, number))| (p, Sheet { folder: None, structure, number })).collect();
         // Links lead to the same ends with all numbers, so they prove none.
         let pairs = pairs(doc, drawings, kinds, &sheets, grids, &[]).pairs;
         (pairs.len(), pairs.into_iter().collect(), sheets)
@@ -704,7 +763,7 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
     let mut sheets = sheets(doc);
     let circuits = (0..doc.pages.len()).filter(|p| kinds[*p] == Kind::Circuit);
     // Of a plan with numbers on some sheets those that refer to others and have none.
-    let refers = |p: &usize| drawings[*p].iter().flat_map(|d| &d.interruptions).any(|i| target(&i.target, "").is_some());
+    let refers = |p: &usize| drawings[*p].iter().flat_map(|d| &d.interruptions).any(|i| target(&i.target, "").is_some() || named(&i.target).is_some());
     let missing: Vec<usize> = if sheets.is_empty() { circuits.collect() } else { circuits.filter(|p| !sheets.contains_key(p) && refers(p)).collect() };
     if !missing.is_empty() {
         sheets.extend(proved(doc, drawings, kinds, &grids, &missing));

@@ -122,6 +122,44 @@ fn a_title_block_with_cells_names_structure_and_sheet() {
 }
 
 #[test]
+fn a_text_may_hold_the_word_and_the_number_of_a_sheet() {
+    for (text, n) in [("Bl. 1 v. 5", "1"), ("Folio: 8 / 98", "8"), ("Original: Bl. 02 von 9", "2"), ("Seite 7/46", "7"), ("Sheet : 3", "3")] {
+        assert_eq!(worded(text).map(|w| w.1), Some(n.to_string()), "{text}");
+    }
+    for text in ["Folios : 23", "Page", "Sheet metal 3", "Blatt 3 Antrieb", "Sheet 1 2 3"] {
+        assert_eq!(worded(text), None, "{text}");
+    }
+    let structure = |texts: &[&str]| named_structure(&Page { width: 297.0, height: 210.0, texts: texts.iter().map(|s| Text { text: s.to_string(), at: [200.0, 200.0], ..Text::default() }).collect(), ..Page::default() });
+    assert_eq!(structure(&["Plant =: =F1.E0", "Place +: +C1"]), Some("=F1.E0".to_string()));
+    assert_eq!(structure(&["=F1", "=F2"]), None);
+}
+
+#[test]
+fn a_name_may_stand_in_front_of_its_reference() {
+    assert_eq!(named("2L/3.2"), Some(("2L", "3.2")));
+    assert_eq!(named("PE1/=F1.E0/1.2"), Some(("PE1", "=F1.E0/1.2")));
+    for s in ["/3.2", "3.2/A", "=F1/3.2", "+P1/1.6", "4/3.2", "2L/A", "8/3D-F7"] {
+        assert_eq!(named(s), None, "{s}");
+    }
+    // Of two ends with the same text on one sheet nothing tells which is meant.
+    let sheets = ["=A/1 Supply", "=A/2 Drive"];
+    let (a, b) = (([380.0, 50.0], "2L/2.0"), ([20.0, 50.0], "2L/1.9"));
+    let with = |texts: &[(usize, &str)]| {
+        let mut doc = Document { bookmarks: sheets.iter().enumerate().map(|(k, t)| Bookmark { title: t.to_string(), page: Some(k), level: 0 }).collect(), ..Document::default() };
+        for k in 0..2 {
+            let own = texts.iter().filter(|t| t.0 == k).enumerate().map(|(n, t)| Text { text: t.1.to_string(), at: [200.0, 100.0 + 10.0 * n as f64], width: 8.0, size: 2.0, ..Text::default() });
+            let head = (0..10).map(|k| Text { text: k.to_string(), at: [20.0 + 40.0 * f64::from(k), 5.0], width: 1.0, size: 2.0, ..Text::default() });
+            doc.pages.push(Page { width: 420.0, height: 297.0, texts: head.chain(own).collect(), ..Page::default() });
+        }
+        // Both arrows point away from the conductor.
+        let end = |(at, to): (Point, &str)| Some(Drawing { interruptions: vec![Interruption { at, target: to.to_string(), more: Vec::new(), name: None, net: 0, leaves: true, path: 0, texts: Vec::new() }], ..Drawing::default() });
+        join(&doc, &[end(a), end(b)], &[Kind::Circuit, Kind::Circuit]).names.into_values().collect::<Vec<_>>()
+    };
+    assert_eq!(with(&[(0, "2L/2.0"), (1, "2L/1.9")]), ["2L", "2L"]);
+    assert!(with(&[(0, "2L/2.0"), (0, "2L/2.0"), (1, "2L/1.9")]).is_empty());
+}
+
+#[test]
 fn bookmarks_name_sheets() {
     assert_eq!(structured("=S1.1&EFS/1 Drive"), Some(("=S1.1".into(), "1".into())));
     assert_eq!(structured("=S1+A/12"), Some(("=S1+A".into(), "12".into())));
