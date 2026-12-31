@@ -19,6 +19,32 @@ fn pins_in_a_tagged_symbol_are_parts_of_its_device() {
 }
 
 #[test]
+fn names_of_connections_that_look_like_tags_are_no_other_devices() {
+    let group = |frame: Rect, pins: &[Point]| Group { frame, pins: pins.iter().map(|at| Pin { at: *at, wire: None, dir: None }).collect(), ..Group::default() };
+    let tags = |page: &Page, groups: Vec<Group>| {
+        let found = read(page, &Drawing { groups: groups.clone(), ..Drawing::default() }, Style::Signed);
+        (0..groups.len()).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect::<Vec<_>>()
+    };
+    // A coil with B1 and B2 at its connections, nearer to it than its tag.
+    let coil = |names: &[(&str, Point)]| {
+        let mut texts = vec![("-K7", [53.0, 44.0])];
+        texts.extend(names);
+        let texts = texts.into_iter().map(|(s, at)| Text { text: s.into(), at, width: 4.0, size: 2.0, ..Text::default() }).collect();
+        let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+        tags(&page, vec![group([60.0, 40.0, 71.0, 46.0], &[[62.0, 40.0], [62.0, 46.0]])])
+    };
+    assert_eq!(coil(&[("B2", [63.0, 39.5]), ("B1", [63.0, 48.5])]), ["-K7"]);
+    // One alone, or another letter, may be the tag of a device.
+    assert_eq!(coil(&[("B2", [63.0, 39.5])]), [""]);
+    assert_eq!(coil(&[("B2", [63.0, 39.5]), ("K1", [63.0, 48.5])]), [""]);
+    // The box of a device with a part whose connections are T1 and T2, and a pin.
+    let page = drawn_page(&sides([60.0, 50.0, 120.0, 140.0]), &[("-K1", [61.0, 48.0]), ("T1", [71.0, 115.0]), ("T2", [91.0, 115.0])]);
+    let parts = |second: f64| vec![group([70.0, 100.0, 90.0, 110.0], &[[70.0, 110.0], [second, 110.0]]), group([100.0, 130.0, 102.0, 135.0], &[[101.0, 135.0]])];
+    assert_eq!(tags(&page, parts(90.0)), ["-K1", "-K1"]);
+    assert_eq!(tags(&page, parts(70.0)), ["", ""]);
+}
+
+#[test]
 fn a_device_named_by_its_sheet_is_no_connection() {
     for s in ["2Q1", "2Q1/B", "7H2/C.1", "1XF3/F"] {
         assert!(numbered(s), "{s}");

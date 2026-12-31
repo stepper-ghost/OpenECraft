@@ -66,6 +66,8 @@ const MAY_BE: f64 = 8.0;
 const CHOICES: usize = 4;
 /// Two tags are equally close.
 const UNCLEAR: f64 = 2.0;
+/// The name of a connection that looks like a tag without its sign stands this close to it.
+const AT_PIN: f64 = 3.5;
 /// How far a tag reaches into the symbol.
 const OVERLAP: f64 = 4.0;
 /// A tag at the right of its symbol, a name of a terminal or plug with its strip, and the largest symbol of one.
@@ -497,6 +499,14 @@ fn without_sign(s: &str, coils: bool) -> bool {
     s.strip_prefix('A').filter(|_| !coils).or_else(|| s.strip_prefix(['B', 'D', 'F', 'G', 'H', 'K', 'M', 'P', 'Q', 'R', 'S', 'T', 'Y'])).is_some_and(|n| (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Texts as `T1` and `T2`, each at a connection of this symbol: they name the connections and are no tags without a sign.
+fn names_like_tags(page: &Page, g: &Group) -> Vec<Rect> {
+    let at_pin = |r: Rect| g.pins.iter().any(|p| from_frame(p.at, r) <= AT_PIN);
+    let near: Vec<(&str, Rect)> = page.texts.iter().filter(|t| level(t) && without_sign(t.text.trim(), false)).map(|t| (t.text.trim(), t.bounds())).filter(|t| at_pin(t.1)).collect();
+    let alike = |a: &str, b: &str| a != b && a.len() == b.len() && a[..1] == b[..1];
+    near.iter().filter(|a| near.iter().any(|b| alike(a.0, b.0))).map(|a| a.1).collect()
+}
+
 /// The tags of cables: at the end of a single line across conductors that is joined with nothing. They name no
 /// device.
 fn cable_tags(page: &Page, w: &Wiring, blocks: &[Block]) -> BTreeSet<usize> {
@@ -838,11 +848,11 @@ impl Sheet {
         if tag.starts_with('=') { tag } else { format!("{}{tag}", self.function) }
     }
 
-    /// The tag of a symbol from the nearest block. The place is that of the tag, else that of the box around it, else
-    /// that of the sheet.
-    fn tag(&self, g: Rect, terminal: bool) -> Option<Tagged> {
+    /// The tag of a symbol from the nearest block that is none of the `names` of its connections. The place is that of
+    /// the tag, else that of the box around it, else that of the sheet.
+    fn tag(&self, g: Rect, terminal: bool, names: &[Rect]) -> Option<Tagged> {
         let mut best: BTreeMap<Side, (f64, usize)> = BTreeMap::new();
-        for (k, b) in self.blocks.iter().enumerate().filter(|b| if self.unsigned { b.1.terminal == terminal } else { true }) {
+        for (k, b) in self.blocks.iter().enumerate().filter(|b| (!self.unsigned || b.1.terminal == terminal) && !names.contains(&b.1.frame)) {
             if let Some((side, d)) = beside(b.frame, g) {
                 let e = best.entry(side).or_insert((d, k));
                 if d < e.0 {
@@ -1166,8 +1176,9 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         let b = &sheet.blocks[k];
         out.insert(g, Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Left)), ..Tagged::default() });
     }
+    let own_names: BTreeMap<usize, Vec<Rect>> = groups.iter().filter(|_| style == Style::Signed).map(|g| (*g, names_like_tags(page, &d.groups[*g]))).filter(|n| !n.1.is_empty()).collect();
     for &g in groups.iter().filter(|_| style != Style::Bare) {
-        if let Some(t) = sheet.tag(d.groups[g].frame, terminals::is_circle(page, &d.groups[g])) {
+        if let Some(t) = sheet.tag(d.groups[g].frame, terminals::is_circle(page, &d.groups[g]), own_names.get(&g).map_or(&[][..], Vec::as_slice)) {
             out.insert(g, t);
         }
     }
@@ -1183,7 +1194,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     out.extend(all_poles);
     let plugs = plug_boxes(page, &d.wiring);
     let mut in_plug = plug_pins(&sheet, d, &groups, &plugs, &mut out);
-    parts_of_boxes(page, &sheet, d, &groups, &mut out, &mut in_plug);
+    parts_of_boxes(page, &sheet, d, &groups, &own_names.into_values().flatten().collect::<Vec<_>>(), &mut out, &mut in_plug);
     if style == Style::Signed {
         parts_of_devices(page, d, &groups, &mut out, &mut in_plug);
         for g in far_off(d, &out, &in_plug) {
@@ -1411,14 +1422,15 @@ fn poles(d: &Drawing, groups: &[usize], out: &BTreeMap<usize, Tagged>) -> Vec<(u
 }
 
 /// What is drawn in the box of a device gets its tag. A connector written smaller than that tag is the plug of the
-/// connection beside it, one as large has a tag of its own.
-fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) {
+/// connection beside it, one as large has a tag of its own. The `names` of connections in it are no other devices.
+fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], names: &[Rect], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) {
     if sheet.unsigned {
         return;
     }
     let high = |r: Rect| r[3] - r[1];
-    for b in device_boxes(page, &sheet.blocks) {
-        let Some(tag) = sheet.tag(b.frame, false).filter(|t| t.block.is_some_and(|o| o.0 == b.tag)) else { continue };
+    let blocks: Vec<Block> = sheet.blocks.iter().filter(|b| !names.contains(&b.frame)).cloned().collect();
+    for b in device_boxes(page, &blocks) {
+        let Some(tag) = sheet.tag(b.frame, false, names).filter(|t| t.block.is_some_and(|o| o.0 == b.tag)) else { continue };
         for &g in groups.iter().filter(|g| within(d.groups[**g].frame, b.frame, 0.3)) {
             if in_plug.contains_key(&g) {
                 continue;
@@ -1470,7 +1482,7 @@ fn plug_pins(sheet: &Sheet, d: &Drawing, groups: &[usize], plugs: &[PlugBox], ou
         let (Some(plug), None) = (inside.next(), inside.next()) else { continue };
         let mut around: Vec<Rect> = d.groups.iter().enumerate().filter(|(k, o)| *k != g && within(plug.frame, o.frame, 1.0)).map(|o| o.1.frame).collect();
         around.sort_by(|a, b| area(*a).total_cmp(&area(*b)));
-        let device = around.into_iter().find_map(|r| sheet.tag(r, false).filter(|t| !is_connector(&t.tag)).map(|t| (r, t)));
+        let device = around.into_iter().find_map(|r| sheet.tag(r, false, &[]).filter(|t| !is_connector(&t.tag)).map(|t| (r, t)));
         let clear = device.filter(|(r, t)| {
             let own = t.block.map(|b| b.0).unwrap_or_default();
             let near = between(own, plug.frame);
