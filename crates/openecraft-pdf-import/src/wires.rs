@@ -279,7 +279,7 @@ fn candidates(paths: &Paths) -> (Vec<Piece>, Vec<(Point, usize)>) {
 fn candidates_from(paths: &Paths, single: f64) -> (Vec<Piece>, Vec<(Point, usize)>) {
     let ends = Ends::of(paths);
     let (mut pieces, mut dots) = (Vec::new(), Vec::new());
-    for (id, p) in paths.iter().filter(|p| p.1.role != Role::Apart) {
+    for (k, (id, p)) in paths.iter().enumerate().filter(|p| p.1 .1.role != Role::Apart) {
         if p.fill.is_some() {
             dots.extend(dot(p).map(|d| (d, *id)));
             continue;
@@ -293,7 +293,7 @@ fn candidates_from(paths: &Paths, single: f64) -> (Vec<Piece>, Vec<(Point, usize
             continue;
         }
         for run in runs(&segments) {
-            let least = if run.len() == 2 && p.role != Role::Conductor { single } else { TOUCH };
+            let least = if run.len() == 2 && p.role != Role::Conductor && !amid(paths, k) { single } else { TOUCH };
             for w in run.windows(2) {
                 let (a, b) = (w[0], w[1]);
                 let (dx, dy) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
@@ -306,6 +306,19 @@ fn candidates_from(paths: &Paths, single: f64) -> (Vec<Piece>, Vec<(Point, usize
         }
     }
     (pieces, dots)
+}
+
+/// A short line amid one stroke that was taken apart where it goes straight on: without it the rest would end there.
+fn amid(paths: &Paths, k: usize) -> bool {
+    let line = |k: usize| paths.get(k).map(|q| q.1).filter(|p| p.fill.is_none()).and_then(|p| Some((p, if let [Segment::Line(a, b)] = p.segments[..] { (a, b) } else { return None })));
+    let way = |(a, b): (Point, Point)| {
+        let long = dist(a, b).max(f64::MIN_POSITIVE);
+        [(b[0] - a[0]) / long, (b[1] - a[1]) / long]
+    };
+    let (Some((p, own)), Some(before)) = (line(k), k.checked_sub(1).and_then(line)) else { return false };
+    let Some(after) = line(k + 1) else { return false };
+    let on = |q: &Path, l: (Point, Point)| q.z == p.z && q.stroke == p.stroke && q.group == p.group && dist(way(l), way(own)) <= SKEW;
+    on(before.0, before.1) && on(after.0, after.1) && dist(before.1 .1, own.0) <= SKEW && dist(own.1, after.1 .0) <= SKEW
 }
 
 /// Bevelled corners of a conductor made square. A short slant of 45° next to a straight line of the
@@ -1621,7 +1634,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         Vec::new()
     } else {
         let alone: HashSet<usize> = all.iter().filter(|p| p.1.segments.len() == 1 && !without.contains(&p.0)).map(|p| p.0).collect();
-        candidates_from(all, DOT_SHORT).0.into_iter().filter(|p| p.length() < MIN_LENGTH - ROUNDING && p.dash.is_empty() && alone.contains(&p.paths[0])).collect()
+        candidates_from(all, DOT_SHORT).0.into_iter().filter(|p| p.length() < MIN_LENGTH - ROUNDING && p.dash.is_empty() && alone.contains(&p.paths[0]) && !raw.iter().any(|q| q.paths == p.paths)).collect()
     };
     let lines = dashed(with_short_dots(merged(raw.clone()), short, &marks), &marks, &mut open);
     // A line drawn a trace beside the others may fill the gap.

@@ -778,3 +778,21 @@ fn a_rounded_corner_may_begin_a_trace_beyond_the_side() {
     // Too far away: it may be a conductor.
     assert_eq!(wires(0.6), (5, 1));
 }
+
+#[test]
+fn a_stroke_with_a_point_just_before_a_crossing_goes_on_over_it() {
+    // An upright conductor in one stroke, taken apart at its points: one of them lies on the level conductor.
+    let nets = |points: &[f64], order: [usize; 3]| {
+        let mut all: Vec<Path> = points.windows(2).zip(order).map(|(y, z)| Path { z, ..path(vec![Segment::Line([50.0, y[0]], [50.0, y[1]])], [0; 3]) }).collect();
+        all.push(Path { z: 9, ..path(vec![Segment::Line([30.0, 40.0], [70.0, 40.0])], [0; 3]) });
+        wiring(&all).nets.len()
+    };
+    assert_eq!(nets(&[20.0, 39.0, 40.0, 60.0], [1; 3]), 2);
+    assert_eq!(nets(&[20.0, 39.72, 40.0, 60.0], [1; 3]), 2);
+    // Strokes of their own with a short mark between them: the lower one ends on the level conductor.
+    assert_eq!(nets(&[20.0, 39.72, 40.0, 60.0], [1, 2, 3]), 2);
+    // With a dot on the crossing all are one.
+    let dot = Path { fill: Some([0; 3]), stroke: None, ..path(vec![Segment::Circle { c: [50.0, 40.0], r: 0.5 }], [0; 3]) };
+    let lines = [[20.0, 39.72], [39.72, 40.0], [40.0, 60.0]].map(|y| Path { z: 1, ..path(vec![Segment::Line([50.0, y[0]], [50.0, y[1]])], [0; 3]) });
+    assert_eq!(wiring(&[&lines[..], &[dot, path(vec![Segment::Line([30.0, 40.0], [70.0, 40.0])], [0; 3])]].concat()).nets.len(), 1);
+}
