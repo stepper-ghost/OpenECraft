@@ -705,3 +705,24 @@ fn the_dots_of_a_protective_conductor_may_be_shorter_than_any_conductor() {
     assert!(nets(&[(10.0, 18.25), (19.75, 20.12), (20.6, 28.85)], "PE").1 > 1);
     assert!(nets(&[(10.0, 18.25), (19.75, 20.12), (21.62, 50.0)], "PE").1 > 1);
 }
+
+#[test]
+fn a_protective_conductor_goes_on_round_a_corner_without_its_name() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let dashes = [(0.0, 8.25), (9.75, 10.12), (11.62, 19.87), (21.37, 21.74), (23.24, 31.49)];
+    // From (10, 60) to a corner and up from there to `top`, past a conductor on which its last dash seems to end.
+    let nets = |text: &str, aside: f64| {
+        let mut all: Vec<Path> = dashes.iter().map(|d| line([10.0 + d.0, 60.0], [10.0 + d.1, 60.0])).collect();
+        all.extend(dashes.iter().map(|d| line([41.49 + aside, 60.0 - d.0], [41.49 + aside, 60.0 - d.1])));
+        all.push(line([20.0, 36.7], [60.0, 36.7]));
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let name = Text { text: text.into(), at: [20.0, 59.0], size: 2.5, width: 4.0, sure: true, ..Text::default() };
+        let w = recognise(&paths, &[name], &BTreeSet::from([250]), &HashSet::new());
+        let of = |p: Point| w.wires.iter().position(|w| dist(w.a, p) <= TOUCH || dist(w.b, p) <= TOUCH).map(|k| w.net_of[k]);
+        (of([10.0, 60.0]) == of([41.49 + aside, 28.51]), of([20.0, 36.7]) == of([41.49 + aside, 28.51]))
+    };
+    assert_eq!(nets("PE", 0.0), (true, false));
+    // Without the name, and beside the corner, nothing tells that it is one.
+    assert!(!nets("M1", 0.0).0);
+    assert!(!nets("PE", 1.0).0);
+}

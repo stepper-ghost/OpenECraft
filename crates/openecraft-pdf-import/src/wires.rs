@@ -600,9 +600,14 @@ fn names_earth(s: &str) -> bool {
 }
 
 /// The part of a row of pieces that is a protective conductor drawn with dashes and dots. Outlines of devices and places,
-/// screens and axes are drawn so as well: only with its name beside it is it a conductor.
-fn dash_dots(chain: &[Piece], marks: &Marks) -> Option<std::ops::Range<usize>> {
-    let named = |part: &[Piece]| marks.earth.iter().any(|(at, half)| crate::labels::from_line(*at, part[0].a(), part[part.len() - 1].b()) <= EARTH_NAME + half);
+/// screens and axes are drawn so as well: only with its name beside it is it a conductor, or where it goes on round the
+/// corner from one that is `known`.
+fn dash_dots(chain: &[Piece], marks: &Marks, known: &[Piece]) -> Option<std::ops::Range<usize>> {
+    let named = |part: &[Piece]| {
+        let (first, a, b) = (&part[0], part[0].a(), part[part.len() - 1].b());
+        let goes_on = |o: &Piece| o.level != first.level && o.width == first.width && o.color == first.color && [o.a(), o.b()].iter().any(|e| dist(*e, a).min(dist(*e, b)) <= TOUCH);
+        marks.earth.iter().any(|(at, half)| crate::labels::from_line(*at, a, b) <= EARTH_NAME + half) || known.iter().any(goes_on)
+    };
     let longest = |part: &[Piece]| part.iter().map(Piece::length).fold(0.0, f64::max);
     // A longer solid piece at an end is a line of its own.
     let parts = (0..2).flat_map(|from| (0..2).map(move |to| from..chain.len().saturating_sub(to))).filter(|p| p.len() >= DASHES);
@@ -673,21 +678,32 @@ fn with_short_dots(lines: Vec<Piece>, short: Vec<Piece>, marks: &Marks) -> Vec<P
     }
     let round = |p: Point| around(cell(p)).any(|c| marks.round.contains(&c));
     // What stands for the first piece of each conductor, and the pieces that are in one.
-    let (mut whole, mut taken) = (HashMap::new(), HashSet::new());
+    let (mut whole, mut taken, mut chains) = (HashMap::new(), HashSet::new(), Vec::new());
     for mut row in rows.into_values() {
         row.sort_by(|a, b| a.1.from.total_cmp(&b.1.from));
         let goes_on = |a: &(usize, Piece), b: &(usize, Piece)| {
             let gap = b.1.from - a.1.to;
             gap > 0.0 && gap <= DASH_GAP + ROUNDING && a.1.color == b.1.color && !round(a.1.b()) && !round(b.1.a())
         };
-        for chain in row.chunk_by(goes_on).filter(|c| c.iter().any(|p| p.0 >= first_short)) {
+        chains.extend(row.chunk_by(goes_on).filter(|c| c.iter().any(|p| p.0 >= first_short)).map(<[(usize, Piece)]>::to_vec));
+    }
+    // One may be known only after the one that it goes on from.
+    let mut known: Vec<Piece> = Vec::new();
+    loop {
+        let before = known.len();
+        chains.retain(|chain| {
             let pieces: Vec<Piece> = chain.iter().map(|c| c.1.clone()).collect();
-            let Some(part) = dash_dots(&pieces, marks) else { continue };
+            let Some(part) = dash_dots(&pieces, marks, &known) else { return true };
             // It stands where its first dash was.
             if let Some(at) = chain[part.clone()].iter().map(|c| c.0).filter(|k| *k < first_short).min() {
                 taken.extend(chain[part.clone()].iter().map(|c| c.0));
-                whole.insert(at, one_of(&pieces[part]));
+                known.push(one_of(&pieces[part]));
+                whole.insert(at, known[known.len() - 1].clone());
             }
+            false
+        });
+        if known.len() == before {
+            break;
         }
     }
     lines.into_iter().enumerate().filter_map(|(k, p)| whole.remove(&k).or_else(|| (!taken.contains(&k)).then_some(p))).collect()
@@ -734,7 +750,7 @@ fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> 
         let least = if equal { 2 } else { DASHES };
         let mut chain: Vec<Piece> = Vec::new();
         let mut finish = |chain: Vec<Piece>| {
-            let part = if chain.len() < least { 0..0 } else { sure_dashes(&chain, least).or_else(|| dash_dots(&chain, marks)).unwrap_or(0..0) };
+            let part = if chain.len() < least { 0..0 } else { sure_dashes(&chain, least).or_else(|| dash_dots(&chain, marks, &[])).unwrap_or(0..0) };
             if chain.len() >= least {
                 let gaps = chain.windows(2).enumerate().filter(|(k, _)| !(part.contains(k) && part.contains(&(k + 1))));
                 open.extend(gaps.map(|(_, w)| (w[0].point((w[0].to + w[1].from) / 2.0), w[0].width)));
