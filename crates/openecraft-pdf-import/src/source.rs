@@ -306,6 +306,20 @@ fn dropped(sheets: &[Option<Sheet>], names: &[String]) -> Option<Loss> {
     (!all.is_empty()).then(|| Loss { kind: LossKind::GraphicOnly, text: format!("{DROPPED}: {}", pages.join(", ")), count: all.iter().map(|p| p.1).sum(), place: String::new() })
 }
 
+/// The coil stands for its device, also where a sheet before it shows another symbol of the device: contacts refer to it.
+fn lead_with_coils(src: &mut Source) {
+    let function = |p: &Placement| src.definitions.get(&p.definition).map(|d| d.function);
+    let coils: HashSet<String> = src.pages.iter().flat_map(|p| &p.placements).filter(|p| !p.tag.is_empty() && function(p) == Some(Function::Coil)).map(|p| p.tag.clone()).collect();
+    let mut led: HashSet<String> = HashSet::new();
+    for p in src.pages.iter_mut().flat_map(|p| &mut p.placements).filter(|p| coils.contains(&p.tag)) {
+        match src.definitions.get(&p.definition).map(|d| d.function) {
+            Some(Function::Coil) => p.auxiliary = !led.insert(p.tag.clone()),
+            Some(Function::Main) => p.auxiliary = true,
+            _ => {}
+        }
+    }
+}
+
 /// The project a PDF file shows. `name`: that of the project.
 pub fn source(doc: &Document, name: &str) -> Source {
     with_doubts(doc, name).0
@@ -415,6 +429,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         src.pages.push(out);
     }
     src.definitions = symbols.definitions;
+    lead_with_coils(&mut src);
     for (doubt, page) in joined.doubts {
         report.add(LossKind::Ambiguous, match doubt {
             Reference::Target => "cross-reference to a sheet that is not found or not clear",

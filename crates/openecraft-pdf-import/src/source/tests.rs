@@ -563,3 +563,19 @@ fn a_line_that_ends_far_off_the_sheet_changes_nothing() {
     far.line((300.0, 200.0), (3.5e9, 200.0)).line((310.0, 210.0), (310.0, 3.5e9));
     assert_eq!(read(far), read(circuit()));
 }
+
+#[test]
+fn the_coil_leads_its_device_whatever_sheet_comes_first() {
+    // The first sheet shows another part of -K1, the second one its coil.
+    let (mut first, mut second) = (circuit(), circuit());
+    first.0 = first.0.replace("(-K1)", "(-K5)").replace("(-K2)", "(-K6)").replace("(-F1)", "(-K1)");
+    second.0 = second.0.replace("(-F", "(-G").replace("(-H1)", "(-H2)");
+    let src = read(&file(&[first, second], None), "").unwrap();
+    let of = |tag: &str| -> Vec<(Function, bool)> {
+        src.pages.iter().flat_map(|p| &p.placements).filter(|p| p.tag == tag).map(|p| (src.definitions[&p.definition].function, p.auxiliary)).collect()
+    };
+    assert_eq!(of("-K1"), [(Function::Main, true), (Function::Coil, false)]);
+    // Devices without a coil are led by their first symbol as before.
+    assert_eq!(of("-F2"), [(Function::Main, false)]);
+    assert_eq!(of("-K2"), [(Function::Coil, false)]);
+}
