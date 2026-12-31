@@ -14,6 +14,8 @@ pub const TOUCH: f64 = 0.15;
 /// Upright lines may be this much askew.
 pub const SKEW: f64 = 0.05;
 const MIN_LENGTH: f64 = 0.4;
+/// Most lines shorter than that one after the other in a stroke that goes on over them.
+const SHORT_ONES: usize = 3;
 /// Room for the rounding of places.
 const ROUNDING: f64 = 0.005;
 /// The dots that join conductors. Printed ones of 2 mm are a trace larger; filled terminals begin at 2.2 mm.
@@ -320,18 +322,35 @@ fn candidates_from(paths: &Paths, single: f64) -> (Vec<Piece>, Vec<(Point, usize
     (pieces, dots)
 }
 
-/// A short line amid one stroke that was taken apart where it goes straight on: without it the rest would end there. Next to
-/// it on both sides are lines long enough for a conductor: a dash in many short pieces is none.
+/// A short line amid one stroke that was taken apart where it goes straight on: without it the rest would end there. The
+/// stroke goes on to a line long enough for a conductor on both sides, over no more than a few short ones: a dash in many
+/// short pieces is none.
 fn amid(paths: &Paths, k: usize) -> bool {
     let line = |k: usize| paths.get(k).map(|q| q.1).filter(|p| p.fill.is_none()).and_then(|p| Some((p, if let [Segment::Line(a, b)] = p.segments[..] { (a, b) } else { return None })));
     let way = |(a, b): (Point, Point)| {
-        let long = dist(a, b).max(f64::MIN_POSITIVE);
-        [(b[0] - a[0]) / long, (b[1] - a[1]) / long]
+        let l = dist(a, b).max(f64::EPSILON);
+        [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
     };
-    let (Some((p, own)), Some(before)) = (line(k), k.checked_sub(1).and_then(line)) else { return false };
-    let Some(after) = line(k + 1) else { return false };
-    let on = |q: &Path, l: (Point, Point)| q.z == p.z && q.stroke == p.stroke && q.group == p.group && dist(way(l), way(own)) <= SKEW && dist(l.0, l.1) >= MIN_LENGTH - ROUNDING;
-    on(before.0, before.1) && on(after.0, after.1) && dist(before.1 .1, own.0) <= SKEW && dist(own.1, after.1 .0) <= SKEW
+    let Some((p, own)) = line(k) else { return false };
+    let on = |q: &Path, l: (Point, Point)| q.z == p.z && q.stroke == p.stroke && q.group == p.group && dist(way(l), way(own)) <= SKEW;
+    // How many short ones follow until a long one, onwards or back.
+    let short = |onwards: bool| -> Option<usize> {
+        let (mut at, mut end) = (k, if onwards { own.1 } else { own.0 });
+        for n in 0..SHORT_ONES {
+            at = if onwards { at + 1 } else { at.checked_sub(1)? };
+            let (_, l) = line(at).filter(|(q, l)| on(q, *l))?;
+            let (from, to) = if onwards { l } else { (l.1, l.0) };
+            if dist(from, end) > SKEW {
+                return None;
+            }
+            if dist(l.0, l.1) >= MIN_LENGTH - ROUNDING {
+                return Some(n);
+            }
+            end = to;
+        }
+        None
+    };
+    matches!((short(false), short(true)), (Some(a), Some(b)) if a + b < SHORT_ONES)
 }
 
 /// Bevelled corners of a conductor made square. A short slant of 45° next to a straight line of the

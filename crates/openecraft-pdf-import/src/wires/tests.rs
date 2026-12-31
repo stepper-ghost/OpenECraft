@@ -840,6 +840,9 @@ fn a_dash_drawn_in_many_short_pieces_is_no_conductor() {
     // The same with one longer piece at its end, and a short piece between two long ones.
     assert_eq!(found(&[&dash[..], &[30.0]].concat()), 1);
     assert_eq!(found(&[20.0, 39.72, 40.0, 60.0]), 3);
+    // Two of them, and more than a few.
+    assert_eq!(found(&[20.0, 39.76, 40.0, 40.24, 60.0]), 4);
+    assert_eq!(found(&[20.0, 39.5, 39.75, 40.0, 40.25, 40.5, 60.0]), 2);
 }
 
 #[test]
