@@ -15,7 +15,7 @@ use drawing::Look;
 use openecraft_core::macros::{as_kept, capture};
 use openecraft_core::model::{Page, Project, SymbolInst, Wire};
 use openecraft_core::ops::Clip;
-use openecraft_core::symbols::Func;
+use openecraft_core::symbols::{ContactKind, Func};
 use openecraft_core::symlib::PREFIX;
 use openecraft_import::model::{Definition, Source};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -253,9 +253,16 @@ fn clean(clip: Clip, terminals: &BTreeSet<u64>) -> Clip {
 
 /// The devices of the plan by their drawing, the one that says most about its connections first, and those of each page.
 fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Vec<Beside>>) {
-    let mut times: HashMap<&str, usize> = HashMap::new();
-    for s in prj.pages.iter().flat_map(|p| &p.symbols).filter(|s| !s.tag.is_empty()) {
-        *times.entry(&s.tag).or_default() += 1;
+    let mut times: HashMap<&str, [usize; 2]> = HashMap::new();
+    let table = prj.symbol_table();
+    for page in &prj.pages {
+        let ends: BTreeSet<Place> = page.wires.iter().flat_map(|w| [place(w.a), place(w.b)]).collect();
+        for s in page.symbols.iter().filter(|s| !s.tag.is_empty()) {
+            let pole = table.get(&s.sym).filter(|d| d.func == Func::Aux(ContactKind::MainNo)).is_some_and(|d| (0..d.pins.len()).any(|i| ends.contains(&place(d.pin_world(i, s.pos, s.rot, s.mirror)))));
+            let of = times.entry(&s.tag).or_default();
+            of[0] += 1;
+            of[1] += usize::from(pole);
+        }
     }
     let (mut all, mut pages) = (Vec::new(), Vec::new());
     for (number, page) in prj.pages.iter().enumerate() {

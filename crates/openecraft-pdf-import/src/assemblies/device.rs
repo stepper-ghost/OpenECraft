@@ -157,8 +157,9 @@ impl<'a> Sheet<'a> {
         group.iter().filter_map(|k| self.symbols[*k].as_ref()).collect()
     }
 
-    /// The devices of the page. `times`: how often each tag stands in the plan.
-    pub fn devices(&self, times: &HashMap<&str, usize>) -> Vec<Group> {
+    /// The devices of the page. `times`: how often each tag stands in the plan, and at how many main contacts with a
+    /// conductor.
+    pub fn devices(&self, times: &HashMap<&str, [usize; 2]>) -> Vec<Group> {
         let mut by: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (k, s) in self.symbols.iter().enumerate().filter_map(|(k, s)| Some((k, s.as_ref()?))) {
             // A contact image has no conductor.
@@ -191,15 +192,18 @@ impl<'a> Sheet<'a> {
         out
     }
 
-    fn kind(&self, group: &[usize], times: &HashMap<&str, usize>) -> Kind {
+    fn kind(&self, group: &[usize], times: &HashMap<&str, [usize; 2]>) -> Kind {
         let own = self.of(group);
         let room = around(own.iter().map(|s| s.frame));
         let (wide, high) = (room[2] - room[0], room[3] - room[1]);
         let names: Vec<&str> = own.iter().flat_map(|s| s.names.iter().copied()).filter(|n| !n.is_empty()).collect();
         let alone = own.len() == 1 && own[0].pins.len() == 2 && !own[0].is_coil();
+        let [often, poles] = times.get(own[0].tag).copied().unwrap_or_default();
+        let here = own.iter().filter(|s| s.drawn == Func::Aux(ContactKind::MainNo)).count();
         if own.iter().any(|s| s.pins.len() < 2 || s.bridged)
+            || here > 0 && poles > here
             || !own.iter().any(|s| s.is_lead())
-            || alone && times.get(own[0].tag).is_some_and(|n| *n > 1)
+            || alone && often > 1
             || own.len() > 1 && names.iter().collect::<HashSet<_>>().len() < names.len()
             || wide.max(high) < SMALL
             || wide >= SHEET[0] && high >= SHEET[1]
@@ -231,7 +235,11 @@ impl<'a> Sheet<'a> {
         self.symbols.iter().enumerate().filter(|(k, _)| !group.contains(k)).filter_map(|(_, s)| s.as_ref()).any(|s| {
             let pole = |o: &&Symbol| {
                 let gap = gap(s.frame, o.frame);
-                gap[1] == 0.0 && gap[0] <= ROOM[0] && (s.frame[1] - o.frame[1]).abs() <= 0.6 && (s.frame[3] - o.frame[3]).abs() <= 0.6 && s.pins.len() == o.pins.len()
+                let equal = |k: usize| (s.frame[k] - o.frame[k]).abs() <= 0.6 && (s.frame[k + 2] - o.frame[k + 2]).abs() <= 0.6;
+                let level = |s: &Symbol| s.pins.len() == 2 && (s.pins[0][1] - s.pins[1][1]).abs() <= 0.3;
+                let beside = gap[1] == 0.0 && gap[0] <= ROOM[0] && equal(1);
+                let below = level(s) && level(o) && gap[0] == 0.0 && gap[1] <= ROOM[0] && equal(0);
+                (beside || below) && s.pins.len() == o.pins.len()
             };
             s.drawn != Func::Interruption && overlap(s.frame, inner)
                 || s.is_device() && s.tag.is_empty() && !s.pins.is_empty() && own.iter().any(pole)

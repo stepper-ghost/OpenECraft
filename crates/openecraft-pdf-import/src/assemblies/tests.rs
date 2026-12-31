@@ -124,3 +124,36 @@ fn a_box_with_names_no_conductor_leads_to_is_no_macro() {
     assert_eq!(boxed(&["13", "14"]), 0);
     assert_eq!(boxed(&["LI1", "R1A"]), 0);
 }
+
+/// The macros of symbols with two connections, level or upright: the page, place, tag and names of each.
+fn poles(level: bool, function: openecraft_import::model::Function, all: &[(usize, (f64, f64), &str, [&str; 2])]) -> usize {
+    let along = |by: f64| if level { (by, 0.0) } else { (0.0, by) };
+    let mut src = Source::default();
+    let pins = vec![Pin { at: (0.0, 0.0), ..Pin::default() }, Pin { at: along(10.0), ..Pin::default() }];
+    let graphics = vec![Graphic::Circle { center: along(5.0), radius: 1.0, filled: false, color: None }];
+    src.definitions.insert("a.pole".into(), Definition { key: "a.pole".into(), name: "a.pole".into(), function, pins, graphics, ..Definition::default() });
+    src.pages = (0..=all.iter().map(|p| p.0).max().unwrap()).map(|n| Sheet { name: format!("{}", n + 1), ..Sheet::default() }).collect();
+    for (k, (page, at, tag, names)) in all.iter().enumerate() {
+        let to = |by: f64| (at.0 + along(by).0, at.1 + along(by).1);
+        let page = &mut src.pages[*page];
+        page.placements.push(Placement { id: format!("p{k}"), definition: "a.pole".into(), at: *at, tag: tag.to_string(), pin_names: names.map(String::from).to_vec(), ..Placement::default() });
+        page.wires.extend([(-20.0, 0.0), (10.0, 30.0)].map(|(a, b)| Wire { id: format!("w{k}{a}"), points: vec![to(a), to(b)], ..Wire::default() }));
+    }
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src)
+}
+
+#[test]
+fn a_device_with_a_pole_missing_is_no_macro() {
+    use openecraft_core::symbols::ContactKind;
+    use openecraft_import::model::Function;
+    // Only the first of three poles below each other has the tag.
+    let first = (0, (100.0, 60.0), "-Q1", ["1", "2"]);
+    assert_eq!(poles(true, Function::Main, &[first]), 1);
+    assert_eq!(poles(true, Function::Main, &[first, (0, (100.0, 70.0), "", ["", ""]), (0, (100.0, 80.0), "", ["", ""])]), 0);
+    // The third pole is on another sheet.
+    let (one, two) = ((0, (100.0, 60.0), "-Q1", ["1", "2"]), (0, (110.0, 60.0), "-Q1", ["3", "4"]));
+    let main = Function::Contact(ContactKind::MainNo);
+    assert_eq!(poles(false, main, &[one, two]), 1);
+    assert_eq!(poles(false, main, &[one, two, (1, (100.0, 60.0), "-Q1", ["5", "6"])]), 0);
+}
