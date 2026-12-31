@@ -139,7 +139,7 @@ fn a_conductor_from_the_foot_of_a_blade_to_a_terminal_is_one() {
             groups.push(Group { frame: [29.3, 60.0, 30.7, 61.4], paths: vec![2], pins: pin([30.0, 60.0], Dir::Up), mark: false });
         }
         let mut d = Drawing { groups, wiring, ..Drawing::default() };
-        take_over(&mut d, &page, &HashSet::new());
+        take_over(&mut d, &page, &HashSet::new(), &HashSet::new());
         assert_eq!(d.wiring.nets.len(), 1);
         d.wiring.nets[0].real && !d.wiring.wires[0].graphic
     };
