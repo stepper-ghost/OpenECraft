@@ -218,12 +218,15 @@ All enclosures	所有机柜
 All groups	所有组
 All levels of {}	{} 的所有楼层
 All objects	所有对象
+All of them	全部
 All other points of the name	同名的所有其他点
 All own title blocks as library file	将所有自有标题栏导出为库文件
 All pages	所有页
 All pages in the simulated state (PDF)	仿真状态下的所有页 (PDF)
+All questions of the import are answered	导入的所有问题均已回答
 All report pages	所有报表页
 All the way down	一直降到底
+All these ends belong together	所有这些端属于同一导线
 All user symbols as library file	所有用户符号作为库文件
 All wires of this potential are highlighted.	此电位的所有导线均已突出显示。
 Allow	允许
@@ -250,6 +253,7 @@ An old drawing as graphics on a new schematic page (lines, arcs, texts, blocks)	
 An open electrical CAE editor in the spirit of EPLAN Electric P8.	一款秉承 EPLAN Electric P8 理念的开放式电气 CAE 编辑器。
 Another gesture for the same function	同一功能的另一个动作
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	具有此名称的现有宏的另一个变体（例如 B），可在插入时选择
+Answer	回答
 Answer the open question first, then drop the project again	请先回答未决的问题，然后再次拖放项目
 Any project file: its settings, forms, structure, potentials and pages start the new project	任何项目文件：其设置、表格、结构、电位和页将作为新项目的起点
 Anywhere along the rail	导轨上任意位置
@@ -572,6 +576,7 @@ Closed shape	闭合形状
 Closed {} on the project server	已在项目服务器上关闭 {}
 Closes OpenECraft, installs the downloaded update and starts it again	关闭 OpenECraft，安装已下载的更新并重新启动
 Closes the project, asking to save unsaved changes, and shows the welcome page	关闭项目，询问是否保存未保存的更改，并显示起始页
+Closes the question; the drawing stays as it is	关闭问题；图纸保持不变
 Code step	代码步骤
 Codes of the classes	各类别的代码
 Codes of the structure management	结构标识符管理的代码
@@ -852,6 +857,7 @@ Dirt on the glass	玻璃上的污垢
 Discard draft	放弃草稿
 Disconnection of distribution circuits	配电电路的切断
 Disconnection of final circuits	终端电路的切断
+Dismiss	放弃
 Distance	距离
 Distance from devices, rails and busbars	与设备、导轨和母线的距离
 Distance in mm	距离 (mm)
@@ -1435,6 +1441,7 @@ Its pages and subsections go to the section above	其页和子分节移到上级
 Its pages replace the pages taken out	其页替换已移出的页
 Its wires take their values from the potential or the project default again	其导线重新从电位或项目默认值中获取其值
 Join collinear wires	合并共线导线
+Joined	相连
 Joins wire pieces in a line where nothing else connects (current page)	合并一条直线上没有其他连接的导线段（当前页）
 Jumper {}	跳线 {}
 Jumps over the other:	跳过另一条：
@@ -1544,6 +1551,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	列表：
 List projects	列出项目
 Listening on {}	运行于 {}
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	列出图纸导入时无法确定并询问的内容（代替人员的批注），并在页上显示
 Live	带电
 Load WASM plugin…	加载 WASM 插件…
 Load losses	负载损耗
@@ -1890,6 +1898,7 @@ Not imported, as a standard of the project has them: {}	未导入，因为项目
 Not imported, as the project has newer revisions of them: {}	未导入，因为项目中已有较新的修订：{}
 Not imported: {}	未导入：{}
 Not in the project parts – synchronize in parts management	不在项目部件中 – 请在部件管理中同步
+Not joined	不相连
 Not known until the project is checked again	在再次检查项目之前未知
 Not led through its control points: see the messages	未经过其控制点：请查看消息
 Not on a wire	不在导线上
@@ -2192,6 +2201,7 @@ Placeholders: {n} counter (counted per value of the rest), {page}, {column}, {ro
 Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	占位符: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}
 Placement schemes	放置方案
 Places	位置数
+Places it settles: {}	可解决的位置：{}
 Placing symbols	放置符号
 Placing {}	正在放置 {}
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	在单线图中规划设备，生成原理图并保持两者同步
@@ -2309,6 +2319,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	将页面放回主窗口
 Puts the project into the folder it was opened from	将项目放入打开时所在的文件夹
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	在房间天花板上放置此灯具达到所要求照度的最小规则阵列
+Question of the import	导入的问题
+Questions of the import ({} open)	导入的问题（{} 个待完成）
+Questions of the import to answer in the Review pane: {}	需在审阅窗格中回答的导入问题：{}
 Quick fix: one undo step	快速修复：一个撤销步骤
 Quick guide	快速指南
 Quit	退出
@@ -2780,6 +2793,7 @@ Shows the page and the 3D view side by side in this workspace	在此工作区中
 Shows the page as a second page in a window of its own, to move to another monitor	将该页作为第二页显示在单独的窗口中，可移到另一台显示器
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	在单独的窗口中显示页面及功能区，可移到另一台显示器；编辑与主窗口保持同步
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	在单独的窗口中显示最后点击的面板（属性、导航器、工具等），可移到另一台显示器；将其标签拖出窗口效果相同
+Shows the place on the page, with each click the next one	在页上显示位置，每次单击显示下一个
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	显示项目服务器上保存的属性；如果您有权限且没有人锁定项目数据，可在此处更改
 Shows the room in the lighting view	在照明视图中显示该房间
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	显示场地所定时刻白天的房间，灯具关闭：工作面上的照度，取决于太阳此时所在位置和该小时的天空，含地面和墙上的阳光斑
@@ -3090,6 +3104,7 @@ The library in {} was read. It is shown once the open dialog is closed	已读取
 The light distribution of its part	其部件的配光
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	房间的光线在后台计算；在此之前照明视图显示其较早的结果。
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	房间的光线在其更改时计算；计算期间此项会停止计算，并为被遗漏的房间重新开始
+The line goes on here	导线在此继续
 The linked file changed since it was read	关联文件自读取后已更改
 The linked file is not found; the embedded copy is drawn	找不到关联文件；绘制嵌入副本
 The list changed since it was shown	列表在显示后已更改

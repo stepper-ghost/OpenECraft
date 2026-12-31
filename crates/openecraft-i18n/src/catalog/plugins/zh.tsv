@@ -84,6 +84,7 @@ An object without a value of its own takes the value of the innermost region tha
 An outline needs {} points at least	轮廓至少需要 {} 个点
 Anchor along the axis: free, start:<mm>, center:<mm>, end:<mm> or stretch:<mm>,<mm>	沿轴的锚定：free、start:<mm>、center:<mm>、end:<mm> 或 stretch:<mm>,<mm>
 Angle in degrees, counter-clockwise	角度（度），逆时针
+Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused	回答导入在批注中提出的问题并将其解决；视图 comments 的 run_view 会列出这些问题及其元素和可能的回答。符号的类型适用于其所有放置。会连接或断开其他内容的回答将被拒绝
 Aspects separated by commas, e.g. function,location	方面，以逗号分隔，例如 function,location
 Aspects separated by commas, e.g. function,location,document (document: the document kind & of the page designation; leaving it out removes its codes)	方面，以逗号分隔，例如 function,location,document（document：页标识中的文档类型 &；省略它会删除其代码）
 Aspects separated by commas, e.g. function,location,document; empty: one level per page designation	方面，以逗号分隔，例如 function,location,document；留空：每个页标识一个层级
@@ -175,6 +176,7 @@ Class name, e.g. Control 24 V	类别名称，例如 控制 24 V
 Class of the lightning protection system, 1 … 4 (I … IV; default III)	防雷系统的类别，1 … 4（I … IV；默认 III）
 Clearances, service space, heights, collision classes, thermal simulation and manufacturability of the panel layout	安装板布局的间距、维护空间、高度、碰撞类别、热仿真和可制造性
 Climate of the enclosures (IEC/TR 60890): power loss, inside temperature, fan or cooling unit and heating needed; optionally changes the settings of one	机柜温控 (IEC/TR 60890)：功率损耗、内部温度、所需的风扇或冷却装置以及加热；也可更改某一机柜的设置
+Close the question without an answer: the drawing stays as it is	关闭问题而不回答：图纸保持不变
 Code of a page aspect: name of the classification, e.g. IEC 61355-1 (DCC)	页方面的代码：分类的名称，例如 IEC 61355-1 (DCC)
 Code of a page aspect: put it before this code (the order of the codes is the order of the pages); default: at the end	页方面的代码：放在此代码之前（代码的顺序即页的顺序）；默认：放在末尾
 Collision class: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, an own class or * for any	碰撞类别：power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory、自有类别或 * 表示任意
@@ -454,6 +456,7 @@ Generates the program of the busbar machine: cuts, punched holes and bends	生�
 Give a device tag or a part number	请给出设备标识或部件号
 Give a macro or the name of one the project has	请给出宏，或项目中某个宏的名称
 Give either a page or a building and a level	请指定一个页，或一个建筑和一个楼层
+Give either an answer or dismiss	请提供 answer 或 dismiss 之一
 Give either view or definition	请指定 view 或 definition 之一
 Give only one of {}	仅提供 {} 中的一个
 Give the latitude and the longitude together	请同时给出纬度和经度
@@ -517,6 +520,7 @@ Id of a piece of furniture the task area lies on: it takes its place, its size a
 Id of a symbol on the page: the regions at its insertion point are listed	页上符号的 id：列出其插入点处的区域
 Id of one terminal symbol (see get_strip): its level is set on that symbol alone, so terminals with the same designation on several levels can differ; a jumper belongs to the key of the terminal (designation@level)	单个端子符号的 ID（见 get_strip）：层只设在该符号上，因此同一代号在多个层上的端子可以不同；跳线属于端子的键（代号@层）
 Id of the cable, for cables that share the tag (old files)	电缆的 ID，用于共用标识的电缆（旧文件）
+Id of the comment	批注的 ID
 Id of the door or window (as listed by list_rooms)	门或窗的 Id（如 list_rooms 所列）
 Id of the item it is mounted on, 0 for the face; by default the rail, or for a handle of its back what it is on already	安装所在元件的 ID，面为 0；默认为导轨，对于背面的固定点则为元件已在其上的元件
 Id of the panel item (from mounting_list)	布局元件的 ID（来自 mounting_list）
@@ -1737,6 +1741,7 @@ scale, scale_round or keep	scale、scale_round 或 keep
 sequential, page_column, potential or format	sequential, page_column, potential 或 format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel、stainless_steel、aluminium 或 plastic
 source, target or none	source（来源）、target（目标）或 none（无）
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol：功能（list_function_definitions 的键或名称，例如 fn.coil）；tag：设备标识符；number：线号；connection：joined 或 not_joined；continuation：导线继续处的端的 ID，或 all
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link 或 quantity（默认 text）
 tn_s, tn_c, tn_c_s, tt or it	tn_s、tn_c、tn_c_s、tt 或 it
 too long	过长

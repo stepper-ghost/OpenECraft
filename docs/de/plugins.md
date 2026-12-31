@@ -261,7 +261,7 @@ Einheit ist das Objekt `wire:<id>` ihrer ersten Leitung, und ihre Formate lesen 
 Kategorie ihrer Prüfung, jede das Objekt `issue:<key>` ihres Befunds; Namen `issue.severity`, `issue.check`,
 `issue.message`, `issue.code`, `issue.page`, `issue.object`, `issue.category`, `issue.accepted`) und `comments`
 (Wurzel `comment`: die Kommentare des Reviews, `comment:<id>`; Namen `comment.number`, `comment.status`,
-`comment.page`, `comment.author`, `comment.date`, `comment.text`, `comment.done`) zeigen der Bereich Meldungen
+`comment.page`, `comment.author`, `comment.date`, `comment.text`, `comment.done`; bei einer Frage eines Imports auch `comment.question`, `comment.items`, `comment.points`, `comment.choices`, beantwortet mit `answer_question`) zeigen der Bereich Meldungen
 und die Liste des Bereichs Kommentare. Die Ansichten `plc` (Wurzel `plc_point`: die Kanäle der SPS-Karten, auch
 die ohne Symbol, nach Station und Baugruppenträger, und eine Zeile für eine Karte ohne Kanäle; Namen `channel.card`, `channel.address`, `channel.name`, `channel.terminal`, `channel.kind`,
 `channel.text`, `channel.connected`, `channel.location`, `channel.placed`, `channel.symbolic`, `channel.station`, `channel.rack`, `channel.type`; `plc_by_type` ordnet sie nach dem Typ der Karte), `terminal_strips` (Wurzel

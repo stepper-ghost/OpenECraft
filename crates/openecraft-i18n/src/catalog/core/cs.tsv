@@ -136,6 +136,8 @@ Another program changed library items of the master library during the send: the
 Another program is writing the project folder {} and does not finish: nothing was written. Try again	Jiný program zapisuje složku projektu {} a nekončí: nic nebylo zapsáno. Zkuste to znovu
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Jiný program, který má projekt otevřený, má v deníku operací změny, které ještě nejsou v souborech: jsou ponechány jemu
 Another section here has this number	Jiný oddíl zde už má toto číslo
+Another wire than those asked about is at the place by now	Na tomto místě je mezitím jiný vodič než ty, na které se otázka ptala
+Answers	Odpovědi
 Antenna outlet	Anténní zásuvka
 Anticlockwise	Chod vlevo
 Apparent power	Zdánlivý výkon
@@ -144,6 +146,7 @@ Applied directives	Použité směrnice
 Approval date	Datum schválení
 Approvals	Certifikace
 Approved by	Schválil
+Are the wires connected here?	Jsou zde vodiče propojeny?
 Areas filled with a colour of their own are filled in the colour of their line.	Plochy vyplněné vlastní barvou se vyplní barvou své čáry.
 Arms {} and {}	Ramena {} a {}
 Assemblies that contain themselves	Sestavy, které obsahují samy sebe
@@ -200,6 +203,7 @@ Bonding conductor {} – {} has no cross-section	Vodič pospojování {} – {} 
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	Vodič pospojování {} – {} má {} mm², vyžaduje se alespoň {} mm²
 Bonding {}	Pospojování {}
 Both ends	Oba konce
+Both ends go on elsewhere already: {} and {}	Oba konce už pokračují jinde: {} a {}
 Bounce time	Doba zákmitů
 Brake (electromagnetic)	Brzda (elektromagnetická)
 Brake torque	Brzdný moment
@@ -352,6 +356,7 @@ Colour of selected objects	Barva vybraných objektů
 Column Segment is missing	Chybí sloupec Segment
 Column of the main function	Sloupec hlavní funkce
 Column {} cannot be changed	Sloupec {} nelze změnit
+Comment {} asks no question of an import	Komentář {} neobsahuje žádnou otázku importu
 Commercial kitchen	Profesionální kuchyně
 Commissioning date	Datum uvedení do provozu
 Communication	Komunikace
@@ -573,6 +578,7 @@ Distance at which the pointer snaps to a key point	Vzdálenost, na kterou se uka
 Distribution board	Rozvodnice
 Distribution board (IEC 61439)	Rozvodnice (IEC 61439)
 Division by zero in the formula	Dělení nulou ve vzorci
+Do these {} ends of wires with the name {} belong together?	Patří tyto konce vodičů s názvem {1} k sobě (počet: {0})?
 Document (embedded file)	Dokument (vložený soubor)
 Document A4 portrait	Dokument A4 na výšku
 Document kind	Druh dokumentu
@@ -585,6 +591,7 @@ Document reference	Odkaz na dokument
 Documentation language	Jazyk dokumentace
 Does not match	Neodpovídá
 Does not parse as JSON: {}	Není platný JSON: {}
+Does the wire {} go on at the other end of this name?	Pokračuje vodič {} na druhém konci s tímto názvem?
 Door (front view)	Dveře (čelní pohled)
 Door and walls	Dveře a stěny
 Door handle and document holder	Rukojeť dveří a kapsa na dokumentaci
@@ -1025,6 +1032,8 @@ Inverter / charger	Střídač / nabíječka
 Inverter DC/AC	Střídač DC/AC
 Inverter, DC/DC converter, charge controller	Střídač, měnič DC/DC, regulátor nabíjení
 Is UTF-16: save the file as UTF-8	Je v UTF-16: uložte soubor jako UTF-8
+Is {} the tag of these {} symbols?	Je {} označení těchto symbolů (počet: {})?
+Is {} the tag of this symbol?	Je {} označení tohoto symbolu?
 Isolating and switching devices in the right places	Odpojovací a spínací přístroje na správných místech
 It holds data of a newer version of OpenECraft: open the project again	Obsahuje data novější verze OpenECraft: otevřete projekt znovu
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Není známo, zda bylo {} odesláno: složka neodpovídá ({}). Ukáže to příští odeslání
@@ -1396,6 +1405,12 @@ Not a valid property library: {}	Není platná knihovna vlastností: {}
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Není kód barvy vodiče: {} (jedno až šest písmen, např. LBU)
 Not actuated	Neaktivováno
 Not an Excel workbook (.xlsx)	Není sešit aplikace Excel (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Vodiče bez dotazu na číslo, protože žádný text vedle nich jako číslo nevypadá nebo jejich síť číslo má: {}
+Not asked for their tag, as no free tag stands beside them: {} symbols	Symboly bez dotazu na označení, protože vedle nich není žádné volné označení: {}
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Symboly bez dotazu na význam, protože je výkres zobrazuje zřídka nebo bez vodiče nebo protože jde o čáry či velké rámečky: {}
+Not asked where they go on, as no other end has their name: {} wires	Vodiče bez dotazu na pokračování, protože žádný jiný konec nemá jejich název: {}
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Místa bez dotazu na propojení čar, protože se tam nestýkají dva samostatné vodiče nebo se otázka týká jiného místa týchž dvou: {}
+Not asked, as the list is full and they settle least: {} further questions	Další nepoložené otázky, protože seznam je plný a tyto vyjasní nejméně: {}
 Not connected	Nepřipojeno
 Not found	Nenalezeno
 Not in the single-line diagram	Není v jednopólovém schématu
@@ -1518,6 +1533,7 @@ PCT loop {}: devices not in the schematic yet: {}	Smyčka MaR {}: přístroje za
 PCT loops	Smyčky MaR
 PDF document	Dokument PDF
 PDF document (bookmarks, linked cross references)	Dokument PDF (záložky, propojené křížové odkazy)
+PDF import	Import PDF
 PDM	PDM
 PDM documents and metadata (JSON)	Dokumenty a metadata PDM (JSON)
 PE	PE
@@ -1795,6 +1811,8 @@ Pushbutton NO	Tlačítko spínací
 Pyramid roof	Stanová střecha
 QR code	QR kód
 Qty	Mn.
+Question	Otázka
+Questions about what is not clear, as comments in the review of the project: {}	Otázky k nejasnostem, jako komentáře v projektu: {}
 RCD {} mA	RCD {} mA
 Radian	Radián
 Radiation	Záření
@@ -2283,6 +2301,10 @@ The SolidCraft design is damaged	Návrh SolidCraft je poškozený
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	Návrh SolidCraft byl uložen bez svého modelu: uložte ho v SolidCraft s mezipamětí modelu
 The accessory list {} is empty	Seznam příslušenství {} je prázdný
 The answer is OK, Not OK or Not applicable, not {}	Odpověď je OK, Nevyhovuje nebo Nehodí se, ne {}
+The answer is empty	Odpověď je prázdná
+The answer would connect more than was asked for, for example connection points of one name in different nets	Odpověď by propojila víc, než na co se otázka ptala, například přípojné body stejného názvu v různých sítích
+The answer would connect the potentials {} and {}	Odpověď by propojila potenciály {} a {}
+The answer would separate what is connected	Odpověď by oddělila, co je propojeno
 The archive contains no project	Archiv neobsahuje žádný projekt
 The archive has no manifest	Archiv nemá manifest
 The archive is damaged	Archiv je poškozen
@@ -2301,6 +2323,7 @@ The comparison scheme {} has no usable matching key for the kind {}	Schéma poro
 The computer ID does not belong to project {}	ID počítače nepatří k projektu {}
 The configuration is not a JSON object	Konfigurace není objekt JSON
 The connection point at {} has no name.	Přípojný bod na {} nemá název.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Přípojné body symbolu jsou vnitřně propojeny jako u svorky: žádná jiná funkce nevyhovuje
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	Dopravník po prvním uvolnění: uvolněná a uzamčená revize, od té doby označené změny, komentáře z kontroly s červenými značkami, žádost o změnu, revize B ve schvalovacím procesu a základní stav k porovnání.
 The coordinates of the reference point must be numbers	Souřadnice referenčního bodu musí být čísla
 The coordinates of the reference point {} are not valid	Souřadnice referenčního bodu {} nejsou platné
@@ -2315,6 +2338,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	Výkres odkazuje na blok {}, který nedefinuje
 The embedded copy of the reference drawing is damaged	Vložená kopie referenčního výkresu je poškozena
 The embedded document {} is damaged	Vložený dokument {} je poškozen
+The ends named {} are now named {}, as they belong together	Konce s názvem {} se nyní jmenují {}, protože patří k sobě
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Profil exportu {} pochází z normy {}: chcete-li změnit profil projektu, odeberte jej z normy nebo odeberte normu ze seznamu
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	Oči pozorovatele jsou alespoň 300 mm nad podlahou a pod stropem ve výšce {} mm
 The file is damaged or not a project of Elektroplanung	Soubor je poškozený nebo to není projekt programu Elektroplanung
@@ -2379,6 +2403,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	Deník operací nelze zapsat ({}): {}
 The operation journal stopped: its lines are not written	Deník operací se zastavil: jeho řádky se nezapisují
 The option needs a name	Volba potřebuje název
+The other doubts of this report are not asked about, as a look at their place seldom settles them	Na ostatní pochybnosti tohoto výkazu se import neptá, protože je pohled na jejich místo málokdy vyjasní
 The outer walls of a room are 0 to 2000 mm thick	Vnější stěny místnosti jsou tlusté 0 až 2000 mm
 The outline of region {} on page {} crosses itself	Obrys oblasti {} na stránce {} protíná sám sebe
 The outline of the region crosses itself	Obrys oblasti protíná sám sebe
@@ -2398,6 +2423,7 @@ The plot boundary encloses no area	Hranice pozemku neohraničuje žádnou plochu
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	Hranice pozemku není mnohoúhelník: protíná sama sebe nebo má méně než tři rohy
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Rámeček výkresu {} pochází z normy {}: chcete-li změnit rámeček projektu, odeberte jej z normy nebo odeberte normu ze seznamu
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Tabulka stylů tisku pochází z normy {}: chcete-li změnit tabulku projektu, odeberte ji z normy nebo odeberte normu ze seznamu
+The points cannot be joined there	Body tam nelze propojit
 The project cannot be written as files: {}	Projekt nelze zapsat jako soubory: {}
 The project cannot send its library items to its own folder	Projekt nemůže odeslat své položky knihovny do vlastní složky
 The project does not open: {}	Projekt nelze otevřít: {}
@@ -2415,6 +2441,7 @@ The project was written by a newer version (file layout {})	Projekt byl zapsán 
 The property needs a name	Vlastnost potřebuje název
 The protective measure is SELV, PELV, electrical separation or none, not {}	Ochranné opatření je SELV, PELV, elektrické oddělení nebo žádné, ne {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Čerpací stanice vestavěná do dvou řazených stojanových skříní: přípojnicový systém, lišty a kabelové žlaby, přístroje ve dveřích a rukojeti, ventilátor s filtrem, osvětlení, přípojnice PE, kabelové vývodky, kabelová průchodka, výpočet klimatizace, zaplnění žlabů a 3D trasování.
+The question is answered or dismissed already	Otázka už je zodpovězena nebo zahozena
 The record of the key {} has the ID {}	Záznam klíče {} má ID {}
 The record {} belongs in {}	Záznam {} patří do {}
 The reference drawing has no scale	Referenční výkres nemá měřítko
@@ -2442,11 +2469,13 @@ The subproject needs a name	Podprojekt potřebuje název
 The symbol has no connection points.	Symbol nemá žádné přípojné body.
 The symbol has no inputs	Symbol nemá vstupy
 The symbol has no name.	Symbol nemá název.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	Symbol má více přípojných bodů ({}): není známo, které z nich propojuje, proto nepropojuje žádné
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Symbol {} pochází z normy {}: chcete-li změnit symbol projektu, odeberte jej z normy nebo odeberte normu ze seznamu
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	Symbol {} by měl jiné připojovací body než symbol, který nahrazuje: chybí {}; nové {}. Dejte oběma stejná označení a polohy
 The time of day is 0 to 24 hours	Denní doba je 0 až 24 hodin
 The time zone is -12 to 14 hours from UTC	Časové pásmo je -12 až 14 hodin od UTC
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Rohové razítko {} pochází z normy {}: chcete-li změnit razítko projektu, odeberte je z normy nebo odeberte normu ze seznamu
+The two connection points of the symbol now carry the same potential; they stay separate connections	Oba přípojné body symbolu mají nyní stejný potenciál; zůstávají samostatnými spojeními
 The view {} has no input named {}	Pohled {} nemá vstup s názvem {}
 The wall zone and the distance of the points cannot be negative	Okrajová zóna a vzdálenost bodů nemohou být záporné
 The weather file has {} of the 8760 hours of a year	Soubor počasí má {} z 8760 hodin roku
@@ -2657,8 +2686,13 @@ Wearing part	Rychle opotřebitelný díl
 Weld stud	Přivařovací svorník
 Wetted material	Materiál ve styku s médiem
 What dirt leaves of the daylight on the glass is above 0 and at most 1	To, co znečištění ponechá z denního světla na skle, je nad 0 a nanejvýš 1
+What is this symbol?	Co je tento symbol?
+What is this symbol? The plan shows it {} times.	Co je tento symbol? Výkres ho zobrazuje {}krát.
 What the floor plan sheets draw beside their rooms, such as legends and notes	Co listy půdorysů kreslí vedle svých místností, například legendy a poznámky
+What the question is about is not in the project any more	To, čeho se otázka týká, už v projektu není
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Kde pokračují vodiče končící na odkazu ({}): žádný odkaz druhého listu neukazuje zpět
+Which number does this wire have?	Jaké číslo má tento vodič?
+Which of these tags does the symbol have?	Které z těchto označení má symbol?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Který odkaz pokračuje ve vodiči na druhém listu: počet dvojic odkazů spojených podle pořadí: {}
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Kdo schválil poslední revizi (kontrola); {rev.2.approved_by}: předchozí
 Whole drawing	Celý výkres
@@ -2886,6 +2920,7 @@ yellow	žlutá
 {} is inside the region {} but has another structure	{} leží v oblasti {}, ale má jinou strukturu
 {} is neither the protective device nor a device of the circuit of {}	{} není ani ochranný přístroj, ani přístroj obvodu {}
 {} is no ID: an ID is a whole number of a client and a counter	{} není ID: ID je celé číslo z klienta a čítače
+{} is no answer to this question: joined or not_joined	{} není odpověď na tuto otázku: joined nebo not_joined
 {} is no cabinet: only cabinets have mounting planes	{} není rozváděč: montážní roviny mají jen rozváděče
 {} is no input of the symbol	{} není vstup symbolu
 {} is no longer there, another program renamed, moved or removed it: nothing was written	{} už neexistuje, jiný program jej přejmenoval, přesunul nebo odstranil: nic nebylo zapsáno
@@ -2894,6 +2929,7 @@ yellow	žlutá
 {} is no structure: enter it as =A1+CAB1	{} není struktura: zadejte ji jako =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} není platná položka knihovny druhu {}: nebyla použita
 {} is no valid name: letters, digits and _, not starting with a digit	{} není platný název: písmena, číslice a _, nesmí začínat číslicí
+{} is none of the ends the line may go on at	{} není žádný z konců, na kterých může vodič pokračovat
 {} is not a busbar machine	{} není stroj na zpracování přípojnic
 {} is not a column of the report	{} není sloupec sestavy
 {} is not a column of the scheme	{} není sloupec schématu
@@ -3103,6 +3139,7 @@ yellow	žlutá
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: přípojnicový systém s {} přípojnicemi spojuje {} vodiče ({}): zkrat
 {}: the busbar {} of earth electrode {} does not exist	{}: přípojnice {} zemniče {} neexistuje
 {}: the class {} has the letter code {} in {}	{}: třída {} má písmenný kód {} v {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: hlavní funkcí je nyní cívka, dosavadní symbol je pomocnou funkcí
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: vazba {} ({}) uvádí prvek nebo bod, který neexistuje
 {}: the constraint {} ({}) of {} is off by {}	{}: vazba {} ({}) prvků {} se odchyluje o {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: výřez pro {} přesahuje spáru mezi křídly dveří a vyřezává se ručně

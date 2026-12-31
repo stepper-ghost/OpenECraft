@@ -223,12 +223,15 @@ All groups	Усі групи
 All levels	Усі поверхи
 All levels of {}	Усі рівні будівлі {}
 All objects	Усі об’єкти
+All of them	Усі
 All other points of the name	Усі інші точки з цією назвою
 All own title blocks as library file	Усі власні основні написи як файл бібліотеки
 All pages	Усі сторінки
 All pages in the simulated state (PDF)	Усі сторінки зі станом симуляції (PDF)
+All questions of the import are answered	На всі запитання імпорту дано відповіді
 All report pages	Усі сторінки звітів
 All the way down	Повністю опущено
+All these ends belong together	Усі ці кінці належать одному проводу
 All user symbols as library file	Усі символи користувача як файл бібліотеки
 All wires of this potential are highlighted.	Усі проводи цього потенціалу виділено.
 Allow	Дозволити
@@ -257,6 +260,7 @@ Another gesture for the same function	Ще один жест для тієї ж 
 Another tab of the browser edits this project – read only	Цей проєкт редагується в іншій вкладці браузера – лише читання
 Another tab of the browser holds the folder	Папку зайняла інша вкладка браузера
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Інший варіант наявного макросу з цією назвою (напр. B), вибирається під час вставлення
+Answer	Відповісти
 Answer the open question first, then drop the project again	Спочатку дайте відповідь на відкрите запитання, потім знову перетягніть проєкт
 Any project file: its settings, forms, structure, potentials and pages start the new project	Будь-який файл проєкту: його параметри, форми, структура, потенціали та сторінки стають основою нового проєкту
 Anywhere along the rail	Будь-яке місце рейки
@@ -588,6 +592,7 @@ Closed shape	Замкнена фігура
 Closed {} on the project server	{} закрито на сервері проєктів
 Closes OpenECraft, installs the downloaded update and starts it again	Закриває OpenECraft, встановлює завантажене оновлення і знову запускає програму
 Closes the project, asking to save unsaved changes, and shows the welcome page	Закриває проєкт, пропонуючи зберегти незбережені зміни, і показує початкову сторінку
+Closes the question; the drawing stays as it is	Закриває запитання; креслення залишається без змін
 Cloudflare Access: {}	Cloudflare Access: {}
 Coarse	Грубе
 Code step	Крок коду
@@ -878,6 +883,7 @@ Dirt on the glass	Забруднення скла
 Discard draft	Відхилити чернетку
 Disconnection of distribution circuits	Вимкнення розподільних кіл
 Disconnection of final circuits	Вимкнення кінцевих кіл
+Dismiss	Відхилити
 Distance	Відстань
 Distance from devices, rails and busbars	Відстань від пристроїв, рейок і збірних шин
 Distance in mm	Відстань у мм
@@ -1475,6 +1481,7 @@ Its pages and subsections go to the section above	Його сторінки та
 Its pages replace the pages taken out	Його сторінки замінюють винесені сторінки
 Its wires take their values from the potential or the project default again	Його проводи знову беруть значення від потенціалу або значення проєкту за замовчуванням
 Join collinear wires	Об’єднати колінеарні проводи
+Joined	З’єднані
 Joins	З'єднує
 Joins wire pieces in a line where nothing else connects (current page)	Об’єднує відрізки проводів на одній лінії, де більше нічого не підключено (поточна сторінка)
 Jumper {}	Перемичка {}
@@ -1592,6 +1599,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	Список для
 List projects	Показати проєкти
 Listening on {}	Прослуховування {}
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	Замість коментарів людей показує список того, що імпорт креслення не зміг визначити й про що запитує, і показує це на сторінках
 Live	Під напругою
 Load WASM plugin…	Завантажити плагін WASM…
 Load losses	Втрати короткого замикання
@@ -1951,6 +1959,7 @@ Not imported, as the project has newer revisions of them: {}	Не імпорто
 Not imported: {}	Не імпортовано: {}
 Not imported: {} objects	Не імпортовано об'єктів: {}
 Not in the project parts – synchronize in parts management	Немає у виробах проєкту – синхронізуйте в керуванні виробами
+Not joined	Не з’єднані
 Not known until the project is checked again	Невідомо, доки проєкт не буде перевірено знову
 Not led through its control points: see the messages	Не проходить через свої опорні точки: див. повідомлення
 Not on a wire	Не на проводі
@@ -2263,6 +2272,7 @@ Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	
 Placement schemes	Схеми розміщення
 Placements: {} of {} checked	Розміщення: позначено {} з {}
 Places	Місця
+Places it settles: {}	Місця, які це прояснює: {}
 Placing symbols	Розміщення символів
 Placing {}	Розміщення {}
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	Планувати пристрої в однолінійній схемі, генерувати схему й синхронізувати їх
@@ -2386,6 +2396,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	Повертає сторінку в головне вікно
 Puts the project into the folder it was opened from	Поміщає проєкт у папку, з якої його відкрито
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	Ставить на стелю приміщення найменше регулярне поле цього світильника, яке досягає потрібної освітленості
+Question of the import	Запитання імпорту
+Questions of the import ({} open)	Запитання імпорту (відкрито: {})
+Questions of the import to answer in the Review pane: {}	Запитання імпорту, на які слід відповісти на панелі «Коментарі»: {}
 Quick fix: one undo step	Швидке виправлення: один крок скасування
 Quick guide	Короткий посібник
 Quit	Вийти
@@ -2873,6 +2886,7 @@ Shows the page and the 3D view side by side in this workspace	Показує с�
 Shows the page as a second page in a window of its own, to move to another monitor	Показує сторінку як другу сторінку в окремому вікні, яке можна перенести на інший монітор
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	Показує сторінку в окремому вікні зі стрічкою, яке можна перенести на інший монітор; зміни залишаються узгодженими з головним вікном
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	Показує останню вибрану клацанням панель (властивості, навігатор, інструмент, …) в окремому вікні, яке можна перенести на інший монітор; перетягування її вкладки за межі вікна робить те саме
+Shows the place on the page, with each click the next one	Показує місце на сторінці, з кожним клацанням наступне
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	Показує властивості, збережені на сервері проєктів; ви змінюєте їх тут, якщо маєте право і ніхто не заблокував дані проєкту
 Shows the room in the lighting view	Показує приміщення у вигляді освітлення
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	Показує приміщення вдень у момент часу ділянки, світильники вимкнені: освітленість на їхніх робочих площинах під сонцем там, де воно тоді стоїть, і небом тієї години, з плямами сонячного світла на підлогах і стінах
@@ -3196,6 +3210,7 @@ The library in {} was read. It is shown once the open dialog is closed	Бібл�
 The light distribution of its part	Світлорозподіл його виробу
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	Світло приміщень розраховується у фоновому режимі; до цього часу вигляд освітлення показує їхні попередні результати.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	Світло приміщень розраховується щоразу, коли вони змінюються; поки воно розраховується, це зупиняє його та знову запускає для пропущених приміщень
+The line goes on here	Провід продовжується тут
 The linked file changed since it was read	Пов’язаний файл змінився від часу читання
 The linked file is not found; the embedded copy is drawn	Пов’язаний файл не знайдено; малюється вбудована копія
 The list changed since it was shown	Список змінився відтоді, як його було показано

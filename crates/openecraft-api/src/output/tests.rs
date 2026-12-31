@@ -361,6 +361,12 @@ fn run_view_lists_the_messages_of_the_check_and_the_comments() {
     let comments = run("run_view", Some(&mut prj), json!({ "view": "comments" }), &mut NoFiles).unwrap();
     assert_eq!(comments["rows"][0]["object"].as_str(), Some(format!("comment:{id}").as_str()), "{comments}");
     assert_eq!(comments["rows"][0]["cells"][4].as_str(), Some("Check the fuse"));
+    // A question of an import comes with its kind, its items and its possible answers.
+    use openecraft_core::review::{Question, QuestionKind};
+    prj.review.comments[0].question = Some(Question { kind: QuestionKind::Tag, items: vec![7, 8], choices: vec!["-K1".into(), "-K2".into()], ..Default::default() });
+    let comments = run("run_view", Some(&mut prj), json!({ "view": "comments" }), &mut NoFiles).unwrap();
+    let cells: Vec<&str> = (5..8).map(|i| comments["rows"][0]["cells"][i].as_str().unwrap()).collect();
+    assert_eq!(cells, ["tag", "7 8", "-K1 | -K2"]);
 }
 
 fn add_texts(page: &str, n: usize) -> Vec<Value> {

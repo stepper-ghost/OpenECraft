@@ -47,6 +47,9 @@ const BELOW: f64 = 30.0;
 const UNSIGNED: usize = 3;
 const BARE: usize = 5;
 const BARE_SHARE: usize = 3;
+/// A tag this close to a symbol without one may be its own; with more of them it is a list.
+const MAY_BE: f64 = 8.0;
+const CHOICES: usize = 4;
 /// Two tags are equally close.
 const UNCLEAR: f64 = 2.0;
 /// How far a tag reaches into the symbol.
@@ -691,6 +694,15 @@ struct Sheet {
 }
 
 impl Sheet {
+    fn of(page: &Page, w: &Wiring, style: Style) -> Sheet {
+        let mut blocks = blocks(page, style);
+        let cables = cable_tags(page, w, &blocks);
+        let cables: Vec<Block> = cables.into_iter().map(|k| blocks[k].clone()).collect();
+        blocks.retain(|b| !cables.contains(b));
+        let boxes = place_boxes(page, &blocks);
+        Sheet { unsigned: style == Style::BySheet, function: of_sheet(page, '='), place: of_sheet(page, '+'), boxes, blocks }
+    }
+
     /// A tag with the place and the function of the sheet.
     fn whole(&self, tag: &str) -> String {
         let tag = if tag.contains('+') { tag.to_string() } else { with_place(tag, &self.place) };
@@ -926,12 +938,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     if groups.is_empty() {
         return out;
     }
-    let mut blocks = blocks(page, style);
-    let cables = cable_tags(page, &d.wiring, &blocks);
-    let cables: Vec<Block> = cables.into_iter().map(|k| blocks[k].clone()).collect();
-    blocks.retain(|b| !cables.contains(b));
-    let boxes = place_boxes(page, &blocks);
-    let sheet = Sheet { unsigned: style == Style::BySheet, function: of_sheet(page, '='), place: of_sheet(page, '+'), boxes, blocks };
+    let sheet = Sheet::of(page, &d.wiring, style);
     let bare = if style == Style::Bare { crate::bare::assign(page, d, &groups, &sheet.blocks) } else { BTreeMap::new() };
     for (g, k) in bare {
         let b = &sheet.blocks[k];
@@ -1013,6 +1020,20 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         out.remove(&g);
     }
     out
+}
+
+/// The tags near the symbols `without` one, whole as [`read`] gives them, that no symbol of the page has.
+pub fn candidates(page: &Page, d: &Drawing, style: Style, tagged: &BTreeMap<usize, Tagged>, without: &[usize]) -> Vec<(usize, Vec<String>)> {
+    if without.is_empty() {
+        return Vec::new();
+    }
+    let sheet = Sheet::of(page, &d.wiring, style);
+    let free: Vec<&Block> = sheet.blocks.iter().filter(|b| !b.text.is_empty() && !tagged.values().any(|t| t.tag.ends_with(&b.text))).collect();
+    without.iter().filter_map(|g| {
+        let r = d.groups[*g].frame;
+        let found: BTreeSet<String> = free.iter().filter(|b| between(b.frame, r) <= MAY_BE).map(|b| sheet.placed(&b.text, b.frame, Side::Own, r).tag).collect();
+        (1..=CHOICES).contains(&found.len()).then(|| (*g, found.into_iter().collect()))
+    }).collect()
 }
 
 /// The frame of the sheet is no device, whatever stands in it.

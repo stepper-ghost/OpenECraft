@@ -5,7 +5,8 @@
 use openecraft_core::format_lang::Value;
 use openecraft_core::issue::Issue;
 use openecraft_core::model::Project;
-use openecraft_core::review::Status;
+use openecraft_core::questions;
+use openecraft_core::review::{Question, QuestionKind, Status};
 use openecraft_core::structure;
 use std::collections::HashMap;
 
@@ -82,16 +83,33 @@ pub struct CommentRow {
     pub author: String,
     pub date: String,
     pub text: String,
+    /// What an import asks with it.
+    pub question: Option<Question>,
 }
 
 /// The names a view of comments reads: number, status (`open`, `in_progress`, `resolved`,
-/// `rejected`), page, author, date, text and whether it is done (resolved or rejected).
-pub const COMMENT_NAMES: [&str; 7] = ["comment.number", "comment.status", "comment.page", "comment.author", "comment.date", "comment.text", "comment.done"];
+/// `rejected`), page, author, date, text and whether it is done (resolved or rejected); of a
+/// question of an import its kind (`symbol`, `tag`, `connection`, `number`, `continuation`), the
+/// ids of its items, its points (`x,y`) and its possible answers (apart by ` | `), else empty.
+pub const COMMENT_NAMES: [&str; 11] = [
+    "comment.number",
+    "comment.status",
+    "comment.page",
+    "comment.author",
+    "comment.date",
+    "comment.text",
+    "comment.done",
+    "comment.question",
+    "comment.items",
+    "comment.points",
+    "comment.choices",
+];
 
 impl CommentRow {
     /// The value of one of [`COMMENT_NAMES`].
     pub(crate) fn value(&self, text: &str) -> Option<Value> {
-        let [number, status, page, author, date, comment, done] = COMMENT_NAMES;
+        let [number, status, page, author, date, comment, done, question, items, points, choices] = COMMENT_NAMES;
+        let asked = |text: fn(&Question) -> String| self.question.as_ref().map(text).unwrap_or_default();
         Some(Value::Text(match text.trim() {
             t if t == number => return Some(Value::Num(self.number as f64)),
             t if t == status => status_key(self.status).to_string(),
@@ -100,6 +118,10 @@ impl CommentRow {
             t if t == date => self.date.clone(),
             t if t == comment => self.text.clone(),
             t if t == done => return Some(Value::Bool(self.status.is_done())),
+            t if t == question => asked(|q| question_key(q.kind).to_string()),
+            t if t == items => asked(|q| q.items.iter().map(u64::to_string).collect::<Vec<_>>().join(" ")),
+            t if t == points => asked(|q| q.points.iter().map(|p| format!("{},{}", p.x, p.y)).collect::<Vec<_>>().join(" ")),
+            t if t == choices => asked(|q| questions::choices(q).join(" | ")),
             _ => return None,
         }))
     }
@@ -126,6 +148,17 @@ fn status_key(s: Status) -> &'static str {
     }
 }
 
+/// The stored name of a kind of question.
+fn question_key(kind: QuestionKind) -> &'static str {
+    match kind {
+        QuestionKind::Symbol => "symbol",
+        QuestionKind::Tag => "tag",
+        QuestionKind::Connection => "connection",
+        QuestionKind::Number => "number",
+        QuestionKind::Continuation => "continuation",
+    }
+}
+
 /// The comments of `prj` that are not deleted, in their order.
 pub fn comment_rows(prj: &Project) -> Vec<CommentRow> {
     let pages: HashMap<u64, usize> = prj.pages.iter().enumerate().map(|(i, p)| (p.id, i)).collect();
@@ -147,6 +180,7 @@ pub fn comment_rows(prj: &Project) -> Vec<CommentRow> {
                 author: c.author.clone(),
                 date: c.date.clone(),
                 text: c.text.clone(),
+                question: c.question.clone(),
             }
         })
         .collect()

@@ -174,6 +174,15 @@ dans le calque de revue (*Révision › Importer des commentaires PDF…*, comma
 `import_pdf_comments`) ; les rectangles et les lignes deviennent aussi des annotations
 redline, les commentaires déjà importés sont ignorés. Un commentaire va sur la page où il a été fait, même
 si seules certaines pages ont été exportées, ou si des pages ont été déplacées depuis.
+**Questions d'un import :** ce que l'import d'un schéma PDF n'a pas pu déterminer, il le demande à l'endroit concerné.
+L'onglet *Révision* liste alors ces questions (*Questions de l'import*, à part des commentaires des personnes ; leurs
+repères ne se montrent que tant qu'elles sont listées). *Afficher* va à l'endroit ; on répond par un bouton, un choix ou
+un texte libre, puis la question suivante arrive. Un symbole reçoit sa fonction pour tous ses placements à la fois ; un
+repère d'appareil, un numéro de fil, des fils reliés et l'autre extrémité d'une ligne valent là où la question a été
+posée. *Écarter* ferme une question et laisse le dessin tel quel. Une réponse est une étape d'annulation ; elle est
+refusée, avec la raison, si elle devait relier ou séparer autre chose que ce qui était demandé, ou modifier une page
+validée. Une borne à deux points de connexion transmet le potentiel ; ses deux côtés restent des connexions séparées.
+Commande : `answer_question` ; la vue `comments` liste les questions avec leurs éléments et leurs réponses.
 
 Le nom des commentaires, réponses, annotations, approbations et nouvelles révisions, qui
 est aussi le nom comparé aux approbateurs, est un nom que le serveur de projets connaît

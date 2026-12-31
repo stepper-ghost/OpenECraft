@@ -477,6 +477,7 @@ No Vault item matches a part of the project	Hiçbir Vault öğesi projenin bir p
 No cable {}	{} kablosu yok
 No circuit {}	{} devresi yok
 No circuits found	Devre bulunamadı
+No comment with id {}	{} kimlikli yorum yok
 No connection point {}	{} bağlantı noktası yok
 No connection {}	{} bağlantısı yok
 No core {} on cable {}	{1} kablosunda {0} damarı yok

@@ -135,6 +135,8 @@ Analysis	Analízis
 Another program changed library items of the master library during the send: the contents before that are in {}	Egy másik program a küldés közben megváltoztatta a törzskönyvtár elemeit: a korábbi tartalom itt van: {}
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Egy másik programnak, amelyben a projekt meg van nyitva, vannak a műveletnaplóban olyan módosításai, amelyek még nincsenek a fájlokban: azokat rá hagyjuk
 Another section here has this number	Egy másik szakasznak itt már ez a száma
+Another wire than those asked about is at the place by now	A helyen időközben más vezeték van, mint amelyekről a kérdés szólt
+Answers	Válaszok
 Antenna outlet	Antennaaljzat
 Anticlockwise	Balra forgás
 Apparent power	Látszólagos teljesítmény
@@ -143,6 +145,7 @@ Applied directives	Alkalmazott irányelvek
 Approval date	Jóváhagyás dátuma
 Approvals	Engedélyek
 Approved by	Jóváhagyta
+Are the wires connected here?	Össze vannak itt kötve a vezetékek?
 Areas filled with a colour of their own are filled in the colour of their line.	A saját színnel kitöltött területek a vonaluk színével lesznek kitöltve.
 Arms {} and {}	Karok {} és {}
 Asset number	Eszköznyilvántartási szám
@@ -198,6 +201,7 @@ Bonding conductor {} – {} has no cross-section	A(z) {} – {} potenciálkiegye
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	A(z) {} – {} potenciálkiegyenlítő vezető {} mm², legalább {} mm² szükséges
 Bonding {}	Potenciálkiegyenlítés {}
 Both ends	Mindkét vég
+Both ends go on elsewhere already: {} and {}	Mindkét vég már máshol folytatódik: {} és {}
 Bounce time	Pergési idő
 Brake (electromagnetic)	Fék (elektromágneses)
 Brake torque	Fékezőnyomaték
@@ -350,6 +354,7 @@ Colour of selected objects	A kijelölt objektumok színe
 Column Segment is missing	Hiányzik a Segment oszlop
 Column of the main function	A fő funkció oszlopa
 Column {} cannot be changed	A(z) {} oszlop nem módosítható
+Comment {} asks no question of an import	A(z) {} megjegyzés nem tartalmaz importálási kérdést
 Commercial kitchen	Közületi konyha
 Commissioning date	Üzembe helyezés dátuma
 Communication	Kommunikáció
@@ -571,6 +576,7 @@ Distance at which the pointer snaps to a key point	Az a távolság, amelyről a 
 Distribution board	Elosztó
 Distribution board (IEC 61439)	Elosztó (IEC 61439)
 Division by zero in the formula	Nullával való osztás a képletben
+Do these {} ends of wires with the name {} belong together?	Összetartozik ez a {0} darab {1} nevű vezetékvég?
 Document (embedded file)	Dokumentum (beágyazott fájl)
 Document A4 portrait	Dokumentum, A4 álló
 Document kind	Dokumentumfajta
@@ -583,6 +589,7 @@ Document reference	Dokumentumhivatkozás
 Documentation language	Dokumentáció nyelve
 Does not match	Nem egyezik
 Does not parse as JSON: {}	Nem érvényes JSON: {}
+Does the wire {} go on at the other end of this name?	A(z) {} vezeték a másik ilyen nevű végnél folytatódik?
 Door (front view)	Ajtó (elölnézet)
 Door and walls	Ajtó és falak
 Door handle and document holder	Ajtófogantyú és dokumentumtartó
@@ -1023,6 +1030,8 @@ Inverter / charger	Inverter / töltő
 Inverter DC/AC	Inverter DC/AC
 Inverter, DC/DC converter, charge controller	Inverter, DC/DC átalakító, töltésszabályozó
 Is UTF-16: save the file as UTF-8	UTF-16 kódolású: mentse a fájlt UTF-8 kódolással
+Is {} the tag of these {} symbols?	{} ennek a {} szimbólumnak az azonosítója?
+Is {} the tag of this symbol?	{} ennek a szimbólumnak az azonosítója?
 Isolating and switching devices in the right places	Leválasztó és kapcsolókészülékek a megfelelő helyen
 It holds data of a newer version of OpenECraft: open the project again	Az OpenECraft egy újabb verziójának adatait tartalmazza: nyissa meg újra a projektet
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Nem ismert, hogy {} el lett-e küldve: a mappa nem válaszol ({}). A következő küldés megmutatja
@@ -1394,6 +1403,12 @@ Not a valid property library: {}	Nem érvényes tulajdonságkönyvtár: {}
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Nem érszínkód: {} (egy–hat betű, pl. LBU)
 Not actuated	Nincs működtetve
 Not an Excel workbook (.xlsx)	Nem Excel-munkafüzet (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Nincs kérdés a számukról, mert a mellettük lévő szövegek egyike sem tűnik számnak, vagy a hálózatuknak már van száma: {} vezeték
+Not asked for their tag, as no free tag stands beside them: {} symbols	Nincs kérdés az azonosítójukról, mert nincs mellettük szabad azonosító: {} szimbólum
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Nincs kérdés arról, hogy mik ezek, mert a rajzon ritkán vagy vezeték nélkül szerepelnek, vagy mert vonalak vagy nagy keretek: {} szimbólum
+Not asked where they go on, as no other end has their name: {} wires	Nincs kérdés a folytatásukról, mert nincs másik ilyen nevű vég: {} vezeték
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Nincs kérdés a vonalak összekötéséről, mert ott nem találkozik két külön vezeték, vagy a kettő egy másik helyéről szól a kérdés: {} hely
+Not asked, as the list is full and they settle least: {} further questions	Nem feltett kérdések, mert a lista megtelt, és ezek tisztáznák a legkevesebbet: további {} kérdés
 Not connected	Nincs bekötve
 Not found	Nem található
 Not in the single-line diagram	Nincs az egyvonalas rajzon
@@ -1516,6 +1531,7 @@ PCT loop {}: devices not in the schematic yet: {}	{} PCT-kör: még nem a kapcso
 PCT loops	PCT-körök
 PDF document	PDF-dokumentum
 PDF document (bookmarks, linked cross references)	PDF-dokumentum (könyvjelzők, csatolt kereszthivatkozások)
+PDF import	PDF-importálás
 PDM	PDM
 PDM documents and metadata (JSON)	PDM-dokumentumok és metaadatok (JSON)
 PE	PE
@@ -1792,6 +1808,8 @@ Pushbutton NO	Nyomógomb, záróérintkező
 Pyramid roof	Sátortető
 QR code	QR-kód
 Qty	Menny.
+Question	Kérdés
+Questions about what is not clear, as comments in the review of the project: {}	Kérdések a nem egyértelmű részekről, megjegyzésként a projekt véleményezésében: {}
 RCD {} mA	RCD {} mA
 Radian	Radián
 Radiation	Sugárzás
@@ -2280,6 +2298,10 @@ The SolidCraft design is damaged	A SolidCraft-terv sérült
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	A SolidCraft-tervet a modellje nélkül mentették: mentse a SolidCraftban a modell gyorsítótárával
 The accessory list {} is empty	A(z) {} tartozéklista üres
 The answer is OK, Not OK or Not applicable, not {}	A válasz OK, Nem OK vagy Nem alkalmazható, nem {}
+The answer is empty	A válasz üres
+The answer would connect more than was asked for, for example connection points of one name in different nets	A válasz többet kötne össze, mint amiről a kérdés szólt, például azonos nevű csatlakozási pontokat különböző hálózatokban
+The answer would connect the potentials {} and {}	A válasz összekötné ezeket a potenciálokat: {} és {}
+The answer would separate what is connected	A válasz szétválasztaná azt, ami össze van kötve
 The archive contains no project	Az archívum nem tartalmaz projektet
 The archive has no manifest	Az archívumnak nincs manifestje
 The archive is damaged	Az archívum sérült
@@ -2298,6 +2320,7 @@ The comparison scheme {} has no usable matching key for the kind {}	A(z) {} öss
 The computer ID does not belong to project {}	A számítógép azonosítója nem tartozik a(z) {} projekthez
 The configuration is not a JSON object	A konfiguráció nem JSON-objektum
 The connection point at {} has no name.	A(z) {} helyen lévő csatlakozási pontnak nincs neve.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	A szimbólum csatlakozási pontjai belül össze vannak kötve, mint a sorkapocséi: más funkció nem illik hozzá
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	A szállítószalag az első kiadás után: kiadott és zárolt revízió, az azóta jelölt változások, ellenőrzési megjegyzések piros jelölésekkel, egy módosítási kérelem, a B revízió a jóváhagyási folyamatban és egy összehasonlítási alapállapot.
 The coordinates of the reference point must be numbers	A referenciapont koordinátáinak számoknak kell lenniük
 The coordinates of the reference point {} are not valid	A(z) {} referenciapont koordinátái érvénytelenek
@@ -2312,6 +2335,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	A rajz a(z) {} blokkra hivatkozik, amelyet nem definiál
 The embedded copy of the reference drawing is damaged	A referenciarajz beágyazott másolata sérült
 The embedded document {} is damaged	A(z) {} beágyazott dokumentum sérült
+The ends named {} are now named {}, as they belong together	A(z) {} nevű végek neve mostantól {}, mert összetartoznak
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	A(z) {} exportálási profil a(z) {} szabványból származik: a projekt sajátjának módosításához távolítsa el a szabványból, vagy vegye ki a szabványt a listából
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	A megfigyelő szeme legalább 300 mm-rel van a padló felett és a mennyezet alatt {} mm-nél
 The file is damaged or not a project of Elektroplanung	A fájl sérült, vagy nem Elektroplanung-projekt
@@ -2376,6 +2400,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	A műveletnapló nem írható ({}): {}
 The operation journal stopped: its lines are not written	A műveletnapló leállt: a sorai nem íródnak ki
 The option needs a name	Az opcióhoz név szükséges
+The other doubts of this report are not asked about, as a look at their place seldom settles them	A jelentés többi kétségéről nincs kérdés, mert a helyük megtekintése ritkán tisztázza őket
 The outer walls of a room are 0 to 2000 mm thick	A helyiség külső falai 0–2000 mm vastagok
 The outline of region {} on page {} crosses itself	A(z) {} tartomány körvonala a(z) {} oldalon önmagát metszi
 The outline of the region crosses itself	A tartomány körvonala önmagát metszi
@@ -2395,6 +2420,7 @@ The plot boundary encloses no area	A telekhatár nem zár körül területet
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	A telekhatár nem sokszög: önmagát metszi, vagy háromnál kevesebb sarka van
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	A(z) {} rajzkeret a(z) {} szabványból származik: a projekt sajátjának módosításához távolítsa el a szabványból, vagy vegye ki a szabványt a listából
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	A nyomtatási stílustábla a(z) {} szabványból származik: a projekt sajátjának módosításához távolítsa el a szabványból, vagy vegye ki a szabványt a listából
+The points cannot be joined there	A pontok ott nem köthetők össze
 The project cannot be written as files: {}	A projekt nem írható ki fájlokként: {}
 The project cannot send its library items to its own folder	A projekt nem küldheti a könyvtárelemeit a saját mappájába
 The project does not open: {}	A projekt nem nyitható meg: {}
@@ -2412,6 +2438,7 @@ The project was written by a newer version (file layout {})	A projektet egy úja
 The property needs a name	A tulajdonsághoz név szükséges
 The protective measure is SELV, PELV, electrical separation or none, not {}	A védelmi intézkedés SELV, PELV, villamos elválasztás vagy nincs, nem {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	A szivattyútelep két sorolt álló szekrényben: gyűjtősín-rendszer, sínek és kábelcsatornák, ajtókészülékek és fogantyúk, szűrős ventilátor, lámpa, PE-sín, kábeltömszelencék, kábelátvezetés, klimatizálási számítás, csatornatöltöttség és 3D-útvonaltervezés.
+The question is answered or dismissed already	A kérdést már megválaszolták vagy elvetették
 The record of the key {} has the ID {}	A(z) {} kulcs rekordjának azonosítója {}
 The record {} belongs in {}	A(z) {} rekord helye: {}
 The reference drawing has no scale	A referenciarajznak nincs léptéke
@@ -2439,11 +2466,13 @@ The subproject needs a name	Az alprojekthez név szükséges
 The symbol has no connection points.	A szimbólumnak nincsenek csatlakozási pontjai.
 The symbol has no inputs	A szimbólumnak nincsenek bemenetei
 The symbol has no name.	A szimbólumnak nincs neve.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	A szimbólumnak {} csatlakozási pontja van: nem ismert, melyeket köti össze, ezért egyiket sem
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	A(z) {} szimbólum a(z) {} szabványból származik: a projekt sajátjának módosításához távolítsa el a szabványból, vagy vegye ki a szabványt a listából
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	A(z) {} szimbólumnak más csatlakozási pontjai lennének, mint annak, amelyet helyettesít: hiányzik {}; új {}. Adjon mindkettőnek azonos jelöléseket és pozíciókat
 The time of day is 0 to 24 hours	A napszak 0–24 óra
 The time zone is -12 to 14 hours from UTC	Az időzóna -12–14 órával tér el az UTC-től
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	A(z) {} szövegmező a(z) {} szabványból származik: a projekt sajátjának módosításához távolítsa el a szabványból, vagy vegye ki a szabványt a listából
+The two connection points of the symbol now carry the same potential; they stay separate connections	A szimbólum két csatlakozási pontja mostantól azonos potenciálú; továbbra is külön összeköttetések
 The view {} has no input named {}	A(z) {} nézetnek nincs {} nevű bevitele
 The wall zone and the distance of the points cannot be negative	A falzóna és a pontok távolsága nem lehet negatív
 The weather file has {} of the 8760 hours of a year	Az időjárási fájlban az év 8760 órájából {} van meg
@@ -2654,8 +2683,13 @@ Wearing part	Kopóalkatrész
 Weld stud	Hegesztőcsap
 Wetted material	Közeggel érintkező anyag
 What dirt leaves of the daylight on the glass is above 0 and at most 1	Amit a szennyeződés a nappali fényből az üvegen meghagy, 0 fölött van és legfeljebb 1
+What is this symbol?	Mi ez a szimbólum?
+What is this symbol? The plan shows it {} times.	Mi ez a szimbólum? A rajzon {} alkalommal szerepel.
 What the floor plan sheets draw beside their rooms, such as legends and notes	Amit az alaprajzlapok a helyiségeik mellé rajzolnak, például jelmagyarázatok és megjegyzések
+What the question is about is not in the project any more	Amire a kérdés vonatkozik, már nincs a projektben
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Hol folytatódik {} hivatkozáson végződő vezeték: a másik lap egyik hivatkozása sem mutat vissza
+Which number does this wire have?	Mi ennek a vezetéknek a száma?
+Which of these tags does the symbol have?	Melyik azonosító tartozik a szimbólumhoz ezek közül?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Melyik hivatkozás folytat egy vezetéket a másik lapon: {} hivatkozáspár a sorrendje szerint lett összekötve
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Ki hagyta jóvá az utolsó revíziót (ellenőrzés); {rev.2.approved_by}: az azt megelőzőt
 Whole drawing	Teljes rajz
@@ -2882,6 +2916,7 @@ yellow	sárga
 {} is inside the region {} but has another structure	{} a(z) {} tartományban van, de más a struktúrája
 {} is neither the protective device nor a device of the circuit of {}	A(z) {} se nem védőkészülék, se nem a(z) {} áramkörének készüléke
 {} is no ID: an ID is a whole number of a client and a counter	{} nem azonosító: az azonosító egy kliensből és egy számlálóból álló egész szám
+{} is no answer to this question: joined or not_joined	{} nem válasz erre a kérdésre: joined vagy not_joined
 {} is no cabinet: only cabinets have mounting planes	{} nem szekrény: csak szekrényeknek van szerelősíkjuk
 {} is no input of the symbol	{} nem bemenete a szimbólumnak
 {} is no luminaire for the ceiling	A(z) {} nem mennyezeti lámpatest
@@ -2889,6 +2924,7 @@ yellow	sárga
 {} is no structure: enter it as =A1+CAB1	{} nem struktúra: adja meg így: =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} nem érvényes {} típusú könyvtárelem: nem lett alkalmazva
 {} is no valid name: letters, digits and _, not starting with a digit	A(z) {} nem érvényes név: betűk, számjegyek és _, nem kezdődhet számjeggyel
+{} is none of the ends the line may go on at	{} nem tartozik azok közé a végek közé, ahol a vezeték folytatódhat
 {} is not a busbar machine	{} nem sínmegmunkáló gép
 {} is not a column of the report	{} nem oszlopa a jelentésnek
 {} is not a column of the scheme	{} nem oszlopa a sémának
@@ -3098,6 +3134,7 @@ yellow	sárga
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: a(z) {} sínes gyűjtősín-rendszer {} vezetőt köt össze ({}): rövidzárlat
 {}: the busbar {} of earth electrode {} does not exist	{}: a(z) {} sín a(z) {} földelőhöz nem létezik
 {}: the class {} has the letter code {} in {}	{}: a(z) {} osztály betűkódja {} itt: {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: a főfunkció most a tekercs, az eddigi szimbólum segédfunkció
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: a(z) {} kényszer ({}) nem létező elemre vagy pontra hivatkozik
 {}: the constraint {} ({}) of {} is off by {}	{}: a(z) {} kényszer ({}), {}: az eltérés {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: a(z) {} kivágása átnyúlik az ajtószárnyak közötti illesztésen, kézzel készül

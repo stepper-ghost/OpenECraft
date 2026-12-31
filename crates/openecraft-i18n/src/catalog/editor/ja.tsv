@@ -218,12 +218,15 @@ All enclosures	すべてのエンクロージャー
 All groups	すべてのグループ
 All levels of {}	{} のすべてのレベル
 All objects	すべてのオブジェクト
+All of them	すべて
 All other points of the name	同じ名前の他のすべてのポイント
 All own title blocks as library file	自分の表題欄すべてをライブラリファイルとして
 All pages	すべてのページ
 All pages in the simulated state (PDF)	シミュレーション状態のすべてのページ (PDF)
+All questions of the import are answered	インポートの質問はすべて回答済みです
 All report pages	すべてのレポートページ
 All the way down	いっぱいまで下げる
+All these ends belong together	これらの端はすべて同じ電線のものです
 All user symbols as library file	すべてのユーザーシンボル (ライブラリファイル)
 All wires of this potential are highlighted.	この電位のすべての電線が強調表示されています。
 Allow	許可
@@ -250,6 +253,7 @@ An old drawing as graphics on a new schematic page (lines, arcs, texts, blocks)	
 An open electrical CAE editor in the spirit of EPLAN Electric P8.	EPLAN Electric P8 の考え方に基づくオープンな電気 CAE エディター。
 Another gesture for the same function	同じ機能の別のジェスチャー
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	この名前の既存マクロの別バリアント (例: B)。挿入時に選択します
+Answer	回答
 Answer the open question first, then drop the project again	先に未回答の質問に答えてから、プロジェクトをもう一度ドロップしてください
 Any project file: its settings, forms, structure, potentials and pages start the new project	任意のプロジェクトファイル: その設定、フォーム、構造、電位、ページが新しいプロジェクトの初期内容になります
 Anywhere along the rail	レールの任意の位置
@@ -575,6 +579,7 @@ Closed shape	閉じた図形
 Closed {} on the project server	プロジェクトサーバーで {} を閉じました
 Closes OpenECraft, installs the downloaded update and starts it again	OpenECraft を閉じ、ダウンロードした更新をインストールして再起動します
 Closes the project, asking to save unsaved changes, and shows the welcome page	プロジェクトを閉じます。未保存の変更があれば保存するか確認し、スタートページを表示します
+Closes the question; the drawing stays as it is	質問を閉じます。図面は変更されません
 Code step	コードステップ
 Codes of the classes	クラスのコード
 Codes of the structure management	構造管理のコード
@@ -854,6 +859,7 @@ Dirt on the glass	ガラスの汚れ
 Discard draft	ドラフトを破棄
 Disconnection of distribution circuits	分岐回路の遮断
 Disconnection of final circuits	最終回路の遮断
+Dismiss	破棄
 Distance	距離
 Distance from devices, rails and busbars	デバイス、レール、ブスバーからの距離
 Distance in mm	距離 (mm)
@@ -1438,6 +1444,7 @@ Its pages and subsections go to the section above	そのページとサブセク
 Its pages replace the pages taken out	そのページで切り出されたページが置き換えられます
 Its wires take their values from the potential or the project default again	その電線は再び電位またはプロジェクトの既定値から値を引き継ぎます
 Join collinear wires	一直線上の電線を結合
+Joined	接続されている
 Joins wire pieces in a line where nothing else connects (current page)	他に何も接続されていない一直線上の電線部分を結合します (現在のページ)
 Jumper {}	ジャンパー {}
 Jumps over the other:	もう一方を越える:
@@ -1547,6 +1554,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	リスト：
 List projects	プロジェクトを一覧表示
 Listening on {}	{} で待機中
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	人のコメントの代わりに、図面のインポートで判別できず質問している点を一覧表示し、ページに表示します
 Live	通電中
 Load WASM plugin…	WASM プラグインを読み込む…
 Load losses	負荷損
@@ -1894,6 +1902,7 @@ Not imported, as a standard of the project has them: {}	プロジェクトの規
 Not imported, as the project has newer revisions of them: {}	プロジェクトに新しいリビジョンがあるため、インポートしませんでした: {}
 Not imported: {}	インポートされていません: {}
 Not in the project parts – synchronize in parts management	プロジェクト部品にありません – 部品管理で同期してください
+Not joined	接続されていない
 Not known until the project is checked again	プロジェクトを再度チェックするまで不明
 Not led through its control points: see the messages	経由点を通っていません: メッセージを確認してください
 Not on a wire	電線上にありません
@@ -2197,6 +2206,7 @@ Placeholders: {n} counter (counted per value of the rest), {page}, {column}, {ro
 Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	プレースホルダー: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}
 Placement schemes	配置スキーム
 Places	位置数
+Places it settles: {}	解決する位置の数: {}
 Placing symbols	シンボルの配置
 Placing {}	{} を配置中
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	単線結線図でデバイスを計画し、回路図を生成して両方を同期します
@@ -2314,6 +2324,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	ページをメインウィンドウに戻します
 Puts the project into the folder it was opened from	プロジェクトを開いたフォルダーにプロジェクトを格納します
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	必要照度に達するこの照明器具の最小の規則的なフィールドを、部屋の天井に置きます
+Question of the import	インポートの質問
+Questions of the import ({} open)	インポートの質問 (未回答 {} 件)
+Questions of the import to answer in the Review pane: {}	レビューペインで回答するインポートの質問: {}
 Quick fix: one undo step	クイック修正: 元に戻す 1 ステップ
 Quick guide	クイックガイド
 Quit	終了
@@ -2786,6 +2799,7 @@ Shows the page and the 3D view side by side in this workspace	このワークス
 Shows the page as a second page in a window of its own, to move to another monitor	ページを2番目のページとして独立したウィンドウで表示し、別のモニターに移せます
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	ページをリボン付きの独立したウィンドウで表示し、別のモニターに移せます。編集はメインウィンドウと同期します
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	最後にクリックしたパネル（プロパティ、ナビゲーター、ツールなど）を独立したウィンドウで表示し、別のモニターに移せます。タブをウィンドウの外へドラッグしても同じです
+Shows the place on the page, with each click the next one	ページ上の位置を表示します。クリックするたびに次の位置を表示します
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	プロジェクトサーバーに保存されているプロパティを表示します。権限があり、誰もプロジェクトデータをロックしていなければ、ここで変更できます
 Shows the room in the lighting view	照明ビューに部屋を表示します
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	照明器具を消灯し、敷地の時刻の昼間の部屋を表示します: そのときの太陽の位置とその時刻の空の下での作業面の照度を、床と壁の日だまりとともに表示します
@@ -3096,6 +3110,7 @@ The library in {} was read. It is shown once the open dialog is closed	{} のラ
 The light distribution of its part	その部品の配光
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	部屋の光はバックグラウンドで計算されます。それまで照明ビューには以前の結果が表示されます。
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	部屋が変更されるたびに光が計算されます。計算中にこれを押すと停止し、省かれた部屋について再開します
+The line goes on here	電線はここに続く
 The linked file changed since it was read	リンクされたファイルは読み込み後に変更されました
 The linked file is not found; the embedded copy is drawn	リンクされたファイルが見つかりません。埋め込みコピーを描画します
 The list changed since it was shown	一覧は表示後に変更されました

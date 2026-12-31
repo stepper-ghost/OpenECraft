@@ -135,6 +135,8 @@ Analysis	Анализ
 Another program changed library items of the master library during the send: the contents before that are in {}	Другая программа изменила элементы главной библиотеки во время отправки: прежнее содержимое находится в {}
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Другая программа, в которой открыт проект, имеет в журнале операций изменения, которых ещё нет в файлах: они оставлены ей
 Another section here has this number	Другой раздел здесь уже имеет этот номер
+Another wire than those asked about is at the place by now	В этом месте теперь находится другой провод, а не те, о которых был вопрос
+Answers	Ответы
 Antenna outlet	Антенная розетка
 Anticlockwise	Вращение влево
 Apparent power	Полная мощность
@@ -143,6 +145,7 @@ Applied directives	Применённые директивы
 Approval date	Дата утверждения
 Approvals	Сертификаты соответствия
 Approved by	Утвердил
+Are the wires connected here?	Соединены ли здесь провода?
 Areas filled with a colour of their own are filled in the colour of their line.	Области, залитые собственным цветом, заливаются цветом своей линии.
 Arms {} and {}	Плечи {} и {}
 Asset number	Инвентарный номер
@@ -198,6 +201,7 @@ Bonding conductor {} – {} has no cross-section	У проводника ура�
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	Проводник уравнивания потенциалов {} – {} имеет сечение {} мм², требуется не менее {} мм²
 Bonding {}	Уравнивание потенциалов {}
 Both ends	Оба конца
+Both ends go on elsewhere already: {} and {}	Оба конца уже продолжаются в другом месте: {} и {}
 Bounce time	Время дребезга
 Brake (electromagnetic)	Тормоз (электромагнитный)
 Brake torque	Тормозной момент
@@ -350,6 +354,7 @@ Colour of selected objects	Цвет выбранных объектов
 Column Segment is missing	Отсутствует столбец Segment
 Column of the main function	Столбец главной функции
 Column {} cannot be changed	Столбец {} нельзя изменить
+Comment {} asks no question of an import	Комментарий {} не содержит вопроса импорта
 Commercial kitchen	Профессиональная кухня
 Commissioning date	Дата ввода в эксплуатацию
 Communication	Связь
@@ -571,6 +576,7 @@ Distance at which the pointer snaps to a key point	Расстояние, на к
 Distribution board	Распределительный щит
 Distribution board (IEC 61439)	Распределительный щит (IEC 61439)
 Division by zero in the formula	Деление на ноль в формуле
+Do these {} ends of wires with the name {} belong together?	Принадлежат ли эти концы с именем {1} одному проводу (количество: {0})?
 Document (embedded file)	Документ (встроенный файл)
 Document A4 portrait	Документ A4 книжная
 Document kind	Вид документа
@@ -583,6 +589,7 @@ Document reference	Ссылка на документ
 Documentation language	Язык документации
 Does not match	Не соответствует
 Does not parse as JSON: {}	Не является корректным JSON: {}
+Does the wire {} go on at the other end of this name?	Продолжается ли провод {} на другом конце с этим именем?
 Door (front view)	Дверь (вид спереди)
 Door and walls	Дверь и стенки
 Door handle and document holder	Ручка двери и карман для документации
@@ -1023,6 +1030,8 @@ Inverter / charger	Инвертор / зарядное устройство
 Inverter DC/AC	Инвертор DC/AC
 Inverter, DC/DC converter, charge controller	Инвертор, преобразователь DC/DC, контроллер заряда
 Is UTF-16: save the file as UTF-8	В кодировке UTF-16: сохраните файл в UTF-8
+Is {} the tag of these {} symbols?	Является ли {} обозначением этих символов (количество: {})?
+Is {} the tag of this symbol?	Является ли {} обозначением этого символа?
 Isolating and switching devices in the right places	Устройства отключения и коммутации в нужных местах
 It holds data of a newer version of OpenECraft: open the project again	Он содержит данные более новой версии OpenECraft: откройте проект снова
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Неизвестно, отправлен ли {}: папка не отвечает ({}). Это покажет следующая отправка
@@ -1394,6 +1403,12 @@ Not a valid property library: {}	Недопустимая библиотека �
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Не код цвета провода: {} (от одной до шести букв, например LBU)
 Not actuated	Не задействовано
 Not an Excel workbook (.xlsx)	Не книга Excel (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Провода без вопроса о номере, так как ни один текст рядом на него не похож или у их цепи он уже есть: {}
+Not asked for their tag, as no free tag stands beside them: {} symbols	Символы без вопроса об обозначении, так как рядом нет свободного обозначения: {}
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Символы без вопроса о назначении, так как на чертеже они встречаются редко или без провода либо это линии или большие рамки: {}
+Not asked where they go on, as no other end has their name: {} wires	Провода без вопроса о продолжении, так как ни у одного другого конца нет их имени: {}
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Места без вопроса о соединении линий, так как там не встречаются два отдельных провода или вопрос задан о другом месте этих двух: {}
+Not asked, as the list is full and they settle least: {} further questions	Другие незаданные вопросы, так как список полон, а они проясняют меньше всего: {}
 Not connected	Не подключён
 Not found	Не найдено
 Not in the single-line diagram	Нет на однолинейной схеме
@@ -1517,6 +1532,7 @@ PCT loop {}: devices not in the schematic yet: {}	Контур КИПиА {}: у
 PCT loops	Контуры КИПиА
 PDF document	Документ PDF
 PDF document (bookmarks, linked cross references)	Документ PDF (закладки, связанные перекрёстные ссылки)
+PDF import	Импорт PDF
 PDM	PDM
 PDM documents and metadata (JSON)	Документы и метаданные PDM (JSON)
 PE	PE
@@ -1793,6 +1809,8 @@ Pushbutton NO	Кнопка, замыкающая
 Pyramid roof	Шатровая крыша
 QR code	QR-код
 Qty	Кол-во
+Question	Вопрос
+Questions about what is not clear, as comments in the review of the project: {}	Вопросы о неясном, в виде комментариев в рецензировании проекта: {}
 RCD {} mA	УЗО {} mA
 Radian	Радиан
 Radiation	Излучение
@@ -2281,6 +2299,10 @@ The SolidCraft design is damaged	Проект SolidCraft повреждён
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	Проект SolidCraft сохранён без модели: сохраните его в SolidCraft с кэшем модели
 The accessory list {} is empty	Список принадлежностей {} пуст
 The answer is OK, Not OK or Not applicable, not {}	Ответ: OK, Не OK или Не применимо, а не {}
+The answer is empty	Ответ пуст
+The answer would connect more than was asked for, for example connection points of one name in different nets	Ответ соединил бы больше, чем спрашивалось, например точки подключения с одним именем в разных цепях
+The answer would connect the potentials {} and {}	Ответ соединил бы потенциалы {} и {}
+The answer would separate what is connected	Ответ разделил бы то, что соединено
 The archive contains no project	Архив не содержит проекта
 The archive has no manifest	В архиве нет манифеста
 The archive is damaged	Архив повреждён
@@ -2299,6 +2321,7 @@ The comparison scheme {} has no usable matching key for the kind {}	В схем�
 The computer ID does not belong to project {}	ID компьютера не относится к проекту {}
 The configuration is not a JSON object	Конфигурация не является объектом JSON
 The connection point at {} has no name.	У точки подключения в {} нет имени.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Точки подключения символа соединены внутри, как у клеммы: никакая другая функция не подходит
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	Конвейер после первого выпуска: выпущенная и заблокированная ревизия, отмеченные с тех пор изменения, комментарии проверки с красными пометками, запрос на изменение, ревизия B в процессе согласования и базовая версия для сравнения.
 The coordinates of the reference point must be numbers	Координаты опорной точки должны быть числами
 The coordinates of the reference point {} are not valid	Координаты опорной точки {} недействительны
@@ -2313,6 +2336,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	Чертёж ссылается на блок {}, который в нём не определён
 The embedded copy of the reference drawing is damaged	Встроенная копия опорного чертежа повреждена
 The embedded document {} is damaged	Встроенный документ {} повреждён
+The ends named {} are now named {}, as they belong together	Концы с именем {} теперь называются {}, так как они принадлежат одному проводу
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Профиль экспорта {} взят из стандарта {}: чтобы изменить профиль проекта, удалите его из стандарта или уберите стандарт из списка
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	Глаза наблюдателя находятся не менее чем в 300 mm над полом и ниже потолка на {} mm
 The file is damaged or not a project of Elektroplanung	Файл повреждён или не является проектом Elektroplanung
@@ -2377,6 +2401,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	Не удаётся записать журнал операций ({}): {}
 The operation journal stopped: its lines are not written	Журнал операций остановлен: его строки не записываются
 The option needs a name	Для опции требуется имя
+The other doubts of this report are not asked about, as a look at their place seldom settles them	Об остальных сомнениях из этого отчёта вопросы не задаются, так как взгляд на их место редко их проясняет
 The outer walls of a room are 0 to 2000 mm thick	Наружные стены помещения имеют толщину от 0 до 2000 mm
 The outline of region {} on page {} crosses itself	Контур области {} на листе {} пересекает сам себя
 The outline of the region crosses itself	Контур области пересекает сам себя
@@ -2396,6 +2421,7 @@ The plot boundary encloses no area	Граница участка не охват
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	Граница участка не является многоугольником: она пересекает сама себя или имеет менее трёх углов
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Рамка листа {} взята из стандарта {}: чтобы изменить рамку проекта, удалите её из стандарта или уберите стандарт из списка
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Таблица стилей печати взята из стандарта {}: чтобы изменить таблицу проекта, удалите её из стандарта или уберите стандарт из списка
+The points cannot be joined there	Соединить точки в этом месте нельзя
 The project cannot be written as files: {}	Проект нельзя записать в виде файлов: {}
 The project cannot send its library items to its own folder	Проект не может отправить свои элементы библиотеки в собственную папку
 The project does not open: {}	Проект не открывается: {}
@@ -2413,6 +2439,7 @@ The project was written by a newer version (file layout {})	Проект зап�
 The property needs a name	Для свойства требуется имя
 The protective measure is SELV, PELV, electrical separation or none, not {}	Мера защиты: БСНН, ЗСНН, электрическое разделение или нет, а не {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Насосная станция в двух соединённых напольных шкафах: система сборных шин, рейки и кабель-каналы, устройства на двери и ручки, вентилятор с фильтром, светильник, шина PE, кабельные вводы, кабельный проход, расчёт климата, заполнение кабель-каналов и 3D-трассировка.
+The question is answered or dismissed already	На вопрос уже дан ответ, или он отклонён
 The record of the key {} has the ID {}	Запись ключа {} имеет ID {}
 The record {} belongs in {}	Запись {} должна быть в {}
 The reference drawing has no scale	У опорного чертежа нет масштаба
@@ -2440,11 +2467,13 @@ The subproject needs a name	Для подпроекта требуется им�
 The symbol has no connection points.	У символа нет точек подключения.
 The symbol has no inputs	У символа нет входов
 The symbol has no name.	У символа нет имени.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	Точек подключения у символа: {}. Неизвестно, какие из них он соединяет, поэтому он не соединяет ни одной
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Символ {} взят из стандарта {}: чтобы изменить символ проекта, удалите его из стандарта или уберите стандарт из списка
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	У символа {} были бы другие точки подключения, чем у заменяемого: отсутствуют {}; новые {}. Задайте обоим одинаковые обозначения и положения
 The time of day is 0 to 24 hours	Время суток от 0 до 24 часов
 The time zone is -12 to 14 hours from UTC	Часовой пояс от -12 до 14 часов относительно UTC
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Основная надпись {} взята из стандарта {}: чтобы изменить надпись проекта, удалите её из стандарта или уберите стандарт из списка
+The two connection points of the symbol now carry the same potential; they stay separate connections	Обе точки подключения символа теперь имеют один потенциал; они остаются отдельными соединениями
 The view {} has no input named {}	В представлении {} нет поля ввода с именем {}
 The wall zone and the distance of the points cannot be negative	Зона у стен и расстояние между точками не могут быть отрицательными
 The weather file has {} of the 8760 hours of a year	В файле погоды {} из 8760 часов года
@@ -2655,8 +2684,13 @@ Wearing part	Быстроизнашивающаяся деталь
 Weld stud	Приварная шпилька
 Wetted material	Материал, контактирующий со средой
 What dirt leaves of the daylight on the glass is above 0 and at most 1	Какую долю дневного света оставляет загрязнение на стекле, больше 0 и не более 1
+What is this symbol?	Что это за символ?
+What is this symbol? The plan shows it {} times.	Что это за символ? Сколько раз он встречается на чертеже: {}.
 What the floor plan sheets draw beside their rooms, such as legends and notes	То, что листы планов помещений рисуют рядом со своими помещениями, например легенды и примечания
+What the question is about is not in the project any more	Того, о чём вопрос, больше нет в проекте
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Где продолжаются провода, заканчивающиеся на ссылке ({}): ни одна ссылка другого листа не указывает обратно
+Which number does this wire have?	Какой номер у этого провода?
+Which of these tags does the symbol have?	Какое из этих обозначений относится к символу?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Какая ссылка продолжает провод на другом листе: пар ссылок, соединённых по порядку: {}
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Кто утвердил последнее изменение (проверка); {rev.2.approved_by}: предыдущее
 Whole drawing	Весь чертёж
@@ -2883,6 +2917,7 @@ yellow	жёлтый
 {} is inside the region {} but has another structure	{} находится в области {}, но имеет другую структуру
 {} is neither the protective device nor a device of the circuit of {}	{} не является ни защитным устройством, ни устройством цепи {}
 {} is no ID: an ID is a whole number of a client and a counter	{} не является ID: ID — целое число из клиента и счётчика
+{} is no answer to this question: joined or not_joined	{} не является ответом на этот вопрос: joined или not_joined
 {} is no cabinet: only cabinets have mounting planes	{} не является шкафом: монтажные плоскости есть только у шкафов
 {} is no input of the symbol	{} не является входом символа
 {} is no luminaire for the ceiling	{} не является светильником для потолка
@@ -2890,6 +2925,7 @@ yellow	жёлтый
 {} is no structure: enter it as =A1+CAB1	{} не является структурой: введите её в виде =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} не является допустимым элементом библиотеки вида {}: он не применён
 {} is no valid name: letters, digits and _, not starting with a digit	{} – недопустимое имя: буквы, цифры и _, не начиная с цифры
+{} is none of the ends the line may go on at	{} не является ни одним из концов, на которых провод может продолжаться
 {} is not a busbar machine	{} не является станком для обработки шин
 {} is not a column of the report	{} не является столбцом отчёта
 {} is not a column of the scheme	{} не является столбцом схемы
@@ -3099,6 +3135,7 @@ yellow	жёлтый
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: система сборных шин с {} шинами соединяет {} проводника ({}): короткое замыкание
 {}: the busbar {} of earth electrode {} does not exist	{}: шины {} заземлителя {} не существует
 {}: the class {} has the letter code {} in {}	{}: класс {} имеет буквенный код {} в {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: главная функция теперь — катушка, прежний символ — вспомогательная функция
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: зависимость {} ({}) указывает элемент или точку, которых нет
 {}: the constraint {} ({}) of {} is off by {}	{}: зависимость {} ({}) для {} нарушена на {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: вырез для {} выходит за стык между створками двери и выполняется вручную

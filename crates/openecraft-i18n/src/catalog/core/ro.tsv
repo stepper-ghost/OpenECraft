@@ -135,6 +135,8 @@ Analysis	Analiză
 Another program changed library items of the master library during the send: the contents before that are in {}	Alt program a modificat elemente ale bibliotecii principale în timpul trimiterii: conținutul anterior este în {}
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Un alt program care are proiectul deschis are modificări în jurnalul operațiilor care nu sunt încă în fișiere: îi sunt lăsate lui
 Another section here has this number	O altă secțiune de aici are deja acest număr
+Another wire than those asked about is at the place by now	În acel loc se află între timp alt conductor decât cele despre care s-a întrebat
+Answers	Răspunsuri
 Antenna outlet	Priză de antenă
 Anticlockwise	Sens antiorar
 Apparent power	Putere aparentă
@@ -143,6 +145,7 @@ Applied directives	Directive aplicate
 Approval date	Data aprobării
 Approvals	Omologări
 Approved by	Aprobat de
+Are the wires connected here?	Sunt conductoarele conectate aici?
 Areas filled with a colour of their own are filled in the colour of their line.	Zonele umplute cu o culoare proprie sunt umplute cu culoarea liniei lor.
 Arms {} and {}	Brațe {} și {}
 Assemblies that contain themselves	Ansambluri care se conțin pe ele însele
@@ -199,6 +202,7 @@ Bonding conductor {} – {} has no cross-section	Conductorul de legătură echip
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	Conductorul de legătură echipotențială {} – {} are {} mm², sunt necesari cel puțin {} mm²
 Bonding {}	Legătură echipotențială {}
 Both ends	Ambele capete
+Both ends go on elsewhere already: {} and {}	Ambele capete continuă deja în altă parte: {} și {}
 Bounce time	Timp de vibrație
 Brake (electromagnetic)	Frână (electromagnetică)
 Brake torque	Cuplu de frânare
@@ -351,6 +355,7 @@ Colour of selected objects	Culoarea obiectelor selectate
 Column Segment is missing	Lipsește coloana Segment
 Column of the main function	Coloana funcției principale
 Column {} cannot be changed	Coloana {} nu poate fi modificată
+Comment {} asks no question of an import	Comentariul {} nu conține nicio întrebare a unui import
 Commercial kitchen	Bucătărie profesională
 Commissioning date	Data punerii în funcțiune
 Communication	Comunicație
@@ -572,6 +577,7 @@ Distance at which the pointer snaps to a key point	Distanța la care cursorul se
 Distribution board	Tablou de distribuție
 Distribution board (IEC 61439)	Tablou de distribuție (IEC 61439)
 Division by zero in the formula	Împărțire la zero în formulă
+Do these {} ends of wires with the name {} belong together?	Aceste {} capete cu numele {} aparțin aceluiași conductor?
 Document (embedded file)	Document (fișier încorporat)
 Document A4 portrait	Document A4 portret
 Document kind	Tip de document
@@ -584,6 +590,7 @@ Document reference	Referință document
 Documentation language	Limba documentației
 Does not match	Nu corespunde
 Does not parse as JSON: {}	Nu este JSON valid: {}
+Does the wire {} go on at the other end of this name?	Conductorul {} continuă la celălalt capăt cu acest nume?
 Door (front view)	Ușă (vedere frontală)
 Door and walls	Ușă și pereți
 Door handle and document holder	Mâner de ușă și buzunar pentru documente
@@ -1024,6 +1031,8 @@ Inverter / charger	Invertor / încărcător
 Inverter DC/AC	Invertor c.c./c.a.
 Inverter, DC/DC converter, charge controller	Invertor, convertor c.c./c.c., regulator de încărcare
 Is UTF-16: save the file as UTF-8	Este în UTF-16: salvați fișierul ca UTF-8
+Is {} the tag of these {} symbols?	Este {} identificatorul acestor {} simboluri?
+Is {} the tag of this symbol?	Este {} identificatorul acestui simbol?
 Isolating and switching devices in the right places	Dispozitive de separare și comutare în locurile potrivite
 It holds data of a newer version of OpenECraft: open the project again	Conține date ale unei versiuni mai noi de OpenECraft: deschideți din nou proiectul
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Nu se știe dacă {} a fost trimis: dosarul nu răspunde ({}). Următoarea trimitere o va arăta
@@ -1395,6 +1404,12 @@ Not a valid property library: {}	Nu este o bibliotecă de proprietăți validă:
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Nu este un cod de culoare a conductorului: {} (una până la șase litere, de ex. LBU)
 Not actuated	Neacționat
 Not an Excel workbook (.xlsx)	Nu este un registru de lucru Excel (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Conductoare fără întrebare despre număr, deoarece niciun text alăturat nu pare a fi un număr sau rețeaua are deja unul: {}
+Not asked for their tag, as no free tag stands beside them: {} symbols	Simboluri fără întrebare despre identificator, deoarece alături nu este niciun identificator liber: {}
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Simboluri fără întrebare despre ce sunt, deoarece desenul le arată rar sau fără conductor ori sunt linii sau cadre mari: {}
+Not asked where they go on, as no other end has their name: {} wires	Conductoare fără întrebare despre continuare, deoarece niciun alt capăt nu are numele lor: {}
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Locuri fără întrebare despre conectarea liniilor, deoarece acolo nu se întâlnesc două conductoare separate sau se întreabă despre alt loc al celor două: {}
+Not asked, as the list is full and they settle least: {} further questions	Alte întrebări nepuse, deoarece lista este plină și acestea clarifică cel mai puțin: {}
 Not connected	Neconectat
 Not found	Negăsit
 Not in the single-line diagram	Nu este în schema monofilară
@@ -1517,6 +1532,7 @@ PCT loop {}: devices not in the schematic yet: {}	Bucla AMC {}: dispozitive care
 PCT loops	Bucle AMC
 PDF document	Document PDF
 PDF document (bookmarks, linked cross references)	Document PDF (marcaje, referințe încrucișate legate)
+PDF import	Import PDF
 PDM	PDM
 PDM documents and metadata (JSON)	Documente și metadate PDM (JSON)
 PE	PE
@@ -1794,6 +1810,8 @@ Pushbutton NO	Buton ND
 Pyramid roof	Acoperiș piramidal
 QR code	Cod QR
 Qty	Cant.
+Question	Întrebare
+Questions about what is not clear, as comments in the review of the project: {}	Întrebări despre ce nu este clar, ca comentarii în proiect: {}
 RCD {} mA	RCD {} mA
 Radian	Radian
 Radiation	Radiație
@@ -2282,6 +2300,10 @@ The SolidCraft design is damaged	Proiectul SolidCraft este deteriorat
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	Proiectul SolidCraft a fost salvat fără modelul său: salvați-l în SolidCraft cu memoria cache a modelului
 The accessory list {} is empty	Lista de accesorii {} este goală
 The answer is OK, Not OK or Not applicable, not {}	Răspunsul este OK, Neconform sau Nu se aplică, nu {}
+The answer is empty	Răspunsul este gol
+The answer would connect more than was asked for, for example connection points of one name in different nets	Răspunsul ar conecta mai mult decât s-a întrebat, de exemplu puncte de conexiune cu același nume din rețele diferite
+The answer would connect the potentials {} and {}	Răspunsul ar conecta potențialele {} și {}
+The answer would separate what is connected	Răspunsul ar separa ceea ce este conectat
 The archive contains no project	Arhiva nu conține niciun proiect
 The archive has no manifest	Arhiva nu are manifest
 The archive is damaged	Arhiva este deteriorată
@@ -2300,6 +2322,7 @@ The comparison scheme {} has no usable matching key for the kind {}	Schema de co
 The computer ID does not belong to project {}	ID-ul calculatorului nu aparține proiectului {}
 The configuration is not a JSON object	Configurația nu este un obiect JSON
 The connection point at {} has no name.	Punctul de conexiune de la {} nu are nume.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Punctele de conexiune ale simbolului sunt conectate intern, ca ale unei borne: nicio altă funcție nu se potrivește
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	Transportorul după prima lansare: o revizie lansată și blocată, modificările marcate de atunci, comentarii de verificare cu marcaje roșii, o cerere de modificare, revizia B în fluxul de aprobare și o linie de bază pentru comparare.
 The coordinates of the reference point must be numbers	Coordonatele punctului de referință trebuie să fie numere
 The coordinates of the reference point {} are not valid	Coordonatele punctului de referință {} nu sunt valide
@@ -2314,6 +2337,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	Desenul face referire la blocul {}, pe care nu îl definește
 The embedded copy of the reference drawing is damaged	Copia încorporată a desenului de referință este deteriorată
 The embedded document {} is damaged	Documentul încorporat {} este deteriorat
+The ends named {} are now named {}, as they belong together	Capetele cu numele {} se numesc acum {}, deoarece aparțin aceluiași conductor
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Profilul de export {} provine din standardul {}: pentru a-l modifica pe cel al proiectului, eliminați-l din standard sau scoateți standardul din listă
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	Ochii unui observator se află la cel puțin 300 mm deasupra podelei și sub tavan, la {} mm
 The file is damaged or not a project of Elektroplanung	Fișierul este deteriorat sau nu este un proiect Elektroplanung
@@ -2378,6 +2402,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	Jurnalul operațiilor nu poate fi scris ({}): {}
 The operation journal stopped: its lines are not written	Jurnalul operațiilor s-a oprit: liniile sale nu sunt scrise
 The option needs a name	Opțiunea necesită un nume
+The other doubts of this report are not asked about, as a look at their place seldom settles them	Despre celelalte îndoieli din acest raport nu se întreabă, deoarece o privire asupra locului lor le clarifică rar
 The outer walls of a room are 0 to 2000 mm thick	Pereții exteriori ai unei încăperi au grosimea de la 0 la 2000 mm
 The outline of region {} on page {} crosses itself	Conturul regiunii {} de pe pagina {} se intersectează cu el însuși
 The outline of the region crosses itself	Conturul regiunii se intersectează cu el însuși
@@ -2397,6 +2422,7 @@ The plot boundary encloses no area	Limita terenului nu înconjoară nicio supraf
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	Limita terenului nu este un poligon: se intersectează sau are mai puțin de trei colțuri
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Chenarul {} provine din standardul {}: pentru a-l modifica pe cel al proiectului, eliminați-l din standard sau scoateți standardul din listă
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Tabelul stilurilor de plotare provine din standardul {}: pentru a-l modifica pe cel al proiectului, eliminați-l din standard sau scoateți standardul din listă
+The points cannot be joined there	Punctele nu pot fi conectate acolo
 The project cannot be written as files: {}	Proiectul nu poate fi scris ca fișiere: {}
 The project cannot send its library items to its own folder	Proiectul nu își poate trimite elementele de bibliotecă în propriul folder
 The project does not open: {}	Proiectul nu se deschide: {}
@@ -2414,6 +2440,7 @@ The project was written by a newer version (file layout {})	Proiectul a fost scr
 The property needs a name	Proprietatea necesită un nume
 The protective measure is SELV, PELV, electrical separation or none, not {}	Măsura de protecție este SELV, PELV, separare electrică sau niciuna, nu {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Stația de pompare montată în două dulapuri de podea alăturate: sistem de bare, șine și canale de cablu, aparate pe ușă și mânere, ventilator cu filtru, iluminat, bară PE, presetupe, o trecere de cabluri, calculul climatizării, gradul de umplere al canalelor și rutare 3D.
+The question is answered or dismissed already	Întrebarea are deja un răspuns sau a fost respinsă
 The record of the key {} has the ID {}	Înregistrarea cheii {} are ID-ul {}
 The record {} belongs in {}	Înregistrarea {} trebuie să fie în {}
 The reference drawing has no scale	Desenul de referință nu are scară
@@ -2441,11 +2468,13 @@ The subproject needs a name	Subproiectul necesită un nume
 The symbol has no connection points.	Simbolul nu are puncte de conexiune.
 The symbol has no inputs	Simbolul nu are intrări
 The symbol has no name.	Simbolul nu are nume.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	Simbolul are {} puncte de conexiune: nu se știe pe care le conectează, deci nu conectează niciunul
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Simbolul {} provine din standardul {}: pentru a-l modifica pe cel al proiectului, eliminați-l din standard sau scoateți standardul din listă
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	Simbolul {} ar avea alte puncte de conexiune decât cel pe care îl înlocuiește: lipsesc {}; noi {}. Dați-le ambelor aceleași denumiri și poziții
 The time of day is 0 to 24 hours	Ora zilei este între 0 și 24 de ore
 The time zone is -12 to 14 hours from UTC	Fusul orar este de la -12 la 14 ore față de UTC
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Cartușul {} provine din standardul {}: pentru a-l modifica pe cel al proiectului, eliminați-l din standard sau scoateți standardul din listă
+The two connection points of the symbol now carry the same potential; they stay separate connections	Cele două puncte de conexiune ale simbolului au acum același potențial; rămân conexiuni separate
 The view {} has no input named {}	Vizualizarea {} nu are nicio intrare numită {}
 The wall zone and the distance of the points cannot be negative	Zona de lângă pereți și distanța dintre puncte nu pot fi negative
 The weather file has {} of the 8760 hours of a year	Fișierul meteo are {} din cele 8760 de ore ale unui an
@@ -2656,8 +2685,13 @@ Wearing part	Piesă de uzură
 Weld stud	Bolț sudat
 Wetted material	Material în contact cu mediul
 What dirt leaves of the daylight on the glass is above 0 and at most 1	Ce lasă murdăria din lumina naturală pe sticlă este peste 0 și cel mult 1
+What is this symbol?	Ce este acest simbol?
+What is this symbol? The plan shows it {} times.	Ce este acest simbol? Desenul îl arată de {} ori.
 What the floor plan sheets draw beside their rooms, such as legends and notes	Ce desenează foile de plan lângă încăperile lor, de exemplu legende și note
+What the question is about is not in the project any more	Obiectul întrebării nu mai este în proiect
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Unde continuă {} conductoare care se termină pe o trimitere: nicio trimitere de pe cealaltă foaie nu indică înapoi
+Which number does this wire have?	Ce număr are acest conductor?
+Which of these tags does the symbol have?	Care dintre acești identificatori este al simbolului?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Ce trimitere continuă un conductor pe cealaltă foaie: {} perechi de trimiteri au fost unite în ordinea lor
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Cine a aprobat ultima revizie (verificare); {rev.2.approved_by}: pe cea dinainte
 Whole drawing	Desenul întreg
@@ -2884,6 +2918,7 @@ yellow	galben
 {} is inside the region {} but has another structure	{} se află în regiunea {}, dar are altă structură
 {} is neither the protective device nor a device of the circuit of {}	{} nu este nici dispozitivul de protecție, nici un aparat al circuitului lui {}
 {} is no ID: an ID is a whole number of a client and a counter	{} nu este un ID: un ID este un număr întreg format dintr-un client și un contor
+{} is no answer to this question: joined or not_joined	{} nu este un răspuns la această întrebare: joined sau not_joined
 {} is no cabinet: only cabinets have mounting planes	{} nu este un dulap: numai dulapurile au planuri de montaj
 {} is no input of the symbol	{} nu este o intrare a simbolului
 {} is no luminaire for the ceiling	{} nu este un corp de iluminat de tavan
@@ -2891,6 +2926,7 @@ yellow	galben
 {} is no structure: enter it as =A1+CAB1	{} nu este o structură: introduceți-o ca =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} nu este un element de bibliotecă valid de tipul {}: nu a fost aplicat
 {} is no valid name: letters, digits and _, not starting with a digit	{} nu este un nume valid: litere, cifre și _, fără a începe cu o cifră
+{} is none of the ends the line may go on at	{} nu este niciunul dintre capetele la care poate continua conductorul
 {} is not a busbar machine	{} nu este o mașină de prelucrare a barelor
 {} is not a column of the report	{} nu este o coloană a raportului
 {} is not a column of the scheme	{} nu este o coloană a schemei
@@ -3100,6 +3136,7 @@ yellow	galben
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: sistemul de bare cu {} bare unește {} conductoare ({}): scurtcircuit
 {}: the busbar {} of earth electrode {} does not exist	{}: bara {} a prizei de pământ {} nu există
 {}: the class {} has the letter code {} in {}	{}: clasa {} are codul de litere {} în {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: bobina este acum funcția principală, iar simbolul de până acum o funcție auxiliară
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: constrângerea {} ({}) numește un element sau un punct care nu există
 {}: the constraint {} ({}) of {} is off by {}	{}: constrângerea {} ({}) pentru {} este depășită cu {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: decupajul pentru {} trece peste îmbinarea dintre canaturile ușii și se face manual

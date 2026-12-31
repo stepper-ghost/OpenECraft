@@ -122,6 +122,8 @@ Analog output module	模拟量输出模块
 Analysis	分析
 Another program changed library items of the master library during the send: the contents before that are in {}	发送期间另一个程序更改了主库的条目：更改前的内容在 {}
 Another section here has this number	此处另一个分节已使用此编号
+Another wire than those asked about is at the place by now	该位置现在是另一条导线，而不是所询问的导线
+Answers	回答
 Antenna outlet	天线插座
 Anticlockwise	逆时针
 Apparent power	视在功率
@@ -130,6 +132,7 @@ Applied directives	适用的指令
 Approval date	批准日期
 Approvals	认证
 Approved by	批准人
+Are the wires connected here?	这里的导线是否相连？
 Areas filled with a colour of their own are filled in the colour of their line.	以自身颜色填充的区域将以其线条颜色填充。
 Arms {} and {}	分支{}和{}
 Asset number	资产编号
@@ -181,6 +184,7 @@ Bonding conductor {} – {} has no cross-section	等电位联结导体 {} – {}
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	等电位联结导体 {} – {} 为 {} mm²，至少需要 {} mm²
 Bonding {}	等电位联结 {}
 Both ends	两端
+Both ends go on elsewhere already: {} and {}	两端都已在其他位置继续：{} 和 {}
 Bounce time	弹跳时间
 Brake (electromagnetic)	制动器（电磁）
 Brake torque	制动转矩
@@ -323,6 +327,7 @@ Colour of selected objects	所选对象的颜色
 Column Segment is missing	缺少 Segment 列
 Column of the main function	主功能的列
 Column {} cannot be changed	列 {} 无法更改
+Comment {} asks no question of an import	批注 {} 不包含导入的问题
 Commercial kitchen	商用厨房
 Commissioning date	调试日期
 Communication	通信
@@ -537,6 +542,7 @@ Distance at which the pointer snaps to a key point	指针捕捉到关键点的�
 Distribution board	配电箱
 Distribution board (IEC 61439)	配电柜 (IEC 61439)
 Division by zero in the formula	公式中除以零
+Do these {} ends of wires with the name {} belong together?	这 {} 个名称为 {} 的导线端是否属于同一导线？
 Document (embedded file)	文档（嵌入的文件）
 Document A4 portrait	文档 A4 纵向
 Document kind	文档类型
@@ -549,6 +555,7 @@ Document reference	文档引用
 Documentation language	文档语言
 Does not match	不匹配
 Does not parse as JSON: {}	不是有效的 JSON：{}
+Does the wire {} go on at the other end of this name?	导线 {} 是否在另一个同名端继续？
 Door (front view)	柜门（正视图）
 Door and walls	柜门和柜壁
 Door handle and document holder	门把手和图纸袋
@@ -978,6 +985,8 @@ Inverter / charger	逆变器 / 充电器
 Inverter DC/AC	逆变器 DC/AC
 Inverter, DC/DC converter, charge controller	逆变器、DC/DC 变换器、充电控制器
 Is UTF-16: save the file as UTF-8	是 UTF-16：请将文件保存为 UTF-8
+Is {} the tag of these {} symbols?	{} 是这 {} 个符号的标识符吗？
+Is {} the tag of this symbol?	{} 是此符号的标识符吗？
 Isolating and switching devices in the right places	隔离和开关装置位置正确
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	无法确定 {} 是否已发送：文件夹没有响应 ({})。下次发送时会显示
 Item	元素
@@ -1309,6 +1318,12 @@ Not a valid property library: {}	不是有效的属性库：{}
 Not a wire colour code: {} (one to six letters, e.g. LBU)	不是导线颜色代码：{}（1 到 6 个字母，例如 LBU）
 Not actuated	未动作
 Not an Excel workbook (.xlsx)	不是 Excel 工作簿 (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	因旁边没有看起来像线号的文本或其网络已有线号而未询问线号的导线：{} 条
+Not asked for their tag, as no free tag stands beside them: {} symbols	因旁边没有空闲的标识符而未询问标识符的符号：{} 个
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	因在图纸中极少出现、没有导线，或者是线条或大外框而未询问其类型的符号：{} 个
+Not asked where they go on, as no other end has their name: {} wires	因没有其他同名端而未询问在何处继续的导线：{} 条
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	因没有两条独立导线在此相交，或已询问这两条导线的另一位置而未询问线条是否相连的位置：{} 处
+Not asked, as the list is full and they settle least: {} further questions	因列表已满且能解决的内容最少而未提出的其他问题：{} 个
 Not connected	未连接
 Not found	未找到
 Not in the single-line diagram	不在单线图中
@@ -1428,6 +1443,7 @@ PCT loop {}: devices not in the schematic yet: {}	PCT 回路 {}：设备尚未�
 PCT loops	PCT 回路
 PDF document	PDF 文档
 PDF document (bookmarks, linked cross references)	PDF 文档（书签、链接的交叉引用）
+PDF import	PDF 导入
 PDM	PDM
 PDM documents and metadata (JSON)	PDM 文档和元数据 (JSON)
 PE	PE
@@ -1699,6 +1715,8 @@ Pushbutton NO	按钮 常开触点
 Pyramid roof	攒尖屋顶
 QR code	二维码
 Qty	数量
+Question	问题
+Questions about what is not clear, as comments in the review of the project: {}	关于不明确之处的问题（作为项目审阅中的批注）：{}
 RCD {} mA	RCD {} mA
 Radian	弧度
 Radiation	辐射
@@ -2173,6 +2191,10 @@ The ID {} ({}) is used more than once	ID {}（{}）被多次使用
 The PDF has no pages that can be read	PDF 中没有可读取的页
 The PLC has no input or output {}	PLC 没有输入或输出 {}
 The answer is OK, Not OK or Not applicable, not {}	答案应为 OK、不合格或不适用，而不是 {}
+The answer is empty	回答为空
+The answer would connect more than was asked for, for example connection points of one name in different nets	该回答会连接超出所询问的内容，例如不同网络中同名的连接点
+The answer would connect the potentials {} and {}	该回答会连接电位 {} 和 {}
+The answer would separate what is connected	该回答会断开已相连的内容
 The archive contains no project	归档中不包含项目
 The archive has no manifest	归档没有清单
 The archive is damaged	归档已损坏
@@ -2189,6 +2211,7 @@ The comparison scheme {} has more than one rule for the kind {}	比较方案 {} 
 The comparison scheme {} has no usable matching key for the kind {}	比较方案 {} 对类型 {} 没有可用的匹配键
 The configuration is not a JSON object	配置不是 JSON 对象
 The connection point at {} has no name.	位于 {} 的连接点没有名称。
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	符号的连接点像端子一样在内部相连：没有其他功能适用
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	第一次发布后的输送机：已发布并锁定的修订、此后标记的更改、带红线标注的审查注释、一个变更请求、处于审批流程中的修订 B 以及用于比较的基线。
 The coordinates of the reference point must be numbers	参考点的坐标必须是数字
 The coordinates of the reference point {} are not valid	参考点 {} 的坐标无效
@@ -2199,6 +2222,7 @@ The drawing has more than {} points	图纸超过 {} 个点
 The drawing of {} sheets is larger than the drawing area of the page: the option to fit scales it down	{} 页的图大于页的绘图区域：适合选项可将其缩小
 The embedded copy of the reference drawing is damaged	参考图纸的嵌入副本已损坏
 The embedded document {} is damaged	嵌入的文档 {} 已损坏
+The ends named {} are now named {}, as they belong together	名称为 {} 的端现在名称为 {}，因为它们属于同一导线
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	导出配置 {} 来自标准 {}：要更改项目自己的，请将其从该标准中移除，或将该标准移出列表
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	观察者的眼睛至少距地面 300 mm，且位于天花板下方 {} mm 处
 The file is damaged or not a project of Elektroplanung	文件已损坏或不是 Elektroplanung 项目
@@ -2256,6 +2280,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	无法写入操作日志（{}）：{}
 The operation journal stopped: its lines are not written	操作日志已停止：其中的行未写入
 The option needs a name	选项需要名称
+The other doubts of this report are not asked about, as a look at their place seldom settles them	不询问此报表中的其他不明之处，因为查看其位置通常无法解决
 The outer walls of a room are 0 to 2000 mm thick	房间的外墙厚 0 到 2000 mm
 The outline of region {} on page {} crosses itself	区域 {}（页 {}）的轮廓自相交
 The outline of the region crosses itself	区域的轮廓自相交
@@ -2275,6 +2300,7 @@ The plot boundary encloses no area	场地边界未围成面积
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	场地边界不是多边形：它自相交或少于三个角点
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	图框 {} 来自标准 {}：要更改项目自己的，请将其从该标准中移除，或将该标准移出列表
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	打印样式表来自标准 {}：要更改项目自己的，请将其从该标准中移除，或将该标准移出列表
+The points cannot be joined there	无法在该处连接这些点
 The project cannot send its library items to its own folder	项目不能将其库条目发送到自己的文件夹
 The project does not open: {}	项目无法打开：{}
 The project folder holds a backup of {}: {}	项目文件夹中有 {} 的备份：{}
@@ -2289,6 +2315,7 @@ The project name must not start with a dot	项目名称不得以点开头
 The property needs a name	属性需要名称
 The protective measure is SELV, PELV, electrical separation or none, not {}	保护措施应为 SELV、PELV、电气隔离或无，而不是 {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	安装在两台并柜落地柜中的泵站：母线系统、导轨和线槽、柜门设备和把手、过滤风扇、照明灯、PE 排、电缆密封接头、电缆通道、柜内温控计算、线槽填充率和三维布线。
+The question is answered or dismissed already	该问题已回答或已放弃
 The record of the key {} has the ID {}	键 {} 的记录的 ID 为 {}
 The record {} belongs in {}	记录 {} 应位于 {}
 The reference drawing has no scale	参考图纸没有比例
@@ -2314,11 +2341,13 @@ The slanted walls of {} rooms: they got corners at right angles	{} 个房间的�
 The subproject needs a name	子项目需要名称
 The symbol has no connection points.	该符号没有连接点。
 The symbol has no name.	该符号没有名称。
+The symbol has {} connection points: which of them it joins is not known, so it joins none	符号有 {} 个连接点：未知它连接其中哪些，因此不连接任何连接点
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	符号 {} 来自标准 {}：要更改项目自己的，请将其从该标准中移除，或将该标准移出列表
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	符号 {} 的连接点将与其替换的符号不同：缺少 {}；新增 {}。请为两者指定相同的名称和位置
 The time of day is 0 to 24 hours	一天中的时间为 0 到 24 小时
 The time zone is -12 to 14 hours from UTC	时区为相对 UTC -12 到 14 小时
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	标题栏 {} 来自标准 {}：要更改项目自己的，请将其从该标准中移除，或将该标准移出列表
+The two connection points of the symbol now carry the same potential; they stay separate connections	符号的两个连接点现在具有相同电位；它们仍是独立的连接
 The view {} has no input named {}	视图 {} 没有名为 {} 的输入
 The wall zone and the distance of the points cannot be negative	墙区和点距不能为负
 The weather file has {} of the 8760 hours of a year	气象文件有一年 8760 小时中的 {} 小时
@@ -2522,8 +2551,13 @@ Wearing part	易损件
 Weld stud	焊接螺柱
 Wetted material	接液材料
 What dirt leaves of the daylight on the glass is above 0 and at most 1	窗玻璃上污垢留下的日光大于 0 且至多为 1
+What is this symbol?	这是什么符号？
+What is this symbol? The plan shows it {} times.	这是什么符号？它在图纸中出现 {} 次。
 What the floor plan sheets draw beside their rooms, such as legends and notes	平面图页在房间旁边绘制的内容，例如图例和说明
+What the question is about is not in the project any more	该问题的对象已不在项目中
 Where {} wires that end on a reference continue: no reference of the other sheet points back	{} 根在引用处结束的导线在哪里继续：另一页没有指回的引用
+Which number does this wire have?	这条导线的线号是什么？
+Which of these tags does the symbol have?	该符号的标识符是其中哪一个？
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	另一页上哪个引用接续导线：{} 对引用已按顺序连接
 Who approved the last revision (review); {rev.2.approved_by}: the one before	最新修订的批准者（审阅）；{rev.2.approved_by}：再前一次
 Whole drawing	整个图纸
@@ -2743,10 +2777,12 @@ yellow	黄色
 {} is inside the region {} but has another structure	{} 位于区域 {} 内，但结构不同
 {} is neither the protective device nor a device of the circuit of {}	{} 既不是保护设备，也不是 {} 回路中的设备
 {} is no ID: an ID is a whole number of a client and a counter	{} 不是 ID：ID 是由客户端和计数器组成的整数
+{} is no answer to this question: joined or not_joined	{} 不是此问题的回答：joined 或 not_joined
 {} is no cabinet: only cabinets have mounting planes	{} 不是机柜：只有机柜有安装平面
 {} is no luminaire for the ceiling	{} 不是天花板灯具
 {} is no structure: enter it as =A1+CAB1	{} 不是结构：请按 =A1+CAB1 的形式输入
 {} is no valid name: letters, digits and _, not starting with a digit	{} 不是有效名称：只能使用字母、数字和 _，且不能以数字开头
+{} is none of the ends the line may go on at	{} 不是导线可以继续的端
 {} is not a busbar machine	{} 不是母线加工机
 {} is not a column of the report	{} 不是报表的列
 {} is not a column of the scheme	{} 不是方案的列
@@ -2949,6 +2985,7 @@ yellow	黄色
 {}: terminals {} are {} mm above the floor, at least {} mm required	{}：端子 {} 离地 {} mm，至少需要 {} mm
 {}: the busbar {} of earth electrode {} does not exist	{0}：接地极 {2} 的母线 {1} 不存在
 {}: the class {} has the letter code {} in {}	{}：类别 {} 的字母代码为 {}（{}）
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}：线圈现在是主功能，原来的符号是辅助功能
 {}: the constraint {} ({}) names an item or a point that does not exist	{}：约束 {}（{}）指向不存在的元件或点
 {}: the constraint {} ({}) of {} is off by {}	{}：约束 {}（{}），{}：偏差 {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}：{} 的开孔跨过了门扇之间的连接处，需手工加工

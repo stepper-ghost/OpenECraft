@@ -136,6 +136,8 @@ Another program changed library items of the master library during the send: the
 Another program is writing the project folder {} and does not finish: nothing was written. Try again	Ett annat program skriver projektmappen {} och blir inte klart: inget skrevs. Försök igen
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Ett annat program som har projektet öppet har ändringar i operationsjournalen som ännu inte finns i filerna: de lämnas åt det
 Another section here has this number	Ett annat avsnitt här har redan detta nummer
+Another wire than those asked about is at the place by now	På platsen finns nu en annan ledning än de som frågan gällde
+Answers	Svar
 Antenna outlet	Antennuttag
 Anticlockwise	Moturs
 Apparent power	Skenbar effekt
@@ -144,6 +146,7 @@ Applied directives	Tillämpade direktiv
 Approval date	Godkännandedatum
 Approvals	Godkännanden
 Approved by	Godkänd av
+Are the wires connected here?	Är ledningarna förbundna här?
 Areas filled with a colour of their own are filled in the colour of their line.	Ytor fyllda med en egen färg fylls med färgen på sin linje.
 Arms {} and {}	Armar {} och {}
 Assemblies that contain themselves	Sammansättningar som innehåller sig själva
@@ -200,6 +203,7 @@ Bonding conductor {} – {} has no cross-section	Potentialutjämningsledare {} �
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	Potentialutjämningsledare {} – {} har {} mm², minst {} mm² krävs
 Bonding {}	Potentialutjämning {}
 Both ends	Båda ändar
+Both ends go on elsewhere already: {} and {}	Båda ändarna fortsätter redan någon annanstans: {} och {}
 Bounce time	Studstid
 Brake (electromagnetic)	Broms (elektromagnetisk)
 Brake torque	Bromsmoment
@@ -352,6 +356,7 @@ Colour of selected objects	Färg på markerade objekt
 Column Segment is missing	Kolumnen Segment saknas
 Column of the main function	Kolumn för huvudfunktionen
 Column {} cannot be changed	Kolumnen {} kan inte ändras
+Comment {} asks no question of an import	Kommentar {} innehåller ingen fråga från en import
 Commercial kitchen	Storkök
 Commissioning date	Driftsättningsdatum
 Communication	Kommunikation
@@ -573,6 +578,7 @@ Distance at which the pointer snaps to a key point	Avstånd där pekaren fäster
 Distribution board	Fördelningscentral
 Distribution board (IEC 61439)	Fördelningscentral (IEC 61439)
 Division by zero in the formula	Division med noll i formeln
+Do these {} ends of wires with the name {} belong together?	Hör dessa {} ledningsändar med namnet {} ihop?
 Document (embedded file)	Dokument (inbäddad fil)
 Document A4 portrait	Dokument A4 stående
 Document kind	Dokumentslag
@@ -585,6 +591,7 @@ Document reference	Dokumentreferens
 Documentation language	Dokumentationsspråk
 Does not match	Matchar inte
 Does not parse as JSON: {}	Är inte giltig JSON: {}
+Does the wire {} go on at the other end of this name?	Fortsätter ledningen {} vid den andra änden med detta namn?
 Door (front view)	Dörr (frontvy)
 Door and walls	Dörr och väggar
 Door handle and document holder	Dörrhandtag och ritningsficka
@@ -1025,6 +1032,8 @@ Inverter / charger	Växelriktare / laddare
 Inverter DC/AC	Växelriktare DC/AC
 Inverter, DC/DC converter, charge controller	Växelriktare, DC/DC-omvandlare, laddregulator
 Is UTF-16: save the file as UTF-8	Är UTF-16: spara filen som UTF-8
+Is {} the tag of these {} symbols?	Är {} beteckningen för dessa {} symboler?
+Is {} the tag of this symbol?	Är {} beteckningen för denna symbol?
 Isolating and switching devices in the right places	Frånskiljande och manöverdon på rätt platser
 It holds data of a newer version of OpenECraft: open the project again	Den innehåller data från en nyare version av OpenECraft: öppna projektet igen
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Det är inte känt om {} skickades: mappen svarar inte ({}). Nästa sändning visar det
@@ -1397,6 +1406,12 @@ Not a valid property library: {}	Inget giltigt egenskapsbibliotek: {}
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Ingen ledarfärgskod: {} (en till sex bokstäver, t.ex. LBU)
 Not actuated	Opåverkad
 Not an Excel workbook (.xlsx)	Inte en Excel-arbetsbok (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Ingen fråga om nummer, eftersom ingen text bredvid liknar ett eller nätet redan har ett: {} ledningar
+Not asked for their tag, as no free tag stands beside them: {} symbols	Ingen fråga om beteckning, eftersom ingen ledig beteckning står bredvid: {} symboler
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Ingen fråga om vad de är, eftersom ritningen visar dem sällan eller utan ledning, eller eftersom de är linjer eller stora ramar: {} symboler
+Not asked where they go on, as no other end has their name: {} wires	Ingen fråga om var de fortsätter, eftersom ingen annan ände har deras namn: {} ledningar
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Ingen fråga om linjer är förbundna, eftersom två separata ledningar inte möts där eller frågan gäller en annan plats för de två: {} platser
+Not asked, as the list is full and they settle least: {} further questions	Inte ställda, eftersom listan är full och de klargör minst: {} ytterligare frågor
 Not connected	Inte ansluten
 Not found	Hittades inte
 Not in the single-line diagram	Inte i enlinjeschemat
@@ -1519,6 +1534,7 @@ PCT loop {}: devices not in the schematic yet: {}	Instrumentslinga {}: apparater
 PCT loops	Instrumentslingor
 PDF document	PDF-dokument
 PDF document (bookmarks, linked cross references)	PDF-dokument (bokmärken, länkade korsreferenser)
+PDF import	PDF-import
 PDM	PDM
 PDM documents and metadata (JSON)	PDM-dokument och metadata (JSON)
 PE	PE
@@ -1796,6 +1812,8 @@ Pushbutton NO	Tryckknapp slutande
 Pyramid roof	Tälttak
 QR code	QR-kod
 Qty	Antal
+Question	Fråga
+Questions about what is not clear, as comments in the review of the project: {}	Frågor om det som är oklart, som kommentarer i projektets granskning: {}
 RCD {} mA	RCD {} mA
 Radian	Radian
 Radiation	Strålning
@@ -2284,6 +2302,10 @@ The SolidCraft design is damaged	SolidCraft-designen är skadad
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	SolidCraft-designen sparades utan sin modell: spara den i SolidCraft med modellcachen
 The accessory list {} is empty	Tillbehörslistan {} är tom
 The answer is OK, Not OK or Not applicable, not {}	Svaret är OK, Inte OK eller Ej tillämplig, inte {}
+The answer is empty	Svaret är tomt
+The answer would connect more than was asked for, for example connection points of one name in different nets	Svaret skulle förbinda mer än frågan gällde, till exempel anslutningspunkter med samma namn i olika nät
+The answer would connect the potentials {} and {}	Svaret skulle förbinda potentialerna {} och {}
+The answer would separate what is connected	Svaret skulle skilja åt det som är förbundet
 The archive contains no project	Arkivet innehåller inget projekt
 The archive has no manifest	Arkivet har inget manifest
 The archive is damaged	Arkivet är skadat
@@ -2302,6 +2324,7 @@ The comparison scheme {} has no usable matching key for the kind {}	Jämförelse
 The computer ID does not belong to project {}	Dator-ID:t hör inte till projektet {}
 The configuration is not a JSON object	Konfigurationen är inte ett JSON-objekt
 The connection point at {} has no name.	Anslutningspunkten vid {} har inget namn.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Symbolens anslutningspunkter är internt förbundna, som på en plint: ingen annan funktion passar
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	Transportören efter första frisläppningen: en frisläppt och låst revision, ändringar markerade sedan dess, granskningskommentarer med rödmarkering, en ändringsbegäran, revision B i godkännandeflödet och en baslinje att jämföra med.
 The coordinates of the reference point must be numbers	Referenspunktens koordinater måste vara tal
 The coordinates of the reference point {} are not valid	Referenspunktens {} koordinater är ogiltiga
@@ -2316,6 +2339,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	Ritningen hänvisar till blocket {}, som den inte definierar
 The embedded copy of the reference drawing is damaged	Referensritningens inbäddade kopia är skadad
 The embedded document {} is damaged	Det inbäddade dokumentet {} är skadat
+The ends named {} are now named {}, as they belong together	Ändarna med namnet {} heter nu {}, eftersom de hör ihop
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Exportprofilen {} kommer från standarden {}: för att ändra projektets egen, ta bort den från standarden eller ta bort standarden ur listan
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	En observatörs ögon är minst 300 mm över golvet och under taket på {} mm
 The file is damaged or not a project of Elektroplanung	Filen är skadad eller inget projekt från Elektroplanung
@@ -2380,6 +2404,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	Operationsjournalen kan inte skrivas ({}): {}
 The operation journal stopped: its lines are not written	Operationsjournalen har stoppats: dess rader skrivs inte
 The option needs a name	Alternativet behöver ett namn
+The other doubts of this report are not asked about, as a look at their place seldom settles them	Inga frågor ställs om övriga oklarheter i denna rapport, eftersom en titt på platsen sällan klargör dem
 The outer walls of a room are 0 to 2000 mm thick	Ett rums ytterväggar är 0 till 2000 mm tjocka
 The outline of region {} on page {} crosses itself	Konturen av området {} på sidan {} korsar sig själv
 The outline of the region crosses itself	Områdets kontur korsar sig själv
@@ -2399,6 +2424,7 @@ The plot boundary encloses no area	Tomtgränsen omsluter ingen yta
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	Tomtgränsen är ingen polygon: den korsar sig själv eller har färre än tre hörn
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Ritningsramen {} kommer från standarden {}: för att ändra projektets egen, ta bort den från standarden eller ta bort standarden ur listan
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Plotstilstabellen kommer från standarden {}: för att ändra projektets egen, ta bort den från standarden eller ta bort standarden ur listan
+The points cannot be joined there	Punkterna kan inte förbindas där
 The project cannot be written as files: {}	Projektet kan inte skrivas som filer: {}
 The project cannot send its library items to its own folder	Projektet kan inte skicka sina biblioteksobjekt till sin egen mapp
 The project does not open: {}	Projektet går inte att öppna: {}
@@ -2416,6 +2442,7 @@ The project was written by a newer version (file layout {})	Projektet har skrivi
 The property needs a name	Egenskapen behöver ett namn
 The protective measure is SELV, PELV, electrical separation or none, not {}	Skyddsåtgärden är SELV, PELV, elektrisk separation eller ingen, inte {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Pumpstationen inbyggd i två sammanbyggda golvskåp: skensystem, skenor och kabelkanaler, dörrapparater och handtag, filterfläkt, belysning, PE-skena, kabelförskruvningar, en kabelgenomföring, klimatberäkning, kanalfyllnad och 3D-dragning.
+The question is answered or dismissed already	Frågan är redan besvarad eller ignorerad
 The record of the key {} has the ID {}	Posten för nyckeln {} har ID {}
 The record {} belongs in {}	Posten {} hör hemma i {}
 The reference drawing has no scale	Referensritningen har ingen skala
@@ -2443,11 +2470,13 @@ The subproject needs a name	Delprojektet behöver ett namn
 The symbol has no connection points.	Symbolen har inga anslutningspunkter.
 The symbol has no inputs	Symbolen har inga ingångar
 The symbol has no name.	Symbolen har inget namn.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	Symbolen har {} anslutningspunkter: det är inte känt vilka den förbinder, så den förbinder inga
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Symbolen {} kommer från standarden {}: för att ändra projektets egen, ta bort den från standarden eller ta bort standarden ur listan
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	Symbolen {} skulle ha andra anslutningspunkter än den som den ersätter: saknas {}; nya {}. Ge båda samma beteckningar och positioner
 The time of day is 0 to 24 hours	Klockslaget är 0 till 24 timmar
 The time zone is -12 to 14 hours from UTC	Tidszonen är -12 till 14 timmar från UTC
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Namnrutan {} kommer från standarden {}: för att ändra projektets egen, ta bort den från standarden eller ta bort standarden ur listan
+The two connection points of the symbol now carry the same potential; they stay separate connections	Symbolens två anslutningspunkter har nu samma potential; de förblir separata förbindelser
 The view {} has no input named {}	Vyn {} har ingen inmatning med namnet {}
 The wall zone and the distance of the points cannot be negative	Väggzonen och avståndet mellan punkterna kan inte vara negativa
 The weather file has {} of the 8760 hours of a year	Väderfilen har {} av årets 8760 timmar
@@ -2658,8 +2687,13 @@ Wearing part	Slitdel
 Weld stud	Svetsbult
 Wetted material	Medieberört material
 What dirt leaves of the daylight on the glass is above 0 and at most 1	Vad smutsen lämnar av dagsljuset på glaset är över 0 och högst 1
+What is this symbol?	Vad är denna symbol?
+What is this symbol? The plan shows it {} times.	Vad är denna symbol? Ritningen visar den {} gånger.
 What the floor plan sheets draw beside their rooms, such as legends and notes	Det som planritningsbladen ritar bredvid sina rum, t.ex. teckenförklaringar och anmärkningar
+What the question is about is not in the project any more	Det som frågan gäller finns inte längre i projektet
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Var {} ledningar som slutar på en hänvisning fortsätter: ingen hänvisning på det andra bladet pekar tillbaka
+Which number does this wire have?	Vilket nummer har denna ledning?
+Which of these tags does the symbol have?	Vilken av dessa beteckningar har symbolen?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Vilken hänvisning som fortsätter en ledning på det andra bladet: {} par av hänvisningar har kopplats ihop i sin ordning
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Vem som godkände den senaste revisionen (granskning); {rev.2.approved_by}: den före
 Whole drawing	Hela ritningen
@@ -2888,6 +2922,7 @@ yellow	gul
 {} is inside the region {} but has another structure	{} ligger i området {} men har en annan struktur
 {} is neither the protective device nor a device of the circuit of {}	{} är varken skyddsdonet eller en apparat i gruppen för {}
 {} is no ID: an ID is a whole number of a client and a counter	{} är inget ID: ett ID är ett heltal av en klient och en räknare
+{} is no answer to this question: joined or not_joined	{} är inget svar på denna fråga: joined eller not_joined
 {} is no cabinet: only cabinets have mounting planes	{} är inget skåp: bara skåp har monteringsplan
 {} is no input of the symbol	{} är ingen ingång i symbolen
 {} is no longer there, another program renamed, moved or removed it: nothing was written	{} finns inte längre, ett annat program har bytt namn på, flyttat eller tagit bort det: inget skrevs
@@ -2896,6 +2931,7 @@ yellow	gul
 {} is no structure: enter it as =A1+CAB1	{} är ingen struktur: ange den som =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} är inget giltigt biblioteksobjekt av typen {}: det tillämpades inte
 {} is no valid name: letters, digits and _, not starting with a digit	{} är inget giltigt namn: bokstäver, siffror och _, får inte börja med en siffra
+{} is none of the ends the line may go on at	{} är ingen av de ändar där ledningen kan fortsätta
 {} is not a busbar machine	{} är inte en skenbearbetningsmaskin
 {} is not a column of the report	{} är ingen kolumn i rapporten
 {} is not a column of the scheme	{} är ingen kolumn i schemat
@@ -3105,6 +3141,7 @@ yellow	gul
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: skensystemet med {} skenor förbinder {} ledare ({}): kortslutning
 {}: the busbar {} of earth electrode {} does not exist	{}: skenan {} för jordtag {} finns inte
 {}: the class {} has the letter code {} in {}	{}: klassen {} har bokstavskoden {} i {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: spolen är nu huvudfunktionen och den tidigare symbolen en hjälpfunktion
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: villkoret {} ({}) anger ett objekt eller en punkt som inte finns
 {}: the constraint {} ({}) of {} is off by {}	{}: villkoret {} ({}) för {} avviker med {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: urtaget för {} sträcker sig över fogen mellan dörrbladen och görs för hand

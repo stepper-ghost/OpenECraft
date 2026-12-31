@@ -87,6 +87,7 @@ An object without a value of its own takes the value of the innermost region tha
 An outline needs {} points at least	A körvonalhoz legalább {} pont szükséges
 Anchor along the axis: free, start:<mm>, center:<mm>, end:<mm> or stretch:<mm>,<mm>	Horgony a tengely mentén: free, start:<mm>, center:<mm>, end:<mm> vagy stretch:<mm>,<mm>
 Angle in degrees, counter-clockwise	Szög fokban, az óramutatóval ellentétesen
+Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused	Megválaszol egy kérdést, amelyet egy importálás megjegyzésben tett fel, és megoldottnak jelöli; a comments nézet run_view parancsa felsorolja őket az elemeikkel és a lehetséges válaszokkal. Hogy mi egy szimbólum, az minden elhelyezésére érvényes. Az olyan választ, amely bármi mást összekötne vagy szétválasztana, elutasítja
 Aspects separated by commas, e.g. function,location	Aspektusok vesszővel elválasztva, pl. function,location
 Aspects separated by commas, e.g. function,location,document (document: the document kind & of the page designation; leaving it out removes its codes)	Aspektusok vesszővel elválasztva, pl. function,location,document (document: az oldaljelölés & dokumentumfajtája; elhagyása eltávolítja a kódjait)
 Aspects separated by commas, e.g. function,location,document; empty: one level per page designation	Aspektusok vesszővel elválasztva, pl. function,location,document; üres: oldaljelölésenként egy szint
@@ -179,6 +180,7 @@ Class name, e.g. Control 24 V	Osztálynév, pl. Vezérlés 24 V
 Class of the lightning protection system, 1 … 4 (I … IV; default III)	A villámvédelem osztálya, 1 … 4 (I … IV; alapértelmezés III)
 Clearances, service space, heights, collision classes, thermal simulation and manufacturability of the panel layout	A szekrényelrendezés szabad terei, szervizterülete, magasságai, ütközési osztályai, termikus szimulációja és gyárthatósága
 Climate of the enclosures (IEC/TR 60890): power loss, inside temperature, fan or cooling unit and heating needed; optionally changes the settings of one	A szekrények klimatizálása (IEC/TR 60890): veszteségi teljesítmény, belső hőmérséklet, szükséges ventilátor vagy hűtőegység és fűtés; igény szerint módosítja egy szekrény beállításait
+Close the question without an answer: the drawing stays as it is	A kérdés lezárása válasz nélkül: a rajz változatlan marad
 Code of a page aspect: name of the classification, e.g. IEC 61355-1 (DCC)	Egy oldalaspektus kódja: az osztályozás neve, pl. IEC 61355-1 (DCC)
 Code of a page aspect: put it before this code (the order of the codes is the order of the pages); default: at the end	Egy oldalaspektus kódja: e kód elé kerül (a kódok sorrendje az oldalak sorrendje); alapértelmezett: a végére
 Collision class: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, an own class or * for any	Ütközési osztály: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, saját osztály vagy * bármelyikhez
@@ -458,6 +460,7 @@ Generates the program of the busbar machine: cuts, punched holes and bends	Gener
 Give a device tag or a part number	Adjon meg készülékjelet vagy cikkszámot
 Give a macro or the name of one the project has	Adjon meg egy makrót vagy a projekt egyik makrójának nevét
 Give either a page or a building and a level	Adjon meg egy oldalt, vagy egy épületet és egy szintet
+Give either an answer or dismiss	Vagy az answer, vagy a dismiss értékét adja meg
 Give either view or definition	Adja meg vagy a view, vagy a definition paramétert
 Give only one of {}	Csak egyet adjon meg ezek közül: {}
 Give the latitude and the longitude together	Adja meg együtt a szélességet és a hosszúságot
@@ -522,6 +525,7 @@ Id of a piece of furniture the task area lies on: it takes its place, its size a
 Id of a symbol on the page: the regions at its insertion point are listed	Egy szimbólum azonosítója az oldalon: a beszúrási pontjánál lévő tartományokat sorolja fel
 Id of one terminal symbol (see get_strip): its level is set on that symbol alone, so terminals with the same designation on several levels can differ; a jumper belongs to the key of the terminal (designation@level)	Egy sorkapocs-szimbólum azonosítója (lásd get_strip): a szintje csak ezen a szimbólumon áll be, így az azonos jelölésű, több szinten lévő sorkapcsok különbözhetnek; az áthidalás a sorkapocs kulcsához tartozik (jelölés@szint)
 Id of the cable, for cables that share the tag (old files)	A kábel azonosítója az azonos jelölésű kábelekhez (régi fájlok)
+Id of the comment	A megjegyzés azonosítója
 Id of the door or window (as listed by list_rooms)	Az ajtó vagy ablak azonosítója (ahogy a list_rooms felsorolja)
 Id of the item it is mounted on, 0 for the face; by default the rail, or for a handle of its back what it is on already	Annak az elemnek az azonosítója, amelyre szerelik, 0 a felülethez; alapértelmezés szerint a sín, a hátoldal fogópontjánál az, amin már rajta van
 Id of the panel item (from mounting_list)	Az elrendezési elem azonosítója (a mounting_list alapján)
@@ -1762,6 +1766,7 @@ scale, scale_round or keep	scale, scale_round vagy keep
 sequential, page_column, potential or format	sequential, page_column, potential vagy format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium vagy plastic
 source, target or none	source (forrás), target (cél) vagy none (nincs)
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: egy funkció (a list_function_definitions kulcsa vagy neve, pl. fn.coil); tag: a készülékazonosító; number: a vezetékszám; connection: joined vagy not_joined; continuation: annak a végnek az azonosítója, ahol a vezeték folytatódik, vagy all
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link vagy quantity (alapértelmezés: text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt vagy it
 too long	túl hosszú

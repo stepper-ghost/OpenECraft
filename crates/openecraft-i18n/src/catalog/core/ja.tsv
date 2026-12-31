@@ -123,6 +123,8 @@ Analog output module	アナログ出力モジュール
 Analysis	分析
 Another program changed library items of the master library during the send: the contents before that are in {}	送信中に別のプログラムがマスターライブラリの項目を変更しました。変更前の内容は {} にあります
 Another section here has this number	ここにある別のセクションがこの番号を使っています
+Another wire than those asked about is at the place by now	この位置には現在、質問の対象とは別の電線があります
+Answers	回答
 Antenna outlet	アンテナコンセント
 Anticlockwise	反時計回り
 Apparent power	皮相電力
@@ -131,6 +133,7 @@ Applied directives	適用指令
 Approval date	承認日
 Approvals	認証
 Approved by	承認者
+Are the wires connected here?	ここで電線は接続されていますか?
 Areas filled with a colour of their own are filled in the colour of their line.	独自の色で塗りつぶされた領域は、線の色で塗りつぶされます。
 Arms {} and {}	側{}と{}
 Asset number	資産番号
@@ -183,6 +186,7 @@ Bonding conductor {} – {} has no cross-section	ボンディング導体 {} –
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	ボンディング導体 {} – {} は {} mm² ですが、{} mm² 以上が必要です
 Bonding {}	等電位ボンディング {}
 Both ends	両端
+Both ends go on elsewhere already: {} and {}	両方の端はすでに別の場所に続いています: {} と {}
 Bounce time	バウンス時間
 Brake (electromagnetic)	ブレーキ (電磁)
 Brake torque	ブレーキトルク
@@ -326,6 +330,7 @@ Colour of selected objects	選択したオブジェクトの色
 Column Segment is missing	列 Segment がありません
 Column of the main function	主機能の列
 Column {} cannot be changed	列 {} は変更できません
+Comment {} asks no question of an import	コメント {} にはインポートの質問がありません
 Commercial kitchen	業務用厨房
 Commissioning date	試運転日
 Communication	通信
@@ -542,6 +547,7 @@ Distance at which the pointer snaps to a key point	ポインターがキーポ�
 Distribution board	分電盤
 Distribution board (IEC 61439)	分電盤 (IEC 61439)
 Division by zero in the formula	数式でゼロ除算が発生しました
+Do these {} ends of wires with the name {} belong together?	{1} という名前のこれら {0} 個の電線端は同じ電線のものですか?
 Document (embedded file)	ドキュメント (埋め込みファイル)
 Document A4 portrait	ドキュメント A4 縦
 Document kind	文書種別
@@ -554,6 +560,7 @@ Document reference	ドキュメント参照
 Documentation language	ドキュメントの言語
 Does not match	一致しません
 Does not parse as JSON: {}	有効な JSON ではありません: {}
+Does the wire {} go on at the other end of this name?	電線 {} は同じ名前のもう一方の端に続いていますか?
 Door (front view)	扉 (正面図)
 Door and walls	扉と壁面
 Door handle and document holder	扉ハンドルと図面ポケット
@@ -983,6 +990,8 @@ Inverter / charger	インバータ / 充電器
 Inverter DC/AC	インバーター DC/AC
 Inverter, DC/DC converter, charge controller	インバーター、DC/DC コンバーター、充電コントローラー
 Is UTF-16: save the file as UTF-8	UTF-16 です: ファイルを UTF-8 で保存してください
+Is {} the tag of these {} symbols?	{} はこれら {} 個のシンボルのタグですか?
+Is {} the tag of this symbol?	{} はこのシンボルのタグですか?
 Isolating and switching devices in the right places	断路器と開閉器の位置が正しい
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	{} が送信されたかどうかは不明です。フォルダーが応答しません ({})。次の送信で確認できます
 Item	アイテム
@@ -1331,6 +1340,12 @@ Not a valid property library: {}	有効なプロパティライブラリでは�
 Not a wire colour code: {} (one to six letters, e.g. LBU)	電線色コードではありません: {} (1～6 文字の英字、例: LBU)
 Not actuated	非操作
 Not an Excel workbook (.xlsx)	Excel ブック (.xlsx) ではありません
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	横に番号らしいテキストがない、またはネットにすでに番号があるため、番号を質問していない電線: {} 本
+Not asked for their tag, as no free tag stands beside them: {} symbols	横に未使用のタグがないため、タグを質問していないシンボル: {} 個
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	図面にまれにしかない、電線がない、または線や大きな枠であるため、種類を質問していないシンボル: {} 個
+Not asked where they go on, as no other end has their name: {} wires	同じ名前の端がほかにないため、続く先を質問していない電線: {} 本
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	別々の 2 本の電線が交わっていない、または同じ 2 本の別の位置について質問しているため、線の接続を質問していない位置: {} か所
+Not asked, as the list is full and they settle least: {} further questions	一覧がいっぱいで、解決できることが最も少ないため、省略した質問: {} 件
 Not connected	未接続
 Not found	見つかりません
 Not in the single-line diagram	単線結線図にありません
@@ -1450,6 +1465,7 @@ PCT loop {}: devices not in the schematic yet: {}	計装ループ {}: まだ回�
 PCT loops	計装ループ
 PDF document	PDF ドキュメント
 PDF document (bookmarks, linked cross references)	PDF ドキュメント (ブックマーク、リンク付き相互参照)
+PDF import	PDF インポート
 PDM	PDM
 PDM documents and metadata (JSON)	PDM ドキュメントとメタデータ (JSON)
 PE	PE
@@ -1724,6 +1740,8 @@ Pushbutton NO	押しボタン a接点
 Pyramid roof	方形屋根
 QR code	QR コード
 Qty	数量
+Question	質問
+Questions about what is not clear, as comments in the review of the project: {}	不明な点についての質問 (プロジェクトのレビューのコメント): {}
 RCD {} mA	RCD {} mA
 Radian	ラジアン
 Radiation	放射線
@@ -2199,6 +2217,10 @@ The ID {} ({}) is used more than once	ID {} ({}) が複数回使われていま�
 The PDF has no pages that can be read	PDF に読み取り可能なページがありません
 The PLC has no input or output {}	PLC に入力または出力 {} がありません
 The answer is OK, Not OK or Not applicable, not {}	回答は OK、不合格、該当なしのいずれかです（{} ではありません）
+The answer is empty	回答が空です
+The answer would connect more than was asked for, for example connection points of one name in different nets	この回答では、質問の範囲を超えて接続されます (例: 異なるネットにある同じ名前の接続ポイント)
+The answer would connect the potentials {} and {}	この回答では電位 {} と {} が接続されます
+The answer would separate what is connected	この回答では、接続されているものが分離されます
 The archive contains no project	アーカイブにプロジェクトが含まれていません
 The archive has no manifest	アーカイブにマニフェストがありません
 The archive is damaged	アーカイブが破損しています
@@ -2215,6 +2237,7 @@ The comparison scheme {} has more than one rule for the kind {}	比較スキー�
 The comparison scheme {} has no usable matching key for the kind {}	比較スキーム {} には種類 {} に使える照合キーがありません
 The configuration is not a JSON object	構成が JSON オブジェクトではありません
 The connection point at {} has no name.	{} の接続ポイントに名前がありません。
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	シンボルの接続ポイントは端子のように内部で接続されています。ほかの機能は適合しません
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	最初のリリース後のコンベヤ：リリース済みでロックされたリビジョン、その後にマークされた変更、赤線入りのレビューコメント、変更要求、承認ワークフロー中のリビジョン B、比較用のベースライン。
 The coordinates of the reference point must be numbers	基準点の座標は数値でなければなりません
 The coordinates of the reference point {} are not valid	基準点 {} の座標が無効です
@@ -2225,6 +2248,7 @@ The drawing has more than {} points	図面の点が {} 個を超えています
 The drawing of {} sheets is larger than the drawing area of the page: the option to fit scales it down	{} 枚のシートの図面がページの作図領域より大きい: フィットのオプションで縮小されます
 The embedded copy of the reference drawing is damaged	参照図面の埋め込みコピーが破損しています
 The embedded document {} is damaged	埋め込みドキュメント {} が破損しています
+The ends named {} are now named {}, as they belong together	{} という名前の端は、同じ電線のものであるため、名前が {} になりました
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	エクスポートプロファイル {} は規格 {} からのものです。プロジェクト自身のものを変更するには、規格から削除するか、規格をリストから外してください
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	観測者の目は床から300 mm以上、天井より下の {} mm にあります
 The file is damaged or not a project of Elektroplanung	ファイルが破損しているか、Elektroplanung のプロジェクトではありません
@@ -2282,6 +2306,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	操作ジャーナルを書き込めません（{}）：{}
 The operation journal stopped: its lines are not written	操作ジャーナルが停止しました：その行は書き込まれていません
 The option needs a name	オプションには名前が必要です
+The other doubts of this report are not asked about, as a look at their place seldom settles them	このレポートのその他の不明な点は、位置を見ても解決することが少ないため、質問しません
 The outer walls of a room are 0 to 2000 mm thick	部屋の外壁は0～2000 mmの厚さです
 The outline of region {} on page {} crosses itself	ページ {1} の領域 {0} の輪郭が自己交差しています
 The outline of the region crosses itself	領域の輪郭が自己交差しています
@@ -2301,6 +2326,7 @@ The plot boundary encloses no area	敷地境界が面積を囲んでいません
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	敷地境界が多角形ではありません：自己交差しているか、頂点が3つ未満です
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	図枠 {} は規格 {} からのものです。プロジェクト自身のものを変更するには、規格から削除するか、規格をリストから外してください
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	印刷スタイルテーブルは規格 {} からのものです。プロジェクト自身のものを変更するには、規格から削除するか、規格をリストから外してください
+The points cannot be joined there	そこでは点を接続できません
 The project cannot send its library items to its own folder	プロジェクトは自分のフォルダにライブラリ項目を送信できません
 The project does not open: {}	プロジェクトを開けません: {}
 The project folder holds a backup of {}: {}	プロジェクト フォルダーに {} のバックアップがあります: {}
@@ -2315,6 +2341,7 @@ The project name must not start with a dot	プロジェクト名をピリオド�
 The property needs a name	プロパティには名前が必要です
 The protective measure is SELV, PELV, electrical separation or none, not {}	保護方式は SELV、PELV、電気的分離、なしのいずれかです（{} ではありません）
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	2 台の列盤自立盤に組み込んだポンプ場：ブスバーシステム、レールと配線ダクト、扉機器とハンドル、フィルタファン、照明、PE バー、ケーブルグランド、ケーブル通路、盤内温度計算、ダクト占有率、3D 配線。
+The question is answered or dismissed already	この質問はすでに回答済みか破棄済みです
 The record of the key {} has the ID {}	キー {} のレコードの ID は {} です
 The record {} belongs in {}	レコード {} は {} に属します
 The reference drawing has no scale	参照図面に尺度がありません
@@ -2340,11 +2367,13 @@ The slanted walls of {} rooms: they got corners at right angles	{} 部屋の斜�
 The subproject needs a name	サブプロジェクトには名前が必要です
 The symbol has no connection points.	シンボルに接続ポイントがありません。
 The symbol has no name.	シンボルに名前がありません。
+The symbol has {} connection points: which of them it joins is not known, so it joins none	シンボルには接続ポイントが {} 個あります。どれを接続するか不明なため、どれも接続しません
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	シンボル {} は規格 {} からのものです。プロジェクト自身のものを変更するには、規格から削除するか、規格をリストから外してください
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	シンボル {} の接続点が、置き換えるシンボルと異なります。不足: {}、新規: {}。両方に同じ名称と位置を指定してください
 The time of day is 0 to 24 hours	時刻は0～24時間です
 The time zone is -12 to 14 hours from UTC	タイムゾーンは UTC から -12～14 時間です
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	表題欄 {} は規格 {} からのものです。プロジェクト自身のものを変更するには、規格から削除するか、規格をリストから外してください
+The two connection points of the symbol now carry the same potential; they stay separate connections	シンボルの 2 つの接続ポイントは同じ電位になりました。接続は別々のままです
 The view {} has no input named {}	ビュー {} に {} という名前の入力はありません
 The wall zone and the distance of the points cannot be negative	壁際帯と点の間隔は負にできません
 The weather file has {} of the 8760 hours of a year	気象ファイルには1年の8760時間のうち {} 時間があります
@@ -2551,8 +2580,13 @@ Wearing part	消耗部品
 Weld stud	溶接スタッド
 Wetted material	接液部材質
 What dirt leaves of the daylight on the glass is above 0 and at most 1	ガラスの汚れが残す昼光は0より大きく1以下です
+What is this symbol?	このシンボルは何ですか?
+What is this symbol? The plan shows it {} times.	このシンボルは何ですか? 図面に {} 回あります。
 What the floor plan sheets draw beside their rooms, such as legends and notes	平面図シートが部屋の横に描いているもの (凡例や注記など)
+What the question is about is not in the project any more	質問の対象はもうプロジェクトにありません
 Where {} wires that end on a reference continue: no reference of the other sheet points back	参照で終わる {} 本の電線の続き: 他のシートに戻る参照がありません
+Which number does this wire have?	この電線の番号は何ですか?
+Which of these tags does the symbol have?	シンボルのタグはこのうちどれですか?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	他のシートでどの参照が電線を続けるか: {} 組の参照を順番に接続しました
 Who approved the last revision (review); {rev.2.approved_by}: the one before	最終リビジョンの承認者（レビュー）。{rev.2.approved_by}: その前
 Whole drawing	図面全体
@@ -2772,10 +2806,12 @@ yellow	黄
 {} is inside the region {} but has another structure	{} は領域 {} の中にありますが、構造が異なります
 {} is neither the protective device nor a device of the circuit of {}	{} は保護機器でも {} の回路の機器でもありません
 {} is no ID: an ID is a whole number of a client and a counter	{} は ID ではありません: ID はクライアントとカウンターから成る整数です
+{} is no answer to this question: joined or not_joined	{} はこの質問の回答ではありません: joined または not_joined
 {} is no cabinet: only cabinets have mounting planes	{} はエンクロージャーではありません: 取付面があるのはエンクロージャーだけです
 {} is no luminaire for the ceiling	{} は天井用の照明器具ではありません
 {} is no structure: enter it as =A1+CAB1	{} は構造ではありません。=A1+CAB1 のように入力してください
 {} is no valid name: letters, digits and _, not starting with a digit	{} は有効な名前ではありません: 英字、数字、_ のみ使用でき、数字で始めることはできません
+{} is none of the ends the line may go on at	{} は、電線が続く可能性のある端ではありません
 {} is not a busbar machine	{} はブスバー加工機ではありません
 {} is not a column of the report	{} はレポートの列ではありません
 {} is not a column of the scheme	{} はスキームの列ではありません
@@ -2978,6 +3014,7 @@ yellow	黄
 {}: terminals {} are {} mm above the floor, at least {} mm required	{}: 端子 {} は床面から {} mm です。{} mm 以上必要です
 {}: the busbar {} of earth electrode {} does not exist	{0}：接地極 {2} のブスバー {1} は存在しません
 {}: the class {} has the letter code {} in {}	{}: クラス {} の英字コードは {} です ({})
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: コイルが主機能になり、これまでのシンボルは補助機能になりました
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: 制約 {} ({}) は存在しない要素または点を指しています
 {}: the constraint {} ({}) of {} is off by {}	{}: 制約 {} ({})、{}: ずれ {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: {} の切り欠きが扉の左右の合わせ目にまたがっているため、手作業で加工します

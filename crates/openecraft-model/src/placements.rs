@@ -560,7 +560,7 @@ pub fn remap(page: &mut Page, new: impl Fn(u64) -> Option<u64>) {
 }
 
 /// After symbols got new hidden ids (`new`: the new id of each old one): their placements, the
-/// terminals on their blocks, the jumpers of their strips and the lines a move left from them name the new ids, unless another
+/// terminals on their blocks, the jumpers of their strips, the lines a move left from them and the questions about them name the new ids, unless another
 /// symbol has the old one now, and the placements take the device tags of their functions.
 pub fn renumbered(prj: &mut Project, new: &BTreeMap<u64, u64>) {
     let taken: HashSet<u64> = every(prj).map(|s| s.id).filter(|id| new.contains_key(id)).collect();
@@ -574,6 +574,14 @@ pub fn renumbered(prj: &mut Project, new: &BTreeMap<u64, u64>) {
         for l in pg.moved_lines.iter_mut().filter(|l| !taken.contains(&l.symbol)) {
             l.symbol = new.get(&l.symbol).copied().unwrap_or(l.symbol);
         }
+    }
+    // A question of an import about a symbol goes on with it.
+    for c in &mut prj.review.comments {
+        let Some(q) = c.question.as_mut().filter(|q| q.items.iter().any(|id| new.contains_key(id) && !taken.contains(id))) else { continue };
+        for id in q.items.iter_mut().filter(|id| !taken.contains(id)) {
+            *id = new.get(id).copied().unwrap_or(*id);
+        }
+        c.rev += 1;
     }
     // A link the paste of a macro made again beside the one that now names the new id is there once.
     for data in prj.strips.values_mut().filter(|d| !d.links.is_empty()) {

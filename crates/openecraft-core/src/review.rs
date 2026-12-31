@@ -12,7 +12,7 @@ use crate::symbols::Anchor;
 use openecraft_i18n::{tr, tr_fmt};
 use openecraft_parts::{csv_escape, parse_csv};
 use serde::{Deserialize, Serialize};
-pub use crate::model::review::{Approval, ChangeRequest, Comment, Markup, MarkupKind, Pen, Priority, Reply, RequestStatus, Review, Status};
+pub use crate::model::review::{Approval, ChangeRequest, Comment, Markup, MarkupKind, Pen, Priority, Question, QuestionKind, Reply, RequestStatus, Review, Status};
 
 /// A record merged by id and edit counter.
 pub trait Record: Clone {
@@ -125,10 +125,16 @@ pub enum Hit {
     Markup(u64),
 }
 
-/// The comment marker or markup at `q` on page `page` (comments first).
-pub fn hit(prj: &Project, page: u64, q: P, tolerance: f32) -> Option<Hit> {
+/// Whether the page shows the marker of the comment: an import can ask many questions, whose markers show while the
+/// questions are listed (`questions`); else only that of the selected one does.
+fn marked(c: &Comment, selected: Option<Hit>, questions: bool) -> bool {
+    c.question.is_none() || questions || selected == Some(Hit::Comment(c.id))
+}
+
+/// The comment marker or markup at `q` on page `page` (comments first), those of questions of an import with `questions`.
+pub fn hit(prj: &Project, page: u64, q: P, tolerance: f32, questions: bool) -> Option<Hit> {
     let r = &prj.review;
-    if let Some(c) = r.live_comments().filter(|c| c.page == page).find(|c| c.pos.dist(q) <= MARKER_R + tolerance) {
+    if let Some(c) = r.live_comments().filter(|c| c.page == page && marked(c, None, questions)).find(|c| c.pos.dist(q) <= MARKER_R + tolerance) {
         return Some(Hit::Comment(c.id));
     }
     r.live_markups()
@@ -139,8 +145,8 @@ pub fn hit(prj: &Project, page: u64, q: P, tolerance: f32) -> Option<Hit> {
         .map(|(_, id)| Hit::Markup(id))
 }
 
-/// Draws markups and comment markers of a page (the review layer).
-pub fn draw(d: &mut dyn Draw, prj: &Project, page_i: usize, selected: Option<Hit>) {
+/// Draws markups and comment markers of a page (the review layer), those of questions of an import with `questions`.
+pub fn draw(d: &mut dyn Draw, prj: &Project, page_i: usize, selected: Option<Hit>, questions: bool) {
     let Some(page) = prj.pages.get(page_i) else { return };
     let review = &prj.review;
     for m in review.live_markups().filter(|m| m.page == page.id) {
@@ -163,7 +169,7 @@ pub fn draw(d: &mut dyn Draw, prj: &Project, page_i: usize, selected: Option<Hit
             }
         }
     }
-    for c in review.live_comments().filter(|c| c.page == page.id) {
+    for c in review.live_comments().filter(|c| c.page == page.id && marked(c, selected, questions)) {
         let ink = if selected == Some(Hit::Comment(c.id)) {
             Ink::Selected
         } else if c.status.is_done() {

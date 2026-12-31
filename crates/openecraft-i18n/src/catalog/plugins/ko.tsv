@@ -84,6 +84,7 @@ An object without a value of its own takes the value of the innermost region tha
 An outline needs {} points at least	외곽선에는 최소 {}개의 점이 필요합니다
 Anchor along the axis: free, start:<mm>, center:<mm>, end:<mm> or stretch:<mm>,<mm>	축 방향 앵커: free, start:<mm>, center:<mm>, end:<mm> 또는 stretch:<mm>,<mm>
 Angle in degrees, counter-clockwise	각도(도), 시계 반대 방향
+Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused	가져오기가 주석으로 남긴 질문에 답변하고 해결합니다. 보기 comments의 run_view가 질문을 항목 및 가능한 답변과 함께 나열합니다. 심볼의 종류는 모든 배치에 적용됩니다. 다른 것을 연결하거나 분리하는 답변은 거부됩니다
 Aspects separated by commas, e.g. function,location	쉼표로 구분된 측면(예: function,location)
 Aspects separated by commas, e.g. function,location,document (document: the document kind & of the page designation; leaving it out removes its codes)	쉼표로 구분된 측면, 예: function,location,document(document: 페이지 식별자의 문서 종류 &, 생략하면 해당 코드가 제거됨)
 Aspects separated by commas, e.g. function,location,document; empty: one level per page designation	쉼표로 구분된 측면, 예: function,location,document, 비워 두면 페이지 식별자마다 한 레벨
@@ -175,6 +176,7 @@ Class name, e.g. Control 24 V	클래스 이름 (예: 제어 24 V)
 Class of the lightning protection system, 1 … 4 (I … IV; default III)	피뢰 시스템 등급, 1 … 4 (I … IV, 기본값 III)
 Clearances, service space, heights, collision classes, thermal simulation and manufacturability of the panel layout	패널 레이아웃의 이격 거리, 서비스 공간, 높이, 충돌 클래스, 열 시뮬레이션 및 제조 가능성
 Climate of the enclosures (IEC/TR 60890): power loss, inside temperature, fan or cooling unit and heating needed; optionally changes the settings of one	외함의 온도 관리(IEC/TR 60890): 전력 손실, 내부 온도, 필요한 팬 또는 냉각 장치와 히터. 선택적으로 한 외함의 설정을 변경합니다
+Close the question without an answer: the drawing stays as it is	답변 없이 질문을 닫습니다. 도면은 그대로 유지됩니다
 Code of a page aspect: name of the classification, e.g. IEC 61355-1 (DCC)	페이지 측면의 코드: 분류 이름, 예: IEC 61355-1 (DCC)
 Code of a page aspect: put it before this code (the order of the codes is the order of the pages); default: at the end	페이지 측면의 코드: 이 코드 앞에 배치(코드 순서가 페이지 순서임), 기본값: 끝에
 Collision class: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, an own class or * for any	충돌 클래스: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, 자체 클래스 또는 모두는 *
@@ -454,6 +456,7 @@ Generates the program of the busbar machine: cuts, punched holes and bends	부�
 Give a device tag or a part number	장치 태그 또는 부품 번호를 입력하십시오
 Give a macro or the name of one the project has	매크로 또는 프로젝트에 있는 매크로의 이름을 지정하십시오
 Give either a page or a building and a level	페이지 또는 건물과 층 중 하나를 지정하세요
+Give either an answer or dismiss	answer 또는 dismiss 중 하나를 지정하십시오
 Give either view or definition	view 또는 definition 중 하나만 지정하십시오
 Give only one of {}	{} 중 하나만 지정하십시오
 Give the latitude and the longitude together	위도와 경도를 함께 지정하세요
@@ -517,6 +520,7 @@ Id of a piece of furniture the task area lies on: it takes its place, its size a
 Id of a symbol on the page: the regions at its insertion point are listed	페이지에 있는 기호의 id: 그 삽입점에 있는 영역을 나열합니다
 Id of one terminal symbol (see get_strip): its level is set on that symbol alone, so terminals with the same designation on several levels can differ; a jumper belongs to the key of the terminal (designation@level)	단자 기호 하나의 ID(get_strip 참조): 단은 그 기호에만 설정되므로 같은 이름의 여러 단 단자가 서로 다를 수 있습니다. 점퍼는 단자의 키(이름@단)에 속합니다
 Id of the cable, for cables that share the tag (old files)	같은 식별자를 쓰는 케이블을 위한 케이블 ID (이전 파일)
+Id of the comment	주석의 ID
 Id of the door or window (as listed by list_rooms)	문 또는 창의 Id(list_rooms에 나열된 대로)
 Id of the item it is mounted on, 0 for the face; by default the rail, or for a handle of its back what it is on already	장착할 항목의 ID, 면은 0. 기본값은 레일이며 후면의 기준점은 이미 놓인 항목
 Id of the panel item (from mounting_list)	패널 항목의 ID(mounting_list에서)
@@ -1737,6 +1741,7 @@ scale, scale_round or keep	scale, scale_round 또는 keep
 sequential, page_column, potential or format	sequential, page_column, potential 또는 format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium 또는 plastic
 source, target or none	source(원본), target(대상) 또는 none(없음)
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: 기능(list_function_definitions의 키 또는 이름, 예: fn.coil), tag: 장치 태그, number: 전선 번호, connection: joined 또는 not_joined, continuation: 전선이 이어지는 끝의 ID 또는 all
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link 또는 quantity(기본값 text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt 또는 it
 too long	너무 김

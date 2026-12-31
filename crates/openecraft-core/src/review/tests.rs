@@ -50,12 +50,12 @@ fn hit_comments_and_markups() {
     let c = add_comment(&mut prj, page, p(20.0, 20.0), "anna", "", "x");
     let m = add_markup(&mut prj, Markup { page, kind: MarkupKind::Rect, pen: Pen::Red, a: p(50.0, 50.0), b: p(80.0, 70.0), text: "".into(), ..Default::default() });
     let l = add_markup(&mut prj, Markup { page, kind: MarkupKind::Line, pen: Pen::Green, a: p(100.0, 100.0), b: p(140.0, 100.0), text: "".into(), ..Default::default() });
-    assert_eq!(hit(&prj, page, p(21.0, 21.0), 1.0), Some(Hit::Comment(c)));
-    assert_eq!(hit(&prj, page, p(80.5, 60.0), 1.0), Some(Hit::Markup(m)));
+    assert_eq!(hit(&prj, page, p(21.0, 21.0), 1.0, false), Some(Hit::Comment(c)));
+    assert_eq!(hit(&prj, page, p(80.5, 60.0), 1.0, false), Some(Hit::Markup(m)));
     // Inside a rectangle is not on it.
-    assert_eq!(hit(&prj, page, p(65.0, 60.0), 1.0), None);
-    assert_eq!(hit(&prj, page, p(120.0, 100.4), 1.0), Some(Hit::Markup(l)));
-    assert_eq!(hit(&prj, page + 1, p(21.0, 21.0), 1.0), None);
+    assert_eq!(hit(&prj, page, p(65.0, 60.0), 1.0, false), None);
+    assert_eq!(hit(&prj, page, p(120.0, 100.4), 1.0, false), Some(Hit::Markup(l)));
+    assert_eq!(hit(&prj, page + 1, p(21.0, 21.0), 1.0, false), None);
     assert_eq!(prj.review.comment_number(c), 1);
 }
 
@@ -87,7 +87,7 @@ fn draws_the_review_layer() {
     add_markup(&mut prj, Markup { page, kind: MarkupKind::Cloud, pen: Pen::Red, a: p(50.0, 50.0), b: p(80.0, 70.0), text: "".into(), ..Default::default() });
     add_markup(&mut prj, Markup { page, kind: MarkupKind::Text, pen: Pen::Green, a: p(10.0, 90.0), b: p(10.0, 90.0), text: "as built".into(), ..Default::default() });
     let mut d = Count::default();
-    draw(&mut d, &prj, 0, None);
+    draw(&mut d, &prj, 0, None, false);
     assert!(d.polys >= 4, "cloud arcs");
     assert_eq!(d.texts, vec!["as built".to_string(), "1".to_string()]);
     assert!(d.lines >= 1);
@@ -225,4 +225,38 @@ fn reviews_with_positions_that_are_not_numbers_are_the_same_only_with_the_same_n
     let mut other = at(f32::NAN);
     other.comments[0].text = "x".into();
     assert!(!at(f32::NAN).same(&other));
+}
+
+#[test]
+fn a_comment_without_a_question_is_stored_as_before() {
+    let plain = Comment { id: 7, rev: 1, page: 2, text: "Why?".into(), ..Default::default() };
+    let stored = serde_json::to_string(&plain).unwrap();
+    assert_eq!(stored, r#"{"id":7,"rev":1,"page":2,"pos":{"x":0.0,"y":0.0},"author":"","date":"","text":"Why?","status":"open"}"#);
+    assert_eq!(serde_json::from_str::<Comment>(&stored).unwrap(), plain);
+}
+
+#[test]
+fn a_question_is_stored_and_merged_with_its_comment() {
+    let question = Question { kind: QuestionKind::Continuation, items: vec![4, 9], ..Default::default() };
+    let asked = Comment { id: 7, rev: 1, question: Some(question), ..Default::default() };
+    let stored = serde_json::to_string(&asked).unwrap();
+    assert!(stored.ends_with(r#""question":{"kind":"continuation","items":[4,9]}}"#), "{stored}");
+    assert_eq!(serde_json::from_str::<Comment>(&stored).unwrap(), asked);
+    let answered = Comment { rev: 2, status: Status::Resolved, ..asked.clone() };
+    assert_eq!(merge_records(&[asked.clone()], &[answered.clone()]), [answered]);
+    // A point that is not a number is the same as itself, another point is not.
+    let at = |x: f32| Comment { question: Some(Question { points: vec![p(x, 1.0)], ..Default::default() }), ..asked.clone() };
+    assert!(at(f32::NAN).same(&at(f32::NAN)) && !at(f32::NAN).same(&at(1.0)) && !at(1.0).same(&at(2.0)) && !at(1.0).same(&asked));
+}
+
+#[test]
+fn the_marker_of_a_question_is_there_only_while_questions_are_listed() {
+    let mut prj = Project::default();
+    let page = prj.pages[0].id;
+    let id = add_comment(&mut prj, page, p(20.0, 20.0), "Import", "", "Are the wires connected here?");
+    prj.review.comments[0].question = Some(Question { kind: QuestionKind::Connection, ..Default::default() });
+    assert_eq!(hit(&prj, page, p(20.0, 20.0), 1.0, false), None);
+    assert_eq!(hit(&prj, page, p(20.0, 20.0), 1.0, true), Some(Hit::Comment(id)));
+    let c = &prj.review.comments[0];
+    assert!(marked(c, None, true) && marked(c, Some(Hit::Comment(id)), false) && !marked(c, Some(Hit::Markup(id)), false));
 }

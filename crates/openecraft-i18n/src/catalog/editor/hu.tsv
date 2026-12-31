@@ -224,12 +224,15 @@ All groups	Összes csoport
 All levels	Minden szint
 All levels of {}	{} minden szintje
 All objects	Összes objektum
+All of them	Mindegyik
 All other points of the name	A név összes többi pontja
 All own title blocks as library file	Az összes saját szövegmező könyvtárfájlként
 All pages	Összes oldal
 All pages in the simulated state (PDF)	Összes oldal szimulált állapotban (PDF)
+All questions of the import are answered	Az importálás minden kérdése meg van válaszolva
 All report pages	Összes kimutatásoldal
 All the way down	Teljesen lent
+All these ends belong together	Ezek a végek mind összetartoznak
 All user symbols as library file	Az összes felhasználói szimbólum könyvtárfájlként
 All wires of this potential are highlighted.	A potenciál összes vezetéke ki van emelve.
 Allow	Engedélyezés
@@ -258,6 +261,7 @@ Another gesture for the same function	Újabb kézmozdulat ugyanahhoz a funkcióh
 Another tab of the browser edits this project – read only	A böngésző egy másik lapja szerkeszti ezt a projektet – csak olvasható
 Another tab of the browser holds the folder	A mappát a böngésző egy másik lapja használja
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Egy meglévő, ilyen nevű makró további változata (pl. B), beszúráskor választható
+Answer	Válasz
 Answer the open question first, then drop the project again	Először válaszoljon a nyitott kérdésre, majd húzza ide újra a projektet
 Any project file: its settings, forms, structure, potentials and pages start the new project	Bármely projektfájl: a beállításai, űrlapjai, struktúrája, potenciáljai és oldalai képezik az új projekt kiindulópontját
 Anywhere along the rail	Bárhol a sínen
@@ -589,6 +593,7 @@ Closed shape	Zárt alakzat
 Closed {} on the project server	{} bezárva a projektszerveren
 Closes OpenECraft, installs the downloaded update and starts it again	Bezárja az OpenECraftot, telepíti a letöltött frissítést, és újraindítja
 Closes the project, asking to save unsaved changes, and shows the welcome page	Bezárja a projektet, megkérdezi, mentse-e a nem mentett módosításokat, és megjeleníti a kezdőlapot
+Closes the question; the drawing stays as it is	Lezárja a kérdést; a rajz változatlan marad
 Cloudflare Access: {}	Cloudflare Access: {}
 Coarse	Durva
 Code step	Kódlépés
@@ -880,6 +885,7 @@ Dirt on the glass	Az üveg szennyezettsége
 Discard draft	Piszkozat elvetése
 Disconnection of distribution circuits	Elosztó áramkörök lekapcsolása
 Disconnection of final circuits	Végáramkörök lekapcsolása
+Dismiss	Elvetés
 Distance	Távolság
 Distance from devices, rails and busbars	Távolság a készülékektől, sínektől és gyűjtősínektől
 Distance in mm	Távolság mm-ben
@@ -1479,6 +1485,7 @@ Its pages and subsections go to the section above	Oldalai és alszakaszai a föl
 Its pages replace the pages taken out	Oldalai felváltják a kiemelt oldalakat
 Its wires take their values from the potential or the project default again	Vezetékei értékeiket ismét a potenciáltól vagy a projekt alapértékétől veszik át
 Join collinear wires	Egy vonalba eső vezetékek egyesítése
+Joined	Összekötve
 Joins	Összeköt
 Joins wire pieces in a line where nothing else connects (current page)	Egyesíti az egy vonalba eső vezetékdarabokat ott, ahol semmi más nem csatlakozik (aktuális oldal)
 Jumper {}	{} áthidalás
@@ -1596,6 +1603,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	Lista ehhez:
 List projects	Projektek listázása
 Listening on {}	Figyel: {}
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	Az emberek megjegyzései helyett azt sorolja fel, amit a rajz importálása nem tudott eldönteni és megkérdez, és megjeleníti az oldalakon
 Live	Feszültség alatt
 Load WASM plugin…	WASM-bővítmény betöltése…
 Load losses	Rövidzárási veszteségek
@@ -1957,6 +1965,7 @@ Not imported: {}	Nincs importálva: {}
 Not imported: {} objects	Nem importált objektumok: {}
 Not in the EPLAN master data: {}	Nincs az EPLAN-törzsadatokban: {}
 Not in the project parts – synchronize in parts management	Nincs a projekt alkatrészei között – szinkronizálja az alkatrészkezelésben
+Not joined	Nincs összekötve
 Not known until the project is checked again	Nem ismert, amíg a projektet újra nem ellenőrzik
 Not led through its control points: see the messages	Nem halad át a támpontjain: lásd az üzeneteket
 Not on a wire	Nincs vezetéken
@@ -2269,6 +2278,7 @@ Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	
 Placement schemes	Elhelyezési sémák
 Placements: {} of {} checked	Elhelyezések: {} / {} bejelölve
 Places	Helyek
+Places it settles: {}	Tisztázott helyek: {}
 Placing symbols	Szimbólumok elhelyezése
 Placing {}	{} elhelyezése
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	Készülékek tervezése az egyvonalas rajzon, a kapcsolási rajz generálása és a kettő szinkronban tartása
@@ -2392,6 +2402,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	Visszateszi az oldalt a főablakba
 Puts the project into the folder it was opened from	A projektet abba a mappába helyezi, amelyből megnyitották
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	Ennek a lámpatestnek a legkisebb szabályos mezőjét, amely eléri az előírt megvilágítást, a helyiség mennyezetére teszi
+Question of the import	Az importálás kérdése
+Questions of the import ({} open)	Az importálás kérdései ({} nyitott)
+Questions of the import to answer in the Review pane: {}	Az importálás kérdései, amelyek a Véleményezés panelen megválaszolandók: {}
 Quick fix: one undo step	Gyorsjavítás: egy visszavonási lépés
 Quick guide	Gyors útmutató
 Quit	Kilépés
@@ -2879,6 +2892,7 @@ Shows the page and the 3D view side by side in this workspace	Ebben a munkaterü
 Shows the page as a second page in a window of its own, to move to another monitor	Az oldalt második oldalként mutatja saját ablakban, amely másik monitorra helyezhető
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	Az oldalt saját ablakban mutatja a menüszalaggal, másik monitorra helyezhető; a szerkesztések összhangban maradnak a főablakkal
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	Az utoljára kattintott panelt (tulajdonságok, navigátor, eszköz, …) saját ablakban mutatja, amely másik monitorra helyezhető; a lapfül kihúzása az ablakból ugyanezt teszi
+Shows the place on the page, with each click the next one	Megjeleníti a helyet az oldalon, minden kattintásra a következőt
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	A projektszerveren mentett tulajdonságokat mutatja; itt módosíthatja őket, ha van rá joga, és senki sem zárolta a projektadatokat
 Shows the room in the lighting view	Megjeleníti a helyiséget a világítási nézetben
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	A helyiségeket nappal mutatja a telek időpontjában, kikapcsolt lámpatestekkel: a megvilágítást a munkasíkjaikon a nap alatt, ahol akkor áll, és az adott óra egén, a padlókon és falakon lévő napfoltokkal
@@ -3203,6 +3217,7 @@ The library in {} was read. It is shown once the open dialog is closed	A(z) {} h
 The light distribution of its part	Alkatrészének fényeloszlása
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	A helyiségek fényét a háttérben számítják; addig a világítási nézet a korábbi eredményeiket mutatja.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	A helyiségek fényét számítják, amint változnak; számítás közben ez leállítja, és újraindítja a kihagyott helyiségekre
+The line goes on here	A vezeték itt folytatódik
 The linked file changed since it was read	A kapcsolt fájl a beolvasás óta megváltozott
 The linked file is not found; the embedded copy is drawn	A kapcsolt fájl nem található; a beágyazott másolat jelenik meg
 The list changed since it was shown	A lista megváltozott a megjelenítése óta

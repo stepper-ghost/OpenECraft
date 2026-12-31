@@ -87,6 +87,7 @@ An object without a value of its own takes the value of the innermost region tha
 An outline needs {} points at least	Контуру потрібно щонайменше {} точок
 Anchor along the axis: free, start:<mm>, center:<mm>, end:<mm> or stretch:<mm>,<mm>	Прив’язка вздовж осі: free, start:<mm>, center:<mm>, end:<mm> або stretch:<mm>,<mm>
 Angle in degrees, counter-clockwise	Кут у градусах, проти годинникової стрілки
+Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused	Відповідає на запитання, яке імпорт поставив у коментарі, і вирішує його; run_view подання comments виводить їх з елементами та можливими відповідями. Те, чим є символ, діє для всіх його розміщень. Відповідь, яка з’єднала б або розділила б щось інше, відхиляється
 Aspects separated by commas, e.g. function,location	Аспекти через кому, напр. function,location
 Aspects separated by commas, e.g. function,location,document (document: the document kind & of the page designation; leaving it out removes its codes)	Аспекти через кому, напр. function,location,document (document: вид документа & у позначенні сторінки; без нього його коди видаляються)
 Aspects separated by commas, e.g. function,location,document; empty: one level per page designation	Аспекти через кому, напр. function,location,document; порожньо: один рівень на позначення сторінки
@@ -179,6 +180,7 @@ Class name, e.g. Control 24 V	Назва класу, напр. Керуванн�
 Class of the lightning protection system, 1 … 4 (I … IV; default III)	Клас блискавкозахисту, 1 … 4 (I … IV; типово III)
 Clearances, service space, heights, collision classes, thermal simulation and manufacturability of the panel layout	Відстані, простір для обслуговування, висоти, класи колізій, теплове моделювання та технологічність компонування шафи
 Climate of the enclosures (IEC/TR 60890): power loss, inside temperature, fan or cooling unit and heating needed; optionally changes the settings of one	Тепловий режим корпусів (IEC/TR 60890): втрати потужності, внутрішня температура, потрібний вентилятор або холодильний агрегат і обігрів; за бажанням змінює параметри одного корпусу
+Close the question without an answer: the drawing stays as it is	Закрити запитання без відповіді: креслення залишається без змін
 Code of a page aspect: name of the classification, e.g. IEC 61355-1 (DCC)	Код аспекту сторінки: назва класифікації, напр. IEC 61355-1 (DCC)
 Code of a page aspect: put it before this code (the order of the codes is the order of the pages); default: at the end	Код аспекту сторінки: поставити перед цим кодом (порядок кодів задає порядок сторінок); за замовчуванням: у кінець
 Collision class: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, an own class or * for any	Клас колізій: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, власний клас або * для будь-якого
@@ -458,6 +460,7 @@ Generates the program of the busbar machine: cuts, punched holes and bends	Ге�
 Give a device tag or a part number	Вкажіть позначення пристрою або номер виробу
 Give a macro or the name of one the project has	Укажіть макрос або назву макросу проєкту
 Give either a page or a building and a level	Вкажіть або сторінку, або будівлю та поверх
+Give either an answer or dismiss	Вкажіть або answer, або dismiss
 Give either view or definition	Вкажіть або view, або definition
 Give only one of {}	Вкажіть лише одне з {}
 Give the latitude and the longitude together	Вкажіть широту та довготу разом
@@ -522,6 +525,7 @@ Id of a piece of furniture the task area lies on: it takes its place, its size a
 Id of a symbol on the page: the regions at its insertion point are listed	Id символу на сторінці: перелічуються області в його точці вставлення
 Id of one terminal symbol (see get_strip): its level is set on that symbol alone, so terminals with the same designation on several levels can differ; a jumper belongs to the key of the terminal (designation@level)	Id одного символу клеми (див. get_strip): ярус задається лише на цьому символі, тож клеми з одним позначенням на кількох ярусах можуть різнитися; перемичка належить ключу клеми (позначення@ярус)
 Id of the cable, for cables that share the tag (old files)	Id кабелю для кабелів з однаковим позначенням (старі файли)
+Id of the comment	Ідентифікатор коментаря
 Id of the door or window (as listed by list_rooms)	Id дверей чи вікна (як у list_rooms)
 Id of the item it is mounted on, 0 for the face; by default the rail, or for a handle of its back what it is on already	ID елемента, на який він монтується, 0 для поверхні; типово рейка, а для точки захоплення задньої сторони те, на чому він уже є
 Id of the panel item (from mounting_list)	Ідентифікатор елемента компонування (з mounting_list)
@@ -1762,6 +1766,7 @@ scale, scale_round or keep	scale, scale_round або keep
 sequential, page_column, potential or format	sequential, page_column, potential або format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium або plastic
 source, target or none	source (джерело), target (ціль) або none (немає)
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: функція (ключ або назва з list_function_definitions, напр. fn.coil); tag: позначення пристрою; number: номер проводу; connection: joined або not_joined; continuation: ідентифікатор кінця, на якому провід продовжується, або all
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link або quantity (за замовчуванням text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt або it
 too long	задовга

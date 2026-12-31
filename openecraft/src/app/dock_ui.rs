@@ -995,7 +995,7 @@ impl App {
                 }
             }
             Pane::Navigator(LeftTab::Review) => {
-                let n = self.session.prj.review.live_comments().filter(|c| !c.status.is_done()).count();
+                let n = self.session.prj.review.live_comments().filter(|c| !c.status.is_done() && c.question.is_none()).count();
                 if n > 0 { tr_fmt!("Review ({})", n).into() } else { tr("Review").into() }
             }
             Pane::Tool(ToolPane::Reports) => tr("Reports").into(),
@@ -1025,6 +1025,7 @@ impl App {
             None => outside.unwrap_or_default(),
         };
         self.editor.review_selected = self.review_ui.selected;
+        self.editor.review_questions = self.review_ui.questions;
         self.editor.full_crosshair = self.shell.full_crosshair;
         self.editor.dynamic.on = self.shell.dynamic_input;
         self.editor.show_switched_off = !self.shell.hide_switched_off;

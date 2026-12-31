@@ -299,6 +299,8 @@ Another program took over the project as session {}	Toinen ohjelma otti projekti
 Another section here has this number	Toisella osiolla tässä on jo tämä numero
 Another system (ERP, PLM) knows an object of the project by a key of its own, and the object was deleted here. The key is kept so that undoing the deletion makes it whole again. Fix: undo the deletion, or remove the foreign key when the other system should forget the object.	Toinen järjestelmä (ERP, PLM) tuntee projektin objektin omalla avaimellaan, ja objekti poistettiin täällä. Avain säilytetään, jotta poiston kumoaminen palauttaa sen ehjäksi. Korjaus: kumoa poisto tai poista vierasavain, kun toisen järjestelmän pitää unohtaa objekti.
 Another user has locked a page it would change too	Toinen käyttäjä on lukinnut sivun, jota tämä myös muuttaisi
+Another wire than those asked about is at the place by now	Kohdassa on nyt muu johto kuin ne, joista kysyttiin
+Answers	Vastaukset
 Antenna outlet	Antennirasia
 Anticlockwise	Vastapäivään
 Apartment building	Kerrostalo
@@ -312,6 +314,7 @@ Approvals, the approvers and the pages under review are left to a person: in the
 Approved by	Hyväksynyt
 Approvers: {}	Hyväksyjät: {}
 Arc fault detection device	Valokaarisuoja (AFDD)
+Are the wires connected here?	Onko johdot yhdistetty tässä?
 Areas filled with a colour of their own are filled in the colour of their line.	Omalla värillään täytetyt alueet täytetään viivansa värillä.
 Arms {} and {}	Haarat {} ja {}
 Assemblies that contain themselves	Kokoonpanot, jotka sisältävät itsensä
@@ -384,6 +387,7 @@ Bonding conductor {} – {} has no cross-section	Potentiaalintasausjohtimella {}
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	Potentiaalintasausjohtimen {} – {} poikkipinta-ala on {} mm², vähintään {} mm² vaaditaan
 Bonding {}	Potentiaalintasaus {}
 Both ends	Molemmat päät
+Both ends go on elsewhere already: {} and {}	Molemmat päät jatkuvat jo muualla: {} ja {}
 Both sides have commits of their own, and without the merge driver git would merge the files line by line: set up the repository first, then pull	Molemmilla puolilla on omia committeja, ja ilman yhdistämisajuria (merge driver) git yhdistäisi tiedostot rivi riviltä: määritä tietovarasto ensin, sitten tee pull
 Bounce time	Värähtelyaika
 Bracket	Kiinnike
@@ -603,6 +607,7 @@ Column Segment is missing	Sarake Segment puuttuu
 Column of the main function	Päätoiminnon sarake
 Column {} cannot be changed	Saraketta {} ei voi muuttaa
 Comment {}	Kommentti {}
+Comment {} asks no question of an import	Kommentti {} ei sisällä tuonnin kysymystä
 Comments	Kommentit
 Commercial building	Liikerakennus
 Commercial kitchen	Suurkeittiö
@@ -895,6 +900,7 @@ Distribution board	Jakokeskus
 Distribution board (IEC 61439)	Jakokeskus (IEC 61439)
 Division by zero in the formula	Jako nollalla kaavassa
 Do not add the required accessories of a part selected for a device	Älä lisää laitteelle valitun osan vaatimia tarvikkeita
+Do these {} ends of wires with the name {} belong together?	Kuuluvatko nämä {} samannimistä ({}) johdon päätä yhteen?
 Document (embedded file)	Dokumentti (upotettu tiedosto)
 Document A4 portrait	Dokumentti A4 pysty
 Document kind	Dokumenttilaji
@@ -907,6 +913,7 @@ Document reference	Asiakirjaviittaus
 Documentation language	Dokumentaation kieli
 Does not match	Ei vastaa
 Does not parse as JSON: {}	Ei ole kelvollista JSONia: {}
+Does the wire {} go on at the other end of this name?	Jatkuuko johto {} toisesta samannimisestä päästä?
 Door (front view)	Ovi (etunäkymä)
 Door and walls	Ovi ja seinät
 Door crossings	Oviläpiviennit
@@ -1470,6 +1477,8 @@ Inverter, DC/DC converter, charge controller	Vaihtosuuntaaja, DC/DC-muunnin, lat
 Ipk (kA)	Ipk (kA)
 Irregular tags of devices, cables and harnesses	Laitteiden, kaapelien ja johtosarjojen epäsäännölliset tunnukset
 Is UTF-16: save the file as UTF-8	On UTF-16-muodossa: tallenna tiedosto UTF-8-muodossa
+Is {} the tag of these {} symbols?	Onko {} näiden {} symbolin tunnus?
+Is {} the tag of this symbol?	Onko {} tämän symbolin tunnus?
 Isolating and switching devices in the right places	Erotus- ja kytkinlaitteet oikeissa paikoissa
 Isometric	Isometrinen
 It builds on a change that was left out	Se perustuu muutokseen, joka jätettiin pois
@@ -1988,6 +1997,12 @@ Not actuated	Ei aktivoitu
 Not an EPLAN project export (the root of the file is not of the type Project)	Ei ole EPLAN-projektivienti (tiedoston juurielementti ei ole tyyppiä Project)
 Not an Excel workbook (.xlsx)	Ei Excel-työkirja (.xlsx)
 Not an image	Ei ole kuva
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Numeroa ei kysytty, koska mikään viereinen teksti ei näytä numerolta tai verkolla on jo numero: {} johtoa
+Not asked for their tag, as no free tag stands beside them: {} symbols	Tunnusta ei kysytty, koska vieressä ei ole vapaata tunnusta: {} symbolia
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Merkitystä ei kysytty, koska piirustus näyttää ne harvoin tai ilman johtoa tai koska ne ovat viivoja tai suuria kehyksiä: {} symbolia
+Not asked where they go on, as no other end has their name: {} wires	Jatkumista ei kysytty, koska millään muulla päällä ei ole samaa nimeä: {} johtoa
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Viivojen yhdistämistä ei kysytty, koska kohdassa ei yhdy kaksi erillistä johtoa tai samoista kahdesta kysytään toisessa kohdassa: {} kohtaa
+Not asked, as the list is full and they settle least: {} further questions	Ei kysytty, koska luettelo on täynnä ja nämä selventävät vähiten: {} muuta kysymystä
 Not bounds as min..max: {}	Ei ole rajat muodossa min..max: {}
 Not connected	Ei kytketty
 Not every conflict is decided	Kaikkia ristiriitoja ei ole ratkaistu
@@ -2154,6 +2169,7 @@ PCT loop {}: devices not in the schematic yet: {}	Instrumentointipiiri {}: laitt
 PCT loops	Instrumentointipiirit
 PDF document	PDF-dokumentti
 PDF document (bookmarks, linked cross references)	PDF-asiakirja (kirjanmerkit, linkitetyt ristiviittaukset)
+PDF import	PDF-tuonti
 PDF/A-3b for archiving (fonts embedded, XMP metadata, sRGB output intent)	PDF/A-3b arkistointiin (fontit upotettuina, XMP-metatiedot, sRGB-tulostusprofiili)
 PDM	PDM
 PDM documents and metadata (JSON)	PDM-asiakirjat ja metatiedot (JSON)
@@ -2572,6 +2588,8 @@ QR code	QR-koodi
 Qty	Määrä
 Quality of a JPG, 1 to 100 (default: 90)	JPG-kuvan laatu, 1–100 (oletus: 90)
 Quantity with unit	Suure yksikköineen
+Question	Kysymys
+Questions about what is not clear, as comments in the review of the project: {}	Kysymyksiä epäselvistä kohdista projektin kommentteina: {}
 Quick coupling (outlet)	Pikaliitin (lähtö)
 R/X of the supply: the preset {} is assumed	Syötön R/X: oletetaan esiasetus {}
 RCBO	Vikavirtasuojakatkaisija (RCBO)
@@ -3216,8 +3234,12 @@ The address holds a sign-in (the part before the @), which would be kept in the 
 The address {} is out of range	Osoite {} on sallitun alueen ulkopuolella
 The address, the function text and the linked location of each I/O point of a card as texts of their own	Kortin kunkin I/O-pisteen osoite, toimintoteksti ja linkitetty sijainti omina teksteinään
 The answer is OK, Not OK or Not applicable, not {}	Vastaus on OK, Ei OK tai Ei sovellu, ei {}
+The answer is empty	Vastaus on tyhjä
 The answer of gh cannot be read. A newer version of gh can help	Ohjelman gh vastausta ei voida lukea. Uudempi gh-versio voi auttaa
 The answer of the program that has the project open cannot be read: {}	Projektin avanneen ohjelman vastausta ei voida lukea: {}
+The answer would connect more than was asked for, for example connection points of one name in different nets	Vastaus yhdistäisi enemmän kuin kysyttiin, esimerkiksi samannimisiä liitäntäpisteitä eri verkoissa
+The answer would connect the potentials {} and {}	Vastaus yhdistäisi potentiaalit {} ja {}
+The answer would separate what is connected	Vastaus erottaisi yhdistettyjä osia
 The archive contains no project	Arkisto ei sisällä projektia
 The archive contains no project folder	Arkisto ei sisällä projektikansiota
 The archive has no manifest	Arkistossa ei ole manifestia
@@ -3306,6 +3328,7 @@ The configuration {} has no component {}	Kokoonpanolla {} ei ole komponenttia {}
 The configurator has no rules to convert	Konfiguraattorissa ei ole muunnettavia sääntöjä
 The conflicts changed meanwhile: look at them again	Ristiriidat muuttuivat sillä välin: tarkastele niitä uudelleen
 The connection point at {} has no name.	Kohdan {} liitäntäpisteellä ei ole nimeä.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Symbolin liitäntäpisteet on yhdistetty sisäisesti kuten riviliittimessä: mikään muu toiminto ei sovi
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	Kuljetin ensimmäisen julkaisun jälkeen: julkaistu ja lukittu revisio, sen jälkeen merkityt muutokset, tarkastuskommentit punamerkintöineen, muutospyyntö, revisio B hyväksyntäprosessissa ja vertailupohja.
 The coordinates of the reference point must be numbers	Vertailupisteen koordinaattien on oltava lukuja
 The coordinates of the reference point {} are not valid	Vertailupisteen {} koordinaatit eivät kelpaa
@@ -3354,6 +3377,7 @@ The edit would change the released pages {}: start the next revision to change t
 The embedded copy of the reference drawing is damaged	Viitepiirustuksen upotettu kopio on vioittunut
 The embedded document {} is damaged	Upotettu dokumentti {} on vahingoittunut
 The emergency stop ends the run, and its release does not start the motor again	Hätäpysäytys lopettaa ajon, eikä sen vapauttaminen käynnistä moottoria uudelleen
+The ends named {} are now named {}, as they belong together	Päiden nimi {} on nyt {}, koska ne kuuluvat yhteen
 The export holds no schematic pages	Vienti ei sisällä piirikaaviosivuja
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Vientiprofiili {} tulee standardista {}: muuttaaksesi projektin omaa poista se standardista tai poista standardi listasta
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	Tarkkailijan silmät ovat vähintään 300 mm lattian yläpuolella ja katon alapuolella korkeudella {} mm
@@ -3519,6 +3543,7 @@ The operation journal cannot be written ({}): {}	Toimintolokia ei voi kirjoittaa
 The operation journal holds changes of a program that ended before they reached the files	Toimintoloki sisältää muutoksia ohjelmalta, joka päättyi ennen kuin ne ehtivät tiedostoihin
 The operation journal stopped: its lines are not written	Toimintoloki pysähtyi: sen rivejä ei kirjoiteta
 The option needs a name	Vaihtoehto tarvitsee nimen
+The other doubts of this report are not asked about, as a look at their place seldom settles them	Tämän raportin muista epäselvyyksistä ei kysytä, koska niiden kohdan katsominen harvoin selventää niitä
 The other side has another {}, a file the settings of this repository include: it can name programs for git to run. Read it, and bring it here with git in a terminal	Toisella puolella on toinen versio tiedostosta {}, jonka tämän tietovaraston asetukset sisällyttävät: se voi nimetä gitin suoritettavaksi ohjelmia. Lue se ja tuo se tänne gitillä päätteessä
 The outer walls of a room are 0 to 2000 mm thick	Tilan ulkoseinät ovat 0–2000 mm paksut
 The outline of region {} on page {} crosses itself	Alueen {} ääriviiva sivulla {} leikkaa itsensä
@@ -3562,6 +3587,7 @@ The plot boundary encloses no area	Tontin raja ei rajaa pinta-alaa
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	Tontin raja ei ole monikulmio: se leikkaa itsensä tai sillä on alle kolme kulmaa
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Piirustuskehys {} tulee standardista {}: muuttaaksesi projektin omaa poista se standardista tai poista standardi listasta
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Piirtotyylitaulukko tulee standardista {}: muuttaaksesi projektin omaa poista se standardista tai poista standardi listasta
+The points cannot be joined there	Pisteitä ei voi yhdistää siinä
 The potential goes on through the poles of a device by the pairs of its function definition, and none of them fits the connection points of the symbol. The wires after the device fall back to the values of the project. Fix: correct the pairs or the connection point designations.	Potentiaali jatkuu laitteen napojen läpi sen toimintomäärityksen parien mukaan, eikä mikään niistä vastaa symbolin liitäntäpisteitä. Laitteen jälkeiset johdot palaavat projektin oletusarvoihin. Korjaus: korjaa parit tai liitäntäpisteiden merkinnät.
 The potentials {} and {} are joined: check that this is intended	Potentiaalit {} ja {} on yhdistetty: tarkista, että tämä on tarkoituksellista
 The power loss of the devices heats the enclosure above the highest temperature set for it. Fix: add the ventilation or cooling the message names, choose a larger enclosure, or correct the power loss of the parts and the ambient temperature.	Laitteiden tehohäviö lämmittää kotelon yli sille asetetun enimmäislämpötilan. Korjaus: lisää ilmoituksessa mainittu ilmanvaihto tai jäähdytys, valitse suurempi kotelo tai korjaa osien tehohäviöt ja ympäristön lämpötila.
@@ -3616,6 +3642,7 @@ The pull was cancelled, but not every file could be put back: {}	Pull peruutetti
 The pump room in a plant of two buildings: the main building with the electrical room on its ground level and the control room above, joined by a shaft; the pump house with pump motor 2, linked by a cable trench between the building entries through which its motor cable is routed; façade lights on the outside walls and a weather station on the roof.	Pumppuhuone kahden rakennuksen laitoksessa: päärakennus, jonka pohjakerroksessa on sähkötila ja yläpuolella valvomo kuilulla yhdistettyinä; pumppaamorakennus pumppumoottoreineen 2, johon johtaa rakennusten läpivientien välinen kaapelikanaali moottorikaapelille; julkisivuvalaisimet ulkoseinillä ja sääasema katolla.
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Pumppaamo kahteen rinnakkain liitettyyn lattiakaappiin rakennettuna: kiskojärjestelmä, kiskot ja johtokanavat, ovilaitteet ja kahvat, suodatintuuletin, valaisin, PE-kisko, kaapeliläpiviennit, kaapeliläpivienti kaappien välillä, ilmastointilaskenta, kanavien täyttöaste ja 3D-reititys.
 The quality of a JPG picture is {} to {}, not {}	JPG-kuvan laatu on {}–{}, ei {}
+The question is answered or dismissed already	Kysymykseen on jo vastattu tai se on hylätty
 The quote in the pattern {} is not closed	Mallin {} lainausmerkkiä ei ole suljettu
 The ratings declared for the assembly do not fit its supply, its incoming devices, its outgoing circuits or the short-circuit current at its terminals, or no short-circuit rating is declared. Fix: correct the declared ratings, choose an incoming device that limits the current, or build the assembly for the higher rating.	Keskukselle ilmoitetut nimellisarvot eivät vastaa sen syöttöä, tulolaitteita, lähtöpiirejä tai liittimien oikosulkuvirtaa, tai oikosulkukestoisuutta ei ole ilmoitettu. Korjaus: korjaa ilmoitetut nimellisarvot, valitse virtaa rajoittava tulolaite tai mitoita keskus suuremmalle arvolle.
 The record is no device: this import only takes devices	Tietue ei ole laite: tämä tuonti hyväksyy vain laitteita
@@ -3693,6 +3720,7 @@ The symbol definitions of the export could not be read, so devices are not drawn
 The symbol has no connection points.	Symbolilla ei ole liitäntäpisteitä.
 The symbol has no inputs	Symbolilla ei ole syötteitä
 The symbol has no name.	Symbolilla ei ole nimeä.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	Symbolilla on {} liitäntäpistettä: ei tiedetä, mitkä niistä se yhdistää, joten se ei yhdistä yhtään
 The symbol is gone	Symbolia ei enää ole
 The symbol lies outside the sheet, so it is not printed although it counts in the reports. Fix: move it onto the sheet, or delete it if it is left over.	Symboli sijaitsee arkin ulkopuolella, joten sitä ei tulosteta, vaikka se lasketaan raportteihin. Korjaus: siirrä se arkille tai poista se, jos se on ylimääräinen.
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Symboli {} tulee standardista {}: muuttaaksesi projektin omaa poista se standardista tai poista standardi listasta
@@ -3714,6 +3742,7 @@ The topology of the harness has a gap, so lengths and bundle diameters cannot be
 The translation \"{}\" lacks a placeholder of \"{}\"	Käännöksestä \"{}\" puuttuu paikkamerkki tekstistä \"{}\"
 The translation \"{}\" names the placeholder {}, which \"{}\" does not have	Käännös \"{}\" mainitsee paikkamerkin {}, jota tekstissä \"{}\" ei ole
 The translator {} gave {} answers for {} lines	Kääntäjä {} antoi {} vastausta {} riville
+The two connection points of the symbol now carry the same potential; they stay separate connections	Symbolin kahdella liitäntäpisteellä on nyt sama potentiaali; ne pysyvät erillisinä yhteyksinä
 The two sides have {} merge bases: git merges with all of them made into one, this check compares with {} only, so the merge can differ from what is listed	Kahdella puolella on {} yhdistämiskantaa: git yhdistää niistä kaikista yhden, kun taas tämä tarkistus vertaa vain kantaan {}, joten yhdistäminen voi poiketa luetellusta
 The type of a connection point is derived from its symbol and cannot be set	Liitäntäpisteen tyyppi määräytyy sen symbolin mukaan eikä sitä voi asettaa
 The upstream branch has another name ({}): push with git, which asks which one is meant	Upstream-haaralla on toinen nimi ({}): tee push gitillä, joka kysyy mitä tarkoitetaan
@@ -4026,10 +4055,15 @@ Wearing part	Kulutusosa
 Weld stud	Hitsauspultti
 Wetted material	Väliaineen kanssa kosketuksissa oleva materiaali
 What dirt leaves of the daylight on the glass is above 0 and at most 1	Se, minkä lika jättää päivänvalosta lasille, on yli 0 ja enintään 1
+What is this symbol?	Mikä tämä symboli on?
+What is this symbol? The plan shows it {} times.	Mikä tämä symboli on? Se esiintyy piirustuksessa {} kertaa.
 What programs may change of the check settings is set by a person: in the check settings of the editor	Henkilö määrittää, mitä ohjelmat saavat muuttaa tarkistusasetuksista: editorin tarkistusasetuksissa
 What the floor plan sheets draw beside their rooms, such as legends and notes	Se, mitä pohjapiirroslehdet piirtävät tilojensa viereen, esimerkiksi selitteet ja huomautukset
+What the question is about is not in the project any more	Kysymyksen kohde ei ole enää projektissa
 What was cloned until then could not be removed from {}: {}	Siihen mennessä kloonattua ei voitu poistaa kohteesta {}: {}
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Missä {} viittaukseen päättyvää johtoa jatkuu: mikään toisen lehden viittaus ei osoita takaisin
+Which number does this wire have?	Mikä numero tällä johdolla on?
+Which of these tags does the symbol have?	Mikä näistä tunnuksista symbolilla on?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Mikä viittaus jatkaa johtoa toisella lehdellä: {} viittausparia yhdistettiin järjestyksessään
 While the motor turns one way, the button of the other way does nothing	Moottorin pyöriessä yhteen suuntaan toisen suunnan painike ei tee mitään
 Who approved a page or the project, and when, is entered by a person: in the properties in the editor	Henkilö kirjaa, kuka hyväksyi sivun tai projektin ja milloin: editorin ominaisuuksissa
@@ -4441,6 +4475,7 @@ yellow	keltainen
 {} is no ID: an ID is a whole number of a client and a counter	{} ei ole tunnus: tunnus on asiakkaasta ja laskurista muodostuva kokonaisluku
 {} is no accessory: an accessory list holds accessories only	{} ei ole lisävaruste: lisävarusteluettelo sisältää vain lisävarusteita
 {} is no alignment: left, center or right	{} ei ole tasaus: left, center tai right
+{} is no answer to this question: joined or not_joined	{} ei ole vastaus tähän kysymykseen: joined tai not_joined
 {} is no cabinet: only cabinets have a form of internal separation	{} ei ole keskuskaappi: vain keskuskaapeilla on sisäisen erottelun muoto
 {} is no cabinet: only cabinets have mounting planes	{} ei ole kaappi: vain kaapeilla on asennustasoja
 {} is no cable: only cables have a sheath	{} ei ole kaapeli: vain kaapeleilla on vaippa
@@ -4464,6 +4499,7 @@ yellow	keltainen
 {} is no target of a link: an object or a web address	{} ei ole linkin kohde: objekti tai verkko-osoite
 {} is no valid library item of the kind {}: it was not applied	{} ei ole kelvollinen tyypin {} kirjastokohde: sitä ei otettu käyttöön
 {} is no valid name: letters, digits and _, not starting with a digit	{} ei ole kelvollinen nimi: kirjaimet, numerot ja _, ei saa alkaa numerolla
+{} is none of the ends the line may go on at	{} ei ole mikään niistä päistä, joista johto voi jatkua
 {} is not a PNG, JPEG or SVG image	{} ei ole PNG-, JPEG- tai SVG-kuva
 {} is not a busbar machine	{} ei ole kiskontyöstökone
 {} is not a column of the report	{} ei ole raportin sarake
@@ -4957,6 +4993,7 @@ yellow	keltainen
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: kiskojärjestelmä, jossa on {} kiskoa, yhdistää {} johdinta ({}): oikosulku
 {}: the busbar {} of earth electrode {} does not exist	{0}: maadoituselektrodin {2} kiskoa {1} ei ole
 {}: the class {} has the letter code {} in {}	{}: luokan {} kirjaintunnus on {} skeemassa {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: kela on nyt päätoiminto ja aiempi symboli aputoiminto
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: ehto {} ({}) viittaa osaan tai pisteeseen, jota ei ole
 {}: the constraint {} ({}) of {} is off by {}	{}: ehto {} ({}), {}: poikkeama {}
 {}: the counterpart plug no longer exists	{}: vastapistoketta ei enää ole

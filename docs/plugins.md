@@ -271,7 +271,7 @@ formats read `wire.number`, `wire.points` and `wire.name`. The views `messages` 
 check, each the object `issue:<key>` of its finding; names `issue.severity`, `issue.check`, `issue.message`,
 `issue.code`, `issue.page`, `issue.object`, `issue.category`, `issue.accepted`) and `comments` (root `comment`:
 the comments of the review, `comment:<id>`; names `comment.number`, `comment.status`, `comment.page`,
-`comment.author`, `comment.date`, `comment.text`, `comment.done`) are what the Messages pane and the list of the
+`comment.author`, `comment.date`, `comment.text`, `comment.done`; of a question of an import also `comment.question`, `comment.items`, `comment.points`, `comment.choices`, answered with `answer_question`) are what the Messages pane and the list of the
 Review pane show. The views `plc` (root `plc_point`: the channels of the PLC cards, also those no symbol stands
 for, by station and rack, and a row for a card without channels; names `channel.card`, `channel.address`, `channel.name`, `channel.terminal`, `channel.kind`, `channel.text`,
 `channel.connected`, `channel.location`, `channel.placed`, `channel.symbolic`, `channel.station`, `channel.rack`, `channel.type`; `plc_by_type` groups them by the type of the card), `terminal_strips` (root `strip_terminal`: terminals and

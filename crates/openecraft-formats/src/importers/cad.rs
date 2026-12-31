@@ -78,9 +78,11 @@ pub(super) fn pdf(bytes: &[u8]) -> Result<Imported, String> {
             return Ok(project);
         }
     }
-    let src = openecraft_pdf_import::source::source(&doc, "");
-    let (mut project, left_out) = report::imported(&src)?;
+    let (src, doubts) = openecraft_pdf_import::source::with_doubts(&doc, "");
+    let (mut project, losses) = report::imported(&src)?;
     openecraft_pdf_import::assemblies::keep(&mut project, &src);
+    let mut left_out = openecraft_pdf_import::questions::add(&mut project, &src, &doubts);
+    left_out.extend(losses);
     Ok(Imported { project, left_out })
 }
 

@@ -562,6 +562,7 @@ No building named {}	Rakennusta nimeltä {} ei löydy
 No cable {}	Ei kaapelia {}
 No circuit {}	Ei virtapiiriä {}
 No circuits found	Virtapiirejä ei löytynyt
+No comment with id {}	Ei kommenttia tunnisteella {}
 No connection point {}	Ei liitäntäpistettä {}
 No connection {}	Ei yhteyttä {}
 No core {} on cable {}	Kaapelissa {1} ei ole johdinta {0}

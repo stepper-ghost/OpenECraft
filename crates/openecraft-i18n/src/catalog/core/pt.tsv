@@ -136,6 +136,8 @@ Another program changed library items of the master library during the send: the
 Another program is writing the project folder {} and does not finish: nothing was written. Try again	Outro programa está gravando a pasta do projeto {} e não termina: nada foi gravado. Tente novamente
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Outro programa que tem o projeto aberto tem alterações no diário de operações que ainda não estão nos arquivos: elas ficam a cargo dele
 Another section here has this number	Outra seção aqui já tem este número
+Another wire than those asked about is at the place by now	Agora há no local um fio diferente dos que foram perguntados
+Answers	Respostas
 Antenna outlet	Tomada de antena
 Anticlockwise	Sentido anti-horário
 Apparent power	Potência aparente
@@ -144,6 +146,7 @@ Applied directives	Diretivas aplicadas
 Approval date	Data de liberação
 Approvals	Homologações
 Approved by	Liberado por
+Are the wires connected here?	Os fios estão conectados aqui?
 Areas filled with a colour of their own are filled in the colour of their line.	Áreas preenchidas com uma cor própria são preenchidas com a cor da sua linha.
 Arms {} and {}	Braços {} e {}
 Assemblies that contain themselves	Conjuntos que contêm a si mesmos
@@ -200,6 +203,7 @@ Bonding conductor {} – {} has no cross-section	O condutor de equipotencializa�
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	O condutor de equipotencialização {} – {} tem {} mm², são necessários pelo menos {} mm²
 Bonding {}	Equipotencialização {}
 Both ends	Ambas as extremidades
+Both ends go on elsewhere already: {} and {}	Ambas as extremidades já continuam em outro lugar: {} e {}
 Bounce time	Tempo de repique
 Brake (electromagnetic)	Freio (eletromagnético)
 Brake torque	Torque de frenagem
@@ -352,6 +356,7 @@ Colour of selected objects	Cor dos objetos selecionados
 Column Segment is missing	A coluna Segment está ausente
 Column of the main function	Coluna da função principal
 Column {} cannot be changed	A coluna {} não pode ser alterada
+Comment {} asks no question of an import	O comentário {} não contém nenhuma pergunta de uma importação
 Commercial kitchen	Cozinha industrial
 Commissioning date	Data de comissionamento
 Communication	Comunicação
@@ -573,6 +578,7 @@ Distance at which the pointer snaps to a key point	Distância em que o ponteiro 
 Distribution board	Quadro de distribuição
 Distribution board (IEC 61439)	Quadro de distribuição (IEC 61439)
 Division by zero in the formula	Divisão por zero na fórmula
+Do these {} ends of wires with the name {} belong together?	Estas {} extremidades com o nome {} são do mesmo fio?
 Document (embedded file)	Documento (arquivo incorporado)
 Document A4 portrait	Documento A4 retrato
 Document kind	Tipo de documento
@@ -585,6 +591,7 @@ Document reference	Referência do documento
 Documentation language	Idioma da documentação
 Does not match	Não corresponde
 Does not parse as JSON: {}	Não é JSON válido: {}
+Does the wire {} go on at the other end of this name?	O fio {} continua na outra extremidade com este nome?
 Door (front view)	Porta (vista frontal)
 Door and walls	Porta e paredes
 Door handle and document holder	Manopla da porta e porta-documentos
@@ -1025,6 +1032,8 @@ Inverter / charger	Inversor / carregador
 Inverter DC/AC	Inversor CC/CA
 Inverter, DC/DC converter, charge controller	Inversor, conversor CC/CC, controlador de carga
 Is UTF-16: save the file as UTF-8	Está em UTF-16: salve o arquivo como UTF-8
+Is {} the tag of these {} symbols?	{} é o identificador destes {} símbolos?
+Is {} the tag of this symbol?	{} é o identificador deste símbolo?
 Isolating and switching devices in the right places	Dispositivos de seccionamento e manobra nos lugares certos
 It holds data of a newer version of OpenECraft: open the project again	Ele contém dados de uma versão mais recente do OpenECraft: abra o projeto novamente
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Não se sabe se {} foi enviado: a pasta não responde ({}). O próximo envio dirá
@@ -1397,6 +1406,12 @@ Not a valid property library: {}	Não é uma biblioteca de propriedades válida:
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Não é um código de cor de fio: {} (uma a seis letras, ex.: LBU)
 Not actuated	Não acionado
 Not an Excel workbook (.xlsx)	Não é uma pasta de trabalho do Excel (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Fios sem pergunta sobre o número, porque nenhum texto ao lado parece um número ou a rede já tem um: {}
+Not asked for their tag, as no free tag stands beside them: {} symbols	Símbolos sem pergunta sobre o identificador, porque não há nenhum identificador livre ao lado: {}
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Símbolos sem pergunta sobre o que são, porque o desenho os mostra raramente ou sem fio, ou porque são linhas ou molduras grandes: {}
+Not asked where they go on, as no other end has their name: {} wires	Fios sem pergunta sobre onde continuam, porque nenhuma outra extremidade tem o nome deles: {}
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Locais sem pergunta sobre a conexão das linhas, porque ali não se encontram dois fios separados ou porque a pergunta trata de outro local dos dois: {}
+Not asked, as the list is full and they settle least: {} further questions	Outras perguntas não feitas, porque a lista está cheia e são as que menos esclarecem: {}
 Not connected	Não conectado
 Not found	Não encontrado
 Not in the single-line diagram	Fora do diagrama unifilar
@@ -1520,6 +1535,7 @@ PCT loop {}: devices not in the schematic yet: {}	Malha de instrumentação {}: 
 PCT loops	Malhas de instrumentação
 PDF document	Documento PDF
 PDF document (bookmarks, linked cross references)	Documento PDF (marcadores, referências cruzadas vinculadas)
+PDF import	Importação de PDF
 PDM	PDM
 PDM documents and metadata (JSON)	Documentos e metadados do PDM (JSON)
 PE	PE
@@ -1797,6 +1813,8 @@ Pushbutton NO	Botão NA
 Pyramid roof	Telhado piramidal
 QR code	Código QR
 Qty	Qtd.
+Question	Pergunta
+Questions about what is not clear, as comments in the review of the project: {}	Perguntas sobre o que não está claro, como comentários na revisão do projeto: {}
 RCD {} mA	DR {} mA
 Radian	Radiano
 Radiation	Radiação
@@ -2285,6 +2303,10 @@ The SolidCraft design is damaged	O projeto do SolidCraft está danificado
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	O projeto do SolidCraft foi salvo sem o seu modelo: salve-o no SolidCraft com o cache do modelo
 The accessory list {} is empty	A lista de acessórios {} está vazia
 The answer is OK, Not OK or Not applicable, not {}	A resposta é OK, Não OK ou Não aplicável, não {}
+The answer is empty	A resposta está vazia
+The answer would connect more than was asked for, for example connection points of one name in different nets	A resposta conectaria mais do que o perguntado, por exemplo pontos de conexão com o mesmo nome em redes diferentes
+The answer would connect the potentials {} and {}	A resposta conectaria os potenciais {} e {}
+The answer would separate what is connected	A resposta separaria o que está conectado
 The archive contains no project	O arquivo compactado não contém nenhum projeto
 The archive has no manifest	O arquivo compactado não tem manifesto
 The archive is damaged	O arquivo compactado está danificado
@@ -2306,6 +2328,7 @@ The comparison scheme {} has no usable matching key for the kind {}	O esquema de
 The computer ID does not belong to project {}	O ID do computador não pertence ao projeto {}
 The configuration is not a JSON object	A configuração não é um objeto JSON
 The connection point at {} has no name.	O ponto de conexão em {} não tem nome.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Os pontos de conexão do símbolo estão interligados internamente, como os de um borne: nenhuma outra função serve
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	O transportador após a primeira liberação: uma revisão liberada e bloqueada, alterações marcadas desde então, comentários de análise com marcações em vermelho, uma solicitação de alteração, a revisão B no fluxo de aprovação e uma linha de base para comparar.
 The coordinates of the reference point must be numbers	As coordenadas do ponto de referência devem ser números
 The coordinates of the reference point {} are not valid	As coordenadas do ponto de referência {} não são válidas
@@ -2320,6 +2343,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	O desenho se refere ao bloco {}, que não define
 The embedded copy of the reference drawing is damaged	A cópia incorporada do desenho de referência está danificada
 The embedded document {} is damaged	O documento incorporado {} está danificado
+The ends named {} are now named {}, as they belong together	As extremidades com o nome {} agora se chamam {}, pois são do mesmo fio
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	O perfil de exportação {} vem da norma {}: para alterar o do projeto, remova-o da norma ou tire a norma da lista
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	Os olhos de um observador ficam pelo menos 300 mm acima do piso e abaixo do teto, a {} mm
 The file is damaged or not a project of Elektroplanung	O arquivo está danificado ou não é um projeto do Elektroplanung
@@ -2384,6 +2408,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	Não é possível gravar o diário de operações ({}): {}
 The operation journal stopped: its lines are not written	O diário de operações parou: as suas linhas não são gravadas
 The option needs a name	A opção precisa de um nome
+The other doubts of this report are not asked about, as a look at their place seldom settles them	As demais dúvidas deste relatório não são perguntadas, porque olhar o local delas raramente as esclarece
 The outer walls of a room are 0 to 2000 mm thick	As paredes externas de uma sala têm de 0 a 2000 mm de espessura
 The outline of region {} on page {} crosses itself	O contorno da região {} na página {} cruza a si mesmo
 The outline of the region crosses itself	O contorno da região cruza a si mesmo
@@ -2403,6 +2428,7 @@ The plot boundary encloses no area	O limite do terreno não delimita nenhuma ár
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	O limite do terreno não é um polígono: cruza-se a si mesmo ou tem menos de três vértices
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	A moldura de plotagem {} vem da norma {}: para alterar a do projeto, remova-a da norma ou tire a norma da lista
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	A tabela de estilos de plotagem vem da norma {}: para alterar a do projeto, remova-a da norma ou tire a norma da lista
+The points cannot be joined there	Os pontos não podem ser conectados ali
 The project cannot be written as files: {}	O projeto não pode ser gravado como arquivos: {}
 The project cannot send its library items to its own folder	O projeto não pode enviar seus itens de biblioteca para a própria pasta
 The project does not open: {}	O projeto não abre: {}
@@ -2420,6 +2446,7 @@ The project was written by a newer version (file layout {})	O projeto foi gravad
 The property needs a name	A propriedade precisa de um nome
 The protective measure is SELV, PELV, electrical separation or none, not {}	A medida de proteção é SELV, PELV, separação elétrica ou nenhuma, não {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	A estação de bombeamento montada em dois painéis de piso em linha: sistema de barramentos, trilhos e canaletas, dispositivos de porta e puxadores, ventilador com filtro, luminária, barra de terra, prensa-cabos, uma passagem de cabos, cálculo de climatização, ocupação das canaletas e roteamento 3D.
+The question is answered or dismissed already	A pergunta já foi respondida ou descartada
 The record of the key {} has the ID {}	O registro da chave {} tem o ID {}
 The record {} belongs in {}	O registro {} pertence a {}
 The reference drawing has no scale	O desenho de referência não tem escala
@@ -2447,11 +2474,13 @@ The subproject needs a name	O subprojeto precisa de um nome
 The symbol has no connection points.	O símbolo não tem pontos de conexão.
 The symbol has no inputs	O símbolo não tem entradas
 The symbol has no name.	O símbolo não tem nome.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	O símbolo tem {} pontos de conexão: não se sabe quais deles ele conecta, portanto não conecta nenhum
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	O símbolo {} vem da norma {}: para alterar o do projeto, remova-o da norma ou tire a norma da lista
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	O símbolo {} teria pontos de conexão diferentes daquele que substitui: em falta {}; novos {}. Dê a ambos as mesmas designações e posições
 The time of day is 0 to 24 hours	A hora do dia é de 0 a 24 horas
 The time zone is -12 to 14 hours from UTC	O fuso horário é de -12 a 14 horas em relação ao UTC
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	O selo {} vem da norma {}: para alterar o do projeto, remova-o da norma ou tire a norma da lista
+The two connection points of the symbol now carry the same potential; they stay separate connections	Os dois pontos de conexão do símbolo agora têm o mesmo potencial; continuam sendo conexões separadas
 The view {} has no input named {}	A vista {} não tem nenhuma entrada chamada {}
 The wall zone and the distance of the points cannot be negative	A zona da parede e a distância dos pontos não podem ser negativas
 The weather file has {} of the 8760 hours of a year	O arquivo de clima tem {} das 8760 horas de um ano
@@ -2662,8 +2691,13 @@ Wearing part	Peça de desgaste
 Weld stud	Pino soldado
 Wetted material	Material em contato com o meio
 What dirt leaves of the daylight on the glass is above 0 and at most 1	O que a sujeira deixa da luz do dia no vidro é maior que 0 e no máximo 1
+What is this symbol?	O que é este símbolo?
+What is this symbol? The plan shows it {} times.	O que é este símbolo? O desenho o mostra {} vezes.
 What the floor plan sheets draw beside their rooms, such as legends and notes	O que as folhas de planta baixa desenham ao lado das suas salas, como legendas e notas
+What the question is about is not in the project any more	Aquilo de que trata a pergunta não está mais no projeto
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Onde continuam {} fios que terminam em uma referência: nenhuma referência da outra folha aponta de volta
+Which number does this wire have?	Qual é o número deste fio?
+Which of these tags does the symbol have?	Qual destes identificadores é o do símbolo?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Qual referência continua um fio na outra folha: {} pares de referências foram unidos pela ordem
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Quem aprovou a última revisão (revisão); {rev.2.approved_by}: a anterior
 Whole drawing	Desenho inteiro
@@ -2892,6 +2926,7 @@ yellow	amarelo
 {} is inside the region {} but has another structure	{} está dentro da região {} mas tem outra estrutura
 {} is neither the protective device nor a device of the circuit of {}	{} não é nem o dispositivo de proteção nem um equipamento do circuito de {}
 {} is no ID: an ID is a whole number of a client and a counter	{} não é um ID: um ID é um número inteiro formado por um cliente e um contador
+{} is no answer to this question: joined or not_joined	{} não é uma resposta a esta pergunta: joined ou not_joined
 {} is no cabinet: only cabinets have mounting planes	{} não é um armário: só os armários têm planos de montagem
 {} is no input of the symbol	{} não é uma entrada do símbolo
 {} is no longer there, another program renamed, moved or removed it: nothing was written	{} não está mais lá, outro programa o renomeou, moveu ou removeu: nada foi gravado
@@ -2900,6 +2935,7 @@ yellow	amarelo
 {} is no structure: enter it as =A1+CAB1	{} não é uma estrutura: introduza-a como =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} não é um item de biblioteca válido do tipo {}: não foi aplicado
 {} is no valid name: letters, digits and _, not starting with a digit	{} não é um nome válido: letras, dígitos e _, sem começar com um dígito
+{} is none of the ends the line may go on at	{} não é nenhuma das extremidades em que o fio pode continuar
 {} is not a busbar machine	{} não é uma máquina de processamento de barramentos
 {} is not a column of the report	{} não é uma coluna do relatório
 {} is not a column of the scheme	{} não é uma coluna do esquema
@@ -3109,6 +3145,7 @@ yellow	amarelo
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: o sistema de barramentos com {} barras une {} condutores ({}): curto-circuito
 {}: the busbar {} of earth electrode {} does not exist	{}: o barramento {} do eletrodo de aterramento {} não existe
 {}: the class {} has the letter code {} in {}	{}: a classe {} tem o código de letras {} em {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: a bobina é agora a função principal, e o símbolo que o era, uma função auxiliar
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: a restrição {} ({}) cita um elemento ou um ponto que não existe
 {}: the constraint {} ({}) of {} is off by {}	{}: a restrição {} ({}) de {} tem um desvio de {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: o recorte para {} ultrapassa a junta entre as folhas da porta e é feito à mão

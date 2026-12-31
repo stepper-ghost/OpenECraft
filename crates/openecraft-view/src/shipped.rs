@@ -70,7 +70,7 @@ pub fn shipped() -> Vec<ViewDef> {
             name: "comments".into(),
             title: tr_const!("Comments").into(),
             root: ReportRoot::Comment,
-            columns: vec![column(tr_const!("Number"), "comment.number"), column(tr_const!("Status"), "comment.status"), column(tr_const!("Page"), "comment.page"), column(tr_const!("Author"), "comment.author"), column(tr_const!("Text"), "comment.text")],
+            columns: vec![column(tr_const!("Number"), "comment.number"), column(tr_const!("Status"), "comment.status"), column(tr_const!("Page"), "comment.page"), column(tr_const!("Author"), "comment.author"), column(tr_const!("Text"), "comment.text"), column(tr_const!("Question"), "comment.question"), column(tr_const!("Items"), "comment.items"), column(tr_const!("Answers"), "comment.choices")],
             ..Default::default()
         },
         channels("plc", tr_const!("PLC"), &["channel.station", "channel.rack", "channel.card"]),

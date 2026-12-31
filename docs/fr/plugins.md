@@ -262,7 +262,7 @@ l'objet `wire:<id>` de son premier fil et ses formats lisent `wire.number`, `wir
 leur contrôle, chacun l'objet `issue:<key>` de son constat ; noms `issue.severity`, `issue.check`,
 `issue.message`, `issue.code`, `issue.page`, `issue.object`, `issue.category`, `issue.accepted`) et `comments`
 (racine `comment` : les commentaires de la revue, `comment:<id>` ; noms `comment.number`, `comment.status`,
-`comment.page`, `comment.author`, `comment.date`, `comment.text`, `comment.done`) sont ce que montrent le volet
+`comment.page`, `comment.author`, `comment.date`, `comment.text`, `comment.done` ; pour une question d'un import aussi `comment.question`, `comment.items`, `comment.points`, `comment.choices`, avec `answer_question` pour y répondre) sont ce que montrent le volet
 Messages et la liste du volet Révision. Les vues `plc` (racine `plc_point` : les canaux des cartes API, aussi ceux
 sans symbole, par station et châssis, et une ligne pour une carte sans canaux ; noms `channel.card`, `channel.address`, `channel.name`, `channel.terminal`, `channel.kind`,
 `channel.text`, `channel.connected`, `channel.location`, `channel.placed`, `channel.symbolic`, `channel.station`, `channel.rack`, `channel.type` ; `plc_by_type` les groupe par type de carte), `terminal_strips` (racine

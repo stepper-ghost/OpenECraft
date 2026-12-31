@@ -349,16 +349,19 @@ All levels	Kaikki kerrokset
 All levels of {}	Kaikki kerrokset: {}
 All objects	Kaikki objektit
 All of the picture	Koko kuva
+All of them	Kaikki
 All other points of the name	Kaikkiin muihin samannimisiin kohtiin
 All own title blocks as library file	Kaikki omat otsikkotaulut kirjastotiedostona
 All pages	Kaikki sivut
 All pages in the simulated state (PDF)	Kaikki sivut simuloidussa tilassa (PDF)
 All properties	Kaikki ominaisuudet
+All questions of the import are answered	Kaikkiin tuonnin kysymyksiin on vastattu
 All recent projects (File › Open project)	Kaikki viimeisimmät projektit (Tiedosto › Avaa projekti)
 All report pages	Kaikki raporttisivut
 All segments	Kaikki segmentit
 All tabs	Kaikki välilehdet
 All the way down	Aivan alas
+All these ends belong together	Kaikki nämä päät kuuluvat yhteen
 All user symbols as library file	Kaikki käyttäjän symbolit kirjastotiedostona
 All wires	Kaikki johdot
 All wires of this potential are highlighted.	Kaikki tämän potentiaalin johdot on korostettu.
@@ -406,6 +409,7 @@ Another symbol of the library {} is named {}	Kirjaston {} toinen symboli on nime
 Another tab of the browser edits this project – read only	Selaimen toinen välilehti muokkaa tätä projektia – vain luku
 Another tab of the browser holds the folder	Selaimen toinen välilehti pitää kansiota varattuna
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Toinen muunnelma olemassa olevasta samannimisestä makrosta (esim. B), valitaan lisättäessä
+Answer	Vastaa
 Answer the open question first, then drop the project again	Vastaa ensin avoimeen kysymykseen ja pudota sitten projekti uudelleen
 Answer…	Vastaa…
 Any	Mikä tahansa
@@ -911,6 +915,7 @@ Closed {} on the project server	{} suljettu projektipalvelimella
 Closes OpenECraft, installs the downloaded update and starts it again	Sulkee OpenECraftin, asentaa ladatun päivityksen ja käynnistää sen uudelleen
 Closes the dialog; the command Conflicts of the operation journal opens it again. The conflicts wait until they are decided, also after the project is closed	Sulkee valintaikkunan; komento Toimintolokin ristiriidat avaa sen uudelleen. Ristiriidat odottavat päätöstä myös projektin sulkemisen jälkeen
 Closes the project, asking to save unsaved changes, and shows the welcome page	Sulkee projektin, kysyy tallennetaanko tallentamattomat muutokset ja näyttää aloitussivun
+Closes the question; the drawing stays as it is	Sulkee kysymyksen; piirustus pysyy ennallaan
 Closing OpenECraft	Suljetaan OpenECraft
 Cloudflare Access: {}	Cloudflare Access: {}
 Coarse	Karkea
@@ -1345,6 +1350,7 @@ Discard the branch {} with its changes? This cannot be undone.	Hylätäänkö ha
 Discard the changes made since text mode began	Hylkää tekstitilan alkamisen jälkeen tehdyt muutokset
 Disconnection of distribution circuits	Jakelupiirien poiskytkentä
 Disconnection of final circuits	Ryhmäjohtojen poiskytkentä
+Dismiss	Hylkää
 Dismiss the suggestion	Hylkää ehdotus
 Display language {}	Näyttökieli {}
 Display languages	Näyttökielet
@@ -2185,6 +2191,7 @@ Its rule decides again	Sen sääntö päättää taas
 Its wires take their values from the potential or the project default again	Sen johdot saavat arvonsa jälleen potentiaalista tai projektin oletuksesta
 Join	Liity
 Join collinear wires	Yhdistä samalla suoralla olevat johdot
+Joined	Yhdistetty
 Joins	Yhdistää
 Joins wire pieces in a line where nothing else connects (current page)	Yhdistää johdonpalat linjassa, jossa mitään muuta ei liity (nykyinen sivu)
 Journal not written	Toimintolokia ei kirjoitettu
@@ -2360,6 +2367,7 @@ Listening on {}	Kuuntelee osoitteessa {}
 Lists the files that links of texts, properties and parts name by a path. Taken into the project, they are in its archives, backups and copies; the originals stay.	Listaa tiedostot, joihin tekstien, ominaisuuksien ja osien linkit viittaavat polulla. Projektiin otettuina ne sisältyvät sen arkistoihin, varmuuskopioihin ja kopioihin; alkuperäiset säilyvät.
 Lists the symbols, title blocks, plot frames, layers, schemes and other library items of the project that nothing in it refers to	Listaa projektin symbolit, nimiöt, piirustuskehykset, tasot, skeemat ja muut kirjastokohteet, joihin mikään projektissa ei viittaa
 Lists what Generate would do; nothing is changed	Listaa mitä Luo tekisi; mitään ei muuteta
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	Luettelee ihmisten kommenttien sijaan, mitä piirustuksen tuonti ei pystynyt päättelemään ja kysyy, ja näyttää sen sivuilla
 Live	Jännitteinen
 Load WASM plugin…	Lataa WASM-laajennus…
 Load losses	Kuormitushäviöt
@@ -2862,6 +2870,7 @@ Not imported: {}	Ei tuotu: {}
 Not imported: {} objects	Ei tuotu: {} objektia
 Not in the EPLAN master data: {}	Ei EPLAN-perustiedoissa: {}
 Not in the project parts – synchronize in parts management	Ei projektin osissa – synkronoi osien hallinnassa
+Not joined	Ei yhdistetty
 Not known until the project is checked again	Ei tiedossa, ennen kuin projekti tarkistetaan uudelleen
 Not led through its control points: see the messages	Ei kulje ohjauspisteidensä kautta: katso viestit
 Not met before.	Ei tunnettu aiemmin.
@@ -3290,6 +3299,7 @@ Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	
 Placement schemes	Sijoitteluskeemat
 Placements: {} of {} checked	Sijoitukset: {}/{} valittu
 Places	Paikat
+Places it settles: {}	Selvitettäviä kohtia: {}
 Places the devices not placed yet one after the other: a click in the site plan below for each	Sijoittaa vielä sijoittamattomat laitteet yksi kerrallaan: yksi napsautus alla olevaan asemapiirrokseen kullekin
 Places the texts of every entry of the list, one row per entry; texts placed already stay where they are	Sijoittaa luettelon jokaisen tietueen tekstit, yhden rivin tietuetta kohden; jo sijoitetut tekstit pysyvät paikoillaan
 Placing symbols	Symbolien sijoittaminen
@@ -3492,6 +3502,9 @@ Puts the project into the folder it was opened from	Tallentaa projektin kansioon
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	Sijoittaa tilan katolle tämän valaisimen pienimmän säännöllisen kentän, joka saavuttaa vaaditun valaistusvoimakkuuden
 Puts the title, the description and the box of the current cover sheet on the page as texts and a rectangle to move, change or delete; their values stay special texts that follow the project	Asettaa nykyisen kansilehden otsikon, kuvauksen ja kehyksen sivulle teksteinä ja suorakulmiona siirrettäväksi, muokattavaksi tai poistettavaksi; niiden arvot säilyvät projektia seuraavina erikoisteksteinä
 Puts the wire on another way by a routing rule for it	Ohjaa johdon toiselle reitille sille määritetyn reitityssäännön mukaisesti
+Question of the import	Tuonnin kysymys
+Questions of the import ({} open)	Tuonnin kysymykset ({} avoinna)
+Questions of the import to answer in the Review pane: {}	Tuonnin kysymyksiä, joihin vastataan Kommentit-ruudussa: {}
 Quick fix: one undo step	Pikakorjaus: yksi kumoamisvaihe
 Quick guide	Pikaopas
 Quick guide, tutorial and shortcuts; F1 opens the help of the pane in use	Pikaopas, opastus ja pikanäppäimet; F1 avaa käytössä olevan ruudun ohjeen
@@ -4177,6 +4190,7 @@ Shows the page as a second page in a window of its own, to move to another monit
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	Näyttää sivun omassa ikkunassaan valintanauhan kanssa, siirrettäväksi toiselle näytölle; muokkaukset pysyvät pääikkunan tahdissa
 Shows the pages that look different between two commits or branches, before and after	Näyttää sivut, jotka näyttävät erilaisilta kahden commitin tai haaran välillä, ennen ja jälkeen
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	Näyttää viimeksi napsautetun paneelin (ominaisuudet, navigaattori, työkalu, …) omassa ikkunassaan, jonka voi siirtää toiselle näytölle; välilehden vetäminen ulos ikkunasta tekee saman
+Shows the place on the page, with each click the next one	Näyttää kohdan sivulla, jokaisella napsautuksella seuraavan
 Shows the project as this branch has it. The changes have to be committed, and the undo steps are those of that branch	Näyttää projektin sellaisena kuin se on tässä haarassa. Muutosten on oltava commitoituja, ja kumoamisaskeleet ovat kyseisen haaran omia
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	Näyttää projektipalvelimelle tallennetut ominaisuudet; muutat niitä tässä, jos sinulla on oikeus eikä kukaan ole lukinnut projektin tietoja
 Shows the pull request of the branch at GitHub in the Git pane, with its checks and page pictures, or makes one (desktop only)	Näyttää haaran pull requestin GitHubissa Git-paneelissa tarkistuksineen ja sivukuvineen tai luo uuden (vain työpöytäversio)
@@ -4715,6 +4729,7 @@ The library items of the project with their hashes, changed dates and revisions	
 The light distribution of its part	Sen osan valonjako
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	Tilojen valo lasketaan taustalla; siihen asti valaistusnäkymä näyttää niiden aiemmat tulokset.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	Tilojen valo lasketaan aina, kun ne muuttuvat; laskennan aikana tämä pysäyttää sen ja käynnistää sen uudelleen pois jätetyille tiloille
+The line goes on here	Johto jatkuu tästä
 The linked file changed since it was read	Linkitetty tiedosto on muuttunut lukemisen jälkeen
 The linked file is not found; the embedded copy is drawn	Linkitettyä tiedostoa ei löydy; upotettu kopio piirretään
 The list changed since it was shown	Luettelo on muuttunut sen näyttämisen jälkeen

@@ -259,7 +259,7 @@ el objeto `wire:<id>` de su primer hilo y sus formatos leen `wire.number`, `wire
 comprobación, cada uno el objeto `issue:<key>` de su hallazgo; nombres `issue.severity`, `issue.check`,
 `issue.message`, `issue.code`, `issue.page`, `issue.object`, `issue.category`, `issue.accepted`) y `comments`
 (raíz `comment`: los comentarios de la revisión, `comment:<id>`; nombres `comment.number`, `comment.status`,
-`comment.page`, `comment.author`, `comment.date`, `comment.text`, `comment.done`) son lo que muestran el panel
+`comment.page`, `comment.author`, `comment.date`, `comment.text`, `comment.done`; de una pregunta de una importación también `comment.question`, `comment.items`, `comment.points`, `comment.choices`, que se responde con `answer_question`) son lo que muestran el panel
 Mensajes y la lista del panel Comentarios. Las vistas `plc` (raíz `plc_point`: los canales de las tarjetas PLC,
 también los que no tienen símbolo, por estación y bastidor, y una fila para una tarjeta sin canales; nombres `channel.card`, `channel.address`, `channel.name`, `channel.terminal`,
 `channel.kind`, `channel.text`, `channel.connected`, `channel.location`, `channel.placed`, `channel.symbolic`, `channel.station`, `channel.rack`, `channel.type`; `plc_by_type` las agrupa por el tipo de tarjeta), `terminal_strips` (raíz

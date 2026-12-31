@@ -123,6 +123,8 @@ Analog output module	아날로그 출력 모듈
 Analysis	분석
 Another program changed library items of the master library during the send: the contents before that are in {}	전송 중에 다른 프로그램이 마스터 라이브러리의 항목을 변경했습니다. 이전 내용은 {}에 있습니다
 Another section here has this number	여기에 있는 다른 구역이 이미 이 번호를 사용합니다
+Another wire than those asked about is at the place by now	이 위치에는 이제 질문한 전선이 아닌 다른 전선이 있습니다
+Answers	답변
 Antenna outlet	안테나 콘센트
 Anticlockwise	시계 반대 방향
 Apparent power	피상 전력
@@ -131,6 +133,7 @@ Applied directives	적용된 지침
 Approval date	승인 날짜
 Approvals	인증
 Approved by	승인자
+Are the wires connected here?	여기에서 전선이 연결되어 있습니까?
 Areas filled with a colour of their own are filled in the colour of their line.	자체 색으로 채워진 영역은 선의 색으로 채워집니다.
 Arms {} and {}	가지 {}과(와) {}
 Asset number	자산 번호
@@ -183,6 +186,7 @@ Bonding conductor {} – {} has no cross-section	본딩 도체 {} – {}에 단�
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	본딩 도체 {} – {}의 단면적은 {} mm²이며, 최소 {} mm²가 필요합니다
 Bonding {}	등전위 본딩 {}
 Both ends	양쪽 끝
+Both ends go on elsewhere already: {} and {}	양쪽 끝이 이미 다른 곳에서 이어집니다: {} 및 {}
 Bounce time	바운스 시간
 Brake (electromagnetic)	브레이크(전자식)
 Brake torque	제동 토크
@@ -327,6 +331,7 @@ Colour of selected objects	선택한 개체의 색
 Column Segment is missing	Segment 열이 없습니다
 Column of the main function	주 기능의 열
 Column {} cannot be changed	열 {}은(는) 변경할 수 없습니다
+Comment {} asks no question of an import	주석 {}에는 가져오기의 질문이 없습니다
 Commercial kitchen	업소용 주방
 Commissioning date	시운전 날짜
 Communication	통신
@@ -539,6 +544,7 @@ Distance at which the pointer snaps to a key point	포인터가 키 포인트에
 Distribution board	분전반
 Distribution board (IEC 61439)	분전반(IEC 61439)
 Division by zero in the formula	수식에서 0으로 나누기
+Do these {} ends of wires with the name {} belong together?	이름이 {1}인 이 전선 끝 {0}개는 서로 이어집니까?
 Document (embedded file)	문서(포함된 파일)
 Document A4 portrait	문서 A4 세로
 Document kind	문서 종류
@@ -551,6 +557,7 @@ Document reference	문서 참조
 Documentation language	문서 언어
 Does not match	일치하지 않음
 Does not parse as JSON: {}	올바른 JSON이 아닙니다: {}
+Does the wire {} go on at the other end of this name?	전선 {}은(는) 이름이 같은 다른 끝에서 이어집니까?
 Door (front view)	도어(정면도)
 Door and walls	도어 및 벽
 Door handle and document holder	도어 손잡이 및 도면 보관함
@@ -981,6 +988,8 @@ Inverter / charger	인버터 / 충전기
 Inverter DC/AC	인버터 DC/AC
 Inverter, DC/DC converter, charge controller	인버터, DC/DC 컨버터, 충전 컨트롤러
 Is UTF-16: save the file as UTF-8	UTF-16입니다: 파일을 UTF-8로 저장하십시오
+Is {} the tag of these {} symbols?	{}은(는) 이 심볼 {}개의 태그입니까?
+Is {} the tag of this symbol?	{}은(는) 이 심볼의 태그입니까?
 Isolating and switching devices in the right places	분리 및 개폐 장치가 올바른 위치에 있음
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	{}이(가) 전송되었는지 알 수 없습니다. 폴더가 응답하지 않습니다({}). 다음 전송에서 확인됩니다
 Item	항목
@@ -1317,6 +1326,12 @@ Not a valid property library: {}	유효한 속성 라이브러리가 아닙니�
 Not a wire colour code: {} (one to six letters, e.g. LBU)	전선 색상 코드가 아닙니다: {} (1~6개 문자, 예: LBU)
 Not actuated	작동 안 됨
 Not an Excel workbook (.xlsx)	Excel 통합 문서(.xlsx)가 아닙니다
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	옆에 번호처럼 보이는 텍스트가 없거나 네트에 이미 번호가 있어 번호를 묻지 않은 전선: {}개
+Not asked for their tag, as no free tag stands beside them: {} symbols	옆에 사용되지 않은 태그가 없어 태그를 묻지 않은 심볼: {}개
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	도면에 드물게 나타나거나 전선이 없거나 선 또는 큰 프레임이어서 종류를 묻지 않은 심볼: {}개
+Not asked where they go on, as no other end has their name: {} wires	이름이 같은 다른 끝이 없어 이어지는 위치를 묻지 않은 전선: {}개
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	서로 다른 두 전선이 만나지 않거나 같은 두 전선의 다른 위치를 이미 묻고 있어 선의 연결을 묻지 않은 위치: {}개
+Not asked, as the list is full and they settle least: {} further questions	목록이 가득 찼고 해결되는 것이 가장 적어 묻지 않은 추가 질문: {}개
 Not connected	연결되지 않음
 Not found	찾을 수 없음
 Not in the single-line diagram	단선도에 없음
@@ -1436,6 +1451,7 @@ PCT loop {}: devices not in the schematic yet: {}	PCT 루프 {}: 아직 회로�
 PCT loops	PCT 루프
 PDF document	PDF 문서
 PDF document (bookmarks, linked cross references)	PDF 문서(책갈피, 링크된 상호 참조)
+PDF import	PDF 가져오기
 PDM	PDM
 PDM documents and metadata (JSON)	PDM 문서 및 메타데이터(JSON)
 PE	PE
@@ -1708,6 +1724,8 @@ Pushbutton NO	푸시 버튼 a접점
 Pyramid roof	피라미드 지붕
 QR code	QR 코드
 Qty	수량
+Question	질문
+Questions about what is not clear, as comments in the review of the project: {}	명확하지 않은 점에 대한 질문(프로젝트 검토의 주석): {}
 RCD {} mA	RCD {} mA
 Radian	라디안
 Radiation	방사선
@@ -2180,6 +2198,10 @@ The ID {} ({}) is used more than once	ID {} ({})이(가) 두 번 이상 사용�
 The PDF has no pages that can be read	PDF에 읽을 수 있는 페이지가 없습니다
 The PLC has no input or output {}	PLC에 입력 또는 출력 {}이(가) 없습니다
 The answer is OK, Not OK or Not applicable, not {}	답은 OK, 불합격 또는 해당 없음이어야 합니다. {}은(는) 아닙니다
+The answer is empty	답변이 비어 있습니다
+The answer would connect more than was asked for, for example connection points of one name in different nets	이 답변은 질문한 것보다 더 많이 연결합니다(예: 서로 다른 네트에 있는 같은 이름의 연결 지점)
+The answer would connect the potentials {} and {}	이 답변은 전위 {}과(와) {}을(를) 연결합니다
+The answer would separate what is connected	이 답변은 연결되어 있는 것을 분리합니다
 The archive contains no project	아카이브에 프로젝트가 없습니다
 The archive has no manifest	아카이브에 매니페스트가 없습니다
 The archive is damaged	아카이브가 손상되었습니다
@@ -2196,6 +2218,7 @@ The comparison scheme {} has more than one rule for the kind {}	비교 스키마
 The comparison scheme {} has no usable matching key for the kind {}	비교 스키마 {}에 종류 {}에 사용할 수 있는 일치 키가 없습니다
 The configuration is not a JSON object	구성이 JSON 개체가 아닙니다
 The connection point at {} has no name.	{}의 연결 지점에 이름이 없습니다.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	심볼의 연결 지점이 단자처럼 내부에서 연결되어 있습니다. 다른 기능은 맞지 않습니다
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	첫 릴리스 이후의 컨베이어: 릴리스되어 잠긴 개정, 그 이후 표시된 변경 사항, 레드라인이 있는 검토 의견, 변경 요청, 승인 워크플로 중인 개정 B 및 비교할 기준선.
 The coordinates of the reference point must be numbers	기준점의 좌표는 숫자여야 합니다
 The coordinates of the reference point {} are not valid	기준점 {}의 좌표가 유효하지 않습니다
@@ -2206,6 +2229,7 @@ The drawing has more than {} points	도면의 점이 {}개를 넘습니다
 The drawing of {} sheets is larger than the drawing area of the page: the option to fit scales it down	시트 {}개의 도면이 페이지의 도면 영역보다 큽니다: 맞춤 옵션이 도면을 축소합니다
 The embedded copy of the reference drawing is damaged	참조 도면의 포함된 사본이 손상되었습니다
 The embedded document {} is damaged	포함된 문서 {}이(가) 손상되었습니다
+The ends named {} are now named {}, as they belong together	이름이 {}인 끝은 서로 이어지므로 이제 이름이 {}입니다
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	내보내기 프로필 {}은(는) 표준 {}에서 왔습니다. 프로젝트 자체의 것을 변경하려면 표준에서 제거하거나 표준을 목록에서 제외하십시오
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	관찰자의 눈은 바닥에서 300 mm 이상, 천장 아래 {} mm에 있어야 합니다
 The file is damaged or not a project of Elektroplanung	파일이 손상되었거나 Elektroplanung 프로젝트가 아닙니다
@@ -2263,6 +2287,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	작업 저널을 쓸 수 없습니다({}): {}
 The operation journal stopped: its lines are not written	작업 저널이 중지되었습니다: 해당 줄이 기록되지 않았습니다
 The option needs a name	옵션에는 이름이 필요합니다
+The other doubts of this report are not asked about, as a look at their place seldom settles them	이 보고서의 다른 불확실한 점은 해당 위치를 보아도 해결되는 경우가 드물어 묻지 않습니다
 The outer walls of a room are 0 to 2000 mm thick	방의 외벽 두께는 0~2000 mm입니다
 The outline of region {} on page {} crosses itself	페이지 {1}의 영역 {0}의 윤곽이 자기 자신과 교차합니다
 The outline of the region crosses itself	영역의 윤곽이 자기 자신과 교차합니다
@@ -2282,6 +2307,7 @@ The plot boundary encloses no area	부지 경계가 면적을 둘러싸지 않�
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	부지 경계가 다각형이 아닙니다: 자기 교차하거나 꼭짓점이 3개 미만입니다
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	플롯 프레임 {}은(는) 표준 {}에서 왔습니다. 프로젝트 자체의 것을 변경하려면 표준에서 제거하거나 표준을 목록에서 제외하십시오
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	플롯 스타일 테이블은 표준 {}에서 왔습니다. 프로젝트 자체의 것을 변경하려면 표준에서 제거하거나 표준을 목록에서 제외하십시오
+The points cannot be joined there	그 위치에서는 점을 연결할 수 없습니다
 The project cannot send its library items to its own folder	프로젝트는 자신의 폴더로 라이브러리 항목을 보낼 수 없습니다
 The project does not open: {}	프로젝트를 열 수 없습니다: {}
 The project folder holds a backup of {}: {}	프로젝트 폴더에 {}의 백업이 있습니다: {}
@@ -2296,6 +2322,7 @@ The project name must not start with a dot	프로젝트 이름은 마침표로 �
 The property needs a name	속성에는 이름이 필요합니다
 The protective measure is SELV, PELV, electrical separation or none, not {}	보호 조치는 SELV, PELV, 전기적 분리 또는 없음이어야 합니다. {}은(는) 아닙니다
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	나란히 연결된 두 개의 자립형 외함에 설치된 펌프장: 부스바 시스템, 레일과 덕트, 도어 장치와 손잡이, 필터 팬, 조명, PE 바, 케이블 글랜드, 케이블 통로, 외함 기후 계산, 덕트 충전율 및 3D 라우팅.
+The question is answered or dismissed already	이 질문은 이미 답변되었거나 무시되었습니다
 The record of the key {} has the ID {}	키 {}의 레코드 ID는 {}입니다
 The record {} belongs in {}	레코드 {}은(는) {}에 있어야 합니다
 The reference drawing has no scale	참조 도면에 배율이 없습니다
@@ -2321,11 +2348,13 @@ The slanted walls of {} rooms: they got corners at right angles	방 {}개의 경
 The subproject needs a name	하위 프로젝트에는 이름이 필요합니다
 The symbol has no connection points.	심볼에 연결 지점이 없습니다.
 The symbol has no name.	심볼에 이름이 없습니다.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	심볼에 연결 지점이 {}개 있습니다. 어느 것을 연결하는지 알 수 없으므로 아무것도 연결하지 않습니다
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	심볼 {}은(는) 표준 {}에서 왔습니다. 프로젝트 자체의 것을 변경하려면 표준에서 제거하거나 표준을 목록에서 제외하십시오
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	심볼 {}의 연결점이 대체되는 심볼과 달라집니다. 누락: {}, 추가: {}. 둘 다 같은 명칭과 위치를 지정하십시오
 The time of day is 0 to 24 hours	시각은 0~24시간입니다
 The time zone is -12 to 14 hours from UTC	시간대는 UTC 기준 -12~14시간입니다
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	표제란 {}은(는) 표준 {}에서 왔습니다. 프로젝트 자체의 것을 변경하려면 표준에서 제거하거나 표준을 목록에서 제외하십시오
+The two connection points of the symbol now carry the same potential; they stay separate connections	심볼의 두 연결 지점은 이제 전위가 같습니다. 연결은 별개로 유지됩니다
 The view {} has no input named {}	보기 {}에 이름이 {}인 입력이 없습니다
 The wall zone and the distance of the points cannot be negative	벽 구역과 점 간격은 음수일 수 없습니다
 The weather file has {} of the 8760 hours of a year	기상 파일에는 한 해 8760시간 중 {}시간이 있습니다
@@ -2532,8 +2561,13 @@ Wearing part	소모품
 Weld stud	용접 스터드
 Wetted material	접액부 재질
 What dirt leaves of the daylight on the glass is above 0 and at most 1	유리의 오염이 남기는 주광은 0 초과 1 이하입니다
+What is this symbol?	이 심볼은 무엇입니까?
+What is this symbol? The plan shows it {} times.	이 심볼은 무엇입니까? 도면에 {}번 나타납니다.
 What the floor plan sheets draw beside their rooms, such as legends and notes	평면도 시트가 방 옆에 그린 것, 예: 범례와 메모
+What the question is about is not in the project any more	질문의 대상이 더 이상 프로젝트에 없습니다
 Where {} wires that end on a reference continue: no reference of the other sheet points back	참조에서 끝나는 전선 {}개가 이어지는 곳: 다른 시트에 되돌아오는 참조가 없습니다
+Which number does this wire have?	이 전선의 번호는 무엇입니까?
+Which of these tags does the symbol have?	이 태그 중 심볼의 태그는 어느 것입니까?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	다른 시트에서 어느 참조가 전선을 계속하는지: 참조 {}쌍을 순서대로 연결했습니다
 Who approved the last revision (review); {rev.2.approved_by}: the one before	마지막 개정 승인자(검토). {rev.2.approved_by}: 그 이전
 Whole drawing	전체 도면
@@ -2753,10 +2787,12 @@ yellow	노랑
 {} is inside the region {} but has another structure	{}은(는) 영역 {} 안에 있지만 구조가 다릅니다
 {} is neither the protective device nor a device of the circuit of {}	{}은(는) 보호 장치도 아니고 {} 회로의 장치도 아닙니다
 {} is no ID: an ID is a whole number of a client and a counter	{}은(는) ID가 아닙니다: ID는 클라이언트와 카운터로 이루어진 정수입니다
+{} is no answer to this question: joined or not_joined	{}은(는) 이 질문의 답변이 아닙니다: joined 또는 not_joined
 {} is no cabinet: only cabinets have mounting planes	{}은(는) 외함이 아님: 외함에만 장착면이 있음
 {} is no luminaire for the ceiling	{}은(는) 천장용 조명기구가 아닙니다
 {} is no structure: enter it as =A1+CAB1	{}은(는) 구조가 아닙니다. =A1+CAB1 형식으로 입력하십시오
 {} is no valid name: letters, digits and _, not starting with a digit	{}은(는) 올바른 이름이 아닙니다: 문자, 숫자 및 _만 사용할 수 있으며 숫자로 시작할 수 없습니다
+{} is none of the ends the line may go on at	{}은(는) 전선이 이어질 수 있는 끝이 아닙니다
 {} is not a busbar machine	{}은(는) 부스바 가공기가 아닙니다
 {} is not a column of the report	{}은(는) 보고서의 열이 아닙니다
 {} is not a column of the scheme	{}은(는) 스키마의 열이 아닙니다
@@ -2959,6 +2995,7 @@ yellow	노랑
 {}: terminals {} are {} mm above the floor, at least {} mm required	{}: 단자 {}이(가) 바닥에서 {} mm 높이에 있습니다. 최소 {} mm가 필요합니다
 {}: the busbar {} of earth electrode {} does not exist	{0}: 접지극 {2}의 부스바 {1}이(가) 없습니다
 {}: the class {} has the letter code {} in {}	{}: 클래스 {}의 문자 코드는 {}입니다({} 기준)
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: 이제 코일이 주 기능이고 이전 심볼은 보조 기능입니다
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: 구속 {} ({})이(가) 없는 요소 또는 점을 가리킵니다
 {}: the constraint {} ({}) of {} is off by {}	{}: 구속 {} ({}), {}: 편차 {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: {}의 컷아웃이 도어 날개 사이의 이음새에 걸쳐 있어 수작업으로 가공합니다

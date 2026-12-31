@@ -135,6 +135,8 @@ Analysis	Аналіз
 Another program changed library items of the master library during the send: the contents before that are in {}	Інша програма змінила елементи головної бібліотеки під час надсилання: попередній вміст міститься в {}
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Інша програма, у якій відкрито проєкт, має в журналі операцій зміни, яких ще немає у файлах: їх залишено їй
 Another section here has this number	Інший розділ тут уже має цей номер
+Another wire than those asked about is at the place by now	У цьому місці тепер інший провід, а не ті, про які було запитання
+Answers	Відповіді
 Antenna outlet	Антенна розетка
 Anticlockwise	Обертання вліво
 Apparent power	Повна потужність
@@ -143,6 +145,7 @@ Applied directives	Застосовані директиви
 Approval date	Дата затвердження
 Approvals	Допуски
 Approved by	Затвердив
+Are the wires connected here?	Чи з’єднані тут проводи?
 Areas filled with a colour of their own are filled in the colour of their line.	Області, залиті власним кольором, заливаються кольором своєї лінії.
 Arms {} and {}	Плечі {} і {}
 Asset number	Інвентарний номер
@@ -198,6 +201,7 @@ Bonding conductor {} – {} has no cross-section	Провідник вирівн
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	Провідник вирівнювання потенціалів {} – {} має {} мм², потрібно щонайменше {} мм²
 Bonding {}	Вирівнювання потенціалів {}
 Both ends	Обидва кінці
+Both ends go on elsewhere already: {} and {}	Обидва кінці вже продовжуються в іншому місці: {} і {}
 Bounce time	Час брязкоту
 Brake (electromagnetic)	Гальмо (електромагнітне)
 Brake torque	Гальмівний момент
@@ -350,6 +354,7 @@ Colour of selected objects	Колір вибраних об'єктів
 Column Segment is missing	Відсутній стовпець Segment
 Column of the main function	Стовпець головної функції
 Column {} cannot be changed	Стовпець {} не можна змінити
+Comment {} asks no question of an import	Коментар {} не містить запитання імпорту
 Commercial kitchen	Професійна кухня
 Commissioning date	Дата введення в експлуатацію
 Communication	Зв’язок
@@ -571,6 +576,7 @@ Distance at which the pointer snaps to a key point	Відстань, на які
 Distribution board	Розподільчий щит
 Distribution board (IEC 61439)	Розподільчий щит (IEC 61439)
 Division by zero in the formula	Ділення на нуль у формулі
+Do these {} ends of wires with the name {} belong together?	Чи належать ці кінці з назвою {1} одному проводу (кількість: {0})?
 Document (embedded file)	Документ (вбудований файл)
 Document A4 portrait	Документ A4 книжкова
 Document kind	Вид документа
@@ -583,6 +589,7 @@ Document reference	Посилання на документ
 Documentation language	Мова документації
 Does not match	Не відповідає
 Does not parse as JSON: {}	Не є коректним JSON: {}
+Does the wire {} go on at the other end of this name?	Чи продовжується провід {} на іншому кінці з цією назвою?
 Door (front view)	Двері (фронтальний вигляд)
 Door and walls	Дверцята та стінки
 Door handle and document holder	Ручка дверей і кишеня для документації
@@ -1023,6 +1030,8 @@ Inverter / charger	Інвертор / зарядний пристрій
 Inverter DC/AC	Інвертор DC/AC
 Inverter, DC/DC converter, charge controller	Інвертор, перетворювач DC/DC, контролер заряду
 Is UTF-16: save the file as UTF-8	У кодуванні UTF-16: збережіть файл в UTF-8
+Is {} the tag of these {} symbols?	Чи є {} позначенням цих символів (кількість: {})?
+Is {} the tag of this symbol?	Чи є {} позначенням цього символу?
 Isolating and switching devices in the right places	Пристрої відключення та комутації в потрібних місцях
 It holds data of a newer version of OpenECraft: open the project again	Він містить дані новішої версії OpenECraft: відкрийте проєкт знову
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Невідомо, чи надіслано {}: папка не відповідає ({}). Це покаже наступне надсилання
@@ -1394,6 +1403,12 @@ Not a valid property library: {}	Недійсна бібліотека влас�
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Не код кольору проводу: {} (від однієї до шести літер, напр. LBU)
 Not actuated	Не задіяно
 Not an Excel workbook (.xlsx)	Не є книгою Excel (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Проводи без запитання про номер, бо жоден текст поруч на нього не схожий або їхня мережа вже має номер: {}
+Not asked for their tag, as no free tag stands beside them: {} symbols	Символи без запитання про позначення, бо поруч немає вільного позначення: {}
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Символи без запитання про призначення, бо на кресленні вони трапляються рідко або без проводу чи це лінії або великі рамки: {}
+Not asked where they go on, as no other end has their name: {} wires	Проводи без запитання про продовження, бо жоден інший кінець не має їхньої назви: {}
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Місця без запитання про з’єднання ліній, бо там не сходяться два окремі проводи або запитання стосується іншого місця цих двох: {}
+Not asked, as the list is full and they settle least: {} further questions	Інші незадані запитання, бо список повний, а вони прояснюють найменше: {}
 Not connected	Не підключено
 Not found	Не знайдено
 Not in the single-line diagram	Немає в однолінійній схемі
@@ -1516,6 +1531,7 @@ PCT loop {}: devices not in the schematic yet: {}	Контур КВПіА {}: п
 PCT loops	Контури КВПіА
 PDF document	Документ PDF
 PDF document (bookmarks, linked cross references)	Документ PDF (закладки, пов’язані перехресні посилання)
+PDF import	Імпорт PDF
 PDM	PDM
 PDM documents and metadata (JSON)	Документи й метадані PDM (JSON)
 PE	PE
@@ -1792,6 +1808,8 @@ Pushbutton NO	Кнопка, замикальна
 Pyramid roof	Шатровий дах
 QR code	QR-код
 Qty	К-сть
+Question	Запитання
+Questions about what is not clear, as comments in the review of the project: {}	Запитання про неясне, як коментарі в проєкті: {}
 RCD {} mA	ПЗВ {} mA
 Radian	Радіан
 Radiation	Випромінювання
@@ -2280,6 +2298,10 @@ The SolidCraft design is damaged	Проєкт SolidCraft пошкоджено
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	Проєкт SolidCraft збережено без моделі: збережіть його в SolidCraft з кешем моделі
 The accessory list {} is empty	Список приладдя {} порожній
 The answer is OK, Not OK or Not applicable, not {}	Відповідь: OK, Не OK або Не застосовується, а не {}
+The answer is empty	Відповідь порожня
+The answer would connect more than was asked for, for example connection points of one name in different nets	Відповідь з’єднала б більше, ніж запитувалося, наприклад точки підключення з однаковою назвою в різних мережах
+The answer would connect the potentials {} and {}	Відповідь з’єднала б потенціали {} і {}
+The answer would separate what is connected	Відповідь розділила б те, що з’єднано
 The archive contains no project	Архів не містить проєкту
 The archive has no manifest	Архів не має маніфесту
 The archive is damaged	Архів пошкоджено
@@ -2298,6 +2320,7 @@ The comparison scheme {} has no usable matching key for the kind {}	Схема �
 The computer ID does not belong to project {}	ID комп'ютера не належить до проєкту {}
 The configuration is not a JSON object	Конфігурація не є об’єктом JSON
 The connection point at {} has no name.	Точка підключення в {} не має назви.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Точки підключення символу з’єднані всередині, як у клеми: жодна інша функція не підходить
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	Конвеєр після першого випуску: випущена та заблокована ревізія, позначені відтоді зміни, коментарі перевірки з червоними позначками, запит на зміну, ревізія B у процесі погодження та базова версія для порівняння.
 The coordinates of the reference point must be numbers	Координати опорної точки мають бути числами
 The coordinates of the reference point {} are not valid	Координати опорної точки {} недійсні
@@ -2312,6 +2335,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	Креслення посилається на блок {}, якого не визначає
 The embedded copy of the reference drawing is damaged	Вбудована копія опорного креслення пошкоджена
 The embedded document {} is damaged	Вбудований документ {} пошкоджено
+The ends named {} are now named {}, as they belong together	Кінці з назвою {} тепер мають назву {}, бо належать одному проводу
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Профіль експорту {} походить зі стандарту {}: щоб змінити профіль проєкту, вилучіть його зі стандарту або приберіть стандарт зі списку
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	Очі спостерігача розташовані щонайменше на 300 mm над підлогою та під стелею на {} mm
 The file is damaged or not a project of Elektroplanung	Файл пошкоджено або це не проєкт Elektroplanung
@@ -2376,6 +2400,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	Не вдається записати журнал операцій ({}): {}
 The operation journal stopped: its lines are not written	Журнал операцій зупинено: його рядки не записуються
 The option needs a name	Опції потрібна назва
+The other doubts of this report are not asked about, as a look at their place seldom settles them	Про інші сумніви з цього звіту запитання не ставляться, бо погляд на їхнє місце рідко їх прояснює
 The outer walls of a room are 0 to 2000 mm thick	Зовнішні стіни приміщення мають товщину від 0 до 2000 mm
 The outline of region {} on page {} crosses itself	Контур області {} на сторінці {} перетинає сам себе
 The outline of the region crosses itself	Контур області перетинає сам себе
@@ -2395,6 +2420,7 @@ The plot boundary encloses no area	Межа ділянки не охоплює �
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	Межа ділянки не є багатокутником: вона перетинає сама себе або має менше трьох кутів
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Рамка аркуша {} походить зі стандарту {}: щоб змінити рамку проєкту, вилучіть її зі стандарту або приберіть стандарт зі списку
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Таблиця стилів друку походить зі стандарту {}: щоб змінити таблицю проєкту, вилучіть її зі стандарту або приберіть стандарт зі списку
+The points cannot be joined there	З’єднати точки в цьому місці неможливо
 The project cannot be written as files: {}	Проєкт не можна записати у вигляді файлів: {}
 The project cannot send its library items to its own folder	Проєкт не може надіслати свої елементи бібліотеки до власної папки
 The project does not open: {}	Проєкт не відкривається: {}
@@ -2412,6 +2438,7 @@ The project was written by a newer version (file layout {})	Проєкт зап�
 The property needs a name	Властивості потрібна назва
 The protective measure is SELV, PELV, electrical separation or none, not {}	Захід захисту: БННН, ЗННН, електричне розділення або немає, а не {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Насосна станція у двох з'єднаних підлогових шафах: система збірних шин, рейки та кабель-канали, пристрої на дверях і ручки, вентилятор із фільтром, світильник, шина PE, кабельні вводи, кабельний прохід, розрахунок клімату, заповнення кабель-каналів і 3D-трасування.
+The question is answered or dismissed already	На запитання вже дано відповідь, або його відхилено
 The record of the key {} has the ID {}	Запис ключа {} має ID {}
 The record {} belongs in {}	Запис {} має бути в {}
 The reference drawing has no scale	В опорного креслення немає масштабу
@@ -2439,11 +2466,13 @@ The subproject needs a name	Підпроєкту потрібна назва
 The symbol has no connection points.	Символ не має точок підключення.
 The symbol has no inputs	Символ не має входів
 The symbol has no name.	Символ не має назви.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	Точок підключення в символу: {}. Невідомо, які з них він з’єднує, тому він не з’єднує жодної
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Символ {} походить зі стандарту {}: щоб змінити символ проєкту, вилучіть його зі стандарту або приберіть стандарт зі списку
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	Символ {} мав би інші точки підключення, ніж той, який він замінює: бракує {}; нові {}. Задайте обом однакові позначення та положення
 The time of day is 0 to 24 hours	Час доби становить від 0 до 24 годин
 The time zone is -12 to 14 hours from UTC	Часовий пояс становить від -12 до 14 годин відносно UTC
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Основний напис {} походить зі стандарту {}: щоб змінити напис проєкту, вилучіть його зі стандарту або приберіть стандарт зі списку
+The two connection points of the symbol now carry the same potential; they stay separate connections	Обидві точки підключення символу тепер мають однаковий потенціал; вони залишаються окремими з’єднаннями
 The view {} has no input named {}	У поданні {} немає поля введення з назвою {}
 The wall zone and the distance of the points cannot be negative	Пристінна зона та відстань між точками не можуть бути від’ємними
 The weather file has {} of the 8760 hours of a year	Файл погоди має {} із 8760 годин року
@@ -2654,8 +2683,13 @@ Wearing part	Швидкозношувана деталь
 Weld stud	Приварна шпилька
 Wetted material	Матеріал, що контактує із середовищем
 What dirt leaves of the daylight on the glass is above 0 and at most 1	Те, що забруднення залишає від денного світла на склі, більше за 0 і не більше за 1
+What is this symbol?	Що це за символ?
+What is this symbol? The plan shows it {} times.	Що це за символ? Скільки разів він трапляється на кресленні: {}.
 What the floor plan sheets draw beside their rooms, such as legends and notes	Те, що аркуші планів приміщень малюють поруч зі своїми приміщеннями, наприклад легенди та примітки
+What the question is about is not in the project any more	Того, про що запитання, більше немає в проєкті
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Де продовжуються проводи, що закінчуються на посиланні ({}): жодне посилання іншого аркуша не вказує назад
+Which number does this wire have?	Який номер має цей провід?
+Which of these tags does the symbol have?	Яке з цих позначень має символ?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Яке посилання продовжує провід на іншому аркуші: пар посилань, з'єднаних за порядком: {}
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Хто затвердив останню зміну (перевірка); {rev.2.approved_by}: попередню
 Whole drawing	Усе креслення
@@ -2882,6 +2916,7 @@ yellow	жовтий
 {} is inside the region {} but has another structure	{} лежить в області {}, але має іншу структуру
 {} is neither the protective device nor a device of the circuit of {}	{} не є ні захисним пристроєм, ні пристроєм кола {}
 {} is no ID: an ID is a whole number of a client and a counter	{} не є ID: ID — ціле число з клієнта та лічильника
+{} is no answer to this question: joined or not_joined	{} не є відповіддю на це запитання: joined або not_joined
 {} is no cabinet: only cabinets have mounting planes	{} не є шафою: монтажні площини мають лише шафи
 {} is no input of the symbol	{} не є входом символу
 {} is no luminaire for the ceiling	{} не є стельовим світильником
@@ -2889,6 +2924,7 @@ yellow	жовтий
 {} is no structure: enter it as =A1+CAB1	{} не є структурою: введіть її у вигляді =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} не є дійсним елементом бібліотеки виду {}: його не застосовано
 {} is no valid name: letters, digits and _, not starting with a digit	{} – недопустима назва: літери, цифри та _, не може починатися з цифри
+{} is none of the ends the line may go on at	{} не є жодним із кінців, на яких провід може продовжуватися
 {} is not a busbar machine	{} не є верстатом для обробки шин
 {} is not a column of the report	{} не є стовпцем звіту
 {} is not a column of the scheme	{} не є стовпцем схеми
@@ -3098,6 +3134,7 @@ yellow	жовтий
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: система збірних шин з {} шинами з'єднує {} провідники ({}): коротке замикання
 {}: the busbar {} of earth electrode {} does not exist	{}: шини {} заземлювача {} не існує
 {}: the class {} has the letter code {} in {}	{}: клас {} має літерний код {} у {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: головною функцією тепер є котушка, а попередній символ — допоміжною
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: залежність {} ({}) вказує елемент або точку, яких немає
 {}: the constraint {} ({}) of {} is off by {}	{}: залежність {} ({}) для {} порушено на {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: виріз для {} виходить за стик між стулками дверей і виконується вручну

@@ -223,12 +223,15 @@ All groups	Všechny skupiny
 All levels	Všechna podlaží
 All levels of {}	Všechna podlaží budovy {}
 All objects	Všechny objekty
+All of them	Všechny
 All other points of the name	Všechny ostatní body názvu
 All own title blocks as library file	Všechna vlastní razítka jako soubor knihovny
 All pages	Všechny stránky
 All pages in the simulated state (PDF)	Všechny stránky v simulovaném stavu (PDF)
+All questions of the import are answered	Všechny otázky importu jsou zodpovězeny
 All report pages	Všechny stránky výkazů
 All the way down	Zcela dole
+All these ends belong together	Všechny tyto konce patří k sobě
 All user symbols as library file	Všechny uživatelské symboly jako soubor knihovny
 All wires of this potential are highlighted.	Všechny vodiče tohoto potenciálu jsou zvýrazněny.
 Allow	Povolit
@@ -257,6 +260,7 @@ Another gesture for the same function	Další gesto pro stejnou funkci
 Another tab of the browser edits this project – read only	Tento projekt upravuje jiná karta prohlížeče – jen pro čtení
 Another tab of the browser holds the folder	Složku drží jiná karta prohlížeče
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Další varianta existujícího makra s tímto názvem (např. B), volitelná při vkládání
+Answer	Odpovědět
 Answer the open question first, then drop the project again	Nejprve odpovězte na otevřenou otázku, potom projekt přetáhněte znovu
 Any project file: its settings, forms, structure, potentials and pages start the new project	Libovolný projektový soubor: jeho nastavení, formuláře, struktura, potenciály a stránky tvoří základ nového projektu
 Anywhere along the rail	Kdekoli na liště
@@ -588,6 +592,7 @@ Closed shape	Uzavřený tvar
 Closed {} on the project server	{} na projektovém serveru zavřen
 Closes OpenECraft, installs the downloaded update and starts it again	Zavře OpenECraft, nainstaluje staženou aktualizaci a znovu jej spustí
 Closes the project, asking to save unsaved changes, and shows the welcome page	Zavře projekt, zeptá se na uložení neuložených změn a zobrazí úvodní stránku
+Closes the question; the drawing stays as it is	Uzavře otázku; výkres zůstane beze změny
 Cloudflare Access: {}	Cloudflare Access: {}
 Coarse	Hrubá
 Code step	Krok kódu
@@ -879,6 +884,7 @@ Dirt on the glass	Znečištění skla
 Discard draft	Zahodit koncept
 Disconnection of distribution circuits	Odpojení distribučních obvodů
 Disconnection of final circuits	Odpojení koncových obvodů
+Dismiss	Zahodit
 Distance	Vzdálenost
 Distance from devices, rails and busbars	Vzdálenost od přístrojů, lišt a přípojnic
 Distance in mm	Vzdálenost v mm
@@ -1476,6 +1482,7 @@ Its pages and subsections go to the section above	Jeho stránky a pododdíly př
 Its pages replace the pages taken out	Jeho stránky nahradí vyčleněné stránky
 Its wires take their values from the potential or the project default again	Její vodiče převezmou hodnoty opět z potenciálu nebo z výchozího nastavení projektu
 Join collinear wires	Sloučit souosé vodiče
+Joined	Propojeny
 Joins	Spojuje
 Joins wire pieces in a line where nothing else connects (current page)	Sloučí úseky vodičů v přímce, kde se nic jiného nepřipojuje (aktuální stránka)
 Jumper {}	Propojka {}
@@ -1593,6 +1600,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	Seznam pro
 List projects	Vypsat projekty
 Listening on {}	Naslouchá na {}
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	Místo komentářů osob vypíše, co import výkresu nedokázal rozpoznat a na co se ptá, a zobrazí to na stránkách
 Live	Pod napětím
 Load WASM plugin…	Načíst plugin WASM…
 Load losses	Ztráty nakrátko
@@ -1952,6 +1960,7 @@ Not imported, as the project has newer revisions of them: {}	Neimportováno, pro
 Not imported: {}	Neimportováno: {}
 Not imported: {} objects	Neimportováno: {} objektů
 Not in the project parts – synchronize in parts management	Není mezi artikly projektu – synchronizujte ve správě artiklů
+Not joined	Nepropojeny
 Not known until the project is checked again	Není známo, dokud nebude projekt znovu zkontrolován
 Not led through its control points: see the messages	Nevede přes své průchozí body: viz zprávy
 Not on a wire	Neleží na vodiči
@@ -2264,6 +2273,7 @@ Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	
 Placement schemes	Schémata umístění
 Placements: {} of {} checked	Umístění: zaškrtnuto {} z {}
 Places	Místa
+Places it settles: {}	Vyjasněná místa: {}
 Placing symbols	Umístění symbolů
 Placing {}	Umísťování {}
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	Plánovat přístroje v jednopólovém schématu, generovat schéma zapojení a udržovat obě synchronizovaná
@@ -2387,6 +2397,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	Vrátí stránku zpět do hlavního okna
 Puts the project into the folder it was opened from	Uloží projekt do složky, ze které byl otevřen
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	Umístí na strop místnosti nejmenší pravidelné pole tohoto svítidla, které dosáhne požadované osvětlenosti
+Question of the import	Otázka importu
+Questions of the import ({} open)	Otázky importu (otevřené: {})
+Questions of the import to answer in the Review pane: {}	Otázky importu k zodpovězení v panelu Komentáře: {}
 Quick fix: one undo step	Rychlá oprava: jeden krok zpět
 Quick guide	Stručný průvodce
 Quit	Ukončit
@@ -2874,6 +2887,7 @@ Shows the page and the 3D view side by side in this workspace	Zobrazí stránku 
 Shows the page as a second page in a window of its own, to move to another monitor	Zobrazí stránku jako druhou stránku ve vlastním okně, které lze přesunout na jiný monitor
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	Zobrazí stránku ve vlastním okně s pásem karet, které lze přesunout na jiný monitor; úpravy zůstávají v souladu s hlavním oknem
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	Zobrazí naposledy kliknutý panel (vlastnosti, navigátor, nástroj, …) ve vlastním okně, které lze přesunout na jiný monitor; přetažení jeho karty z okna udělá totéž
+Shows the place on the page, with each click the next one	Zobrazí místo na stránce, každým kliknutím další
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	Zobrazí vlastnosti uložené na projektovém serveru; změníte je zde, pokud smíte a nikdo nezamkl data projektu
 Shows the room in the lighting view	Zobrazí místnost v zobrazení osvětlení
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	Zobrazí místnosti ve dne v okamžiku pozemku, svítidla vypnutá: osvětlenost na jejich pracovních rovinách pod sluncem tam, kde pak stojí, a oblohou dané hodiny, se slunečními skvrnami na podlahách a stěnách
@@ -3197,6 +3211,7 @@ The library in {} was read. It is shown once the open dialog is closed	Knihovna 
 The light distribution of its part	Rozložení svítivosti jeho artiklu
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	Světlo místností se počítá na pozadí; do té doby zobrazení osvětlení ukazuje jejich dřívější výsledky.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	Světlo místností se počítá při každé jejich změně; během výpočtu ho toto zastaví a znovu spustí pro vynechané místnosti
+The line goes on here	Vodič pokračuje zde
 The linked file changed since it was read	Propojený soubor se změnil od načtení
 The linked file is not found; the embedded copy is drawn	Propojený soubor nebyl nalezen; kreslí se vložená kopie
 The list changed since it was shown	Seznam se změnil od jeho zobrazení

@@ -17,6 +17,7 @@ pub mod objects;
 pub mod page;
 pub mod picture;
 pub mod plan;
+pub mod questions;
 pub mod references;
 pub mod source;
 mod strokes;

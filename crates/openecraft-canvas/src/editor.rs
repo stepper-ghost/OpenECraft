@@ -868,6 +868,8 @@ pub struct Editor {
     pub review_layer: bool,
     /// Selected comment or markup.
     pub review_selected: Option<Hit>,
+    /// The markers of the questions of an import are drawn, not only that of the selected one.
+    pub review_questions: bool,
     wire_start: Option<P>,
     wire_hfirst: bool,
     /// Points clicked so far by a graphic tool.
@@ -1127,6 +1129,7 @@ impl Default for Editor {
             insert_copies: None,
             show_macro_boxes: true,
             review_selected: None,
+            review_questions: false,
             wire_start: None,
             wire_hfirst: true,
             pts: Vec::new(),
@@ -2349,6 +2352,7 @@ impl Editor {
             hide_revision_marks: !self.show_revision_marks,
             review: self.review_layer || self.tool.is_review(),
             review_selected: self.review_selected,
+            review_questions: self.review_questions,
             screen: true,
             macro_boxes: self.show_macro_boxes,
             // A page whose drawing loads is drawn without it, never waiting for the disk.

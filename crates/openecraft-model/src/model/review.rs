@@ -38,6 +38,42 @@ pub struct Comment {
     /// Change request the comment belongs to (0 = none).
     #[serde(skip_serializing_if = "is_zero")]
     pub request: u64,
+    /// The comment asks what an import could not tell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question: Option<Question>,
+}
+
+/// What an import could not tell. Open while its comment is, answered with [`Status::Resolved`] and dismissed with
+/// [`Status::Rejected`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Question {
+    pub kind: QuestionKind,
+    /// Ids of the items it is about: all placements of the symbol, the ends that may belong together, …
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<u64>,
+    /// Points on the page of the comment it is about (the ends of lines that may be joined).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<P>,
+    /// Possible answers found in the drawing (tags, wire numbers); empty when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuestionKind {
+    /// What the symbol is.
+    #[default]
+    Symbol,
+    /// Which device tag it has.
+    Tag,
+    /// Whether lines are joined at the place of the comment.
+    Connection,
+    /// Which number the wire has.
+    Number,
+    /// Where an interruption goes on: the first item, the others may be its other ends.
+    Continuation,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -179,7 +215,9 @@ fn same_list<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
 impl Comment {
     /// Whether the comments are the same, a position that is not a number too.
     pub fn same(&self, other: &Comment) -> bool {
-        same_point(self.pos, other.pos) && Comment { pos: P::default(), ..self.clone() } == Comment { pos: P::default(), ..other.clone() }
+        let points = |c: &Comment| c.question.as_ref().map_or(Vec::new(), |q| q.points.clone());
+        let rest = |c: &Comment| Comment { pos: P::default(), question: c.question.clone().map(|q| Question { points: Vec::new(), ..q }), ..c.clone() };
+        same_point(self.pos, other.pos) && same_list(&points(self), &points(other), |a, b| same_point(*a, *b)) && rest(self) == rest(other)
     }
 }
 

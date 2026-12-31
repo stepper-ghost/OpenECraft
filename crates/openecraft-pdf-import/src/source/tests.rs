@@ -464,3 +464,29 @@ fn a_row_of_devices_with_their_tags_at_the_right_keeps_each_its_own() {
     row.sort_by(|a, b| a.0.total_cmp(&b.0));
     assert_eq!(row.into_iter().map(|p| p.1).collect::<Vec<_>>(), ["-S1", "-S2", "-S3"]);
 }
+
+/// The questions of the project a PDF of these pages becomes, and what the import tells of them.
+fn asked(pages: &[Sheet]) -> (openecraft_core::model::Project, Vec<String>) {
+    let (src, doubts) = crate::source::with_doubts(&document::read(&file(pages, None)).unwrap(), "");
+    let mut project = openecraft_import::output::project(&src).unwrap().0;
+    let told = crate::questions::add(&mut project, &src, &doubts);
+    (project, told)
+}
+
+#[test]
+fn a_page_that_stays_a_drawing_asks_nothing() {
+    let (project, told) = asked(&[sheet(false)]);
+    assert!(project.review.comments.is_empty() && told.is_empty(), "{told:?}");
+}
+
+#[test]
+fn ends_without_a_proved_partner_are_asked_about() {
+    use openecraft_core::review::QuestionKind;
+    let ends = |back: usize| -> Vec<Vec<usize>> {
+        let (project, _) = asked(&printed(back));
+        let on = |id: &u64| project.pages.iter().position(|p| p.symbols.iter().any(|s| s.id == *id)).unwrap();
+        project.review.comments.iter().filter_map(|c| c.question.as_ref()).filter(|q| q.kind == QuestionKind::Continuation).map(|q| q.items.iter().map(on).collect()).collect()
+    };
+    assert!(ends(1).is_empty());
+    assert_eq!(ends(5), vec![vec![0, 1]; 3]);
+}

@@ -17,6 +17,9 @@ use openecraft_ui::icons::{self, Icon};
 use openecraft_ui::row_menu::{self, Offered};
 use egui::{Color32, RichText};
 
+mod questions;
+pub use questions::{answer_step, places, Place, QuestionUi};
+
 #[derive(Default)]
 pub struct ReviewUi {
     pub selected: Option<Hit>,
@@ -24,6 +27,9 @@ pub struct ReviewUi {
     pub all_pages: bool,
     /// Also list resolved and rejected comments.
     pub show_done: bool,
+    /// List the questions of an import and show their markers, in place of the comments of people.
+    pub questions: bool,
+    pub question: QuestionUi,
     pub pen: Pen,
     /// The reply typed so far and the comment it is typed for: shown and sent only for that one.
     pub reply: String,
@@ -86,12 +92,15 @@ impl ReviewUi {
         self.comments.asked == Some((session.prj.generation(), openecraft_i18n::lang()))
     }
 
-    /// The comments the switches keep: those of the page `page` unless all pages are listed, done
-    /// ones only when asked for or selected (`selected`), each with the heading of its group. Marks
-    /// the pane drawn.
+    /// The comments the switches keep: those of people or the questions of an import, those of the page `page` unless
+    /// all pages are listed, done ones only when asked for or selected (`selected`), each with the heading of its group.
+    /// Marks the pane drawn.
     pub fn shown_comments(&mut self, page: usize, selected: Option<Target>) -> Vec<(&str, &CommentRow)> {
         self.comments.shown = true;
-        let keep = |c: &&CommentRow| (self.all_pages || c.page == Some(page)) && (self.show_done || !c.status.is_done() || selected == Some(Target::Comment { id: c.id, row: c.row }));
+        let keep = |c: &&CommentRow| {
+            let this = selected == Some(Target::Comment { id: c.id, row: c.row });
+            (this || c.question.is_some() == self.questions) && (self.all_pages || c.page == Some(page)) && (self.show_done || !c.status.is_done() || this)
+        };
         self.comments.groups.iter().flat_map(|(heading, rows)| rows.iter().filter(keep).map(|c| (heading.as_str(), c))).collect()
     }
 
@@ -101,11 +110,13 @@ impl ReviewUi {
         self.comment_row = None;
     }
 
-    /// Forgets the selection and the typed reply: another project came into the window.
+    /// Forgets the selection, the typed reply and the list of questions: another project came into the window.
     pub fn forget_project(&mut self) {
         self.select(None);
         self.reply.clear();
         self.reply_for = None;
+        self.questions = false;
+        self.question = QuestionUi::default();
     }
 
     /// Selects the comment in the row `row` of the stored list.
@@ -282,6 +293,10 @@ pub struct ReviewOut {
     pub import: bool,
     /// The page of the comment chosen, another than the one shown.
     pub page: Option<usize>,
+    /// The item to select and centre on that page (0: none).
+    pub item: u64,
+    /// What an answer to a question of an import brought about.
+    pub notes: Vec<String>,
     /// Something was added: the pane is to be seen.
     pub show: bool,
 }
@@ -306,11 +321,18 @@ pub fn review_pane(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi
 }
 
 fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi, user: &str, ui: &mut egui::Ui, out: &mut ReviewOut) {
+    // Without questions there is nothing to switch back from.
+    let asked = session.prj.review.live_comments().any(|c| c.question.is_some());
+    let waiting = openecraft_core::questions::open(&session.prj).count();
+    st.questions &= asked;
     openecraft_ui::ui_kit::toolbar(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut editor.review_layer, tr("Show on the pages"));
             ui.checkbox(&mut st.all_pages, tr("All pages"));
             ui.checkbox(&mut st.show_done, tr("Done ones too"));
+            if asked {
+                ui.checkbox(&mut st.questions, tr_fmt!("Questions of the import ({} open)", waiting)).on_hover_text(tr("Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages"));
+            }
             if ui.button(tr("Import PDF comments…")).on_hover_text(tr("Comments a reviewer made in a PDF export of the project (Acrobat or another PDF viewer)")).clicked() {
                 out.import = true;
             }
@@ -323,7 +345,8 @@ fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi,
         ui.add_space(6.0);
     }
     let page_id = session.prj.pages[session.page].id;
-    let open = session.prj.review.live_comments().filter(|c| !c.status.is_done()).count();
+    let open = session.prj.review.live_comments().filter(|c| !c.status.is_done() && c.question.is_some() == st.questions).count();
+    let title = if st.questions { tr_fmt!("Questions of the import ({} open)", open) } else { tr_fmt!("Comments ({} open)", open) };
     let mut goto = None;
     let selected = st.selected_comment(&session.prj.review);
     if !st.is_current(session) {
@@ -335,7 +358,7 @@ fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi,
     }
     let comments = st.shown_comments(session.page, selected);
     openecraft_ui::ui_kit::card(ui, |ui| {
-        openecraft_ui::ui_kit::card_header(ui, &tr_fmt!("Comments ({} open)", open));
+        openecraft_ui::ui_kit::card_header(ui, &title);
         let mut above = "";
         for (heading, c) in &comments {
             if *heading != above {
@@ -367,9 +390,19 @@ fn review_content(session: &mut Session, editor: &mut Editor, st: &mut ReviewUi,
     match st.selected_comment(&session.prj.review) {
         Some(target) => {
             ui.add_space(6.0);
-            let menu = row_menu::actions(ui, "review_comment");
-            comment_details(session, st, user, ui, target, out);
-            menu.end_actions(ui.ctx());
+            let Target::Comment { row, .. } = target else { return };
+            let c = session.prj.review.comments.get(row).filter(|c| !c.status.is_done()).cloned();
+            let asks = c.as_ref().and_then(|c| Some((c, c.question.as_ref()?)));
+            if let Some(asks) = asks {
+                questions::question_card(session, editor, st, ui, asks, out);
+                ui.add_space(6.0);
+            }
+            // While the questions are gone through, only an answered one shows its comment.
+            if asks.is_none() || !st.questions {
+                let menu = row_menu::actions(ui, "review_comment");
+                comment_details(session, st, user, ui, target, out);
+                menu.end_actions(ui.ctx());
+            }
         }
         // The comment is gone (deleted by another user of a shared project).
         None if matches!(st.selected, Some(Hit::Comment(_))) => st.select(None),

@@ -1,0 +1,349 @@
+//! What the import could not tell, as questions in the review of the project: an open comment at the place it is about.
+//!
+//! A plan has hundreds of doubts, and most of them a look at their place does not settle or their answer changes
+//! nothing. So only those are asked that a person can answer from the drawing and that then change the project, once
+//! for all equal symbols and all ends of one name, those first whose answer settles most. How many are not asked is told.
+
+use crate::page::{self, dist, Point};
+use crate::plan::{place, point, Place, Plan, Run};
+use crate::references::Open;
+use crate::source::{ALIKE, INTERRUPTION};
+use crate::symbols::Drawing;
+use crate::tags::{self, Style, Tagged};
+use crate::wires::{Doubt, TOUCH};
+use openecraft_core::geom::{p, P};
+use openecraft_core::model::{Page, Project};
+use openecraft_core::review::{Comment, Question, QuestionKind};
+use openecraft_i18n::{tr, tr_fmt};
+use openecraft_import::model::{self, Definition, Function, Graphic, Source};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+/// The questions of a project, and those about symbols, at most: the ones left out settle one or two places each.
+const MOST: usize = 200;
+const SYMBOLS: usize = 60;
+/// A line is no symbol, and what is larger than one is the frame of a device or a sheet.
+const FLAT: f64 = 0.5;
+const LARGE: f64 = 40.0;
+/// Symbols of so many strokes are the same when the strokes are; a plain box may stand for anything.
+const TELLING: usize = 6;
+/// Texts of a wire that may be its number; more are a list. The shortest number that is no name of a connection.
+const TEXTS: usize = 4;
+const NUMBER: usize = 3;
+/// Colours of cores as plans write them.
+const COLORS: [&str; 26] = [
+    "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH", "PK", "GD", "TQ", "SR", "BL", "WT", "OR", "SW", "BR", "RT", "GE", "GR", "WS", "RS", "VI", "GNYE",
+];
+
+/// What is not clear in the pages of a document.
+#[derive(Debug, Default)]
+pub struct Doubts {
+    pub pages: Vec<OfPage>,
+    pub ends: Vec<Open>,
+}
+
+/// What is not clear on a page with a circuit.
+#[derive(Debug, Default)]
+pub struct OfPage {
+    /// Places where conductors of different nets may be joined: the nearest point of each.
+    pub joins: Vec<(Point, Vec<Point>)>,
+    /// Wires by their ends, with the texts that may be their number.
+    pub numbers: Vec<([Point; 2], Vec<String>)>,
+    /// Symbols without a tag, by their group, with those that may be theirs.
+    pub tags: Vec<(usize, Vec<String>)>,
+    /// All places where lines may be joined and all wires with several texts.
+    pub places: usize,
+    pub numbered: usize,
+}
+
+/// What the drawing of a page leaves open that a look at it may settle.
+pub fn of_page(page: &page::Page, d: &Drawing, plan: &Plan, tagged: &BTreeMap<usize, Tagged>, style: Style) -> OfPage {
+    let w = &d.wiring;
+    let mut out = OfPage { numbered: w.unnumbered.len(), ..OfPage::default() };
+    out.places = w.findings.iter().chain(&d.findings).filter(|f| f.doubt == Doubt::Connection).count();
+    // Two conductors joined at one place are joined at the others too.
+    let mut told = HashSet::new();
+    for f in w.findings.iter().filter(|f| f.doubt == Doubt::Connection) {
+        let near = nets_at(&plan.runs, f.at);
+        if near.len() > 1 && told.insert(near.keys().copied().collect::<Vec<_>>()) {
+            let mut points: Vec<Place> = near.into_values().map(place).collect();
+            points.sort_unstable();
+            points.dedup();
+            out.joins.push((f.at, points.into_iter().map(point).collect()));
+        }
+    }
+    let real = |k: usize| w.nets[w.net_of[k]].real;
+    let known: HashSet<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].number.is_some()).map(|k| w.net_of[k]).collect();
+    let used: HashSet<&str> = tagged.values().flat_map(|t| t.names.iter().chain([&t.number])).map(|n| n.rsplit(':').next().unwrap_or(n)).collect();
+    let mut told = HashSet::new();
+    for (k, texts) in &w.unnumbered {
+        let texts: Vec<String> = texts.iter().filter(|t| !used.contains(t.as_str())).cloned().collect();
+        let net = w.net_of[*k];
+        if real(*k) && !known.contains(&net) && texts.len() <= TEXTS && texts.iter().any(|t| may_be_number(t)) && told.insert(net) {
+            out.numbers.push(([w.wires[*k].a, w.wires[*k].b], texts));
+        }
+    }
+    let without: Vec<usize> = (0..d.groups.len()).filter(|g| {
+        let group = &d.groups[*g];
+        let r = group.frame;
+        plan.symbols[*g] && tagged.get(g).is_none_or(|t| t.tag.is_empty()) && (r[2] - r[0]).min(r[3] - r[1]) >= FLAT && group.pins.iter().any(|q| q.wire.is_some_and(real))
+    }).collect();
+    out.tags = tags::candidates(page, d, style, tagged, &without);
+    out
+}
+
+/// The conductors at a place by their net, each with its nearest point.
+fn nets_at(runs: &[Run], at: Point) -> BTreeMap<usize, Point> {
+    let mut out: BTreeMap<usize, Point> = BTreeMap::new();
+    for (net, s) in runs.iter().flat_map(|r| r.points.windows(2).map(move |s| (r.net, s))) {
+        let q = nearest(at, point(s[0]), point(s[1]));
+        if dist(q, at) <= TOUCH && out.get(&net).is_none_or(|o| dist(q, at) < dist(*o, at)) {
+            out.insert(net, q);
+        }
+    }
+    out
+}
+
+/// The point of a line that is nearest to `at`.
+fn nearest(at: Point, a: Point, b: Point) -> Point {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let n = d[0] * d[0] + d[1] * d[1];
+    let t = if n == 0.0 { 0.0 } else { (((at[0] - a[0]) * d[0] + (at[1] - a[1]) * d[1]) / n).clamp(0.0, 1.0) };
+    [a[0] + t * d[0], a[1] + t * d[1]]
+}
+
+/// `I103`, `16L41`, `118`: no pin (`1`, `L1`), colour (`BK`, `BU-16`), cross section (`1.5`, `4x0,75`, `22AWG`) or name
+/// of a main connection (`1/L1`).
+fn may_be_number(s: &str) -> bool {
+    let letters = &s[..s.len() - s.trim_start_matches(|c: char| c.is_ascii_alphabetic()).len()];
+    let sized = s.contains("AWG") || s.contains("mm") || s.split_once(['x', 'X']).is_some_and(|(a, b)| !a.is_empty() && a.bytes().all(|c| c.is_ascii_digit()) && b.starts_with(|c: char| c.is_ascii_digit()));
+    s.len() >= NUMBER
+        && s.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && s.contains(|c: char| c.is_ascii_digit())
+        && s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+        && !(s.contains('.') && s.bytes().all(|c| c.is_ascii_digit() || c == b'.'))
+        && !COLORS.contains(&letters.to_ascii_uppercase().as_str())
+        && !sized
+}
+
+/// A question before it is one: how many items its answer settles, and the page it is on.
+struct Asked {
+    settles: usize,
+    page: usize,
+    pos: P,
+    question: Question,
+    text: String,
+}
+
+/// Which question comes first of those that settle as much: what is joined counts more than how it is called.
+fn rank(kind: QuestionKind) -> usize {
+    match kind {
+        QuestionKind::Connection => 0,
+        QuestionKind::Continuation => 1,
+        QuestionKind::Tag => 2,
+        QuestionKind::Symbol => 3,
+        QuestionKind::Number => 4,
+    }
+}
+
+/// The page of an item of the project, its id and its place.
+type Item = (usize, u64, P);
+
+/// Adds what is not clear in the project written from `src` to its review, and tells how much is asked and how much not.
+pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
+    // The symbols of a page are in the order of the source.
+    let items: HashMap<&str, Item> = src.pages.iter().zip(prj.pages.iter()).enumerate().flat_map(|(k, (from, page))| from.placements.iter().zip(&page.symbols).map(move |(q, s)| (q.id.as_str(), (k, s.id, s.pos)))).collect();
+    let symbols = unknown(src);
+    let unknown_symbols = src.definitions.iter().filter(|d| d.1.function == Function::Main).count();
+    let mut asked: Vec<Asked> = symbols.iter().take(SYMBOLS).filter_map(|s| about_symbol(s, &items)).collect();
+    let told_symbols = symbols.iter().take(SYMBOLS).map(|s| s.keys.len()).sum::<usize>();
+    let open: HashSet<u64> = src.pages.iter().flat_map(|q| &q.placements).filter(|q| q.definition == INTERRUPTION && q.label.is_empty()).filter_map(|q| Some(items.get(q.id.as_str())?.1)).collect();
+    asked.extend(doubts.ends.iter().filter_map(|ends| about_ends(ends, &items, &open)));
+    for (k, page) in doubts.pages.iter().enumerate() {
+        asked.extend(about_tags(k, page, src, &items));
+        let [dx, dy] = moved(&src.pages[k], &prj.pages[k]);
+        let wires = || prj.pages[k].wires.iter().map(move |w| (w.id, [w.a, w.b].map(|q| [f64::from(q.x) - dx, f64::from(q.y) - dy])));
+        let of = |q: Point| p((q[0] + dx) as f32, (q[1] + dy) as f32);
+        for (at, points) in &page.joins {
+            let on = wires().filter(|w| dist(nearest(*at, w.1[0], w.1[1]), *at) <= TOUCH).map(|w| w.0).collect();
+            let question = Question { kind: QuestionKind::Connection, items: on, points: points.iter().map(|q| of(*q)).collect(), ..Question::default() };
+            asked.push(Asked { settles: 2, page: k, pos: of(*at), question, text: tr("Are the wires connected here?").into() });
+        }
+        for ([a, b], texts) in &page.numbers {
+            let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let level = |a: Point, b: Point| (a[0] - b[0]).abs() >= (a[1] - b[1]).abs();
+            let off = |w: &(u64, [Point; 2])| dist(nearest(at, w.1[0], w.1[1]), at);
+            let Some(wire) = wires().filter(|w| level(w.1[0], w.1[1]) == level(*a, *b) && off(w) <= TOUCH).min_by(|v, w| off(v).total_cmp(&off(w))) else { continue };
+            let question = Question { kind: QuestionKind::Number, items: vec![wire.0], choices: texts.clone(), ..Question::default() };
+            asked.push(Asked { settles: 1, page: k, pos: of(at), question, text: tr("Which number does this wire have?").into() });
+        }
+    }
+    asked.sort_by_key(|a| (std::cmp::Reverse(a.settles), rank(a.question.kind), a.page));
+    if asked.is_empty() {
+        return Vec::new();
+    }
+
+    let of_kind = |kind: QuestionKind| asked.iter().filter(move |a| a.question.kind == kind);
+    let settled = |kind| of_kind(kind).map(|a| a.question.items.len()).sum::<usize>();
+    let all = |count: fn(&OfPage) -> usize| doubts.pages.iter().map(count).sum::<usize>();
+    let told_ends = of_kind(QuestionKind::Continuation).flat_map(|a| &a.question.items).filter(|i| open.contains(*i)).count();
+    let untagged = src.pages.iter().flat_map(|q| &q.placements).filter(|q| q.definition != INTERRUPTION && q.tag.is_empty()).count();
+    let not_symbols = unknown_symbols.saturating_sub(told_symbols);
+    let not_tags = untagged.saturating_sub(settled(QuestionKind::Tag));
+    let not_places = all(|q| q.places).saturating_sub(of_kind(QuestionKind::Connection).count());
+    let not_numbers = all(|q| q.numbered).saturating_sub(of_kind(QuestionKind::Number).count());
+    let not_ends = open.len().saturating_sub(told_ends);
+    let full = asked.len().saturating_sub(MOST);
+    asked.truncate(MOST);
+    let mut out = vec![tr_fmt!("Questions about what is not clear, as comments in the review of the project: {}", asked.len())];
+    let left = [
+        (not_symbols, tr_fmt!("Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols", not_symbols)),
+        (not_tags, tr_fmt!("Not asked for their tag, as no free tag stands beside them: {} symbols", not_tags)),
+        (not_places, tr_fmt!("Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places", not_places)),
+        (not_numbers, tr_fmt!("Not asked for their number, as no text beside them looks like one or their net has one: {} wires", not_numbers)),
+        (not_ends, tr_fmt!("Not asked where they go on, as no other end has their name: {} wires", not_ends)),
+        (full, tr_fmt!("Not asked, as the list is full and they settle least: {} further questions", full)),
+    ];
+    out.extend(left.into_iter().filter(|l| l.0 > 0).map(|l| l.1));
+    out.push(tr("The other doubts of this report are not asked about, as a look at their place seldom settles them").into());
+    for a in asked {
+        let comment = Comment { id: prj.new_id(), rev: 1, page: prj.pages[a.page].id, pos: a.pos, author: tr("PDF import").into(), text: a.text, question: Some(a.question), ..Comment::default() };
+        prj.review.comments.push(comment);
+    }
+    out
+}
+
+/// How far the project has moved a page onto its sheet, in whole millimetres.
+fn moved(from: &model::Page, page: &Page) -> Point {
+    let symbol = from.placements.first().zip(page.symbols.first()).map(|(q, s)| (q.at, s.pos));
+    let wire = || from.wires.first().and_then(|w| w.points.first()).zip(page.wires.first()).map(|(q, w)| (*q, w.a));
+    symbol.or_else(wire).map_or([0.0; 2], |(q, at)| [(f64::from(at.x) - q.0).round(), (f64::from(at.y) - q.1).round()])
+}
+
+/// Definitions that are one symbol, and its placements.
+struct Symbol<'a> {
+    keys: Vec<&'a str>,
+    placements: Vec<&'a str>,
+}
+
+/// The symbols with a conductor whose function is not known, the most frequent first.
+fn unknown(src: &Source) -> Vec<Symbol<'_>> {
+    let mut of: BTreeMap<&str, (Vec<&str>, bool)> = BTreeMap::new();
+    for page in &src.pages {
+        let ends: HashSet<Place> = page.wires.iter().flat_map(|w| w.points.first().into_iter().chain(w.points.last())).map(|q| place([q.0, q.1])).collect();
+        for q in &page.placements {
+            let Some(d) = src.definitions.get(&q.definition).filter(|d| d.function == Function::Main) else { continue };
+            let found = of.entry(&d.key).or_default();
+            found.0.push(&q.id);
+            found.1 |= d.pins.iter().any(|x| ends.contains(&place([q.at.0 + x.at.0, q.at.1 + x.at.1])));
+        }
+    }
+    let mut all: Vec<(&Definition, Vec<&str>)> = of.into_iter().filter(|o| o.1 .1).filter_map(|(key, o)| Some((src.definitions.get(key)?, o.0))).filter(|d| like_a_symbol(d.0)).collect();
+    // One with fewer connections in use is the same symbol, as long as it can be one only.
+    all.sort_by_key(|(d, _)| (std::cmp::Reverse(d.pins.len()), order(&d.key)));
+    let mut out: Vec<(&Definition, Symbol)> = Vec::new();
+    for (d, placements) in all {
+        let same: Vec<usize> = (0..out.len()).filter(|k| same_symbol(out[*k].0, d)).collect();
+        if let [k] = same[..] {
+            out[k].1.keys.push(&d.key);
+            out[k].1.placements.extend(placements);
+        } else {
+            out.push((d, Symbol { keys: vec![d.key.as_str()], placements }));
+        }
+    }
+    out.sort_by_key(|(d, s)| (std::cmp::Reverse(s.placements.len()), order(&d.key)));
+    out.into_iter().map(|s| s.1).collect()
+}
+
+/// `pdf.symbol_9` before `pdf.symbol_10`: as the plan shows them.
+fn order(key: &str) -> (usize, &str) {
+    (key.len(), key)
+}
+
+fn points(g: &Graphic) -> Vec<(f64, f64)> {
+    match g {
+        Graphic::Path { points, .. } => points.clone(),
+        Graphic::Circle { center: c, radius: r, .. } => vec![(c.0 - r, c.1 - r), (c.0 + r, c.1 + r)],
+        _ => Vec::new(),
+    }
+}
+
+/// Neither a line nor a large frame.
+fn like_a_symbol(d: &Definition) -> bool {
+    let Some(r) = page::bounds(d.graphics.iter().flat_map(points).map(|q| [q.0, q.1])) else { return false };
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    w.min(h) >= FLAT && w.max(h) <= LARGE
+}
+
+/// The strokes of `b` are those of `a` in any colour and width, enough of them to tell a symbol, and its connections are
+/// some of those of `a`.
+fn same_symbol(a: &Definition, b: &Definition) -> bool {
+    let near = |a: &(f64, f64), b: &(f64, f64)| (a.0 - b.0).abs() <= ALIKE && (a.1 - b.1).abs() <= ALIKE;
+    let strokes = |g: &Graphic| match g {
+        Graphic::Path { points, closed, .. } => points.len().saturating_sub(1) + usize::from(*closed),
+        _ => 1,
+    };
+    let same = |a: &Graphic, b: &Graphic| match (a, b) {
+        (Graphic::Path { closed: c, filled: f, dashed: d, .. }, Graphic::Path { closed: k, filled: g, dashed: e, .. }) => (c, f, d) == (k, g, e),
+        (Graphic::Circle { filled: f, .. }, Graphic::Circle { filled: g, .. }) => f == g,
+        _ => false,
+    };
+    a.graphics.len() == b.graphics.len()
+        && a.bridges == b.bridges
+        && b.pins.iter().all(|q| a.pins.iter().any(|x| near(&x.at, &q.at)))
+        && a.graphics.iter().map(strokes).sum::<usize>() >= TELLING
+        && a.graphics.iter().zip(&b.graphics).all(|(a, b)| {
+            let (p, q) = (points(a), points(b));
+            same(a, b) && p.len() == q.len() && p.iter().zip(&q).all(|(a, b)| near(a, b))
+        })
+}
+
+fn about_symbol(s: &Symbol, items: &HashMap<&str, Item>) -> Option<Asked> {
+    let mut on: Vec<&Item> = s.placements.iter().filter_map(|id| items.get(id)).collect();
+    on.sort_by_key(|i| (i.0, i.1));
+    let &&(page, _, pos) = on.first()?;
+    let text = if on.len() > 1 { tr_fmt!("What is this symbol? The plan shows it {} times.", on.len()) } else { tr("What is this symbol?").into() };
+    Some(Asked { settles: on.len(), page, pos, question: Question { kind: QuestionKind::Symbol, items: on.iter().map(|i| i.1).collect(), ..Question::default() }, text })
+}
+
+/// The first end is the one asked about: it has no name in the project yet.
+fn about_ends(all: &Open, items: &HashMap<&str, Item>, open: &HashSet<u64>) -> Option<Asked> {
+    let on: Vec<&Item> = all.ends.iter().filter_map(|(page, k)| items.get(format!("pdf-{page}-i{k}").as_str())).collect();
+    let &&(page, first, pos) = on.first()?;
+    if on.len() < 2 || !open.contains(&first) {
+        return None;
+    }
+    let text = match on.len() {
+        2 => tr_fmt!("Does the wire {} go on at the other end of this name?", all.name),
+        n => tr_fmt!("Do these {} ends of wires with the name {} belong together?", n, all.name),
+    };
+    Some(Asked { settles: on.len(), page, pos, question: Question { kind: QuestionKind::Continuation, items: on.iter().map(|i| i.1).collect(), choices: vec![all.name.clone()], ..Question::default() }, text })
+}
+
+/// Symbols beside one free tag are asked about together, as the terminals of a strip, unless connections of one name
+/// would then be joined.
+fn about_tags(k: usize, page: &OfPage, src: &Source, items: &HashMap<&str, Item>) -> Vec<Asked> {
+    let names: HashMap<&str, BTreeSet<&str>> = src.pages[k].placements.iter().map(|q| (q.id.as_str(), q.pin_names.iter().map(String::as_str).filter(|n| !n.is_empty()).collect())).collect();
+    let mut found: Vec<(&[String], BTreeSet<&str>, Vec<&Item>)> = Vec::new();
+    for (g, choices) in &page.tags {
+        let id = format!("pdf-{k}-{g}");
+        let (Some(item), Some(own)) = (items.get(id.as_str()), names.get(id.as_str())) else { continue };
+        match found.iter_mut().find(|f| choices.len() == 1 && f.0 == choices.as_slice() && f.1.is_disjoint(own)) {
+            Some(f) => {
+                f.1.extend(own);
+                f.2.push(item);
+            }
+            None => found.push((choices.as_slice(), own.clone(), vec![item])),
+        }
+    }
+    found.into_iter().map(|(choices, _, on)| {
+        let text = match (choices, on.len()) {
+            ([tag], 1) => tr_fmt!("Is {} the tag of this symbol?", tag),
+            ([tag], n) => tr_fmt!("Is {} the tag of these {} symbols?", tag, n),
+            _ => tr("Which of these tags does the symbol have?").into(),
+        };
+        Asked { settles: on.len(), page: k, pos: on[0].2, question: Question { kind: QuestionKind::Tag, items: on.iter().map(|i| i.1).collect(), choices: choices.to_vec(), ..Question::default() }, text }
+    }).collect()
+}
+
+#[cfg(test)]
+mod tests;

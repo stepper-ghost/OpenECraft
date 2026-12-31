@@ -169,6 +169,15 @@ comentarios (*Comentarios › Importar comentarios PDF…*, comando `import_pdf_
 los rectángulos y las líneas se convierten además en marcado redline, y los comentarios
 importados anteriormente se omiten. Un comentario va a la página en la que se hizo, también si solo se
 exportaron algunas páginas, o si desde entonces se movieron páginas.
+**Preguntas de una importación:** lo que la importación de un esquema PDF no pudo determinar, lo pregunta en el lugar. La
+pestaña *Comentarios* lista entonces esas preguntas (*Preguntas de la importación*, aparte de los comentarios de personas;
+sus marcas solo se ven mientras están listadas). *Mostrar* salta al lugar; se responde con un botón, una opción o un texto
+propio, y sigue la pregunta siguiente. Un símbolo recibe su función para todas sus colocaciones a la vez; una designación,
+un número de hilo, unos cables unidos y el otro extremo de una línea valen donde se preguntó. *Descartar* cierra una
+pregunta y deja el dibujo como está. Una respuesta es un paso de deshacer y se rechaza, con el motivo, si conectara o
+separara algo por lo que no se preguntó, o si cambiara una página aprobada. Un borne con dos puntos de conexión
+transmite el potencial; sus dos lados siguen siendo conexiones separadas. Comando: `answer_question`; la vista `comments`
+lista las preguntas con sus elementos y respuestas.
 
 El nombre de los comentarios, respuestas, marcas, aprobaciones y revisiones nuevas, que
 también se compara con los aprobadores, es un nombre que el servidor de proyectos conoce

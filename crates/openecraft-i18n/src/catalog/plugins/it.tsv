@@ -87,6 +87,7 @@ An object without a value of its own takes the value of the innermost region tha
 An outline needs {} points at least	Un contorno richiede almeno {} punti
 Anchor along the axis: free, start:<mm>, center:<mm>, end:<mm> or stretch:<mm>,<mm>	Ancoraggio lungo l'asse: free, start:<mm>, center:<mm>, end:<mm> o stretch:<mm>,<mm>
 Angle in degrees, counter-clockwise	Angolo in gradi, in senso antiorario
+Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused	Risponde a una domanda posta da un'importazione in un commento e la risolve; run_view della vista comments le elenca con i loro elementi e le risposte possibili. Ciò che un simbolo è vale per tutti i suoi posizionamenti. Una risposta che collegherebbe o separerebbe qualcos'altro viene rifiutata
 Aspects separated by commas, e.g. function,location	Aspetti separati da virgole, ad es. function,location
 Aspects separated by commas, e.g. function,location,document (document: the document kind & of the page designation; leaving it out removes its codes)	Aspetti separati da virgole, ad es. function,location,document (document: il tipo di documento & della designazione della pagina; ometterlo rimuove i suoi codici)
 Aspects separated by commas, e.g. function,location,document; empty: one level per page designation	Aspetti separati da virgole, ad es. function,location,document; vuoto: un livello per designazione di pagina
@@ -179,6 +180,7 @@ Class name, e.g. Control 24 V	Nome della classe, ad es. Comando 24 V
 Class of the lightning protection system, 1 … 4 (I … IV; default III)	Classe del sistema di protezione contro i fulmini, 1 … 4 (I … IV; predefinita III)
 Clearances, service space, heights, collision classes, thermal simulation and manufacturability of the panel layout	Distanze, spazio di servizio, altezze, classi di collisione, simulazione termica e producibilità del layout del quadro
 Climate of the enclosures (IEC/TR 60890): power loss, inside temperature, fan or cooling unit and heating needed; optionally changes the settings of one	Climatizzazione degli armadi (IEC/TR 60890): potenza dissipata, temperatura interna, ventilatore o condizionatore e riscaldamento necessari; facoltativamente modifica le impostazioni di un armadio
+Close the question without an answer: the drawing stays as it is	Chiudere la domanda senza risposta: il disegno resta com'è
 Code of a page aspect: name of the classification, e.g. IEC 61355-1 (DCC)	Codice di un aspetto di pagina: nome della classificazione, ad es. IEC 61355-1 (DCC)
 Code of a page aspect: put it before this code (the order of the codes is the order of the pages); default: at the end	Codice di un aspetto di pagina: inserirlo prima di questo codice (l'ordine dei codici è l'ordine delle pagine); predefinito: alla fine
 Collision class: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, an own class or * for any	Classe di collisione: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, una classe propria o * per qualsiasi
@@ -459,6 +461,7 @@ Generates the program of the busbar machine: cuts, punched holes and bends	Gener
 Give a device tag or a part number	Indicare una sigla del dispositivo o un codice articolo
 Give a macro or the name of one the project has	Indica una macro o il nome di una macro del progetto
 Give either a page or a building and a level	Indica una pagina oppure un edificio e un piano
+Give either an answer or dismiss	Indicare answer oppure dismiss
 Give either view or definition	Indicare view oppure definition
 Give only one of {}	Indicare solo uno tra {}
 Give the latitude and the longitude together	Indicare insieme latitudine e longitudine
@@ -523,6 +526,7 @@ Id of a piece of furniture the task area lies on: it takes its place, its size a
 Id of a symbol on the page: the regions at its insertion point are listed	Id di un simbolo sulla pagina: vengono elencate le regioni nel suo punto di inserimento
 Id of one terminal symbol (see get_strip): its level is set on that symbol alone, so terminals with the same designation on several levels can differ; a jumper belongs to the key of the terminal (designation@level)	Id di un simbolo di morsetto (vedi get_strip): il suo livello è impostato solo su quel simbolo, così morsetti con la stessa sigla su più livelli possono differire; un ponticello appartiene alla chiave del morsetto (sigla@livello)
 Id of the cable, for cables that share the tag (old files)	Id del cavo, per cavi che condividono la sigla (file vecchi)
+Id of the comment	ID del commento
 Id of the door or window (as listed by list_rooms)	Id della porta o della finestra (come elencato da list_rooms)
 Id of the item it is mounted on, 0 for the face; by default the rail, or for a handle of its back what it is on already	ID dell'elemento su cui è montato, 0 per la faccia; per impostazione predefinita la guida o, per un punto di presa del retro, ciò su cui si trova già
 Id of the panel item (from mounting_list)	ID dell'elemento del layout (da mounting_list)
@@ -1763,6 +1767,7 @@ scale, scale_round or keep	scale, scale_round o keep
 sequential, page_column, potential or format	sequential, page_column, potential o format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium o plastic
 source, target or none	source (fonte), target (destinazione) o none (nessuna)
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: una funzione (chiave o nome di list_function_definitions, ad es. fn.coil); tag: la sigla dispositivo; number: il numero conduttore; connection: joined o not_joined; continuation: l'ID dell'estremità in cui il conduttore prosegue, oppure all
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link o quantity (predefinito text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt o it
 too long	troppo lungo

@@ -63,7 +63,10 @@ impl App {
             self.io.open(ctx, crate::io::Purpose::PdfComments);
         }
         if let Some(page) = out.page {
-            self.goto_page(page, 0);
+            self.goto_page(page, out.item);
+        }
+        if !out.notes.is_empty() {
+            self.notify_ok(ctx, out.notes.join(" "));
         }
         for e in out.errors {
             self.notify_error(ctx, e);
@@ -80,7 +83,7 @@ impl App {
         }
         let page = self.session.prj.pages[self.session.page].id;
         let tolerance = 6.0 / self.editor.zoom;
-        self.review_ui.select(review::hit(&self.session.prj, page, at, tolerance));
+        self.review_ui.select(review::hit(&self.session.prj, page, at, tolerance, self.review_ui.questions));
         if self.review_ui.selected.is_some() {
             self.editor.selection.clear();
             self.show_tab(LeftTab::Review);

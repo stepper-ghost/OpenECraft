@@ -223,12 +223,15 @@ All groups	Alle groepen
 All levels	Alle verdiepingen
 All levels of {}	Alle niveaus van {}
 All objects	Alle objecten
+All of them	Alle
 All other points of the name	Alle andere punten met de naam
 All own title blocks as library file	Alle eigen titelblokken als bibliotheekbestand
 All pages	Alle pagina's
 All pages in the simulated state (PDF)	Alle pagina's in de gesimuleerde toestand (PDF)
+All questions of the import are answered	Alle vragen van de import zijn beantwoord
 All report pages	Alle rapportpagina's
 All the way down	Helemaal omlaag
+All these ends belong together	Al deze uiteinden horen bij elkaar
 All user symbols as library file	Alle gebruikerssymbolen als bibliotheekbestand
 All wires of this potential are highlighted.	Alle draden van deze potentiaal zijn gemarkeerd.
 Allow	Toestaan
@@ -257,6 +260,7 @@ Another gesture for the same function	Nog een gebaar voor dezelfde functie
 Another tab of the browser edits this project – read only	Een ander tabblad van de browser bewerkt dit project – alleen-lezen
 Another tab of the browser holds the folder	Een ander tabblad van de browser houdt de map bezet
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Een andere variant van een bestaande macro met deze naam (bijv. B), te kiezen bij het invoegen
+Answer	Beantwoorden
 Answer the open question first, then drop the project again	Beantwoord eerst de openstaande vraag en zet het project daarna opnieuw neer
 Any project file: its settings, forms, structure, potentials and pages start the new project	Elk projectbestand: de instellingen, formulieren, structuur, potentialen en pagina's ervan vormen het begin van het nieuwe project
 Anywhere along the rail	Overal op de rail
@@ -588,6 +592,7 @@ Closed shape	Gesloten vorm
 Closed {} on the project server	{} gesloten op de projectserver
 Closes OpenECraft, installs the downloaded update and starts it again	Sluit OpenECraft, installeert de gedownloade update en start het opnieuw
 Closes the project, asking to save unsaved changes, and shows the welcome page	Sluit het project, vraagt om niet-opgeslagen wijzigingen op te slaan en toont de startpagina
+Closes the question; the drawing stays as it is	Sluit de vraag; de tekening blijft zoals ze is
 Cloudflare Access: {}	Cloudflare Access: {}
 Coarse	Grof
 Code step	Codestap
@@ -879,6 +884,7 @@ Dirt on the glass	Vuil op het glas
 Discard draft	Concept negeren
 Disconnection of distribution circuits	Uitschakeling van verdeelstroomkringen
 Disconnection of final circuits	Uitschakeling van eindgroepen
+Dismiss	Verwerpen
 Distance	Afstand
 Distance from devices, rails and busbars	Afstand tot apparaten, rails en stroomrails
 Distance in mm	Afstand in mm
@@ -1476,6 +1482,7 @@ Its pages and subsections go to the section above	De pagina's en subsecties gaan
 Its pages replace the pages taken out	De pagina's ervan vervangen de afgesplitste pagina's
 Its wires take their values from the potential or the project default again	De draden ervan nemen hun waarden weer over van de potentiaal of de projectstandaard
 Join collinear wires	Draden op één lijn samenvoegen
+Joined	Verbonden
 Joins	Verbindt
 Joins wire pieces in a line where nothing else connects (current page)	Voegt draadstukken op één lijn samen waar verder niets op aansluit (huidige pagina)
 Jumper {}	Brug {}
@@ -1593,6 +1600,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	Lijst voor
 List projects	Projecten weergeven
 Listening on {}	Luistert op {}
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	Toont in plaats van de opmerkingen van personen wat de import van een tekening niet kon bepalen en vraagt, en toont het op de pagina's
 Live	Onder spanning
 Load WASM plugin…	WASM-plugin laden…
 Load losses	Kortsluitverliezen
@@ -1952,6 +1960,7 @@ Not imported, as the project has newer revisions of them: {}	Niet geïmporteerd,
 Not imported: {}	Niet geïmporteerd: {}
 Not imported: {} objects	Niet geïmporteerd: {} objecten
 Not in the project parts – synchronize in parts management	Niet in de projectartikelen – synchroniseer in het artikelbeheer
+Not joined	Niet verbonden
 Not known until the project is checked again	Onbekend tot het project opnieuw wordt gecontroleerd
 Not led through its control points: see the messages	Niet via zijn steunpunten gelegd: zie de meldingen
 Not on a wire	Niet op een draad
@@ -2264,6 +2273,7 @@ Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	
 Placement schemes	Plaatsingsschema's
 Placements: {} of {} checked	Plaatsingen: {} van {} aangevinkt
 Places	Plaatsen
+Places it settles: {}	Plaatsen die dit opheldert: {}
 Placing symbols	Symbolen plaatsen
 Placing {}	{} plaatsen
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	Apparaten in het eenlijnschema plannen, het schema genereren en beide synchroon houden
@@ -2387,6 +2397,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	Zet de pagina terug in het hoofdvenster
 Puts the project into the folder it was opened from	Plaatst het project in de map waaruit het is geopend
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	Zet het kleinste regelmatige veld van dit armatuur dat de vereiste verlichtingssterkte haalt op het plafond van de ruimte
+Question of the import	Vraag van de import
+Questions of the import ({} open)	Vragen van de import ({} open)
+Questions of the import to answer in the Review pane: {}	Vragen van de import om te beantwoorden in het paneel Review: {}
 Quick fix: one undo step	Snelle correctie: één ongedaan-maakstap
 Quick guide	Snelgids
 Quit	Afsluiten
@@ -2874,6 +2887,7 @@ Shows the page and the 3D view side by side in this workspace	Toont de pagina en
 Shows the page as a second page in a window of its own, to move to another monitor	Toont de pagina als tweede pagina in een eigen venster, om naar een andere monitor te verplaatsen
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	Toont de pagina in een eigen venster met het lint, om naar een andere monitor te verplaatsen; bewerkingen blijven gelijk met het hoofdvenster
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	Toont het laatst aangeklikte paneel (eigenschappen, een navigator, een gereedschap, …) in een eigen venster, om naar een andere monitor te verplaatsen; het tabblad uit het venster slepen doet hetzelfde
+Shows the place on the page, with each click the next one	Toont de plaats op de pagina, bij elke klik de volgende
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	Toont de eigenschappen die op de projectserver zijn opgeslagen; je wijzigt ze hier als je dat mag en niemand de projectgegevens heeft vergrendeld
 Shows the room in the lighting view	Toont de ruimte in de verlichtingsweergave
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	Toont de ruimtes overdag op het moment van het perceel, met de armaturen uit: de verlichtingssterkte op hun werkvlakken onder de zon zoals die dan staat en de hemel van dat uur, met de zonvlekken op vloeren en wanden
@@ -3197,6 +3211,7 @@ The library in {} was read. It is shown once the open dialog is closed	De biblio
 The light distribution of its part	De lichtverdeling van zijn artikel
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	Het licht van de ruimtes wordt op de achtergrond berekend; tot dan toont de verlichtingsweergave hun eerdere resultaten.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	Het licht van de ruimtes wordt berekend zodra ze veranderen; terwijl het wordt berekend stopt dit het, en start het opnieuw voor de ruimtes die zijn overgeslagen
+The line goes on here	De draad loopt hier verder
 The linked file changed since it was read	Het gekoppelde bestand is gewijzigd sinds het is ingelezen
 The linked file is not found; the embedded copy is drawn	Het gekoppelde bestand is niet gevonden; de ingesloten kopie wordt getekend
 The list changed since it was shown	De lijst is gewijzigd sinds hij werd getoond

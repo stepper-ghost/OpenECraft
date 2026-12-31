@@ -599,6 +599,21 @@ fn same_number(random: u64) -> (Project, Project, Project) {
 }
 
 #[test]
+fn the_items_of_a_question_follow_their_objects() {
+    use openecraft_core::review::{Comment, Question};
+    let (base, mut a, mut b) = same_number(100);
+    let mine = add(&mut a, "A", 2);
+    let old = base.pages[0].id;
+    let id = a.new_id();
+    a.review.comments.push(Comment { id, rev: 1, page: mine[0], question: Some(Question { items: vec![mine[1], old, mine[2]], ..Default::default() }), ..Default::default() });
+    add(&mut b, "B", 0);
+    let done = resolve(&mut a, &b, Some(&base), &computer(1)).unwrap().unwrap();
+    let c = a.review.comments.iter().find(|c| c.id == done.ids[&id]).unwrap();
+    assert_eq!(c.page, done.ids[&mine[0]]);
+    assert_eq!(c.question.as_ref().unwrap().items, [done.ids[&mine[1]], old, done.ids[&mine[2]]]);
+}
+
+#[test]
 fn texts_and_property_values_that_look_like_ids_stay_and_make_no_clash() {
     use openecraft_core::model::{prop_value::PropValue, properties::PropId};
     // An IMEI: as a number it would be an id of client 2.

@@ -479,6 +479,7 @@ No Vault item matches a part of the project	Egyik Vault-elem sem felel meg a pro
 No cable {}	Nincs {} kábel
 No circuit {}	Nincs {} áramkör
 No circuits found	Nem található áramkör
+No comment with id {}	Nincs {} azonosítójú megjegyzés
 No connection point {}	Nincs {} csatlakozási pont
 No connection {}	Nincs {} összeköttetés
 No core {} on cable {}	Nincs {} ér a(z) {} kábelen

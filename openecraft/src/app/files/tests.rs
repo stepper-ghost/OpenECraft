@@ -2808,3 +2808,32 @@ fn the_macro_library_takes_only_the_chosen_macros_of_an_import() {
     assert_eq!(app.macro_lib.get("Starter").unwrap().description, "mine");
     assert_eq!(app.session.prj.component_classes.len(), 3, "the project keeps them all");
 }
+
+#[test]
+fn an_import_with_macros_and_questions_offers_the_ones_and_lists_the_others() {
+    use openecraft_core::macros::Macro;
+    use openecraft_core::review::{Comment, Hit, Question};
+    let (mut app, ctx) = app();
+    let import = |app: &mut App, questions: usize| {
+        let mut prj = openecraft_core::sample::demo_project();
+        prj.component_classes = [Macro { name: "Pump".into(), ..Default::default() }.into()].into_iter().collect();
+        let page = prj.pages[0].id;
+        for _ in 0..questions {
+            let id = prj.new_id();
+            prj.review.comments.push(Comment { id, rev: 1, page, question: Some(Question::default()), ..Default::default() });
+        }
+        let first = prj.review.comments.first().map(|c| Hit::Comment(c.id));
+        let mut importer = app.plugins.importer_for("plan.pdf").cloned().unwrap();
+        importer.run = std::sync::Arc::new(move |_: &[u8], _: &Args<'_>| Ok(openecraft_api::Imported { project: prj.clone(), left_out: Vec::new() }));
+        app.run_importer(&ctx, &importer, "plan.pdf", b"", Map::new());
+        first
+    };
+    let first = import(&mut app, 2);
+    assert!(app.macro_offer.is_some(), "the window of the macros");
+    assert!(app.review_ui.questions && app.review_ui.selected == first && first.is_some());
+    // The tab counts the comments of people alone.
+    assert_eq!(app.pane_title(Pane::Navigator(crate::dock::LeftTab::Review)).text(), tr("Review"));
+    // Another import without questions starts with the comments of people.
+    import(&mut app, 0);
+    assert!(!app.review_ui.questions && app.review_ui.selected.is_none());
+}

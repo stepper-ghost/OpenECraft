@@ -874,6 +874,8 @@ pub struct Wiring {
     pub nets: Vec<Net>,
     pub net_of: Vec<usize>,
     pub findings: Vec<Finding>,
+    /// Wires with several texts that may be their number, and these texts.
+    pub unnumbered: Vec<(usize, Vec<String>)>,
 }
 
 /// Recognises the wires among `paths` in the line widths `widths`, those in `without` left out.
@@ -1185,9 +1187,11 @@ fn numbers(texts: &[Text], st: &[Piece], out: &mut Wiring) {
             }
             continue;
         }
-        let list = by.into_keys().collect::<Vec<_>>().join(", ");
+        let texts: Vec<String> = by.into_keys().collect();
+        let list = texts.join(", ");
         let at = [r3((w.a[0] + w.b[0]) / 2.0), r3((w.a[1] + w.b[1]) / 2.0)];
         out.findings.push(Finding { doubt: Doubt::Number, at, text: format!("A wire with several numbers; none is taken over: {list}") });
+        out.unnumbered.push((k, texts));
     }
 }
 

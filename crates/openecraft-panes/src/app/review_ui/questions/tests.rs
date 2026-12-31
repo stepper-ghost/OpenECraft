@@ -1,0 +1,113 @@
+use super::super::super::testkit::click;
+use super::super::review_pane;
+use super::*;
+use crate::test_steps::{one_step, refused};
+use openecraft_core::geom::p;
+use openecraft_core::model::{SymbolInst, Wire};
+use openecraft_core::review::Hit;
+use openecraft_core::symbols::Func;
+
+/// The demo with an interruption end on each of three pages and three questions: what `coil` is (`symbol`), whether two
+/// wires are joined and where the first end goes on.
+fn asked() -> (Session, [u64; 3], [u64; 3]) {
+    let mut prj = openecraft_core::sample::demo_project();
+    let shape = |key: &str, func: Func, points: &[openecraft_core::geom::P]| openecraft_core::symlib::UserSymbol {
+        key: key.into(),
+        name: key.into(),
+        func,
+        pins: points.iter().enumerate().map(|(i, pos)| openecraft_core::symlib::UserPin { pos: *pos, label: (i + 1).to_string(), ..Default::default() }).collect(),
+        ..Default::default()
+    };
+    prj.symbols.push(shape("user:pdf.symbol_1", Func::Main { mirror: false }, &[p(0.0, -5.0), p(0.0, 5.0)]));
+    prj.symbols.push(shape("user:pdf.interruption", Func::Interruption, &[p(0.0, 0.0)]));
+    let page = openecraft_core::model::Page::new(prj.new_id(), "900", "", openecraft_core::model::PageKind::Schematic);
+    let id = page.id;
+    prj.pages.push(page);
+    let i = prj.pages.len() - 1;
+    let mut place = |sym: &str, tag: &str, x: f32| {
+        let mut s = SymbolInst { id: prj.new_id(), sym: sym.into(), pos: p(x, 50.0), ..Default::default() };
+        s.set_tag(tag);
+        let id = s.id;
+        prj.pages[i].symbols.push(s);
+        id
+    };
+    let symbol = place("user:pdf.symbol_1", "-K901", 50.0);
+    let ends = [100.0, 120.0, 140.0].map(|x| place("user:pdf.interruption", "", x));
+    let wires = [(p(200.0, 40.0), p(240.0, 40.0)), (p(220.0, 20.0), p(220.0, 60.0))].map(|(a, b)| {
+        let id = prj.new_id();
+        prj.pages[i].wires.push(Wire { id, a, b, ..Default::default() });
+        id
+    });
+    prj.pages[i].values.set_explicit_wire_junctions(true);
+    let mut ask = |kind, items: &[u64], pos| {
+        let comment = prj.new_id();
+        let question = Question { kind, items: items.to_vec(), points: vec![pos], ..Default::default() };
+        prj.review.comments.push(Comment { id: comment, rev: 1, page: id, pos, text: format!("Question {kind:?}"), question: Some(question), ..Default::default() });
+        comment
+    };
+    let questions = [ask(QuestionKind::Symbol, &[symbol], p(50.0, 50.0)), ask(QuestionKind::Connection, &wires, p(220.0, 40.0)), ask(QuestionKind::Continuation, &ends, p(100.0, 50.0))];
+    (Session::new(prj, None), questions, ends)
+}
+
+#[test]
+fn an_answer_is_one_step_and_a_refused_one_none() {
+    let (mut session, [symbol, joined, _], _) = asked();
+    refused(&mut session, |s| answer_step(s, symbol, Some("no such function")));
+    one_step(&mut session, "answer_question", |s| answer_step(s, symbol, Some("fn.coil")).unwrap());
+    one_step(&mut session, "answer_question", |s| answer_step(s, joined, None).unwrap());
+    refused(&mut session, |s| answer_step(s, joined, Some(questions::JOINED)));
+    assert_eq!(questions::open(&session.prj).count(), 1);
+}
+
+#[test]
+fn an_answer_leads_to_the_next_question() {
+    let (mut session, [symbol, joined, on], ends) = asked();
+    let (ctx, mut editor, mut st) = (egui::Context::default(), Editor::default(), ReviewUi::default());
+    assert_eq!(st.show_questions(&session.prj), 3);
+    assert!(st.questions && st.all_pages && st.selected == Some(Hit::Comment(symbol)));
+    let page = session.prj.pages.len() - 1;
+    // Only what is searched for is listed.
+    st.question.of = symbol;
+    st.question.find = "fn.coil".into();
+    let title = openecraft_core::functions::builtin_def("fn.coil").unwrap().title();
+    let out = click(&ctx, &title, egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    // The place of a connection is shown, as no item stands for it.
+    assert_eq!((st.selected, out.page, out.item, editor.center_on), (Some(Hit::Comment(joined)), Some(page), 0, Some(p(220.0, 40.0))));
+    let out = click(&ctx, "Not joined", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert_eq!((st.selected, out.item), (Some(Hit::Comment(on)), ends[0]));
+    let out = click(&ctx, "All of them", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert!(out.errors.is_empty() && !out.notes.is_empty());
+    assert_eq!(questions::open(&session.prj).count(), 0);
+}
+
+#[test]
+fn questions_and_comments_of_people_are_listed_apart() {
+    let (mut session, ..) = asked();
+    let page = session.prj.pages[0].id;
+    let mut prj = Project::clone(&session.prj);
+    openecraft_core::review::add_comment(&mut prj, page, p(1.0, 1.0), "ann", "2026-12-24", "Check the fuse");
+    session = Session::new(prj, None);
+    let (ctx, mut editor) = (egui::Context::default(), Editor::default());
+    let mut st = ReviewUi { all_pages: true, ..Default::default() };
+    // `click` gives up when the text is not drawn.
+    click(&ctx, "Comments (1 open)", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    click(&ctx, "Questions of the import (3 open)", egui::Modifiers::NONE, &mut |ui| review_pane(&mut session, &mut editor, &mut st, "", ui));
+    assert!(st.questions, "the switch");
+}
+
+#[test]
+fn show_goes_through_the_places_of_a_question() {
+    let (session, [symbol, joined, on], ends) = asked();
+    let of = |id: u64| {
+        let c = session.prj.review.comments.iter().find(|c| c.id == id).unwrap();
+        places(&session.prj, c, c.question.as_ref().unwrap())
+    };
+    assert_eq!(of(symbol).len(), 1);
+    assert_eq!((of(joined)[0].item, of(joined)[0].at), (0, p(220.0, 40.0)));
+    assert_eq!(of(on).iter().map(|p| p.item).collect::<Vec<_>>(), [ends[0]]);
+    // A project without questions leaves the pane as it is.
+    let mut st = ReviewUi::default();
+    assert_eq!(st.show_questions(&openecraft_core::sample::demo_project()), 0);
+    assert!(!st.questions && st.selected.is_none());
+}

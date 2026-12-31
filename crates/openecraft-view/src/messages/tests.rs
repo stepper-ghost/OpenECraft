@@ -83,10 +83,24 @@ fn the_comments_are_numbered_among_those_not_deleted() {
     let listed: Vec<(Object, usize, usize, Option<usize>)> = found.rows.iter().map(|r| r.comment().unwrap()).map(|c| (Object::Comment(c.id), c.row, c.number, c.page)).collect();
     assert_eq!(listed, [(Object::Comment(a), 0, 1, Some(0)), (Object::Comment(b), 2, 2, Some(1)), (Object::Comment(whole), 3, 3, None)]);
     let row = &found.rows[0];
-    assert_eq!(cells(&prj, &def, row), ["1".to_string(), "open".into(), structure::page_full_name(&prj.pages[0]), "ann".into(), "Check the fuse\nand the cable".into()]);
+    assert_eq!(cells(&prj, &def, row), ["1".to_string(), "open".into(), structure::page_full_name(&prj.pages[0]), "ann".into(), "Check the fuse\nand the cable".into(), String::new(), String::new(), String::new()]);
     assert_eq!(row_title(&prj, &def, row, false), format!("#1 • {} {} · ann: Check the fuse", Status::Open.title(), structure::page_full_name(&prj.pages[0])));
     assert_eq!(found.rows[1].comment().unwrap().value("comment.done"), Some(Value::Bool(true)));
     // An object of the command line.
     assert_eq!(Object::parse(&prj, &format!("comment:{b}")), Ok(Object::Comment(b)));
     assert!(Object::parse(&prj, &format!("comment:{gone}")).is_err());
+}
+
+#[test]
+fn a_comment_of_an_import_names_its_question() {
+    let mut prj = sample::demo_project();
+    let page = prj.pages[0].id;
+    review::add_comment(&mut prj, page, p(1.0, 1.0), "Import", "", "Where does the line go on?");
+    prj.review.comments[0].question = Some(Question { kind: QuestionKind::Continuation, items: vec![5, 6, 7], points: vec![p(1.5, 2.0)], choices: Vec::new() });
+    let idx = Index::build(&prj);
+    let found = rows(&prj, &idx, &view("comments")).unwrap();
+    let row = found.rows[0].comment().unwrap();
+    for (name, value) in [("comment.question", "continuation"), ("comment.items", "5 6 7"), ("comment.points", "1.5,2"), ("comment.choices", "6 | 7 | all")] {
+        assert_eq!(row.value(name), Some(Value::Text(value.into())), "{name}");
+    }
 }

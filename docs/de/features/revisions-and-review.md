@@ -173,6 +173,16 @@ Kommentarebene importiert (*Kommentare › PDF-Kommentare importieren…*, Befeh
 `import_pdf_comments`); Rechtecke und Linien werden zusätzlich zu Redline-Markierungen,
 bereits importierte Kommentare werden übersprungen. Ein Kommentar kommt auf die Seite, auf der er
 gemacht wurde, auch wenn nur einige Seiten exportiert oder Seiten seither verschoben wurden.
+**Fragen eines Imports:** Was der Import eines PDF-Stromlaufplans nicht erkennen konnte, fragt er an der Stelle. Der
+Reiter *Kommentare* listet dann diese Fragen (*Fragen des Imports*, getrennt von den Kommentaren der Personen; ihre
+Marken erscheinen nur, solange sie gelistet sind). *Anzeigen* springt zur Stelle; beantwortet wird mit einer Schaltfläche,
+einer Auswahl oder einem eigenen Text, danach folgt die nächste Frage. Ein Symbol erhält seine Funktion für alle
+Platzierungen auf einmal; ein Kennzeichen, eine Leitungsnummer, verbundene Leitungen und das andere Ende einer Leitung
+gelten dort, wo gefragt wurde. *Verwerfen* schließt eine Frage und lässt die Zeichnung, wie sie ist. Eine Antwort ist
+ein Schritt im Rückgängig und wird mit Begründung abgelehnt, wenn sie etwas verbinden oder trennen würde, wonach nicht
+gefragt war, oder eine freigegebene Seite ändern würde. Eine Klemme mit zwei Anschlüssen führt das Potential weiter; ihre
+beiden Seiten bleiben getrennte Verbindungen. Befehl: `answer_question`; die Ansicht `comments` listet die Fragen mit
+ihren Objekten und Antworten.
 
 Der Name an Kommentaren, Antworten, Markierungen, Freigaben und neuen Revisionen, der
 auch mit den Freigebenden verglichen wird, ist ein Name, den der Projektserver kennt

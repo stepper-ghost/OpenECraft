@@ -223,12 +223,15 @@ All groups	Todos os grupos
 All levels	Todos os pavimentos
 All levels of {}	Todos os níveis de {}
 All objects	Todos os objetos
+All of them	Todas
 All other points of the name	Todos os outros pontos do nome
 All own title blocks as library file	Todas as legendas próprias como arquivo de biblioteca
 All pages	Todas as páginas
 All pages in the simulated state (PDF)	Todas as páginas no estado simulado (PDF)
+All questions of the import are answered	Todas as perguntas da importação foram respondidas
 All report pages	Todas as páginas de relatório
 All the way down	Totalmente abaixada
+All these ends belong together	Todas estas extremidades são do mesmo fio
 All user symbols as library file	Todos os símbolos do usuário como arquivo de biblioteca
 All wires of this potential are highlighted.	Todos os fios deste potencial estão realçados.
 Allow	Permitir
@@ -257,6 +260,7 @@ Another gesture for the same function	Outro gesto para a mesma função
 Another tab of the browser edits this project – read only	Outra aba do navegador edita este projeto – somente leitura
 Another tab of the browser holds the folder	Outra aba do navegador está usando a pasta
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Outra variante de uma macro existente com este nome (por exemplo, B), escolhida ao inserir
+Answer	Responder
 Answer the open question first, then drop the project again	Responda primeiro à pergunta em aberto e depois solte o projeto novamente
 Any project file: its settings, forms, structure, potentials and pages start the new project	Qualquer arquivo de projeto: suas configurações, formulários, estrutura, potenciais e páginas iniciam o novo projeto
 Anywhere along the rail	Em qualquer lugar do trilho
@@ -588,6 +592,7 @@ Closed shape	Forma fechada
 Closed {} on the project server	{} fechado no servidor de projetos
 Closes OpenECraft, installs the downloaded update and starts it again	Fecha o OpenECraft, instala a atualização baixada e o inicia novamente
 Closes the project, asking to save unsaved changes, and shows the welcome page	Fecha o projeto, perguntando se deseja salvar as alterações não salvas, e mostra a página inicial
+Closes the question; the drawing stays as it is	Fecha a pergunta; o desenho permanece como está
 Cloudflare Access: {}	Cloudflare Access: {}
 Coarse	Grossa
 Code step	Etapa de código
@@ -879,6 +884,7 @@ Dirt on the glass	Sujeira no vidro
 Discard draft	Descartar rascunho
 Disconnection of distribution circuits	Seccionamento de circuitos de distribuição
 Disconnection of final circuits	Seccionamento de circuitos terminais
+Dismiss	Descartar
 Distance	Distância
 Distance from devices, rails and busbars	Distância de dispositivos, trilhos e barramentos
 Distance in mm	Distância em mm
@@ -1476,6 +1482,7 @@ Its pages and subsections go to the section above	Suas páginas e subseções v�
 Its pages replace the pages taken out	Suas páginas substituem as páginas retiradas
 Its wires take their values from the potential or the project default again	Seus fios voltam a receber seus valores do potencial ou do padrão do projeto
 Join collinear wires	Unir fios colineares
+Joined	Conectados
 Joins	Liga
 Joins wire pieces in a line where nothing else connects (current page)	Une trechos de fio em linha onde nada mais se conecta (página atual)
 Jumper {}	Ponte {}
@@ -1593,6 +1600,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	Lista para
 List projects	Listar projetos
 Listening on {}	Escutando em {}
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	Lista, no lugar dos comentários de pessoas, o que a importação de um desenho não conseguiu determinar e pergunta, e o mostra nas páginas
 Live	Energizado
 Load WASM plugin…	Carregar plug-in WASM…
 Load losses	Perdas em carga
@@ -1952,6 +1960,7 @@ Not imported, as the project has newer revisions of them: {}	Não importados, po
 Not imported: {}	Não importado: {}
 Not imported: {} objects	Não importados: {} objetos
 Not in the project parts – synchronize in parts management	Não está nas peças do projeto – sincronize no gerenciamento de peças
+Not joined	Não conectados
 Not known until the project is checked again	Desconhecido até o projeto ser verificado novamente
 Not led through its control points: see the messages	Não passa pelos seus pontos de passagem: veja as mensagens
 Not on a wire	Não está em um fio
@@ -2264,6 +2273,7 @@ Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	
 Placement schemes	Esquemas de posicionamento
 Placements: {} of {} checked	Colocações: {} de {} marcadas
 Places	Posições
+Places it settles: {}	Locais que esclarece: {}
 Placing symbols	Posicionar símbolos
 Placing {}	Posicionando {}
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	Planeje dispositivos no diagrama unifilar, gere o esquema elétrico e mantenha ambos sincronizados
@@ -2387,6 +2397,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	Coloca a página de volta na janela principal
 Puts the project into the folder it was opened from	Coloca o projeto na pasta da qual ele foi aberto
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	Coloca o menor campo regular desta luminária que atinge a iluminância exigida no teto da sala
+Question of the import	Pergunta da importação
+Questions of the import ({} open)	Perguntas da importação ({} abertas)
+Questions of the import to answer in the Review pane: {}	Perguntas da importação a responder no painel Comentários: {}
 Quick fix: one undo step	Correção rápida: um passo de desfazer
 Quick guide	Guia rápido
 Quit	Sair
@@ -2874,6 +2887,7 @@ Shows the page and the 3D view side by side in this workspace	Mostra a página e
 Shows the page as a second page in a window of its own, to move to another monitor	Mostra a página como segunda página em uma janela própria, para mover para outro monitor
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	Mostra a página numa janela própria com a faixa de opções, para mover para outro monitor; as edições ficam em sincronia com a janela principal
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	Mostra o último painel clicado (propriedades, um navegador, uma ferramenta, …) em uma janela própria, para mover para outro monitor; arrastar sua aba para fora da janela faz o mesmo
+Shows the place on the page, with each click the next one	Mostra o local na página, a cada clique o próximo
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	Mostra as propriedades salvas no servidor de projetos; você as altera aqui se tiver permissão e se ninguém tiver bloqueado os dados do projeto
 Shows the room in the lighting view	Mostra a sala na vista de iluminação
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	Mostra as salas de dia no momento do terreno, com as luminárias apagadas: a iluminância em seus planos de trabalho sob o sol onde ele está então e o céu daquela hora, com as manchas de sol em pisos e paredes
@@ -3197,6 +3211,7 @@ The library in {} was read. It is shown once the open dialog is closed	A bibliot
 The light distribution of its part	A distribuição luminosa de sua peça
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	A luz das salas é calculada em segundo plano; até então a vista de iluminação mostra seus resultados anteriores.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	A luz das salas é calculada sempre que elas mudam; enquanto é calculada, isto a interrompe e a inicia novamente para as salas deixadas de fora
+The line goes on here	O fio continua aqui
 The linked file changed since it was read	O arquivo vinculado mudou desde que foi lido
 The linked file is not found; the embedded copy is drawn	O arquivo vinculado não foi encontrado; a cópia incorporada é desenhada
 The list changed since it was shown	A lista mudou desde que foi exibida

@@ -56,6 +56,14 @@ pub enum Doubt {
 pub struct Joined {
     pub names: BTreeMap<(usize, usize), String>,
     pub doubts: Vec<(Doubt, usize)>,
+    pub open: Vec<Open>,
+}
+
+/// Ends of one name that may belong together, by their page and index: the first one is not joined.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Open {
+    pub name: String,
+    pub ends: Vec<(usize, usize)>,
 }
 
 fn number(s: &str) -> String {
@@ -432,6 +440,45 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
     Pairs { ends, pairs, doubts }
 }
 
+/// The ends that are not joined, each group with all it may belong to: those of the same full name, and those of its name
+/// on the sheets it refers to. Of ends joined already one stands for all.
+fn open(ends: &[End], pairs: &[(usize, usize)], kinds: &[Kind], sheets: &HashMap<usize, Sheet>) -> Vec<Open> {
+    let named: Vec<usize> = (0..ends.len()).filter(|k| kinds[ends[*k].page] == Kind::Circuit && !ends[*k].name().trim().is_empty()).collect();
+    let mut on: HashMap<usize, Vec<usize>> = HashMap::new();
+    for &k in &named {
+        on.entry(ends[k].page).or_default().push(k);
+    }
+    let (mut alike, mut joined) = (Union::new(ends.len()), Union::new(ends.len()));
+    let (mut names, mut nets) = (HashMap::new(), HashMap::new());
+    for &k in &named {
+        let e = &ends[k];
+        let structure = sheets.get(&e.page).map_or("", |s| s.structure.as_str());
+        alike.join(k, *names.entry(full(structure, e.name())).or_insert(k));
+        joined.join(k, *nets.entry((e.page, e.of.net)).or_insert(k));
+        for other in e.to.iter().filter_map(|t| on.get(&t.0)).flatten().filter(|o| same_name(e.name(), ends[**o].name())) {
+            alike.join(k, *other);
+        }
+    }
+    let mut paired = HashSet::new();
+    for &(a, b) in pairs {
+        joined.join(a, b);
+        paired.extend([a, b]);
+    }
+    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for &k in &named {
+        groups.entry(alike.find(k)).or_default().push(k);
+    }
+    let mut out: Vec<Open> = groups.into_values().filter_map(|mut group| {
+        group.sort_by_key(|k| (paired.contains(k), *k));
+        let first = *group.first().filter(|k| !paired.contains(*k))?;
+        let mut told = HashSet::new();
+        let all: Vec<(usize, usize)> = group.iter().filter(|k| told.insert(joined.find(**k))).map(|k| (ends[*k].page, ends[*k].index)).collect();
+        (all.len() > 1).then(|| Open { name: short(ends[first].name()).to_string(), ends: all })
+    }).collect();
+    out.sort_by_key(|o| o.ends[0]);
+    out
+}
+
 /// How often the references of sheets with these numbers lead to each other, and which do.
 type Way = (usize, BTreeSet<(usize, usize)>, HashMap<usize, Sheet>);
 
@@ -476,7 +523,7 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
         sheets.extend(proved(doc, drawings, kinds, &grids, &missing));
     }
     let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids);
-    let mut out = Joined { doubts, ..Joined::default() };
+    let mut out = Joined { doubts, open: open(&ends, &pairs, kinds, &sheets), ..Joined::default() };
     let structure = |e: &End| sheets.get(&e.page).map_or("", |s| s.structure.as_str());
     let joined: HashSet<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
     // A pair without a name on one side has that of the other one, without any that of the place it comes from.

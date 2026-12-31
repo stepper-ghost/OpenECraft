@@ -5,6 +5,7 @@ use crate::functions::Devices;
 use crate::kinds::{self, Kind};
 use crate::page::{dist, round_to, Document, NoteKind, Page, Point, Segment};
 use crate::plan::{place, plan, point, Place, Plan};
+use crate::questions::{self, Doubts};
 use crate::references::{self, Doubt as Reference};
 use crate::symbols::{self, Drawing};
 use crate::tags::{self, Tagged};
@@ -15,13 +16,13 @@ use openecraft_import::model::{self, Definition, Frame, Function, Loss, LossKind
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-const INTERRUPTION: &str = "pdf.interruption";
+pub(crate) const INTERRUPTION: &str = "pdf.interruption";
 /// The place where a conductor goes on, and the end of its run.
 const END: f64 = 0.15;
 /// A line of a path lies on a wire.
 const ON_WIRE: f64 = 0.05;
 /// Copies of a symbol differ by this in each coordinate.
-const ALIKE: f64 = 0.06;
+pub(crate) const ALIKE: f64 = 0.06;
 /// A title block the pages draw themselves.
 const NO_TITLE_BLOCK: &str = "PDF";
 const DROPPED: &str = "wires drawn only, as their page shows no circuit, by page";
@@ -297,6 +298,11 @@ fn dropped(sheets: &[Option<Sheet>], names: &[String]) -> Option<Loss> {
 
 /// The project a PDF file shows. `name`: that of the project.
 pub fn source(doc: &Document, name: &str) -> Source {
+    with_doubts(doc, name).0
+}
+
+/// The project a PDF file shows, and where it is not clear what the drawing means.
+pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let titles = titles::read(doc);
     let mut report = Report { names: page_names(doc, &titles), losses: Vec::new() };
     let mut drawings: Vec<Option<Drawing>> = doc.pages.iter().map(|p| (!p.scan).then(|| symbols::recognise(p))).collect();
@@ -314,6 +320,11 @@ pub fn source(doc: &Document, name: &str) -> Source {
         Some(Sheet { drawing, plan, tags })
     }).collect();
     clear_conflicts(&mut sheets, &mut report);
+    let pages = sheets.iter().zip(&doc.pages).zip(&kinds).map(|((s, page), kind)| match s {
+        Some(s) if *kind == Kind::Circuit => questions::of_page(page, &s.drawing, &s.plan, &s.tags, style),
+        _ => questions::OfPage::default(),
+    }).collect();
+    let doubts = Doubts { pages, ends: joined.open };
 
     let mut src = Source { name: name.into(), format: "pdf".into(), ..Source::default() };
     let mut descriptions: HashMap<usize, &str> = HashMap::new();
@@ -406,7 +417,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
     // The pages draw their title block themselves.
     src.forms = json!({ "title_blocks": [{ "name": NO_TITLE_BLOCK, "items": [] }], "default_title_block": NO_TITLE_BLOCK });
     forms::share(&mut src);
-    src
+    (src, doubts)
 }
 
 #[cfg(test)]

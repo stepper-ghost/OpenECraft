@@ -2091,7 +2091,12 @@ impl App {
                 self.opened = None;
                 self.replace_project(got.project, None);
                 self.macro_offer = MacroOffer::of(name, &self.session.prj, &self.macro_lib);
-                let note = if got.left_out.is_empty() { tr_fmt!("Imported {}", name) } else { tr_fmt!("Imported {}. Not imported: {}", name, got.left_out.join("; ")) };
+                let mut note = if got.left_out.is_empty() { tr_fmt!("Imported {}", name) } else { tr_fmt!("Imported {}. Not imported: {}", name, got.left_out.join("; ")) };
+                let asked = self.review_ui.show_questions(&self.session.prj);
+                if asked > 0 {
+                    note = format!("{note} · {}", tr_fmt!("Questions of the import to answer in the Review pane: {}", asked));
+                    self.show_tab(LeftTab::Review);
+                }
                 self.notify_ok(ctx, note);
             }
             Err(e) => self.notify_failure(ctx, tr_fmt!("{} could not be imported.", name), e),

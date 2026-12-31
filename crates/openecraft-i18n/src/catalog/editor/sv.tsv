@@ -223,12 +223,15 @@ All groups	Alla grupper
 All levels	Alla våningar
 All levels of {}	Alla våningar i {}
 All objects	Alla objekt
+All of them	Alla
 All other points of the name	Alla andra punkter med samma namn
 All own title blocks as library file	Alla egna ritningshuvuden som biblioteksfil
 All pages	Alla sidor
 All pages in the simulated state (PDF)	Alla sidor i simulerat tillstånd (PDF)
+All questions of the import are answered	Alla frågor från importen är besvarade
 All report pages	Alla rapportsidor
 All the way down	Helt nere
+All these ends belong together	Alla dessa ändar hör ihop
 All user symbols as library file	Alla användarsymboler som biblioteksfil
 All wires of this potential are highlighted.	Alla ledningar med den här potentialen är markerade.
 Allow	Tillåt
@@ -257,6 +260,7 @@ Another gesture for the same function	En till gest för samma funktion
 Another tab of the browser edits this project – read only	En annan flik i webbläsaren redigerar projektet – skrivskyddat
 Another tab of the browser holds the folder	En annan flik i webbläsaren håller mappen
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	Ytterligare en variant av ett befintligt makro med det här namnet (t.ex. B), väljs vid infogning
+Answer	Svara
 Answer the open question first, then drop the project again	Besvara den öppna frågan först och släpp sedan projektet igen
 Any project file: its settings, forms, structure, potentials and pages start the new project	Valfri projektfil: dess inställningar, formulär, struktur, potentialer och sidor blir början på det nya projektet
 Anywhere along the rail	Var som helst på skenan
@@ -588,6 +592,7 @@ Closed shape	Sluten form
 Closed {} on the project server	{} stängd på projektservern
 Closes OpenECraft, installs the downloaded update and starts it again	Stänger OpenECraft, installerar den nedladdade uppdateringen och startar det igen
 Closes the project, asking to save unsaved changes, and shows the welcome page	Stänger projektet, frågar om osparade ändringar ska sparas och visar startsidan
+Closes the question; the drawing stays as it is	Stänger frågan; ritningen förblir som den är
 Cloudflare Access: {}	Cloudflare Access: {}
 Coarse	Grov
 Code step	Kodsteg
@@ -879,6 +884,7 @@ Dirt on the glass	Smuts på glaset
 Discard draft	Ignorera utkast
 Disconnection of distribution circuits	Frånkoppling av fördelningsledningar
 Disconnection of final circuits	Frånkoppling av gruppledningar
+Dismiss	Ignorera
 Distance	Avstånd
 Distance from devices, rails and busbars	Avstånd från apparater, skenor och samlingsskenor
 Distance in mm	Avstånd i mm
@@ -1476,6 +1482,7 @@ Its pages and subsections go to the section above	Dess sidor och underavsnitt fl
 Its pages replace the pages taken out	Dess sidor ersätter de utlyfta sidorna
 Its wires take their values from the potential or the project default again	Dess ledningar får åter sina värden från potentialen eller projektets standard
 Join collinear wires	Slå ihop kolinjära ledningar
+Joined	Förbundna
 Joins	Förbinder
 Joins wire pieces in a line where nothing else connects (current page)	Slår ihop ledningsdelar i en linje där inget annat ansluter (aktuell sida)
 Jumper {}	Bygel {}
@@ -1593,6 +1600,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	Lista för
 List projects	Lista projekt
 Listening on {}	Lyssnar på {}
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	Listar, i stället för personers kommentarer, det som importen av en ritning inte kunde avgöra och frågar om, och visar det på sidorna
 Live	Spänningsförande
 Load WASM plugin…	Läs in WASM-plugin…
 Load losses	Belastningsförluster
@@ -1952,6 +1960,7 @@ Not imported, as the project has newer revisions of them: {}	Inte importerade, e
 Not imported: {}	Inte importerat: {}
 Not imported: {} objects	Inte importerat: {} objekt
 Not in the project parts – synchronize in parts management	Inte bland projektets artiklar – synkronisera i artikelhanteringen
+Not joined	Inte förbundna
 Not known until the project is checked again	Okänt tills projektet kontrolleras igen
 Not led through its control points: see the messages	Inte dragen genom sina stödpunkter: se meddelandena
 Not on a wire	Inte på en ledning
@@ -2264,6 +2273,7 @@ Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	
 Placement schemes	Placeringsscheman
 Placements: {} of {} checked	Placeringar: {} av {} markerade
 Places	Platser
+Places it settles: {}	Platser som klargörs: {}
 Placing symbols	Placera symboler
 Placing {}	Placerar {}
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	Planera apparater i enlinjeschemat, generera kretsschemat och håll båda synkroniserade
@@ -2387,6 +2397,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	Lägger tillbaka sidan i huvudfönstret
 Puts the project into the folder it was opened from	Lägger projektet i mappen som det öppnades från
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	Placerar det minsta regelbundna fältet av denna armatur som når den krävda belysningsstyrkan i rummets tak
+Question of the import	Fråga från importen
+Questions of the import ({} open)	Frågor från importen ({} öppna)
+Questions of the import to answer in the Review pane: {}	Frågor från importen att besvara i panelen Granskning: {}
 Quick fix: one undo step	Snabbkorrigering: ett ångra-steg
 Quick guide	Snabbguide
 Quit	Avsluta
@@ -2874,6 +2887,7 @@ Shows the page and the 3D view side by side in this workspace	Visar sidan och 3D
 Shows the page as a second page in a window of its own, to move to another monitor	Visar sidan som andra sida i ett eget fönster som kan flyttas till en annan skärm
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	Visar sidan i ett eget fönster med menyfliksområdet, som kan flyttas till en annan skärm; ändringar hålls i takt med huvudfönstret
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	Visar den panel som senast klickades (egenskaper, en navigator, ett verktyg, …) i ett eget fönster som kan flyttas till en annan skärm; att dra dess flik ut ur fönstret gör samma sak
+Shows the place on the page, with each click the next one	Visar platsen på sidan, nästa plats för varje klick
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	Visar egenskaperna som är sparade på projektservern; du ändrar dem här om du får och ingen har låst projektdata
 Shows the room in the lighting view	Visar rummet i belysningsvyn
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	Visar rummen på dagen vid tomtens tidpunkt, armaturerna släckta: belysningsstyrkan på deras arbetsplan under solen där den då står och himlen den timmen, med solfläckarna på golv och väggar
@@ -3197,6 +3211,7 @@ The library in {} was read. It is shown once the open dialog is closed	Bibliotek
 The light distribution of its part	Ljusfördelningen för dess artikel
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	Rummens ljus beräknas i bakgrunden; tills dess visar belysningsvyn deras tidigare resultat.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	Rummens ljus beräknas så fort de ändras; medan det beräknas stoppar detta beräkningen, och startar den igen för de rum som utelämnats
+The line goes on here	Ledningen fortsätter här
 The linked file changed since it was read	Den länkade filen har ändrats sedan den lästes
 The linked file is not found; the embedded copy is drawn	Den länkade filen hittas inte; den inbäddade kopian ritas
 The list changed since it was shown	Listan har ändrats sedan den visades

@@ -218,12 +218,15 @@ All enclosures	모든 외함
 All groups	모든 그룹
 All levels of {}	{}의 모든 층
 All objects	모든 개체
+All of them	모두
 All other points of the name	이름이 같은 다른 모든 지점
 All own title blocks as library file	모든 자체 표제란을 라이브러리 파일로
 All pages	모든 페이지
 All pages in the simulated state (PDF)	시뮬레이션 상태의 모든 페이지(PDF)
+All questions of the import are answered	가져오기의 모든 질문에 답변했습니다
 All report pages	모든 보고서 페이지
 All the way down	끝까지 내림
+All these ends belong together	이 끝은 모두 서로 이어집니다
 All user symbols as library file	모든 사용자 심볼(라이브러리 파일)
 All wires of this potential are highlighted.	이 전위의 모든 전선이 강조 표시됩니다.
 Allow	허용
@@ -250,6 +253,7 @@ An old drawing as graphics on a new schematic page (lines, arcs, texts, blocks)	
 An open electrical CAE editor in the spirit of EPLAN Electric P8.	EPLAN Electric P8의 방식을 따르는 개방형 전기 CAE 편집기입니다.
 Another gesture for the same function	같은 기능의 다른 제스처
 Another variant of an existing macro with this name (e.g. B), chosen when inserting	이 이름을 가진 기존 매크로의 다른 변형(예: B), 삽입 시 선택
+Answer	답변
 Answer the open question first, then drop the project again	먼저 열린 질문에 답한 다음 프로젝트를 다시 놓으세요
 Any project file: its settings, forms, structure, potentials and pages start the new project	모든 프로젝트 파일: 해당 설정, 양식, 구조, 전위 및 페이지로 새 프로젝트를 시작합니다
 Anywhere along the rail	레일의 임의의 위치
@@ -573,6 +577,7 @@ Closed shape	닫힌 도형
 Closed {} on the project server	프로젝트 서버에서 {} 닫힘
 Closes OpenECraft, installs the downloaded update and starts it again	OpenECraft를 닫고 다운로드한 업데이트를 설치한 후 다시 시작합니다
 Closes the project, asking to save unsaved changes, and shows the welcome page	프로젝트를 닫고, 저장하지 않은 변경 사항을 저장할지 묻고, 시작 페이지를 표시합니다
+Closes the question; the drawing stays as it is	질문을 닫습니다. 도면은 그대로 유지됩니다
 Code step	코드 단계
 Codes of the classes	클래스의 코드
 Codes of the structure management	구조 관리의 코드
@@ -853,6 +858,7 @@ Dirt on the glass	유리의 오염
 Discard draft	초안 취소
 Disconnection of distribution circuits	배전 회로의 차단
 Disconnection of final circuits	최종 회로의 차단
+Dismiss	무시
 Distance	거리
 Distance from devices, rails and busbars	장치, 레일 및 부스바와의 거리
 Distance in mm	거리(mm)
@@ -1436,6 +1442,7 @@ Its pages and subsections go to the section above	페이지와 하위 구역은 
 Its pages replace the pages taken out	해당 페이지가 반출된 페이지를 대체합니다
 Its wires take their values from the potential or the project default again	해당 전선은 다시 전위 또는 프로젝트 기본값에서 값을 받습니다
 Join collinear wires	동일 선상의 전선 결합
+Joined	연결됨
 Joins wire pieces in a line where nothing else connects (current page)	다른 연결이 없는 곳에서 일직선상의 전선 조각을 결합합니다(현재 페이지)
 Jumper {}	점퍼 {}
 Jumps over the other:	다른 전선을 넘음:
@@ -1545,6 +1552,7 @@ Links solenoid valves with the coil of the same number (-QM3 › -MB3) and copie
 List for	목록:
 List projects	프로젝트 나열
 Listening on {}	{}에서 수신 대기 중
+Lists what the import of a drawing could not tell and asks, in place of the comments of people, and shows it on the pages	사람의 주석 대신 도면 가져오기에서 판별하지 못해 묻는 내용을 나열하고 페이지에 표시합니다
 Live	통전 중
 Load WASM plugin…	WASM 플러그인 불러오기…
 Load losses	부하 손실
@@ -1892,6 +1900,7 @@ Not imported, as a standard of the project has them: {}	프로젝트의 표준�
 Not imported, as the project has newer revisions of them: {}	프로젝트에 새 리비전이 있으므로 가져오지 않았습니다: {}
 Not imported: {}	가져오지 않음: {}
 Not in the project parts – synchronize in parts management	프로젝트 부품에 없음 – 부품 관리에서 동기화하세요
+Not joined	연결되지 않음
 Not known until the project is checked again	프로젝트를 다시 검사할 때까지 알 수 없음
 Not led through its control points: see the messages	경유점을 지나지 않음: 메시지를 확인하십시오
 Not on a wire	전선 위에 없음
@@ -2194,6 +2203,7 @@ Placeholders: {n} counter (counted per value of the rest), {page}, {column}, {ro
 Placeholders: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}	자리 표시자: {ref}, {page}, {column}, {device}, {device.short}, {pin}, {label}
 Placement schemes	배치 스키마
 Places	자리
+Places it settles: {}	해결되는 위치: {}
 Placing symbols	심볼 배치
 Placing {}	{} 배치 중
 Plan devices in the single-line diagram, generate the schematic and keep both in sync	단선도에서 장치를 계획하고, 회로도를 생성하며 둘을 동기화합니다
@@ -2311,6 +2321,9 @@ Puts the DXF / DWG drawing of another trade under the page, linked to its file a
 Puts the page back into the main window	페이지를 기본 창으로 되돌립니다
 Puts the project into the folder it was opened from	프로젝트를 연 폴더에 프로젝트를 넣습니다
 Puts the smallest regular field of this luminaire that reaches the required illuminance on the ceiling of the room	요구 조도에 도달하는 이 조명기구의 가장 작은 규칙적 배열을 방 천장에 놓습니다
+Question of the import	가져오기의 질문
+Questions of the import ({} open)	가져오기의 질문({}개 미완료)
+Questions of the import to answer in the Review pane: {}	검토 창에서 답변할 가져오기의 질문: {}
 Quick fix: one undo step	빠른 수정: 실행 취소 1단계
 Quick guide	빠른 안내
 Quit	종료
@@ -2783,6 +2796,7 @@ Shows the page and the 3D view side by side in this workspace	이 작업 공간�
 Shows the page as a second page in a window of its own, to move to another monitor	페이지를 두 번째 페이지로 별도 창에 표시하여 다른 모니터로 옮길 수 있습니다
 Shows the page in a window of its own with the ribbon, to move to another monitor; edits stay in step with the main window	페이지를 리본과 함께 별도 창에 표시하여 다른 모니터로 옮길 수 있습니다. 편집은 기본 창과 동기화됩니다
 Shows the pane clicked last (properties, a navigator, a tool, …) in a window of its own, to move to another monitor; dragging its tab out of the window does the same	마지막으로 클릭한 패널(속성, 탐색기, 도구 등)을 별도 창에 표시하여 다른 모니터로 옮길 수 있습니다. 탭을 창 밖으로 끌어도 같습니다
+Shows the place on the page, with each click the next one	페이지에서 위치를 표시합니다. 클릭할 때마다 다음 위치를 표시합니다
 Shows the properties saved on the project server; you change them here if you may and nobody has locked the project data	프로젝트 서버에 저장된 속성을 표시합니다. 권한이 있고 아무도 프로젝트 데이터를 잠그지 않았으면 여기에서 변경합니다
 Shows the room in the lighting view	조명 보기에서 방을 표시합니다
 Shows the rooms by day at the moment of the plot, the luminaires off: the illuminance on their working planes under the sun where it stands then and the sky of that hour, with the patches of sunlight on floors and walls	조명기구를 끈 상태로 플롯의 시점에서 낮의 방을 표시합니다: 그때 태양이 있는 위치의 햇빛과 그 시간의 하늘 아래 작업면의 조도와, 바닥과 벽의 햇빛 얼룩
@@ -3093,6 +3107,7 @@ The library in {} was read. It is shown once the open dialog is closed	{}의 라
 The light distribution of its part	부품의 배광
 The light of the rooms is calculated in the background; until then the lighting view shows their earlier results.	방의 빛은 백그라운드에서 계산됩니다. 그때까지 조명 보기는 이전 결과를 표시합니다.
 The light of the rooms is calculated whenever they change; while it is calculated this stops it, and starts it again for the rooms left out	방의 빛은 방이 바뀔 때마다 계산됩니다. 계산 중에는 이 버튼이 계산을 중지하고, 제외된 방에 대해 다시 시작합니다
+The line goes on here	전선이 여기에서 이어집니다
 The linked file changed since it was read	연결된 파일이 읽은 후 변경되었습니다
 The linked file is not found; the embedded copy is drawn	연결된 파일을 찾을 수 없습니다. 포함된 사본을 그립니다
 The list changed since it was shown	목록이 표시된 이후 변경되었습니다

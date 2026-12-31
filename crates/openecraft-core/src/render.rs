@@ -115,6 +115,8 @@ pub struct Opts {
     /// Draw the review layer (comments, redline / greenline markup).
     pub review: bool,
     pub review_selected: Option<crate::review::Hit>,
+    /// The markers of the questions of an import too, not only that of the selected one.
+    pub review_questions: bool,
     /// Drawn on screen: layers that are not printed are shown.
     pub screen: bool,
     /// Draw the macro boxes (on screen only).
@@ -232,7 +234,7 @@ fn draw_page_texts(d: &mut dyn Draw, prj: &Project, idx: &Index, an: &Analysis, 
         revision_marks::draw_markers(d, prj, an, page_i);
     }
     if opts.review {
-        crate::review::draw(d, prj, page_i, opts.review_selected);
+        crate::review::draw(d, prj, page_i, opts.review_selected, opts.review_questions);
     }
     if opts.screen && opts.macro_boxes {
         for b in page.macro_boxes.iter().filter(|b| b.made_by.is_none()) {

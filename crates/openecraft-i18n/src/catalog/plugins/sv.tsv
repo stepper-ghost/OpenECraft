@@ -87,6 +87,7 @@ An object without a value of its own takes the value of the innermost region tha
 An outline needs {} points at least	En kontur behöver minst {} punkter
 Anchor along the axis: free, start:<mm>, center:<mm>, end:<mm> or stretch:<mm>,<mm>	Förankring längs axeln: free, start:<mm>, center:<mm>, end:<mm> eller stretch:<mm>,<mm>
 Angle in degrees, counter-clockwise	Vinkel i grader, moturs
+Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused	Besvarar en fråga som en import ställt i en kommentar och löser den; run_view för vyn comments listar dem med sina objekt och möjliga svar. Vad en symbol är gäller för alla dess placeringar. Ett svar som skulle förbinda eller skilja åt något annat avvisas
 Aspects separated by commas, e.g. function,location	Aspekter åtskilda med kommatecken, t.ex. function,location
 Aspects separated by commas, e.g. function,location,document (document: the document kind & of the page designation; leaving it out removes its codes)	Aspekter åtskilda med kommatecken, t.ex. function,location,document (document: dokumentslaget & i sidbeteckningen; utelämnas det tas dess koder bort)
 Aspects separated by commas, e.g. function,location,document; empty: one level per page designation	Aspekter åtskilda med kommatecken, t.ex. function,location,document; tomt: en nivå per sidbeteckning
@@ -179,6 +180,7 @@ Class name, e.g. Control 24 V	Klassnamn, t.ex. Styrning 24 V
 Class of the lightning protection system, 1 … 4 (I … IV; default III)	Åskskyddets klass, 1 … 4 (I … IV; standard III)
 Clearances, service space, heights, collision classes, thermal simulation and manufacturability of the panel layout	Avstånd, serviceutrymme, höjder, kollisionsklasser, termisk simulering och tillverkningsbarhet för skåplayouten
 Climate of the enclosures (IEC/TR 60890): power loss, inside temperature, fan or cooling unit and heating needed; optionally changes the settings of one	Kapslingarnas klimat (IEC/TR 60890): effektförlust, innertemperatur, fläkt eller kylaggregat och värme som behövs; ändrar valfritt inställningarna för en av dem
+Close the question without an answer: the drawing stays as it is	Stäng frågan utan svar: ritningen förblir som den är
 Code of a page aspect: name of the classification, e.g. IEC 61355-1 (DCC)	Kod för en sidaspekt: klassificeringens namn, t.ex. IEC 61355-1 (DCC)
 Code of a page aspect: put it before this code (the order of the codes is the order of the pages); default: at the end	Kod för en sidaspekt: placera den före denna kod (kodernas ordning är sidornas ordning); standard: sist
 Collision class: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, an own class or * for any	Kollisionsklass: power, drive, control, signal, terminal, rail, duct, busbar, cutout, accessory, en egen klass eller * för valfri
@@ -459,6 +461,7 @@ Generates the program of the busbar machine: cuts, punched holes and bends	Gener
 Give a device tag or a part number	Ange en enhetsbeteckning eller ett artikelnummer
 Give a macro or the name of one the project has	Ange ett makro eller namnet på ett av projektets makron
 Give either a page or a building and a level	Ange antingen en sida eller en byggnad och en våning
+Give either an answer or dismiss	Ange antingen answer eller dismiss
 Give either view or definition	Ange antingen view eller definition
 Give only one of {}	Ange endast en av {}
 Give the latitude and the longitude together	Ange latitud och longitud tillsammans
@@ -523,6 +526,7 @@ Id of a piece of furniture the task area lies on: it takes its place, its size a
 Id of a symbol on the page: the regions at its insertion point are listed	Id för en symbol på sidan: områdena vid dess insättningspunkt listas
 Id of one terminal symbol (see get_strip): its level is set on that symbol alone, so terminals with the same designation on several levels can differ; a jumper belongs to the key of the terminal (designation@level)	Id för en plintsymbol (se get_strip): dess våning sätts bara på den symbolen, så plintar med samma beteckning på flera våningar kan skilja sig; en bygel hör till plintens nyckel (beteckning@våning)
 Id of the cable, for cables that share the tag (old files)	Kabelns id, för kablar med samma beteckning (gamla filer)
+Id of the comment	Kommentarens ID
 Id of the door or window (as listed by list_rooms)	Id för dörren eller fönstret (som list_rooms listar)
 Id of the item it is mounted on, 0 for the face; by default the rail, or for a handle of its back what it is on already	Id för elementet det monteras på, 0 för ytan; som standard skenan, eller för en greppunkt på baksidan det som det redan sitter på
 Id of the panel item (from mounting_list)	Layoutobjektets ID (från mounting_list)
@@ -1763,6 +1767,7 @@ scale, scale_round or keep	scale, scale_round eller keep
 sequential, page_column, potential or format	sequential, page_column, potential eller format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium eller plastic
 source, target or none	source (källa), target (mål) eller none (ingen)
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: en funktion (nyckel eller namn från list_function_definitions, t.ex. fn.coil); tag: apparatbeteckningen; number: ledningsnumret; connection: joined eller not_joined; continuation: ID för änden där ledningen fortsätter, eller all
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link eller quantity (standard text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt eller it
 too long	för lång

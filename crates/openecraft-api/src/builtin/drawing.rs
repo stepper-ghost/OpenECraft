@@ -20,7 +20,7 @@ use openecraft_core::symlib::{Order, Symbols};
 use openecraft_core::arrange::{self, Align};
 use openecraft_core::netlist::junctions;
 use openecraft_core::store::library_sync::macro_diff;
-use openecraft_core::{cabledef, conndef, flow, graphics, macro_boxes, placement_ops, placing, render, representation, routing, symbol_inputs, translation};
+use openecraft_core::{cabledef, conndef, flow, graphics, macro_boxes, placement_ops, placing, questions, render, representation, routing, symbol_inputs, translation};
 use openecraft_core::macro_class::{components, MacroClassExt};
 use openecraft_core::macros::{self, MacroExt, MacroKind, MacroLibrary};
 use openecraft_i18n::{tr, tr_const, tr_fmt};
@@ -120,6 +120,16 @@ pub static CTX_COMMANDS: &[CtxSpec] = &[
             param("paths",Kind::Object,tr_const!("Junction paths with links (zero-based pin pairs) and optional directed flag")),
         ],
         run: |c, a| c.edit(|p| set_symbol_junction_paths(p, a)),
+    },
+    CtxSpec {
+        name: "answer_question",
+        help: tr_const!("Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused"),
+        params: &[
+            param("id", Kind::Int, tr_const!("Id of the comment")),
+            optional("answer", Kind::Str, tr_const!("symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all")),
+            optional("dismiss", Kind::Bool, tr_const!("Close the question without an answer: the drawing stays as it is")),
+        ],
+        run: |c, a| c.edit(|p| answer_question(p, a)),
     },
     CtxSpec {
         name: "wire_settings",
@@ -2643,6 +2653,24 @@ fn set_symbol_junction_paths(prj:&mut Project,a:&Args)->Result<Value,String> {
     symbol.bridges=links;
     symbol.directed_junction=directed;
     Ok(json!({"symbol":key,"directed":directed,"links":symbol.bridges}))
+}
+
+fn answer_question(prj: &mut Project, a: &Args) -> Result<Value, String> {
+    let id = u64::try_from(a.int("id").unwrap_or(0)).unwrap_or(0);
+    if !prj.review.live_comments().any(|c| c.id == id) {
+        return Err(crate::coded(crate::ErrorKind::NotFound, tr_fmt!("No comment with id {}", id)));
+    }
+    match (a.str("answer"), a.flag("dismiss")) {
+        (Some(answer), false) => {
+            let done = questions::answer(prj, id, answer)?;
+            Ok(json!({ "id": id, "status": "resolved", "places": done.places, "notes": done.notes, "also_resolved": done.also }))
+        }
+        (None, true) => {
+            questions::dismiss(prj, id)?;
+            Ok(json!({ "id": id, "status": "rejected" }))
+        }
+        _ => Err(tr("Give either an answer or dismiss").to_string()),
+    }
 }
 
 fn add_wire(prj: &mut Project, a: &Args) -> Result<Value, String> {

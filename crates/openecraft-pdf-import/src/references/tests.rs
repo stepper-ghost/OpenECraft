@@ -5,6 +5,11 @@ use crate::page::Bookmark;
 type Mark<'a> = (Point, &'a str, &'a [&'a str], bool);
 
 fn joined(titles: [&str; 2], ends: [&[Mark]; 2]) -> Vec<Option<String>> {
+    let names = both(titles, ends).names;
+    ends.iter().enumerate().flat_map(|(p, all)| (0..all.len()).map(move |k| (p, k))).map(|k| names.get(&k).cloned()).collect()
+}
+
+fn both(titles: [&str; 2], ends: [&[Mark]; 2]) -> Joined {
     let bookmarks = titles.iter().enumerate().map(|(k, t)| Bookmark { title: t.to_string(), page: Some(k), level: 0 }).collect();
     let page = || Page { width: 420.0, height: 297.0, texts: (0..10).map(|k| Text { text: k.to_string(), at: [20.0 + 40.0 * f64::from(k), 5.0], width: 1.0, size: 2.0, ..Text::default() }).collect(), ..Page::default() };
     let doc = Document { pages: vec![page(), page()], bookmarks, ..Document::default() };
@@ -12,8 +17,21 @@ fn joined(titles: [&str; 2], ends: [&[Mark]; 2]) -> Vec<Option<String>> {
         let interruptions = all.iter().enumerate().map(|(net, (at, name, to, leaves))| Interruption { at: *at, target: to.first().map_or(String::new(), |t| t.to_string()), more: to.iter().skip(1).map(|t| t.to_string()).collect(), name: Some(name.to_string()), net, leaves: *leaves, path: 0, texts: Vec::new() }).collect();
         Some(Drawing { interruptions, ..Drawing::default() })
     }).collect();
-    let names = join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit]).names;
-    ends.iter().enumerate().flat_map(|(p, all)| (0..all.len()).map(move |k| (p, k))).map(|k| names.get(&k).cloned()).collect()
+    join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit])
+}
+
+#[test]
+fn ends_of_one_name_that_are_not_joined_may_belong_together() {
+    let sheets = ["=A+P/1 Supply", "=A+P/2 Drive"];
+    let (a, b, c) = ([380.0, 50.0], [20.0, 50.0], [20.0, 90.0]);
+    let open = |a: &[Mark], b: &[Mark]| both(sheets, [a, b]).open.into_iter().map(|o| (o.name, o.ends)).collect::<Vec<_>>();
+    // Two that fit, and a reference that leads elsewhere.
+    assert_eq!(open(&[(a, "-L1", &["2.0"], true)], &[(b, "-L1", &["1.9"], false), (c, "-L1", &["1.9"], false)]), [("-L1".to_string(), vec![(0, 0), (1, 0), (1, 1)])]);
+    assert_eq!(open(&[(a, "-L1", &["2.0"], true)], &[(b, "-L1", &["1.3"], false)]), [("-L1".to_string(), vec![(0, 0), (1, 0)])]);
+    // Joined already, of another name, and without one.
+    assert!(open(&[(a, "-L1", &["2.0"], true)], &[(b, "-L1", &["1.9"], false)]).is_empty());
+    assert!(open(&[(a, "-L1", &["2.0"], true)], &[(b, "-L2", &["1.9"], false)]).is_empty());
+    assert!(open(&[(a, "", &["2.0"], true)], &[(b, "", &["1.3"], false)]).is_empty());
 }
 
 #[test]

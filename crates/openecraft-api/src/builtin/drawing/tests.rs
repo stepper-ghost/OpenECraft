@@ -3977,3 +3977,30 @@ fn the_parts_that_name_a_symbol_are_told_when_it_is_retired_or_deleted_and_stay(
     assert_eq!(run(&mut s, "delete_symbol_definition", json!({ "symbol": "user:a" })).unwrap()["parts"], named);
     assert!(s.project().unwrap().symbols.is_empty() && s.project().unwrap().parts[0] == part);
 }
+
+#[test]
+fn a_question_of_an_import_is_answered_in_one_typed_step() {
+    use crate::builtin::step_testing::refused;
+    use openecraft_core::review::{Comment, Question, QuestionKind, Status};
+    let (p, mut prj) = setup();
+    prj.pages.retain(|x| x.is_editable() && !x.locked);
+    let (page, pg) = (prj.pages[0].id, prj.pages[0].name.clone());
+    let mut drawn = step(&p, &prj, "place_symbol", json!({"page": pg, "symbol": "coil", "x": 300, "y": 200, "tag": "-K9"}), true, &[page]);
+    let symbol = drawn.pages[0].symbols.last().unwrap().id;
+    let mut ask = |question| {
+        let id = drawn.new_id();
+        drawn.review.comments.push(Comment { id, rev: 1, page, question, ..Default::default() });
+        id
+    };
+    let tag = ask(Some(Question { kind: QuestionKind::Tag, items: vec![symbol], choices: vec!["-K10".into()], ..Default::default() }));
+    let other = ask(Some(Question::default()));
+    let plain = ask(None);
+    let after = step(&p, &drawn, "answer_question", json!({"id": tag, "answer": "-K10"}), true, &[page]);
+    assert_eq!(after.pages[0].symbols.iter().find(|s| s.id == symbol).unwrap().tag, "-K10");
+    assert_eq!(after.review.comments.iter().find(|c| c.id == tag).unwrap().status, Status::Resolved);
+    let closed = step(&p, &drawn, "answer_question", json!({"id": other, "dismiss": true}), true, &[]);
+    assert_eq!(closed.review.comments.iter().find(|c| c.id == other).unwrap().status, Status::Rejected);
+    for args in [json!({"id": tag}), json!({"id": tag, "answer": "-K10", "dismiss": true}), json!({"id": tag, "answer": ""}), json!({"id": other, "answer": "fn.coil"}), json!({"id": plain, "answer": "yes"}), json!({"id": 1, "answer": "yes"})] {
+        refused(&p, &drawn, "answer_question", args);
+    }
+}

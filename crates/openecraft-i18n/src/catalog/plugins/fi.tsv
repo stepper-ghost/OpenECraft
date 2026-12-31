@@ -199,6 +199,7 @@ Anchor along the axis: free, start:<mm>, center:<mm>, end:<mm> or stretch:<mm>,<
 Angle in degrees, counter-clockwise	Kulma asteina, vastapäivään
 Angle in degrees, counter-clockwise, 0 pointing right	Kulma asteina vastapäivään, 0 osoittaa oikealle
 Another symbol for it (key from list_symbols): tag, label, function text, connection point designations, properties and parts stay, connected wire ends follow its connection points in their order	Toinen symboli sille (avain komennosta list_symbols): laitetunnus, merkintä, toimintoteksti, liitäntäpisteiden tunnukset, ominaisuudet ja osat säilyvät, liitetyt johdinpäät seuraavat sen liitäntäpisteitä niiden järjestyksessä
+Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused	Vastaa kysymykseen, jonka tuonti esitti kommentissa, ja ratkaisee sen; näkymän comments run_view luettelee ne kohteineen ja mahdollisine vastauksineen. Symbolin merkitys koskee kaikkia sen sijoituksia. Vastaus, joka yhdistäisi tai erottaisi jotain muuta, hylätään
 Answers of the wizard: country, operator, site {street, postcode, town}, network (TnS, TnCS, TnC, Tt), service_fuse, building (single_family, two_family, apartments, commercial), units, general, heat_pump and charging (none, household, own_meter), heat_pump_kw, charging_points, charging_kw, pv_kwp, pv_full_feed_in, commercial_kw, mounting (ehz, three_point), main_breaker, makers {cabinet, main_breaker, protection, surge}, rows, media, surge, circuits, reserve	Ohjatun toiminnon vastaukset: country, operator, site {street, postcode, town}, network (TnS, TnCS, TnC, Tt), service_fuse, building (single_family, two_family, apartments, commercial), units, general, heat_pump ja charging (none, household, own_meter), heat_pump_kw, charging_points, charging_kw, pv_kwp, pv_full_feed_in, commercial_kw, mounting (ehz, three_point), main_breaker, makers {cabinet, main_breaker, protection, surge}, rows, media, surge, circuits, reserve
 Applies a catalog part to a cable, including cores, cross-section and declared outer diameter	Soveltaa luettelo-osaa kaapeliin mukaan lukien johtimet, poikkipinta-ala ja ilmoitettu ulkohalkaisija
 Applies the update a refined planned device proposes for its device as one step; conflicts keep the device's value	Ottaa käyttöön päivityksen, jota tarkennettu suunniteltu laite ehdottaa laitteelleen, yhtenä askeleena; ristiriidoissa säilytetään laitteen arvo
@@ -356,6 +357,7 @@ Clearance must be between 0.5 and 10 mm	Välyksen on oltava välillä 0.5–10 m
 Clearances, service space, heights, collision classes, thermal simulation and manufacturability of the panel layout	Kaappiasennuksen etäisyydet, huoltotila, korkeudet, törmäysluokat, lämpösimulaatio ja valmistettavuus
 Climate of the enclosures (IEC/TR 60890): power loss, inside temperature, fan or cooling unit and heating needed; optionally changes the settings of one	Kotelojen ilmastointi (IEC/TR 60890): häviöteho, sisälämpötila, tarvittava tuuletin tai jäähdytyslaite ja lämmitys; muuttaa valinnaisesti yhden kotelon asetuksia
 Clockwise panel rotation in degrees (0, 90, 180 or 270)	Kääntö myötäpäivään asteina (0, 90, 180 tai 270)
+Close the question without an answer: the drawing stays as it is	Sulje kysymys ilman vastausta: piirustus pysyy ennallaan
 Closed shapes: filled	Suljetut muodot: täytetty
 Code of a page aspect: name of the classification, e.g. IEC 61355-1 (DCC)	Sivuaspektin koodi: luokituksen nimi, esim. IEC 61355-1 (DCC)
 Code of a page aspect: put it before this code (the order of the codes is the order of the pages); default: at the end	Sivuaspektin koodi: sijoita se tämän koodin eteen (koodien järjestys on sivujen järjestys); oletus: loppuun
@@ -849,6 +851,7 @@ Give at least one point; remove_control_point leads the route back to the automa
 Give at least one setting: size, bold, italic, align, angle, layer or box_width	Anna vähintään yksi asetus: size, bold, italic, align, angle, layer tai box_width
 Give either a page or a building and a level	Anna joko sivu tai rakennus ja kerros
 Give either a page or a segment	Anna joko sivu tai segmentti
+Give either an answer or dismiss	Anna joko answer tai dismiss
 Give either instance or macro, name and values	Anna joko instance tai macro, name ja values
 Give either view or definition	Anna joko view tai definition
 Give either {} or {}	Anna joko {} tai {}
@@ -977,6 +980,7 @@ Id of the building entry in the first room (default its first one)	Rakennusläpi
 Id of the building entry in the second room (default its first one)	Rakennusläpiviennin ID toisessa huoneessa (oletus sen ensimmäinen)
 Id of the cable duct through whose wall the route passes: x is along the duct from its start, y the height above its base	Johtokourun tunnus, jonka seinämän läpi reitti kulkee: x on kourun suuntaisesti sen alusta, y korkeus pohjasta
 Id of the cable, for cables that share the tag (old files)	Kaapelin id kaapeleille, joilla on sama tunnus (vanhat tiedostot)
+Id of the comment	Kommentin tunnus
 Id of the device box whose device the point belongs to	Laitelaatikon ID, jonka laitteelle piste kuuluu
 Id of the door or window (as listed by list_rooms)	Oven tai ikkunan tunnus (kuten list_rooms luettelee)
 Id of the fixing, e.g. F1	Kiinnityksen ID, esim. F1
@@ -3413,6 +3417,7 @@ sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel,
 source, target or none	source (lähde), target (kohde) tai none (ei mitään)
 straight, quarter_landing, two_quarter_landings, half_landing or spiral	straight, quarter_landing, two_quarter_landings, half_landing tai spiral
 surface, wall, floor or default	surface, wall, floor tai default
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: toiminto (avain tai nimi luettelosta list_function_definitions, esim. fn.coil); tag: laitetunnus; number: johtonumero; connection: joined tai not_joined; continuation: sen pään tunnus, josta johto jatkuu, tai all
 tape, tube, corrugated_tube, sleeve or heat_shrink	tape, tube, corrugated_tube, sleeve tai heat_shrink
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link tai quantity (oletus text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt tai it

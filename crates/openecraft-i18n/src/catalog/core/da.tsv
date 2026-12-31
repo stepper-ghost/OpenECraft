@@ -136,6 +136,8 @@ Another program changed library items of the master library during the send: the
 Another program is writing the project folder {} and does not finish: nothing was written. Try again	Et andet program skriver projektmappen {} og bliver ikke færdigt: intet blev skrevet. Prøv igen
 Another program that has the project open has changes in the operation journal that are not in the files yet: they are left to it	Et andet program, der har projektet åbent, har ændringer i operationsjournalen, som endnu ikke er i filerne: de overlades til det
 Another section here has this number	Et andet afsnit her har allerede dette nummer
+Another wire than those asked about is at the place by now	Der ligger nu en anden ledning på stedet end dem, der blev spurgt om
+Answers	Svar
 Antenna outlet	Antennestik
 Anticlockwise	Mod uret
 Apparent power	Tilsyneladende effekt
@@ -144,6 +146,7 @@ Applied directives	Anvendte direktiver
 Approval date	Godkendelsesdato
 Approvals	Godkendelser
 Approved by	Godkendt af
+Are the wires connected here?	Er ledningerne forbundet her?
 Areas filled with a colour of their own are filled in the colour of their line.	Flader udfyldt med deres egen farve udfyldes med farven på deres linje.
 Arms {} and {}	Arme {} og {}
 Assemblies that contain themselves	Samlinger, der indeholder sig selv
@@ -200,6 +203,7 @@ Bonding conductor {} – {} has no cross-section	Udligningsleder {} – {} har i
 Bonding conductor {} – {} has {} mm², at least {} mm² are required	Udligningsleder {} – {} har {} mm², mindst {} mm² er påkrævet
 Bonding {}	Potentialudligning {}
 Both ends	Begge ender
+Both ends go on elsewhere already: {} and {}	Begge ender fortsætter allerede andre steder: {} og {}
 Bounce time	Prelletid
 Brake (electromagnetic)	Bremse (elektromagnetisk)
 Brake torque	Bremsemoment
@@ -352,6 +356,7 @@ Colour of selected objects	Farve på markerede objekter
 Column Segment is missing	Kolonnen Segment mangler
 Column of the main function	Kolonne for hovedfunktionen
 Column {} cannot be changed	Kolonnen {} kan ikke ændres
+Comment {} asks no question of an import	Kommentar {} stiller ikke noget spørgsmål fra en import
 Commercial kitchen	Storkøkken
 Commissioning date	Idriftsættelsesdato
 Communication	Kommunikation
@@ -573,6 +578,7 @@ Distance at which the pointer snaps to a key point	Afstand, hvor markøren fange
 Distribution board	Fordelingstavle
 Distribution board (IEC 61439)	Fordelingstavle (IEC 61439)
 Division by zero in the formula	Division med nul i formlen
+Do these {} ends of wires with the name {} belong together?	Hører disse {} ledningsender med navnet {} sammen?
 Document (embedded file)	Dokument (integreret fil)
 Document A4 portrait	Dokument A4 stående
 Document kind	Dokumenttype
@@ -585,6 +591,7 @@ Document reference	Dokumenthenvisning
 Documentation language	Dokumentationssprog
 Does not match	Passer ikke
 Does not parse as JSON: {}	Er ikke gyldig JSON: {}
+Does the wire {} go on at the other end of this name?	Fortsætter ledningen {} ved den anden ende med dette navn?
 Door (front view)	Dør (frontvisning)
 Door and walls	Dør og vægge
 Door handle and document holder	Dørgreb og tegningslomme
@@ -1025,6 +1032,8 @@ Inverter / charger	Inverter / lader
 Inverter DC/AC	Vekselretter DC/AC
 Inverter, DC/DC converter, charge controller	Inverter, DC/DC-konverter, laderegulator
 Is UTF-16: save the file as UTF-8	Er UTF-16: gem filen som UTF-8
+Is {} the tag of these {} symbols?	Er {} betegnelsen for disse {} symboler?
+Is {} the tag of this symbol?	Er {} betegnelsen for dette symbol?
 Isolating and switching devices in the right places	Adskillelses- og koblingsudstyr de rigtige steder
 It holds data of a newer version of OpenECraft: open the project again	Den indeholder data fra en nyere version af OpenECraft: åbn projektet igen
 It is not known whether {} was sent: the folder does not answer ({}). The next send tells	Det vides ikke, om {} blev sendt: mappen svarer ikke ({}). Næste afsendelse viser det
@@ -1397,6 +1406,12 @@ Not a valid property library: {}	Ikke et gyldigt egenskabsbibliotek: {}
 Not a wire colour code: {} (one to six letters, e.g. LBU)	Ikke en ledningsfarvekode: {} (et til seks bogstaver, f.eks. LBU)
 Not actuated	Ikke aktiveret
 Not an Excel workbook (.xlsx)	Ikke en Excel-projektmappe (.xlsx)
+Not asked for their number, as no text beside them looks like one or their net has one: {} wires	Ikke spurgt om nummeret, da ingen tekst ved siden af ligner et, eller nettet har et: {} ledninger
+Not asked for their tag, as no free tag stands beside them: {} symbols	Ikke spurgt om betegnelsen, da der ikke står en ledig betegnelse ved siden af: {} symboler
+Not asked what they are, as the plan shows them seldom or without a wire, or as they are lines or large frames: {} symbols	Ikke spurgt, hvad de er, da tegningen sjældent viser dem eller viser dem uden ledning, eller da de er linjer eller store rammer: {} symboler
+Not asked where they go on, as no other end has their name: {} wires	Ikke spurgt, hvor de fortsætter, da ingen anden ende har deres navn: {} ledninger
+Not asked whether lines are connected, as no two separate wires meet there or another place of the two is asked about: {} places	Ikke spurgt, om linjer er forbundet, da to separate ledninger ikke mødes der, eller der spørges om et andet sted for de to: {} steder
+Not asked, as the list is full and they settle least: {} further questions	Ikke stillet, da listen er fuld, og de afklarer mindst: {} yderligere spørgsmål
 Not connected	Ikke tilsluttet
 Not found	Ikke fundet
 Not in the single-line diagram	Ikke i enstregsdiagrammet
@@ -1519,6 +1534,7 @@ PCT loop {}: devices not in the schematic yet: {}	PCT-sløjfe {}: Enheder, der e
 PCT loops	PCT-sløjfer
 PDF document	PDF-dokument
 PDF document (bookmarks, linked cross references)	PDF-dokument (bogmærker, sammenkædede krydsreferencer)
+PDF import	PDF-import
 PDM	PDM
 PDM documents and metadata (JSON)	PDM-dokumenter og metadata (JSON)
 PE	PE
@@ -1796,6 +1812,8 @@ Pushbutton NO	Trykknap sluttekontakt
 Pyramid roof	Pyramidetag
 QR code	QR-kode
 Qty	Antal
+Question	Spørgsmål
+Questions about what is not clear, as comments in the review of the project: {}	Spørgsmål om det, der er uklart, som kommentarer i projektets gennemsyn: {}
 RCD {} mA	RCD {} mA
 Radian	Radian
 Radiation	Stråling
@@ -2284,6 +2302,10 @@ The SolidCraft design is damaged	SolidCraft-designet er beskadiget
 The SolidCraft design was saved without its model: save it in SolidCraft with the model cache	SolidCraft-designet blev gemt uden sin model: gem det i SolidCraft med modelcachen
 The accessory list {} is empty	Tilbehørslisten {} er tom
 The answer is OK, Not OK or Not applicable, not {}	Svaret er OK, Ikke OK eller Ikke relevant, ikke {}
+The answer is empty	Svaret er tomt
+The answer would connect more than was asked for, for example connection points of one name in different nets	Svaret ville forbinde mere, end der blev spurgt om, f.eks. tilslutningspunkter med samme navn i forskellige net
+The answer would connect the potentials {} and {}	Svaret ville forbinde potentialerne {} og {}
+The answer would separate what is connected	Svaret ville adskille det, der er forbundet
 The archive contains no project	Arkivet indeholder intet projekt
 The archive has no manifest	Arkivet har intet manifest
 The archive is damaged	Arkivet er beskadiget
@@ -2302,6 +2324,7 @@ The comparison scheme {} has no usable matching key for the kind {}	Sammenlignin
 The computer ID does not belong to project {}	Computer-ID'et hører ikke til projektet {}
 The configuration is not a JSON object	Konfigurationen er ikke et JSON-objekt
 The connection point at {} has no name.	Tilslutningspunktet ved {} har intet navn.
+The connection points of the symbol are joined inside, as those of a terminal are: no other function fits	Symbolets tilslutningspunkter er forbundet internt som på en klemme: ingen anden funktion passer
 The conveyor after its first release: a released and locked revision, changes marked since, review comments with redlining, a change request, revision B in the approval workflow and a baseline to compare with.	Transportbåndet efter den første frigivelse: en frigivet og låst revision, ændringer markeret siden, gennemgangskommentarer med rødmarkering, en ændringsanmodning, revision B i godkendelsesforløbet og en baseline at sammenligne med.
 The coordinates of the reference point must be numbers	Referencepunktets koordinater skal være tal
 The coordinates of the reference point {} are not valid	Referencepunktets {} koordinater er ugyldige
@@ -2316,6 +2339,7 @@ The drawing of {} sheets is larger than the drawing area of the page: the option
 The drawing refers to the block {}, which it does not define	Tegningen henviser til blokken {}, som den ikke definerer
 The embedded copy of the reference drawing is damaged	Referencetegningens indlejrede kopi er beskadiget
 The embedded document {} is damaged	Det integrerede dokument {} er beskadiget
+The ends named {} are now named {}, as they belong together	Enderne med navnet {} hedder nu {}, da de hører sammen
 The export profile {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Eksportprofilen {} kommer fra standarden {}: for at ændre projektets egen skal du fjerne den fra standarden eller tage standarden ud af listen
 The eyes of an observer are at least 300 mm above the floor and below the ceiling at {} mm	En observatørs øjne er mindst 300 mm over gulvet og under loftet i {} mm højde
 The file is damaged or not a project of Elektroplanung	Filen er beskadiget eller ikke et projekt fra Elektroplanung
@@ -2380,6 +2404,7 @@ The numbering scheme of the kind {} comes from the standard {}: to change the pr
 The operation journal cannot be written ({}): {}	Operationsjournalen kan ikke skrives ({}): {}
 The operation journal stopped: its lines are not written	Operationsjournalen er stoppet: dens linjer skrives ikke
 The option needs a name	Optionen skal have et navn
+The other doubts of this report are not asked about, as a look at their place seldom settles them	Der spørges ikke om de øvrige tvivlstilfælde i denne rapport, da et blik på stedet sjældent afklarer dem
 The outer walls of a room are 0 to 2000 mm thick	Et rums ydervægge er 0 til 2000 mm tykke
 The outline of region {} on page {} crosses itself	Omridset af området {} på side {} krydser sig selv
 The outline of the region crosses itself	Områdets omrids krydser sig selv
@@ -2399,6 +2424,7 @@ The plot boundary encloses no area	Grundgrænsen omslutter intet areal
 The plot boundary is no polygon: it crosses itself or has fewer than three corners	Grundgrænsen er ingen polygon: den krydser sig selv eller har færre end tre hjørner
 The plot frame {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Plotrammen {} kommer fra standarden {}: for at ændre projektets egen skal du fjerne den fra standarden eller tage standarden ud af listen
 The plot style table comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Plotstiltabellen kommer fra standarden {}: for at ændre projektets egen skal du fjerne den fra standarden eller tage standarden ud af listen
+The points cannot be joined there	Punkterne kan ikke forbindes der
 The project cannot be written as files: {}	Projektet kan ikke skrives som filer: {}
 The project cannot send its library items to its own folder	Projektet kan ikke sende sine bibliotekselementer til sin egen mappe
 The project does not open: {}	Projektet kan ikke åbnes: {}
@@ -2416,6 +2442,7 @@ The project was written by a newer version (file layout {})	Projektet er skrevet
 The property needs a name	Egenskaben skal have et navn
 The protective measure is SELV, PELV, electrical separation or none, not {}	Beskyttelsesforanstaltningen er SELV, PELV, elektrisk adskillelse eller ingen, ikke {}
 The pump station built into two bayed floor-standing enclosures: busbar system, rails and ducts, door devices and handles, filter fan, light, PE bar, cable glands, a cable passage, climate calculation, duct fill and 3D routing.	Pumpestationen bygget ind i to sammenbyggede gulvskabe: skinnesystem, skinner og kabelkanaler, dørkomponenter og greb, filterventilator, lys, PE-skinne, kabelforskruninger, en kabelgennemføring, klimaberegning, kanalfyldning og 3D-føring.
+The question is answered or dismissed already	Spørgsmålet er allerede besvaret eller afvist
 The record of the key {} has the ID {}	Posten for nøglen {} har ID {}
 The record {} belongs in {}	Posten {} hører til i {}
 The reference drawing has no scale	Referencetegningen har ingen skala
@@ -2443,11 +2470,13 @@ The subproject needs a name	Delprojektet skal have et navn
 The symbol has no connection points.	Symbolet har ingen tilslutningspunkter.
 The symbol has no inputs	Symbolet har ingen indgange
 The symbol has no name.	Symbolet har intet navn.
+The symbol has {} connection points: which of them it joins is not known, so it joins none	Symbolet har {} tilslutningspunkter: det vides ikke, hvilke af dem det forbinder, så det forbinder ingen
 The symbol {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Symbolet {} kommer fra standarden {}: for at ændre projektets eget skal du fjerne det fra standarden eller tage standarden ud af listen
 The symbol {} would have other connection points than the one it replaces: missing {}; new {}. Give both the same designations and positions	Symbolet {} ville have andre tilslutningspunkter end det, det erstatter: mangler {}; nye {}. Giv begge de samme betegnelser og positioner
 The time of day is 0 to 24 hours	Klokkeslættet er 0 til 24 timer
 The time zone is -12 to 14 hours from UTC	Tidszonen er -12 til 14 timer fra UTC
 The title block {} comes from the standard {}: to change the project's own, remove it from the standard or take the standard out of the list	Tegningshovedet {} kommer fra standarden {}: for at ændre projektets eget skal du fjerne det fra standarden eller tage standarden ud af listen
+The two connection points of the symbol now carry the same potential; they stay separate connections	Symbolets to tilslutningspunkter har nu samme potentiale; de forbliver separate forbindelser
 The view {} has no input named {}	Visningen {} har intet input med navnet {}
 The wall zone and the distance of the points cannot be negative	Vægzonen og afstanden mellem punkterne kan ikke være negative
 The weather file has {} of the 8760 hours of a year	Vejrfilen har {} af et års 8760 timer
@@ -2657,8 +2686,13 @@ Wearing part	Sliddel
 Weld stud	Svejsebolt
 Wetted material	Medieberørt materiale
 What dirt leaves of the daylight on the glass is above 0 and at most 1	Det, snavs efterlader af dagslyset på glasset, er over 0 og højst 1
+What is this symbol?	Hvad er dette symbol?
+What is this symbol? The plan shows it {} times.	Hvad er dette symbol? Tegningen viser det {} gange.
 What the floor plan sheets draw beside their rooms, such as legends and notes	Det, som plantegningsarkene tegner ved siden af deres rum, f.eks. signaturforklaringer og bemærkninger
+What the question is about is not in the project any more	Det, spørgsmålet handler om, er ikke længere i projektet
 Where {} wires that end on a reference continue: no reference of the other sheet points back	Hvor {} ledninger, der ender på en henvisning, fortsætter: ingen henvisning på det andet ark peger tilbage
+Which number does this wire have?	Hvilket nummer har denne ledning?
+Which of these tags does the symbol have?	Hvilken af disse betegnelser har symbolet?
 Which reference continues a wire on the other sheet: {} pairs of references were joined in their order	Hvilken henvisning der fortsætter en ledning på det andet ark: {} par af henvisninger er forbundet i deres rækkefølge
 Who approved the last revision (review); {rev.2.approved_by}: the one before	Hvem der godkendte den seneste revision (gennemgang); {rev.2.approved_by}: den før
 Whole drawing	Hele tegningen
@@ -2887,6 +2921,7 @@ yellow	gul
 {} is inside the region {} but has another structure	{} ligger i området {}, men har en anden struktur
 {} is neither the protective device nor a device of the circuit of {}	{} er hverken beskyttelsesenheden eller en enhed i gruppen for {}
 {} is no ID: an ID is a whole number of a client and a counter	{} er intet ID: et ID er et heltal af en klient og en tæller
+{} is no answer to this question: joined or not_joined	{} er ikke et svar på dette spørgsmål: joined eller not_joined
 {} is no cabinet: only cabinets have mounting planes	{} er ikke et skab: kun skabe har monteringsplaner
 {} is no input of the symbol	{} er ikke en indgang i symbolet
 {} is no longer there, another program renamed, moved or removed it: nothing was written	{} er der ikke længere, et andet program har omdøbt, flyttet eller fjernet det: intet blev skrevet
@@ -2895,6 +2930,7 @@ yellow	gul
 {} is no structure: enter it as =A1+CAB1	{} er ikke en struktur: angiv den som =A1+CAB1
 {} is no valid library item of the kind {}: it was not applied	{} er ikke et gyldigt bibliotekselement af typen {}: det blev ikke anvendt
 {} is no valid name: letters, digits and _, not starting with a digit	{} er ikke et gyldigt navn: bogstaver, cifre og _, må ikke begynde med et ciffer
+{} is none of the ends the line may go on at	{} er ikke en af de ender, hvor ledningen kan fortsætte
 {} is not a busbar machine	{} er ikke en skinnebearbejdningsmaskine
 {} is not a column of the report	{} er ikke en kolonne i rapporten
 {} is not a column of the scheme	{} er ikke en kolonne i skemaet
@@ -3104,6 +3140,7 @@ yellow	gul
 {}: the busbar system with {} bars joins {} conductors ({}): short circuit	{}: skinnesystemet med {} skinner forbinder {} ledere ({}): kortslutning
 {}: the busbar {} of earth electrode {} does not exist	{}: skinnen {} til jordelektrode {} findes ikke
 {}: the class {} has the letter code {} in {}	{}: klassen {} har bogstavkoden {} i {}
+{}: the coil is the main function now, the symbol that was it an auxiliary one	{}: spolen er nu hovedfunktionen, og det tidligere symbol er en hjælpefunktion
 {}: the constraint {} ({}) names an item or a point that does not exist	{}: betingelsen {} ({}) nævner et element eller et punkt, der ikke findes
 {}: the constraint {} ({}) of {} is off by {}	{}: betingelsen {} ({}) for {} afviger med {}
 {}: the cutout for {} reaches over the joint between the door leaves and is cut by hand	{}: udskæringen til {} går hen over fugen mellem dørfløjene og skæres i hånden
