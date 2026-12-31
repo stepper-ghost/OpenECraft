@@ -22,6 +22,7 @@ mod notes;
 pub mod objects;
 pub mod page;
 pub mod picture;
+mod places;
 pub mod plan;
 pub mod questions;
 pub mod references;

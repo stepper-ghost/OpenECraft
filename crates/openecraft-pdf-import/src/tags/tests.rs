@@ -525,3 +525,73 @@ fn a_potential_is_no_place() {
     let (low, corner) = ([200.0, 285.0], [28.0, 60.0]);
     assert_eq!([of("+S1", low), of("+5V", low), of("+S2", corner), of("+24V", corner)], ["+S1-K1", "-K1", "+S2-K1", "-K1"]);
 }
+
+/// Coils 10 mm wide with a conductor above and below, and their tags 8 mm at the right as in the middle between two.
+fn coils(at: &[f64], tags: &[(&str, f64)], style: Style) -> Vec<String> {
+    let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };
+    let groups = at.iter().map(|x| Group { frame: [*x, 60.0, x + 10.0, 66.0], pins: vec![pin(x + 5.0, 60.0, Dir::Up), pin(x + 5.0, 66.0, Dir::Down)], ..Group::default() }).collect::<Vec<_>>();
+    let texts = tags.iter().map(|(s, x)| Text { text: s.to_string(), at: [*x, 64.0], width: 6.0, size: 3.0, ..Text::default() }).collect();
+    let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+    let count = groups.len();
+    let found = read(&page, &Drawing { groups, ..Drawing::default() }, style);
+    (0..count).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect()
+}
+
+#[test]
+fn a_row_of_coils_with_their_tags_far_at_the_right_does_not_have_those_of_the_ones_before() {
+    // The third one stands a little farther away.
+    let at = [50.0, 82.0, 115.0];
+    let tags = |names: [&'static str; 3]| [(names[0], 68.0), (names[1], 100.0), (names[2], 133.0)];
+    assert_eq!(coils(&at, &tags(["-K1", "-K2", "-K3"]), Style::Signed), ["-K1", "-K2", "-K3"]);
+    assert_eq!(coils(&at, &tags(["KM1", "KM2", "KM3"]), Style::Bare), ["-KM1", "-KM2", "-KM3"]);
+    assert_eq!(coils(&at, &tags(["4K1", "4K2", "4K3"]), Style::BySheet), ["4K1", "4K2", "4K3"]);
+    // The same row with its tags at the left.
+    assert_eq!(coils(&at, &[("-K1", 36.0), ("-K2", 68.0), ("-K3", 101.0)], Style::Signed), ["-K1", "-K2", "-K3"]);
+}
+
+#[test]
+fn cables_and_the_names_of_conductors_are_at_no_place_of_tags() {
+    let block = |s: &str, x: f64| Block { text: s.into(), frame: [x, 61.0, x + 6.0, 64.0], terminal: false };
+    let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };
+    let of = |names: [&str; 3], pins: &dyn Fn(f64) -> Vec<Pin>| {
+        let groups = [50.0, 82.0, 115.0].map(|x| Group { frame: [x, 60.0, x + 10.0, 66.0], pins: pins(x), ..Group::default() }).to_vec();
+        let blocks = [block(names[0], 68.0), block(names[1], 100.0), block(names[2], 133.0)];
+        crate::places::assign(&Drawing { groups, ..Drawing::default() }, &[0, 1, 2], &blocks, 3).len()
+    };
+    let upright = |x: f64| vec![pin(x + 5.0, 60.0, Dir::Up), pin(x + 5.0, 66.0, Dir::Down)];
+    assert_eq!(of(["-K1", "-K2", "-K3"], &upright), 3);
+    assert_eq!(of(["-W1", "-W2", "-W3"], &upright), 0);
+    assert_eq!(of(["-PE1", "-PE2", "-PE3"], &upright), 0);
+    // One tag for all of them, and numbers above the conductors that go on to the right.
+    assert_eq!(of(["-K1", "-K1", "-K1"], &upright), 0);
+    assert_eq!(of(["-K1", "-K2", "-K3"], &|x| vec![pin(x + 10.0, 63.0, Dir::Right)]), 0);
+}
+
+#[test]
+fn a_terminal_with_its_own_text_is_read_in_plans_without_signs() {
+    let of = |texts: [&str; 2], style: Style| {
+        let (page, groups) = terminal_row(&[[50.0, 50.0], [80.0, 50.0]], &[(texts[0], [51.5, 49.0]), (texts[1], [81.5, 49.0])]);
+        let found = read(&page, &Drawing { groups, ..Drawing::default() }, style);
+        [0, 1].map(|g| found.get(&g).map_or(Default::default(), |t| (t.tag.clone(), t.number.clone())))
+    };
+    let is = |a: [&str; 2], b: [&str; 2]| [a, b].map(|t| (t[0].to_string(), t[1].to_string()));
+    assert_eq!(of(["X1:7", "X1:8"], Style::Bare), is(["-X1", "7"], ["-X1", "8"]));
+    assert_eq!(of(["2X8:2", "2X8:3"], Style::BySheet), is(["2X8", "2"], ["2X8", "3"]));
+    // The connection of a device, a ratio and addresses.
+    for s in ["K1:7", "1:7", "I0.2", "X0.2"] {
+        assert_eq!(of([s, "X1:8"], Style::Bare)[0], Default::default(), "{s}");
+    }
+}
+
+#[test]
+fn a_text_of_any_class_is_a_tag_where_three_of_a_kind_have_theirs() {
+    let at = [50.0, 82.0, 115.0];
+    let tags = |names: [&'static str; 3]| [(names[0], 68.0), (names[1], 100.0), (names[2], 133.0)];
+    assert_eq!(coils(&at, &tags(["YV1", "YV2", "YV3"]), Style::Bare), ["-YV1", "-YV2", "-YV3"]);
+    assert_eq!(coils(&at, &tags(["RQX701", "RQX702", "RQX703"]), Style::BySheet), ["RQX701", "RQX702", "RQX703"]);
+    // Two only, one text for all, inputs, and a plan with signs.
+    assert_eq!(coils(&at[..2], &tags(["YV1", "YV2", "YV3"])[..2], Style::Bare), ["", ""]);
+    assert_eq!(coils(&at, &tags(["YV1", "YV1", "YV1"]), Style::Bare), ["", "", ""]);
+    assert_eq!(coils(&at, &tags(["DI1", "DI2", "DI3"]), Style::Bare), ["", "", ""]);
+    assert_eq!(coils(&at, &tags(["YV1", "YV2", "YV3"]), Style::Signed), ["", "", ""]);
+}

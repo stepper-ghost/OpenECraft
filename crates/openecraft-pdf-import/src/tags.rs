@@ -721,9 +721,13 @@ struct Strip {
     angle: f64,
 }
 
-fn strips(page: &Page) -> Vec<Strip> {
+fn strips(page: &Page, style: Style) -> Vec<Strip> {
     page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).filter_map(|t| {
-        let (tag, number) = strip_and_number(t.text.trim())?;
+        let s = t.text.trim();
+        let (mut tag, number) = strip_and_number(s)?;
+        if style == Style::BySheet && !s.starts_with('-') {
+            tag = tag.trim_start_matches('-').to_string();
+        }
         Some(Strip { tag, number, frame: t.bounds(), level: level(t), at: t.at, angle: t.angle.round().rem_euclid(360.0) })
     }).collect()
 }
@@ -1293,8 +1297,8 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     for g in if style == Style::Bare { Vec::new() } else { hidden(d, &out) } {
         out.remove(&g);
     }
-    let strips = if style == Style::Signed { strips(page) } else { Vec::new() };
-    let numbered = if style == Style::Signed { own_tags(&sheet, d, &groups, &strips, &mut out) } else { BTreeMap::new() };
+    let strips = strips(page, style);
+    let numbered = if style == Style::Signed { own_tags(&sheet, d, &groups, &strips, &mut out) } else { own_numbers(&sheet, d, &groups, style, &strips, &mut out) };
     let all_poles = poles(d, &groups, &out);
     out.extend(all_poles);
     let plugs = plug_boxes(page, &d.wiring);
@@ -1308,6 +1312,8 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         let more = at_corner(&sheet, d, &groups, &strips, &out);
         out.extend(more);
     }
+    let fixed: BTreeSet<usize> = numbered.keys().chain(in_plug.keys()).copied().collect();
+    at_their_places(page, &sheet, d, &groups, style, &fixed, &mut out);
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
@@ -1541,6 +1547,58 @@ fn at_corner(sheet: &Sheet, d: &Drawing, groups: &[usize], strips: &[Strip], out
         }
     }
     found
+}
+
+/// The terminals and plugs with a text of their own, `X1:7`, in a plan that writes its tags without a sign: their tag and
+/// number. `X0.2` may as well be an input of a controller.
+fn own_numbers(sheet: &Sheet, d: &Drawing, groups: &[usize], style: Style, strips: &[Strip], out: &mut BTreeMap<usize, Tagged>) -> BTreeMap<usize, (String, String)> {
+    let symbols: Vec<(usize, Rect)> = groups.iter().map(|g| (*g, d.groups[*g].frame)).collect();
+    let mut found = BTreeMap::new();
+    for (g, k) in own(&symbols, &sheet.blocks, strips).1 {
+        let s = &strips[k];
+        if !is_connector(&s.tag) || s.number.is_empty() {
+            continue;
+        }
+        let tag = if style == Style::Bare { sheet.whole(&s.tag) } else { s.tag.clone() };
+        found.insert(g, (tag.clone(), s.number.clone()));
+        out.insert(g, Tagged { tag, block: Some((s.frame, Side::Own)), ..Tagged::default() });
+    }
+    found
+}
+
+/// Two to four letters that are the name of a signal, a potential, an interface or an address with a number behind it.
+const NO_CLASS: [&str; 34] = [
+    "AC", "AI", "AO", "CH", "CN", "CO", "DB", "DC", "DI", "DO", "EN", "ID", "IN", "IO", "IP", "IW", "IX", "LN", "MX", "NC", "NO", "OB", "PE", "QD", "QW", "QX", "RJ", "RS", "UV", "VC",
+    "COM", "GND", "OUT", "VDC",
+];
+
+/// Texts that are tags only where others of their kind of symbol have theirs, in a plan without signs: `DP03`, `YV8`.
+fn loose_tags(page: &Page, style: Style, blocks: &[Block]) -> Vec<Block> {
+    let tag = |s: &str| {
+        let class = s.len() - s.trim_start_matches(|c: char| c.is_ascii_uppercase()).len();
+        let number = s[class..].strip_suffix(|c: char| c.is_ascii_uppercase()).unwrap_or(&s[class..]);
+        (2..=4).contains(&class) && (1..=4).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()) && !NO_CLASS.contains(&&s[..class])
+    };
+    let texts = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK && tag(t.text.trim())).map(|t| (t.text.trim(), t.bounds()));
+    let sign = if style == Style::Bare { "-" } else { "" };
+    texts.filter(|t| !blocks.iter().any(|b| b.frame == t.1)).map(|(s, frame)| Block { text: format!("{sign}{s}"), frame, terminal: false }).collect()
+}
+
+/// Gives the symbols the tags at the place where the page has those of their kind. One of the same kind that had such a
+/// tag loses it. The `fixed` ones, in the box of a device or with the text of a strip, stay as they are.
+fn at_their_places(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], style: Style, fixed: &BTreeSet<usize>, out: &mut BTreeMap<usize, Tagged>) {
+    let frame = |g: usize| d.groups[g].frame;
+    let block = |t: Option<&Tagged>| t.and_then(|t| t.block).map(|b| b.0);
+    let loose = if style == Style::Signed { Vec::new() } else { loose_tags(page, style, &sheet.blocks) };
+    let blocks = [&sheet.blocks[..], &loose[..]].concat();
+    let mut found = crate::places::assign(d, groups, &blocks, sheet.blocks.len());
+    found.retain(|g, k| !fixed.contains(g) && !out.get(g).is_some_and(|t| t.plug_unclear) && block(out.get(g)) != Some(blocks[*k].frame));
+    out.retain(|g, t| fixed.contains(g) || !found.iter().any(|(o, k)| *o != *g && block(Some(&*t)) == Some(blocks[*k].frame) && between(frame(*o), frame(*g)) > 0.05 && crate::places::alike(frame(*o), frame(*g))));
+    for (g, k) in found {
+        let b = &blocks[k];
+        let bare = || Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Own)), ..Tagged::default() };
+        out.insert(g, if style == Style::Bare { bare() } else { sheet.placed(&b.text, b.frame, Side::Own, frame(g)) });
+    }
 }
 
 /// A symbol without a tag that several symbols of one tag rest on, as the release of a motor protection switch below its

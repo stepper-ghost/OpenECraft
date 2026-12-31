@@ -50,7 +50,7 @@ fn is_line(page: &Page, g: &Group) -> bool {
 }
 
 /// `X1` and `X2`, each at a connection of one symbol, name these.
-fn name_connections(blocks: &[Block], g: &Group) -> Vec<usize> {
+pub fn name_connections(blocks: &[Block], g: &Group) -> Vec<usize> {
     let r = g.frame;
     let at = |b: &Block| g.pins.iter().any(|p| crate::tags::from_frame(p.at, b.frame) <= AT_PIN) || between(b.frame, r) <= 0.0;
     let near: Vec<usize> = (0..blocks.len()).filter(|k| at(&blocks[*k])).collect();
