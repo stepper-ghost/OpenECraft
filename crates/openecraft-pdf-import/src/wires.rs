@@ -14,6 +14,8 @@ pub const TOUCH: f64 = 0.15;
 /// Upright lines may be this much askew.
 pub const SKEW: f64 = 0.05;
 const MIN_LENGTH: f64 = 0.4;
+/// Room for the rounding of places.
+const ROUNDING: f64 = 0.005;
 /// The dots that join conductors. Printed ones of 2 mm are a trace larger; filled terminals begin at 2.2 mm.
 const DOT: std::ops::RangeInclusive<f64> = 0.3..=2.1;
 /// Farthest the text of a wire number stands from its wire, and its longest text.
@@ -268,7 +270,7 @@ fn candidates(paths: &Paths) -> (Vec<Piece>, Vec<(Point, usize)>) {
             continue;
         }
         for run in runs(&segments) {
-            let least = if run.len() == 2 && p.role != Role::Conductor { MIN_LENGTH } else { TOUCH };
+            let least = if run.len() == 2 && p.role != Role::Conductor { MIN_LENGTH - ROUNDING } else { TOUCH };
             for w in run.windows(2) {
                 let (a, b) = (w[0], w[1]);
                 let (dx, dy) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
