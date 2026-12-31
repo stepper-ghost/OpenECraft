@@ -2,6 +2,7 @@
 
 pub mod assemblies;
 mod bare;
+mod changeover;
 pub mod color;
 mod contacts;
 pub mod content;

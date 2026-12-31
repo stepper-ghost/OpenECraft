@@ -11,7 +11,8 @@ use crate::symbols::{self, Drawing};
 use crate::tags::{self, Tagged};
 use crate::titles::{self, Title};
 use crate::wires::{Doubt, NodeKind, SKEW};
-use crate::{forms, graphics, terminals};
+use crate::{changeover, forms, graphics, terminals};
+use openecraft_core::symbols::ContactKind;
 use openecraft_import::model::{self, Definition, Frame, Function, Loss, LossKind, Pin, Placement, Source};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -222,6 +223,12 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names);
         let bridges = if terminal || joined { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
         let function = if terminal && !t.tag.is_empty() || joined && tags::is_strip(&t.tag) { Function::Terminal } else { symbols.devices.function(page, group, t) };
+        // The project takes the connections of a changeover contact in one order: common, opening, closing.
+        let drawn = changeover::drawn(page, group, &t.names).filter(|_| function == Function::Main && symbols.devices.has_coil(&t.tag));
+        let function = if drawn.is_some() { Function::Contact(ContactKind::Changeover) } else { function };
+        let order = drawn.or_else(|| changeover::by_names(&t.names).filter(|_| function == Function::Contact(ContactKind::Changeover)));
+        let pins = order.map_or(pins.clone(), |o| o.map(|i| pins[i].clone()).to_vec());
+        let pin_names = order.filter(|_| !t.names.is_empty()).map_or(t.names.clone(), |o| o.map(|i| t.names[i].clone()).to_vec());
         let contact = matches!(function, Function::Contact(_));
         let label = if t.tag.is_empty() { String::new() } else { t.number.clone() };
         unnumbered += usize::from(t.labelled || !bridges.is_empty() && label.is_empty());
@@ -237,7 +244,7 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
             auxiliary: !t.tag.is_empty() && !contact && function != Function::Terminal && !symbols.tags.insert(t.tag.clone()),
             tag: t.tag.clone(),
             label,
-            pin_names: t.names.clone(),
+            pin_names,
             ..Placement::default()
         });
         taken.paths.extend(&group.paths);

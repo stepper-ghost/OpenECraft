@@ -54,6 +54,12 @@ fn has_blade(page: &Page, g: &Group) -> bool {
     g.paths.iter().flat_map(|k| &page.paths[*k].segments).any(|s| matches!(s, Segment::Line(a, b) if (a[0] - b[0]).abs() >= SLANT && (a[1] - b[1]).abs() >= SLANT))
 }
 
+impl Devices {
+    pub fn has_coil(&self, tag: &str) -> bool {
+        self.coils.contains(tag)
+    }
+}
+
 /// The devices with a coil, and those with a symbol that is no contact.
 #[derive(Default)]
 pub struct Devices {
