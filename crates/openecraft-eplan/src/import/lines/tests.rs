@@ -38,20 +38,32 @@ fn lines_touch_with_an_end_and_not_by_crossing() {
 
 /// One page with the lines of the networks between the first connection points of two terminals, if they lead there.
 fn with_lines(networks: &[Network]) -> openecraft_import::model::Source {
+    with_ways(networks, &[(50.0, 100.0), (150.0, 100.0)], &[], &Default::default())
+}
+
+/// The same with terminals at these places, connections of the source between them, and the ways found for these.
+fn with_ways(networks: &[Network], at: &[(f64, f64)], connections: &[(u32, u32)], found: &crate::autoconnect::Found) -> openecraft_import::model::Source {
     use crate::project::{Function, Page, Project};
     let files = crate::archive::Files::default();
     let (definitions, libraries) = (crate::definitions::Definitions::read(&files, ""), crate::symbols::Libraries::read(&files, ""));
     let graphics = crate::graphics::Graphics::read(&files, "", Some(&libraries), None, "");
-    let function = |x: f64| Function { class: 17, readable: true, main: true, tag: "-K1".into(), pins: vec!["1".into()], page: Some(1), pos: Some((x, 100.0)), ..Default::default() };
+    let function = |at: (f64, f64)| Function { class: 17, readable: true, main: true, tag: "-K1".into(), pins: vec!["1".into()], page: Some(1), pos: Some(at), ..Default::default() };
     let project = Project {
         pages: [(1, Page { number: "1".into(), scale: 1.0, ..Default::default() })].into_iter().collect(),
-        functions: [(1, function(50.0)), (2, function(150.0))].into_iter().collect(),
+        functions: (1..).zip(at.iter().map(|&at| function(at))).collect(),
+        connections: (1..).zip(connections.iter().map(|&c| connection(c))).collect(),
         ..Default::default()
     };
     let mut import = Import::new(&project, &definitions, &libraries, &graphics, Default::default());
     import.run();
     import.drawn_lines(networks);
+    import.ways(found);
     import.finish()
+}
+
+fn connection((a, b): (u32, u32)) -> crate::project::Connection {
+    use crate::project::{End, EndKind};
+    crate::project::Connection { readable: true, page: Some(1), ends: [a, b].map(|id| Some(End { kind: EndKind::Function, id, pin: 0 })), ..Default::default() }
 }
 
 fn network(from: Option<u32>, to: Option<u32>, at: [(f64, f64); 2]) -> Network {
@@ -83,4 +95,27 @@ fn a_line_between_two_connection_points_is_a_connection() {
     // So would one that ends on it without a branch.
     let beside = with_lines(&[joins(), network(None, None, [(100.0, 100.0), (100.0, 50.0)])]);
     assert_eq!((beside.connections.len(), beside.pages[0].wires.len()), (1, 1));
+}
+
+#[test]
+fn twisted_conductors_go_over_the_slanted_lines() {
+    // Two upright conductors that change their sides twice.
+    let at = [(50.0, 200.0), (60.0, 200.0), (50.0, 100.0), (60.0, 100.0)];
+    let strokes = [[(50.0, 180.0), (60.0, 170.0)], [(60.0, 180.0), (50.0, 170.0)], [(50.0, 130.0), (60.0, 120.0)], [(60.0, 130.0), (50.0, 120.0)]];
+    let networks = strokes.map(|s| network(None, None, s));
+    let way = |x: f64, y: f64| vec![(x, 200.0), (x, 180.0), (y, 170.0), (y, 130.0), (x, 120.0), (x, 100.0)];
+    let connections = [(1, 3), (2, 4)];
+    let found = crate::autoconnect::Found { connections: connections.map(connection).into(), ways: vec![way(50.0, 60.0), way(60.0, 50.0)], ..Default::default() };
+    let count = |s: &openecraft_import::model::Source| (s.pages[0].wires.len(), s.pages[0].shapes.iter().filter(|s| s.kind == "Line").count());
+    let lines = count(&with_ways(&[], &at, &connections, &Default::default())).1;
+    let out = with_ways(&networks, &at, &connections, &found);
+    assert_eq!((count(&out), out.pages[0].junctions.len()), ((10, lines), 0));
+    assert!(out.connections.iter().all(|c| c.drawn) && !out.losses.iter().any(|l| l.text.contains("lead to no connection point")));
+    let (project, _) = openecraft_import::output::project(&out).unwrap();
+    let mut nets: Vec<Vec<usize>> = openecraft_core::netlist::Netlist::build(&project, true).nets.iter().map(|n| n.pins.iter().map(|p| p.sym).collect()).filter(|n: &Vec<usize>| n.len() > 1).collect();
+    nets.iter_mut().for_each(|n| n.sort_unstable());
+    nets.sort();
+    assert_eq!(nets, [[0, 2], [1, 3]]);
+    // A slanted way without a drawn line is not taken.
+    assert_eq!(count(&with_ways(&[], &at, &connections, &found)), (0, lines));
 }

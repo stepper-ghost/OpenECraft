@@ -91,7 +91,7 @@ impl Sheet {
         let (p, length) = (&self.points[point], distance(a, b).max(f64::MIN_POSITIVE));
         let towards = |w: &(i64, i64, f64, f64)| ((b.0 - a.0) * w.2 + (b.1 - a.1) * w.3) / length > 0.9;
         let controller = self.objects[p.object].controller;
-        let turned = WAYS.iter().any(|w| p.direction & (if controller { w.1 } else { w.0 }) != 0 && towards(w));
+        let turned = WAYS.iter().any(|w| p.direction & (w.0 | if controller { w.1 } else { 0 }) != 0 && towards(w));
         let ((x, y), (ux, uy)) = ((p.at.0 - a.0, p.at.1 - a.1), ((b.0 - a.0) / length, (b.1 - a.1) / length));
         // It may also end in the symbol, nearer to this point than to the opposite one.
         let opposite = self.objects[p.object].points.iter().filter(|&&q| q != point).map(|&q| beside(self.points[q].at, p.at, a));
@@ -134,11 +134,15 @@ impl Sheet {
             let (along, aside) = beside(q, at[0], at[1]);
             aside <= REACH && (-REACH..=length + REACH).contains(&along)
         });
+        // The program of the source goes on from both ends of a slanted line: its way is the one of a connection.
+        let goes_on = |p: usize| WAYS.into_iter().any(|w| self.points[p].direction & w.0 != 0 && matches!(self.partner(p, w), Some(Ok(_))));
+        let slanted = (at[0].0 - at[1].0).abs().min((at[0].1 - at[1].1).abs()) > BESIDE;
+        let on_way = slanted && (exact(0).is_none() || exact(1).is_none()) && goes_on(a) && goes_on(b);
         let from = exact(0).or_else(|| clear(0, exact(1)));
         let to = exact(1).or_else(|| clear(1, from));
         // A stroke between two points that is not longer than the gaps beside it leads to neither.
         let stroke = exact(0).is_none() && exact(1).is_none() && matches!((from, to), (Some(Place::Pin(_)), Some(Place::Pin(_)))) && length <= 2.0 * REACH;
-        let [from, to] = if unknown || stroke { [None, None] } else { [from, to] };
+        let [from, to] = if unknown || stroke || on_way { [None, None] } else { [from, to] };
         // Ends of several lines at one place are one.
         let open = |i: usize| {
             let at = self.points[i].at;

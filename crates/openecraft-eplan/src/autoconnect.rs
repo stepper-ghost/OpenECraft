@@ -68,7 +68,7 @@ struct Object {
     role: Role,
     at: (f64, f64),
     points: Vec<usize>,
-    /// A connection point of a controller: it points into the box, away from its line.
+    /// A connection point of a controller: it may point into the box, away from its line.
     controller: bool,
 }
 

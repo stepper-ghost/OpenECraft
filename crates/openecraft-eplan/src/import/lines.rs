@@ -85,6 +85,13 @@ pub(super) struct Lines {
     pub(super) pieces: Vec<Piece>,
 }
 
+/// Drawn lines that lead to no connection point: wires where the way of a connection goes over them, else only drawn.
+pub(super) struct Strokes {
+    pub(super) sheet: usize,
+    pub(super) pieces: Vec<Piece>,
+    pub(super) place: String,
+}
+
 /// Whether an end of one of the pieces is on one of the others.
 pub(super) fn touch(a: &[Piece], b: &[Piece]) -> bool {
     let on = |q: Key, p: &Piece| q == p.0 || q == p.1 || inside(q, p.0, p.1);
@@ -93,7 +100,7 @@ pub(super) fn touch(a: &[Piece], b: &[Piece]) -> bool {
 }
 
 /// Whether a place is inside of the straight piece between two others, not at its ends.
-fn inside(q: Key, a: Key, b: Key) -> bool {
+pub(super) fn inside(q: Key, a: Key, b: Key) -> bool {
     let [ax, ay, bx, by, x, y] = [a.0, a.1, b.0, b.1, q.0, q.1].map(|v| v as f64);
     let length = (bx - ax).hypot(by - ay);
     let along = ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length.max(1.0);
@@ -147,15 +154,14 @@ impl Import<'_> {
             // Nor is it known what a symbol joins that is no connection point here.
             let through = (0..n.nodes.len()).any(|i| n.nodes[i].end.is_some() && nodes[i].is_none() && edges.iter().filter(|e| e.0 == i || e.1 == i).count() > 1);
             let uncertain = foreign.is_some() || touches || through;
-            if uncertain || nodes.iter().all(Option::is_none) {
-                let lines = all.iter().map(|p| Shape { kind: "Line".into(), points: vec![point(p.0), point(p.1)], ..Default::default() });
-                self.out.pages[sheet].shapes.extend(lines);
-                if uncertain {
-                    let place = foreign.map_or_else(|| of_sheet.clone(), |p| format!("{} ({of_sheet})", self.node_name(&p)));
-                    self.find(LossKind::Missing, "drawn lines whose connections are not certain, drawn only", place);
-                } else {
-                    self.find(LossKind::Note, "drawn lines that lead to no connection point, drawn only", of_sheet);
-                }
+            if uncertain {
+                self.draw_only(sheet, &all);
+                let place = foreign.map_or_else(|| of_sheet.clone(), |p| format!("{} ({of_sheet})", self.node_name(&p)));
+                self.find(LossKind::Missing, "drawn lines whose connections are not certain, drawn only", place);
+                continue;
+            }
+            if nodes.iter().all(Option::is_none) {
+                self.strokes.push(Strokes { sheet, pieces: all, place: of_sheet });
                 continue;
             }
             self.lines.push(Lines { sheet, node: nodes.iter().flatten().next().cloned(), pieces: all });
@@ -197,6 +203,22 @@ impl Import<'_> {
             page.wires.extend(drawn);
             page.junctions.extend(arms.iter().filter(|(q, to)| to.len() > 2 && !on.contains(q)).map(|(&q, _)| point(q)));
         }
+    }
+
+    /// Draws the lines no wire goes over.
+    pub(super) fn remaining_strokes(&mut self, wired: &HashSet<(usize, Piece)>) {
+        for mut s in std::mem::take(&mut self.strokes) {
+            s.pieces.retain(|&p| !wired.contains(&(s.sheet, p)));
+            if !s.pieces.is_empty() {
+                self.draw_only(s.sheet, &s.pieces);
+                self.find(LossKind::Note, "drawn lines that lead to no connection point, drawn only", s.place);
+            }
+        }
+    }
+
+    fn draw_only(&mut self, sheet: usize, lines: &[Piece]) {
+        let lines = lines.iter().map(|p| Shape { kind: "Line".into(), points: vec![point(p.0), point(p.1)], ..Default::default() });
+        self.out.pages[sheet].shapes.extend(lines);
     }
 
     /// A connection point as a report names it.

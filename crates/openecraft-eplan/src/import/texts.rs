@@ -50,8 +50,9 @@ const TO_THE_RIGHT: i64 = 32;
 const TO_THE_LEFT: i64 = 64;
 /// Between the texts of a row, in mm.
 const ROW_GAP: f64 = 0.5;
-/// Value of `REFERS`: a text the source does not show.
-const NOT_SHOWN: i64 = 64;
+/// `REFERS` of the text of a path taken from another function that PDFs of the source lack. It is the bit of a row to the
+/// left: why such a text is missing is not known, and other properties with it are shown.
+const PATH_TEXT_MISSING: i64 = TO_THE_LEFT;
 /// Bit of `MARKS`: the source does not show the value of the main function there.
 const OWN_ONLY: i64 = 0x40;
 /// Descriptions of connection points.
@@ -513,7 +514,7 @@ impl<'a> Import<'a> {
                         let text = |o: u32| self.function_props(o).fields(TEXTS).text(FUNCTION_TEXT as u16).trim().to_string();
                         value = self.plc.on_the_way(id).into_iter().map(text).find(|t| !t.is_empty()).unwrap_or_default();
                     }
-                    if !value.is_empty() && marks(REFERS) == Some(NOT_SHOWN) {
+                    if !value.is_empty() && marks(REFERS) == Some(PATH_TEXT_MISSING) {
                         return Err("text of the path of a function shown again that the source does not show");
                     }
                 }

@@ -7,7 +7,7 @@
 mod tests;
 
 use super::union::Union;
-use super::lines::touch;
+use super::lines::{inside, touch};
 use super::{r2, Import};
 use crate::autoconnect::Found;
 use openecraft_import::model::{Connection, Node, Point, Wire};
@@ -18,7 +18,7 @@ const NEAR: f64 = 0.03;
 
 /// A place in hundredths of a millimetre.
 pub(super) type Key = (i64, i64);
-/// A straight piece of a way, the smaller end first.
+/// A piece of a way, the smaller end first.
 pub(super) type Piece = (Key, Key);
 /// The index of a sheet and a way on it.
 type OnSheet = (usize, Vec<Key>);
@@ -35,8 +35,15 @@ pub(super) fn pieces(way: &[Key]) -> impl Iterator<Item = Piece> + '_ {
     way.windows(2).map(|p| (p[0].min(p[1]), p[0].max(p[1])))
 }
 
-/// `q` is on the upright or level piece, its ends included.
+fn is_slanted((a, b): Piece) -> bool {
+    a.0 != b.0 && a.1 != b.1
+}
+
+/// `q` is on the piece, its ends included.
 fn on(q: Key, (a, b): Piece) -> bool {
+    if is_slanted((a, b)) {
+        return q == a || q == b || inside(q, a, b);
+    }
     (a.0..=b.0).contains(&q.0) && (a.1.min(b.1)..=a.1.max(b.1)).contains(&q.1)
 }
 
@@ -152,6 +159,8 @@ impl Import<'_> {
             }
             pins.push(here);
         }
+        let strokes: HashSet<(usize, Piece)> = self.strokes.iter().flat_map(|s| s.pieces.iter().map(|&p| (s.sheet, p))).collect();
+        let mut wired: HashSet<(usize, Piece)> = HashSet::new();
         let mut ways: BTreeMap<usize, Vec<Drawn>> = BTreeMap::new();
         for (connection, c) in self.out.connections.iter().enumerate().filter(|(_, c)| c.draw && !c.drawn && c.a != c.b) {
             let (forth, back) = ((c.a.clone(), c.b.clone()), (c.b.clone(), c.a.clone()));
@@ -170,7 +179,8 @@ impl Import<'_> {
             }
             let last = way.len() - 1;
             (way[0], way[last]) = (from.1, to.1);
-            if way.windows(2).any(|p| p[0].0 != p[1].0 && p[0].1 != p[1].1) {
+            // Only a drawn line is slanted, as where two conductors are twisted.
+            if pieces(&way).any(|p| is_slanted(p) && !strokes.contains(&(*sheet, p))) {
                 continue;
             }
             ways.entry(*sheet).or_default().push(Drawn { connection, net: net(&c.a), way });
@@ -184,10 +194,12 @@ impl Import<'_> {
             let (wires, junctions) = wires(&ways, &self.out.connections, &places);
             self.out.pages[sheet].wires.extend(wires);
             self.out.pages[sheet].junctions.extend(junctions);
+            wired.extend(ways.iter().flat_map(|d| pieces(&d.way)).map(|p| (sheet, p)));
             for d in ways {
                 self.out.connections[d.connection].drawn = true;
             }
         }
+        self.remaining_strokes(&wired);
         self.out.tees_from_connections = true;
     }
 }

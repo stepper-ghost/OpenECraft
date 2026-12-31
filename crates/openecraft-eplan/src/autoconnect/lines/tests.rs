@@ -92,6 +92,10 @@ fn a_line_that_only_passes_near_a_point_does_not_join_it() {
     let mut sheet = two((0.0, 100.0, DOWN), (0.0, 50.0, DOWN), (0.0, 100.0), (0.0, 52.5));
     sheet.objects[1].controller = true;
     assert_eq!(joined(&sheet), [(vec![1, 2], 0)]);
+    // One that points to the line as others do is joined too.
+    let mut facing = two((0.0, 100.0, DOWN), (0.0, 50.0, UP), (0.0, 98.0), (0.0, 50.0));
+    facing.objects[0].controller = true;
+    assert_eq!(joined(&facing), [(vec![1, 2], 0)]);
     // Something unknown on the line may be its end.
     sheet.unknown.push((0.0, 70.0));
     assert_eq!(joined(&sheet), [(vec![], 2)]);
@@ -105,4 +109,16 @@ fn a_line_may_end_inside_of_a_terminal() {
     draw(&mut sheet, 90, (0.0, 97.2), (0.0, 50.0));
     assert_eq!(joined(&sheet), [(vec![1, 2], 0)]);
     assert_eq!(sheet.networks(1)[0].nodes.iter().filter_map(|n| n.end).find(|e| e.id == 1).map(|e| e.pin), Some(1));
+}
+
+#[test]
+fn a_slanted_line_the_connections_go_over_joins_nothing_itself() {
+    let mut sheet = Sheet::default();
+    put(&mut sheet, 17, 1, (0.0, 100.0), &[(0.0, 0.0, DOWN)]);
+    put(&mut sheet, 17, 2, (1.0, 50.0), &[(0.0, 0.0, UP)]);
+    draw(&mut sheet, 90, (0.0, 98.0), (1.0, 88.0));
+    assert_eq!(joined(&sheet), [(vec![], 2)]);
+    let mut found = crate::autoconnect::Found::default();
+    sheet.connect(1, &mut found);
+    assert_eq!(found.ways, [[(0.0, 100.0), (0.0, 98.0), (1.0, 88.0), (1.0, 50.0)]]);
 }

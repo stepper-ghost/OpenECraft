@@ -99,6 +99,7 @@ struct Import<'a> {
     /// The sheet of each page.
     sheets: HashMap<u32, usize>,
     lines: Vec<lines::Lines>,
+    strokes: Vec<lines::Strokes>,
     /// The key of a definition by what it is made of.
     keys: HashMap<String, String>,
     /// Connection points of the functions the connections end at, with their names in the texts of these.
@@ -157,6 +158,7 @@ impl<'a> Import<'a> {
             frames: Default::default(),
             sheets: HashMap::new(),
             lines: Vec::new(),
+            strokes: Vec::new(),
             keys: HashMap::new(),
             connected,
             redirected: HashMap::new(),
