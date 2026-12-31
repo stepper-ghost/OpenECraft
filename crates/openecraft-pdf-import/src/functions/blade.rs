@@ -17,6 +17,8 @@ const BESIDE: f64 = 0.8;
 /// The gap, and how far the blade ends before or behind the other leg.
 const GAP: f64 = 2.0;
 const TIP: f64 = 1.0;
+/// The half circle of a main contact, along the leg.
+const HALF_CIRCLE: std::ops::RangeInclusive<f64> = 0.8..=3.0;
 /// Something else reaches the blade, or a bar and a connection what they lead to.
 const NEAR: f64 = 0.35;
 /// What is drawn at the joint of the blade does not actuate it.
@@ -59,6 +61,48 @@ pub fn contact(page: &Page, g: &Group) -> Option<Contact> {
     let (reached, alone) = surroundings(page, g, foot, tip);
     // A bar or a second throw may be drawn apart from the contact: it may be one that opens or a changeover.
     (kind != ContactKind::No || !reached).then_some(Contact { kind, alone })
+}
+
+/// The main contact of a contactor: one that closes, with the half circle at the end of its fixed leg that a switch and an
+/// auxiliary contact do not have. What couples it with the others may be a part of its drawing.
+pub fn main_contact(page: &Page, g: &Group) -> bool {
+    let paths = || g.paths.iter().map(|i| &page.paths[*i]);
+    if g.pins.len() != 2 || !paths().all(|p| p.fill.is_none() && p.stroke.as_ref().is_none_or(|s| s.dash.is_empty())) {
+        return false;
+    }
+    let (round, plain): (Vec<&Segment>, Vec<&Segment>) = paths().flat_map(|p| &p.segments).partition(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_)));
+    if round.is_empty() || !plain.iter().all(|s| matches!(s, Segment::Line(..) | Segment::Rect(..))) {
+        return false;
+    }
+    let lines: Vec<Stretch> = plain.into_iter().flat_map(straight).filter(|l| dist(l.0, l.1) > STRAIGHT).collect();
+    let mut slanted = lines.iter().copied().filter(|l| axis(*l).is_none());
+    let (Some((a, b)), None) = (slanted.next(), slanted.next()) else { return false };
+    [(a, b, 0), (a, b, 1), (b, a, 0), (b, a, 1)].into_iter().any(|(foot, tip, k)| {
+        let way = (tip[k] - foot[k]).signum();
+        let ahead = |p: Point| (p[k] - foot[k]) * way;
+        let at_blade = |p: Point| (FOOT..=ahead(tip) - FOOT).contains(&ahead(p));
+        let own: Vec<Stretch> = lines.iter().copied().filter(|l| axis(*l) != Some(1 - k) || !at_blade(l.0)).collect();
+        read(&own, g, foot, tip, k) == Some(ContactKind::No) && half_circle(&round, &own, foot, tip, k) && !surroundings(page, g, foot, tip).0
+    })
+}
+
+/// Whether the curves are a half circle on the leg beyond the gap, from its end on, at the side of the blade.
+fn half_circle(round: &[&Segment], lines: &[Stretch], foot: Point, tip: Point, k: usize) -> bool {
+    let m = 1 - k;
+    let (way, side) = ((tip[k] - foot[k]).signum(), (tip[m] - foot[m]).signum());
+    let points: Vec<Point> = round.iter().flat_map(|s| match s {
+        Segment::Arc { c, a, b, r, start, end } => {
+            let (sin, cos) = ((start + end) / 2.0).to_radians().sin_cos();
+            vec![*a, [c[0] + r * cos, c[1] + r * sin], *b]
+        }
+        Segment::Bezier(p) => crate::graphics::curve(p),
+        _ => Vec::new(),
+    }).collect();
+    let extent = |along: usize, sign: f64| points.iter().map(|p| (p[along] - foot[along]) * sign).fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    let ((from, to), (inner, outer)) = (extent(k, way), extent(m, side));
+    let on_leg = |l: &&Stretch| axis(**l) == Some(k) && (l.0[m] - foot[m]).abs() <= ON_AXIS;
+    let end = lines.iter().filter(on_leg).map(|l| ((l.0[k] - foot[k]) * way).min((l.1[k] - foot[k]) * way)).filter(|v| *v > JOINT).fold(f64::MAX, f64::min);
+    HALF_CIRCLE.contains(&(to - from)) && (from - end).abs() <= JOINT && inner.abs() <= ON_AXIS && (2.0 * outer - (to - from)).abs() <= 2.0 * ON_AXIS
 }
 
 /// The kind of the contact with its legs along the axis `k` and a blade from `foot` to `tip`.

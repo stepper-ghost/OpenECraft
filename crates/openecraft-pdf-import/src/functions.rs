@@ -117,6 +117,7 @@ impl Devices {
             Some(Named::Coil) => Function::Coil,
             Some(Named::Contact(kind)) if self.whole.contains(&t.tag) && has_blade(page, g) && blade::contact(page, g).is_none_or(|c| c.kind == kind) => Function::Contact(kind),
             Some(Named::Poles) if self.coils.contains(&t.tag) && has_blade(page, g) => Function::Contact(ContactKind::MainNo),
+            _ if self.coils.contains(&t.tag) && blade::main_contact(page, g) => Function::Contact(ContactKind::MainNo),
             _ if self.coils.contains(&t.tag) => match blade::contact(page, g) {
                 Some(c) if blade::names_agree(&t.names, c.kind).unwrap_or(c.alone) => Function::Contact(c.kind),
                 _ => Function::Main,

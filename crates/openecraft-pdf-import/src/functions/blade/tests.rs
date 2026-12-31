@@ -86,3 +86,30 @@ fn a_contact_needs_a_coil_and_nothing_that_says_otherwise() {
     // Coupled with others: a main contact or one of a switch.
     assert_eq!(function(&[UPPER, LOWER, BLADE, ([-1.1, 4.6], [9.0, 4.6], true)], 3, "-K1", ["", ""]), Function::Main);
 }
+
+#[test]
+fn a_half_circle_at_the_fixed_leg_tells_a_main_contact() {
+    let mut devices = Devices::default();
+    let tagged = |tag: &str, names: [&str; 2]| Tagged { tag: tag.into(), names: names.map(String::from).to_vec(), ..Tagged::default() };
+    devices.add(&tagged("-K1", ["A1", "A2"]));
+    // The half circle from (0, `end`) up along the leg, at the side of the blade or the other one.
+    let function = |lines: &[(Point, Point, bool)], end: f64, left: bool, tag| {
+        let (mut page, mut g) = drawn(lines, lines.len());
+        let (r, c) = (0.7, [0.0, end - 0.7]);
+        let (start, stop) = if left { (90.0, 270.0) } else { (-90.0, 90.0) };
+        let ends = ([0.0, end], [0.0, end - 1.4]);
+        let (a, b) = if left { ends } else { (ends.1, ends.0) };
+        page.paths.push(Path { segments: vec![Segment::Arc { c, a, b, r, start, end: stop }], stroke: Some(Stroke { color: [0; 3], width: 0.2, dash: Vec::new() }), ..Path::default() });
+        g.paths.push(lines.len());
+        devices.function(&page, &g, &tagged(tag, ["", ""]))
+    };
+    let main = Function::Contact(ContactKind::MainNo);
+    assert_eq!(function(&[UPPER, LOWER, BLADE], 3.0, true, "-K1"), main);
+    // With the end of the linkage at its blade.
+    assert_eq!(function(&[UPPER, LOWER, BLADE, ([-1.1, 4.6], [0.5, 4.6], false)], 3.0, true, "-K1"), main);
+    // At the other side or away from the end of the leg, with the bar of a contact that opens, and without a coil.
+    assert_eq!(function(&[UPPER, LOWER, BLADE], 3.0, false, "-K1"), Function::Main);
+    assert_eq!(function(&[UPPER, LOWER, BLADE], 2.0, true, "-K1"), Function::Main);
+    assert_eq!(function(&[UPPER, LOWER, BLADE, BAR], 3.0, true, "-K1"), Function::Main);
+    assert_eq!(function(&[UPPER, LOWER, BLADE], 3.0, true, "-Q1"), Function::Main);
+}
