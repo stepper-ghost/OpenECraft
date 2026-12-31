@@ -28,6 +28,8 @@ const SCALE_STEP: f64 = 0.002;
 const TRIED: usize = 40;
 /// Offsets tried for each scale and direction.
 const OFFSETS: usize = 3;
+/// So many of the likeliest fits are compared by all wires that lie on lines of the print then.
+const LIKELY: usize = 6;
 const OFFSET_STEP: f64 = 0.5;
 /// A solution without wires is laid on the print by its connection points: scales and offsets that are tried, how many
 /// offsets of each scale, and the least number of points of a page.
@@ -345,14 +347,23 @@ fn apart(values: Vec<f64>) -> Vec<f64> {
 }
 
 /// How the pages of the solution lie on those of the PDF, from the lengths and places of all upright lines: a print has
-/// one scale and one margin.
-fn fit(pages: &[(&[Upright], &[Upright])]) -> Option<Fit> {
+/// one scale and one margin. The likeliest first.
+fn fits(pages: &[(&[Upright], &[Upright])]) -> Vec<Fit> {
     let pairs: Vec<_> = pages.iter().flat_map(|(a, b)| a.iter().flat_map(|p| b.iter().filter(|q| p.0 == q.0).map(|q| (*p, *q)))).collect();
     // In a large plan many lengths have some ratio by chance: the scale that lays the most whole lines on each other counts.
     let ratios = pairs.iter().map(|(p, q)| ((q.3 - q.2) / (p.3 - p.2), p.3 - p.2)).filter(|r| (SCALES.0..=SCALES.1).contains(&r.0));
     let whole = |fit: &Fit| -> f64 { pages.iter().map(|(a, b)| laid(fit, a, b)).sum() };
     let tried = modes(ratios, SCALE_STEP).into_iter().take(TRIED).filter_map(|scale| fit_scale(&pairs, scale, whole));
-    tried.map(|fit| (whole(&fit), fit)).reduce(|a, b| if b.0 > a.0 { b } else { a }).map(|f| f.1)
+    let mut found: Vec<(f64, Fit)> = tried.map(|fit| (whole(&fit), fit)).collect();
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut out: Vec<Fit> = Vec::new();
+    for (_, fit) in found {
+        let same = |o: &Fit| dist(o.offset, fit.offset) <= SAME && (o.scale - fit.scale).abs() <= SCALE_STEP;
+        if out.len() < LIKELY && !out.iter().any(same) {
+            out.push(fit);
+        }
+    }
+    out
 }
 
 /// The length of the lines of the print a line of the solution lies on from end to end, each line of both once.
@@ -751,13 +762,13 @@ type Laid = (Vec<Option<(f64, usize)>>, Fit);
 fn by_wires(ours: &[Vec<Line>], theirs: &[Vec<Line>]) -> Option<Laid> {
     let (long, long_there): (Vec<_>, Vec<_>) = (ours.iter().map(|l| whole(l)).collect(), theirs.iter().map(|l| whole(l)).collect());
     // The two pages with the most in common say how all lie on each other.
-    let one = (0..ours.len()).flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).filter_map(|(i, j)| {
-        let fit = fit(&[(&long[i], &long_there[j])])?;
-        Some((on_lines(fit, &ours[i], &theirs[j]) * ours[i].len() as f64, fit))
+    let one = (0..ours.len()).flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).flat_map(|(i, j)| {
+        fits(&[(&long[i], &long_there[j])]).into_iter().map(move |fit| (on_lines(fit, &ours[i], &theirs[j]) * ours[i].len() as f64, fit))
     }).max_by(|a, b| a.0.total_cmp(&b.0)).filter(|b| b.0 > 0.0)?.1;
     let of = matching(one, ours, theirs);
     let same: Vec<(&[Upright], &[Upright])> = of.iter().enumerate().filter_map(|(i, o)| o.filter(|o| o.0 >= ON_LINES).map(|o| (&long[i][..], &long_there[o.1][..]))).collect();
-    let fit = fit(&same).unwrap_or(one);
+    let lie = |fit: Fit| -> f64 { of.iter().enumerate().filter_map(|(i, o)| o.map(|o| on_lines(fit, &ours[i], &theirs[o.1]) * ours[i].len() as f64)).sum() };
+    let fit = fits(&same).into_iter().map(|fit| (lie(fit), fit)).reduce(|a, b| if b.0 > a.0 { b } else { a }).map_or(one, |f| f.1);
     Some((matching(fit, ours, theirs), fit))
 }
 
