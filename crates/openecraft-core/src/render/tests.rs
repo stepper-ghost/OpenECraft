@@ -3652,3 +3652,20 @@ fn a_contact_image_in_the_order_of_the_parts() {
     draw_page(&mut d, &prj, &an.index, &an, 0, &Opts::default());
     assert!(!d.texts.iter().any(|t| t.1 == "reserve") && d.texts.iter().any(|t| t.1 == "18"));
 }
+
+#[test]
+fn both_rows_of_a_changeover_contact_have_the_drawing_of_their_side() {
+    let row = ContactRow { symbol: Some("user:changeover".into()), ..contact_row(ContactKind::Changeover, &["15", "16", "18"].map(String::from), None) };
+    let rows = changeover_sides(row);
+    assert_eq!(rows.iter().map(|r| (r.symbol.is_some(), r.open_side)).collect::<Vec<_>>(), [(false, true), (false, false)]);
+}
+
+#[test]
+fn a_turned_text_is_linked_where_it_stands() {
+    let mut d = Rec::default();
+    link_text(&mut d, p(50.0, 50.0), "/2.3", 2.0, Anchor::Left, 1);
+    link_turned_text(&mut d, p(50.0, 50.0), "/2.3", 2.0, Anchor::Left, 90.0, 1);
+    let (level, upright) = (&d.page_links[0], &d.page_links[1]);
+    assert!((level.1.x - level.0.x - (upright.1.y - upright.0.y)).abs() < 1e-3);
+    assert!((upright.0.x - 48.6).abs() < 1e-3 && (upright.1.y - 50.0).abs() < 1e-3);
+}

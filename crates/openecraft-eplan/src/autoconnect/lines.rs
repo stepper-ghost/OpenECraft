@@ -18,6 +18,8 @@ const REACH: f64 = 3.0 + NEAR;
 const BESIDE: f64 = 0.5;
 /// Of two points an end may be meant for the nearer one is taken only if the other one is farther by this.
 const CLEAR: f64 = 0.5;
+/// How far a line may run past the connection point it ends beside: into the circle of a terminal.
+const PAST: f64 = 0.7;
 /// How far a branch may be from the line it is on.
 const ON_LINE: f64 = 0.3;
 
@@ -68,7 +70,8 @@ fn beside(q: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
 impl Sheet {
     fn is_joint(&self, object: usize) -> bool {
         let o = &self.objects[object];
-        o.role == Role::Through && o.class != LINE
+        // Which points of a symbol with more of them are one, nothing says.
+        o.role == Role::Through && o.class != LINE && o.points.len() <= 4
     }
 
     /// The place a point that is not one of a line belongs to.
@@ -80,6 +83,20 @@ impl Sheet {
         // Points of an object at one place are one.
         let same = self.objects[p.object].points.iter().find(|&&q| distance(self.points[q].at, p.at) <= NEAR);
         Place::Pin(same.copied().unwrap_or(point))
+    }
+
+    /// Whether a line from `a` to `b` that ends beside the connection point can be drawn to it: the point is at its end
+    /// and turned to it.
+    fn fits(&self, point: usize, a: (f64, f64), b: (f64, f64)) -> bool {
+        let (p, length) = (&self.points[point], distance(a, b).max(f64::MIN_POSITIVE));
+        let towards = |w: &(i64, i64, f64, f64)| ((b.0 - a.0) * w.2 + (b.1 - a.1) * w.3) / length > 0.9;
+        let controller = self.objects[p.object].controller;
+        let turned = WAYS.iter().any(|w| p.direction & (if controller { w.1 } else { w.0 }) != 0 && towards(w));
+        let ((x, y), (ux, uy)) = ((p.at.0 - a.0, p.at.1 - a.1), ((b.0 - a.0) / length, (b.1 - a.1) / length));
+        // It may also end in the symbol, nearer to this point than to the opposite one.
+        let opposite = self.objects[p.object].points.iter().filter(|&&q| q != point).map(|&q| beside(self.points[q].at, p.at, a));
+        let inside = opposite.filter(|q| q.1 <= BESIDE && q.0 > 0.0).map(|q| q.0 / 2.0 - CLEAR).fold(PAST, f64::max);
+        turned && x * ux + y * uy <= inside
     }
 
     /// The places the end `from` of a line may be meant for with their distance, the nearest first.
@@ -103,14 +120,25 @@ impl Sheet {
     /// Where both ends of a line lead.
     fn ends(&self, [a, b]: [usize; 2]) -> [Place; 2] {
         let meant = [self.meant(a, b), self.meant(b, a)];
+        let at = [self.points[a].at, self.points[b].at];
         let exact = |i: usize| meant[i].first().filter(|m| m.0 <= NEAR).map(|m| m.1);
         let clear = |i: usize, not: Option<Place>| {
             let mut all = meant[i].iter().filter(|m| Some(m.1) != not);
             let first = all.next()?;
-            all.next().is_none_or(|second| second.0 - first.0 >= CLEAR).then_some(first.1)
+            let fits = if let Place::Pin(p) = first.1 { self.fits(p, at[i], at[1 - i]) } else { true };
+            (fits && all.next().is_none_or(|second| second.0 - first.0 >= CLEAR)).then_some(first.1)
         };
+        let length = distance(at[0], at[1]);
+        // Something unknown on the line may be what it leads to.
+        let unknown = self.unknown.iter().any(|&q| {
+            let (along, aside) = beside(q, at[0], at[1]);
+            aside <= REACH && (-REACH..=length + REACH).contains(&along)
+        });
         let from = exact(0).or_else(|| clear(0, exact(1)));
         let to = exact(1).or_else(|| clear(1, from));
+        // A stroke between two points that is not longer than the gaps beside it leads to neither.
+        let stroke = exact(0).is_none() && exact(1).is_none() && matches!((from, to), (Some(Place::Pin(_)), Some(Place::Pin(_)))) && length <= 2.0 * REACH;
+        let [from, to] = if unknown || stroke { [None, None] } else { [from, to] };
         // Ends of several lines at one place are one.
         let open = |i: usize| {
             let at = self.points[i].at;

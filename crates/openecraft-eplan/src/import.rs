@@ -98,6 +98,7 @@ struct Import<'a> {
     frames: RefCell<HashMap<String, Option<Form>>>,
     /// The sheet of each page.
     sheets: HashMap<u32, usize>,
+    lines: Vec<lines::Lines>,
     /// The key of a definition by what it is made of.
     keys: HashMap<String, String>,
     /// Connection points of the functions the connections end at, with their names in the texts of these.
@@ -155,6 +156,7 @@ impl<'a> Import<'a> {
             report: Report::default(),
             frames: Default::default(),
             sheets: HashMap::new(),
+            lines: Vec::new(),
             keys: HashMap::new(),
             connected,
             redirected: HashMap::new(),

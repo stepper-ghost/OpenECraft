@@ -58,13 +58,20 @@ type LinkTarget = (usize, u64);
 
 /// Links the area of a text (estimated from its length) to a page.
 fn link_text(d: &mut dyn Draw, pos: P, text: &str, size: f32, h: Anchor, page: usize) {
-    let w = text_width(text, size);
+    link_turned_text(d, pos, text, size, h, 0.0, page);
+}
+
+/// The same for a text turned about its place by `angle` degrees.
+fn link_turned_text(d: &mut dyn Draw, pos: P, shown: &str, size: f32, h: Anchor, angle: f32, page: usize) {
+    let w = text_width(shown, size);
     let x0 = match h {
         Anchor::Left => pos.x,
         Anchor::Center => pos.x - w / 2.0,
         Anchor::Right => pos.x - w,
     };
-    d.link(p(x0, pos.y - size * 0.7), p(x0 + w, pos.y + size * 0.7), page);
+    let corner = |x: f32, y: f32| pos + text::rotate(p(x - pos.x, y), angle);
+    let area = R::from_points(corner(x0, -size * 0.7), corner(x0 + w, size * 0.7));
+    d.link(area.min, area.max, page);
 }
 
 mod cable_labels;
@@ -1602,9 +1609,9 @@ fn draw_placed_references(d: &mut dyn Draw, prj: &Project, idx: &Index, page_i: 
         let angle = pp.format.angle;
         let q = s.pos + pp.offset + text::rotate(p(0., i as f32 * size * 1.35), angle);
         d.styled_text(q, &shown, &TextStyle { angle, ..TextStyle::plain(size, pp.anchor, VAnchor::Middle) }, if r.text == "?" { Ink::Error } else { Ink::CrossRef });
-        if let (Some(page), 0.0) = (r.page, angle) {
+        if let Some(page) = r.page {
             d.link_symbol(r.sym_id);
-            link_text(d, q, &shown, size, pp.anchor, page);
+            link_turned_text(d, q, &shown, size, pp.anchor, angle, page);
         }
     }
 }
@@ -2378,7 +2385,7 @@ fn changeover_sides(row: ContactRow) -> Vec<ContactRow> {
     let sides = (row.kind == ContactKind::Changeover).then(|| row.right.split_once(' ')).flatten().map(|(nc, no)| (nc.to_string(), no.to_string()));
     let Some((nc, no)) = sides else { return vec![row] };
     let open = ContactRow { kind: row.kind, symbol: None, left: no, right: String::new(), reference: None, open_side: true };
-    vec![open, ContactRow { kind: ContactKind::Nc, left: nc, right: row.left.clone(), ..row }]
+    vec![open, ContactRow { kind: ContactKind::Nc, symbol: None, left: nc, right: row.left.clone(), ..row }]
 }
 
 fn contact_row(kind: ContactKind, pins: &[String], reference: Option<(String, usize, u64)>) -> ContactRow {

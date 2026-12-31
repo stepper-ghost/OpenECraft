@@ -7,6 +7,7 @@
 mod tests;
 
 use super::union::Union;
+use super::lines::touch;
 use super::{r2, Import};
 use crate::autoconnect::Found;
 use openecraft_import::model::{Connection, Node, Point, Wire};
@@ -18,7 +19,7 @@ const NEAR: f64 = 0.03;
 /// A place in hundredths of a millimetre.
 pub(super) type Key = (i64, i64);
 /// A straight piece of a way, the smaller end first.
-type Piece = (Key, Key);
+pub(super) type Piece = (Key, Key);
 /// The index of a sheet and a way on it.
 type OnSheet = (usize, Vec<Key>);
 
@@ -30,7 +31,7 @@ pub(super) fn point(k: Key) -> Point {
     (k.0 as f64 / 100.0, k.1 as f64 / 100.0)
 }
 
-fn pieces(way: &[Key]) -> impl Iterator<Item = Piece> + '_ {
+pub(super) fn pieces(way: &[Key]) -> impl Iterator<Item = Piece> + '_ {
     way.windows(2).map(|p| (p[0].min(p[1]), p[0].max(p[1])))
 }
 
@@ -174,7 +175,10 @@ impl Import<'_> {
             }
             ways.entry(*sheet).or_default().push(Drawn { connection, net: net(&c.a), way });
         }
-        for (sheet, ways) in ways {
+        for (sheet, mut ways) in ways {
+            // Drawn lines stay where they are.
+            let lines: Vec<(usize, &Vec<Piece>)> = self.lines.iter().filter(|l| l.sheet == sheet).filter_map(|l| Some((net(l.node.as_ref()?), &l.pieces))).collect();
+            ways.retain(|d| !lines.iter().any(|(n, l)| *n != d.net && touch(&pieces(&d.way).collect::<Vec<Piece>>(), l)));
             let ways = without_contact(ways, &pins[sheet]);
             let places: HashSet<Key> = pins[sheet].keys().copied().collect();
             let (wires, junctions) = wires(&ways, &self.out.connections, &places);

@@ -5,6 +5,7 @@
 mod tests;
 
 use crate::archive::Files;
+use crate::autoconnect;
 use crate::eod::{Kind, Kinds, Prop, Reader, Record, Table, Value};
 use crate::project::{Props, SymbolRef};
 use crate::symbols::{self, drawing_kinds, Libraries, Shape};
@@ -115,6 +116,8 @@ pub enum Item {
 /// What is not drawn, and why.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LeftOut {
+    /// A line drawn between two places: on an evaluated page it is a wire.
+    Line,
     HiddenLayer,
     Class(u16),
     SymbolWithoutVariant,
@@ -271,6 +274,7 @@ impl<'a> Graphics<'a> {
                 PICTURE => self.picture(p, &mut out),
                 SYMBOL => self.symbol(p, &mut out),
                 30 | 31 | 32 | 34 | 44 | 83 | 89 | LINK | 128 => out.items.extend(self.item(r.class, p)),
+                autoconnect::LINE if autoconnect::is_readable(p) => out.left_out.push(LeftOut::Line),
                 class => out.left_out.push(LeftOut::Class(class)),
             }
         }

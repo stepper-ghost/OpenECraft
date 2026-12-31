@@ -1,0 +1,1 @@
+- **Freely drawn lines of EPLAN projects are wires:** a line drawn between two places joins the connection points it is clearly drawn to, also where its end is a little beside them and EPLAN itself does not connect it. The report of the import names such connections; lines that lead to no connection point are drawn only.

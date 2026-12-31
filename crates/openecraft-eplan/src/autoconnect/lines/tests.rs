@@ -73,3 +73,36 @@ fn branches_on_a_line_join_it_and_crossing_lines_do_not() {
     draw(&mut sheet, 92, (70.0, 40.0), (70.0, -40.0));
     assert_eq!(joined(&sheet), [(vec![1, 2, 3], 0), (vec![4, 5], 0)]);
 }
+
+#[test]
+fn a_line_that_only_passes_near_a_point_does_not_join_it() {
+    let two = |a: (f64, f64, i64), b: (f64, f64, i64), from: (f64, f64), to: (f64, f64)| {
+        let mut sheet = Sheet::default();
+        put(&mut sheet, 17, 1, (a.0, a.1), &[(0.0, 0.0, a.2)]);
+        put(&mut sheet, 17, 2, (b.0, b.1), &[(0.0, 0.0, b.2)]);
+        draw(&mut sheet, 90, from, to);
+        sheet
+    };
+    // The point is turned away, the line runs past it, or is a stroke between both, or across them.
+    assert_eq!(joined(&two((0.0, 100.0, DOWN), (0.0, 50.0, DOWN), (0.0, 100.0), (0.0, 52.5))), [(vec![1], 1)]);
+    assert_eq!(joined(&two((0.0, 100.0, DOWN), (0.0, 52.5, UP), (0.0, 100.0), (0.0, 50.0))), [(vec![1], 1)]);
+    assert_eq!(joined(&two((0.0, 6.0, DOWN), (0.0, 0.0, UP), (0.0, 3.4), (0.0, 2.6))), [(vec![], 2)]);
+    assert_eq!(joined(&two((0.0, 0.0, UP), (40.0, 0.0, UP), (2.5, 0.0), (37.5, 0.0))), [(vec![], 2)]);
+    // Those of a controller point into its box.
+    let mut sheet = two((0.0, 100.0, DOWN), (0.0, 50.0, DOWN), (0.0, 100.0), (0.0, 52.5));
+    sheet.objects[1].controller = true;
+    assert_eq!(joined(&sheet), [(vec![1, 2], 0)]);
+    // Something unknown on the line may be its end.
+    sheet.unknown.push((0.0, 70.0));
+    assert_eq!(joined(&sheet), [(vec![], 2)]);
+}
+
+#[test]
+fn a_line_may_end_inside_of_a_terminal() {
+    let mut sheet = Sheet::default();
+    put(&mut sheet, 17, 1, (0.0, 100.0), &[(0.0, 0.0, UP), (0.0, -4.0, DOWN)]);
+    put(&mut sheet, 17, 2, (0.0, 50.0), &[(0.0, 0.0, UP)]);
+    draw(&mut sheet, 90, (0.0, 97.2), (0.0, 50.0));
+    assert_eq!(joined(&sheet), [(vec![1, 2], 0)]);
+    assert_eq!(sheet.networks(1)[0].nodes.iter().filter_map(|n| n.end).find(|e| e.id == 1).map(|e| e.pin), Some(1));
+}

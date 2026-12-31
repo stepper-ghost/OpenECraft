@@ -4,10 +4,10 @@
 mod tests;
 
 use super::union::Union;
-use super::ways::{key, point, wires, Drawn, Key};
+use super::ways::{key, pieces, point, wires, Drawn, Key, Piece};
 use super::Import;
 use crate::autoconnect::lines::Network;
-use openecraft_import::model::{Connection, LossKind, Node, Wire};
+use openecraft_import::model::{Connection, LossKind, Node, Shape, Wire};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 /// The longest straight piece at a branch, in hundredths of a millimetre.
@@ -77,6 +77,21 @@ fn straight_arms(places: &mut Vec<Key>, edges: &mut Vec<(usize, usize)>, pins: &
     }
 }
 
+/// Drawn lines that are wires.
+pub(super) struct Lines {
+    pub(super) sheet: usize,
+    /// One of their connection points.
+    pub(super) node: Option<Node>,
+    pub(super) pieces: Vec<Piece>,
+}
+
+/// Whether an end of one of the pieces is on one of the others.
+pub(super) fn touch(a: &[Piece], b: &[Piece]) -> bool {
+    let on = |q: Key, p: &Piece| q == p.0 || q == p.1 || inside(q, p.0, p.1);
+    let one = |a: &[Piece], b: &[Piece]| a.iter().any(|p| b.iter().any(|q| on(p.0, q) || on(p.1, q)));
+    one(a, b) || one(b, a)
+}
+
 /// Whether a place is inside of the straight piece between two others, not at its ends.
 fn inside(q: Key, a: Key, b: Key) -> bool {
     let [ax, ay, bx, by, x, y] = [a.0, a.1, b.0, b.1, q.0, q.1].map(|v| v as f64);
@@ -106,6 +121,7 @@ impl Import<'_> {
         let at = self.pin_places();
         let mut joined: Union<Node> = Union::default();
         self.out.connections.iter().for_each(|c| joined.join(&c.a, &c.b));
+        self.out.same_net.iter().for_each(|g| g.iter().skip(1).for_each(|n| joined.join(&g[0], n)));
         let mut number = 0;
         for n in networks {
             let (Some(&sheet), Some(scale)) = (self.sheets.get(&n.page), self.project.pages.get(n.page).map(|p| p.scale)) else { continue };
@@ -120,11 +136,29 @@ impl Import<'_> {
             let of_sheet = self.sheet_name(Some(n.page));
             // A connection point on the way that the line does not lead to would be joined.
             let foreign = at.iter().find(|(p, q)| q.0 == sheet && !nodes.iter().flatten().any(|m| m == *p) && edges.iter().any(|&(a, b)| inside(q.1, places[a], places[b])));
-            if let Some((p, _)) = foreign {
-                let place = format!("{} ({of_sheet})", self.node_name(p));
-                self.find(LossKind::Missing, "drawn lines over a connection point they do not lead to, left out", place);
+            let foreign = foreign.map(|(p, _)| p.clone());
+            let all: Vec<Piece> = edges.iter().flat_map(|&(a, b)| pieces(&[places[a], places[b]]).collect::<Vec<Piece>>()).collect();
+            // Lines that touch without a branch are not connected, and wires would be.
+            let mut touches = false;
+            for l in self.lines.iter().filter(|l| l.sheet == sheet && touch(&l.pieces, &all)) {
+                let root = l.node.as_ref().map(|m| joined.root(m));
+                touches |= !nodes.iter().flatten().any(|m| Some(joined.root(m)) == root);
+            }
+            // Nor is it known what a symbol joins that is no connection point here.
+            let through = (0..n.nodes.len()).any(|i| n.nodes[i].end.is_some() && nodes[i].is_none() && edges.iter().filter(|e| e.0 == i || e.1 == i).count() > 1);
+            let uncertain = foreign.is_some() || touches || through;
+            if uncertain || nodes.iter().all(Option::is_none) {
+                let lines = all.iter().map(|p| Shape { kind: "Line".into(), points: vec![point(p.0), point(p.1)], ..Default::default() });
+                self.out.pages[sheet].shapes.extend(lines);
+                if uncertain {
+                    let place = foreign.map_or_else(|| of_sheet.clone(), |p| format!("{} ({of_sheet})", self.node_name(&p)));
+                    self.find(LossKind::Missing, "drawn lines whose connections are not certain, drawn only", place);
+                } else {
+                    self.find(LossKind::Note, "drawn lines that lead to no connection point, drawn only", of_sheet);
+                }
                 continue;
             }
+            self.lines.push(Lines { sheet, node: nodes.iter().flatten().next().cloned(), pieces: all });
             let pins: Vec<bool> = nodes.iter().map(Option::is_some).collect();
             let mut ways: Vec<Drawn> = Vec::new();
             let mut new: Vec<String> = Vec::new();
@@ -144,7 +178,7 @@ impl Import<'_> {
                 }
             }
             for place in new {
-                self.find(LossKind::Different, "connection of a drawn line that ends beside the connection point, not connected in the source", place);
+                self.find(LossKind::Different, "connection of a drawn line, not connected in the source", place);
             }
             self.find_some(LossKind::Note, "end of a drawn line that leads to nothing", n.open, of_sheet.clone());
             let on: HashSet<Key> = places.iter().zip(&pins).filter(|p| *p.1).map(|p| *p.0).collect();

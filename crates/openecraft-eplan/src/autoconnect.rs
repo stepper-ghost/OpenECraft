@@ -32,6 +32,8 @@ const POTENTIAL: u16 = 93;
 const INTERRUPTION: u16 = 70;
 const CONDUCTOR: u16 = 59;
 const FUNCTIONS: [u16; 4] = [17, 88, 180, 183];
+/// Category of the connection points of controllers.
+const CONTROLLER: i64 = 300;
 const JOINT: u16 = 42;
 /// A line drawn between two places, with points of its own.
 pub(crate) const LINE: u16 = 33;
@@ -66,6 +68,8 @@ struct Object {
     role: Role,
     at: (f64, f64),
     points: Vec<usize>,
+    /// A connection point of a controller: it points into the box, away from its line.
+    controller: bool,
 }
 
 /// What was found.
@@ -132,6 +136,8 @@ fn sheets(project: &Project, instances: &Table, libraries: &Libraries) -> BTreeM
             continue;
         };
         sheet.add(r, at, pins, *breaks);
+        let of_controller = FUNCTIONS.contains(&r.class) && project.functions.get(r.id).is_some_and(|f| f.definition.0 == Some(CONTROLLER));
+        sheet.objects.iter_mut().last().into_iter().for_each(|o| o.controller = of_controller);
     }
     sheets
 }
@@ -154,6 +160,11 @@ fn parts(p: &[Prop]) -> impl Iterator<Item = &[Prop]> {
     p.iter().filter(|q| q.id == PART).filter_map(|q| if let Value::Object(_, o) = &q.value { Some(o.as_slice()) } else { None })
 }
 
+/// Whether both ends of a drawn line are known.
+pub(crate) fn is_readable(p: &[Prop]) -> bool {
+    line_ends(p).len() == 2 && place(p).or_else(|| parts(p).find_map(place)).is_some()
+}
+
 fn line_ends(p: &[Prop]) -> Vec<Pin> {
     let ends = own_points(p);
     if ends.is_empty() { parts(p).flat_map(own_points).collect() } else { ends }
@@ -163,6 +174,9 @@ fn line_ends(p: &[Prop]) -> Vec<Pin> {
 /// slanted one nothing else is known.
 fn line(mut points: Vec<Pin>) -> Vec<Pin> {
     if let [a, b] = &mut points[..] {
+        for (p, direction) in [(&mut *a, 1), (&mut *b, 4)] {
+            p.direction = if p.direction == 0 { direction } else { p.direction };
+        }
         let (x, y) = (b.pos.0 - a.pos.0, b.pos.1 - a.pos.1);
         if y.abs() <= NEAR && x.abs() > NEAR {
             (a.direction, b.direction) = if x > 0.0 { (8, 2) } else { (2, 8) };
@@ -188,7 +202,7 @@ impl Sheet {
         if r.class == POTENTIAL {
             self.definitions.push(Definition { class: r.class, id: r.id, at });
         }
-        self.objects.push(Object { class: r.class, id: r.id, role, at, points });
+        self.objects.push(Object { class: r.class, id: r.id, role, at, points, controller: false });
     }
 
     /// The point a line from this one leads to.

@@ -166,11 +166,9 @@ impl<'a> Import<'a> {
             let height = self.sheet_height(Some(id));
             let drawing = self.graphics.page(id, &Default::default());
             for l in &drawing.left_out {
-                if *l == LeftOut::Class(autoconnect::LINE) && autoconnect::is_evaluated(page) {
-                    // It is a wire.
-                    continue;
-                }
                 let (kind, text, place) = match l {
+                    LeftOut::Line if autoconnect::is_evaluated(page) => continue,
+                    LeftOut::Line => (LossKind::Missing, "drawing of an unknown kind", autoconnect::LINE.to_string()),
                     LeftOut::HiddenLayer => (LossKind::Note, "drawing on a layer that is not shown", String::new()),
                     LeftOut::Class(c) => (LossKind::Missing, "drawing of an unknown kind", c.to_string()),
                     LeftOut::SymbolWithoutVariant => (LossKind::Missing, "symbol without a function whose variant is not in the project", self.sheet_name(Some(id))),
