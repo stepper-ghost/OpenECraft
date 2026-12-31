@@ -271,3 +271,38 @@ fn ends_without_name_and_row_are_joined_at_one_height_or_when_they_are_the_only_
     // Only one of the two refers to the other.
     assert!(nameless([&[b], &[([22.0, 70.0], -4.0, "/1.4", false)]], &[]).is_empty());
 }
+
+/// Two sheets of a ladder diagram whose lines are counted from 1101 and from `second`, 10 mm apart, with the ends of
+/// conductors on them: the line where each stands, its name, the line it names and whether it leads there.
+fn on_lines(second: u32, ends: [&[(f64, &str, &str)]; 2]) -> Vec<Option<String>> {
+    let sheet = |first: u32| Page { width: 420.0, height: 297.0, texts: (0..20).map(|k| Text { text: (first + k).to_string(), at: [10.0, 21.0 + 10.0 * f64::from(k)], width: 8.0, size: 2.0, ..Text::default() }).collect(), ..Page::default() };
+    let firsts = [1101, second];
+    let doc = Document { pages: firsts.map(sheet).to_vec(), ..Document::default() };
+    let drawings: Vec<Option<Drawing>> = ends.iter().zip(firsts).map(|(all, first)| {
+        let interruptions = all.iter().enumerate().map(|(net, (line, name, to))| Interruption { at: [200.0, 20.0 + 10.0 * (line - f64::from(first))], target: to.to_string(), more: Vec::new(), name: Some(name.to_string()).filter(|n| !n.is_empty()), net, leaves: to.starts_with("to"), path: 0, texts: Vec::new() }).collect();
+        Some(Drawing { interruptions, ..Drawing::default() })
+    }).collect();
+    let names = join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit]).names;
+    ends.iter().enumerate().flat_map(|(p, all)| (0..all.len()).map(move |k| (p, k))).map(|k| names.get(&k).cloned()).collect()
+}
+
+#[test]
+fn conductors_of_a_ladder_diagram_go_on_at_the_lines_they_name() {
+    let v24 = || Some("+24VDC".to_string());
+    assert_eq!(on_lines(1201, [&[(1119.6, "+24VDC", "to 1201")], &[(1200.6, "+24VDC", "from 1120")]]), [v24(), v24()]);
+    // Two potentials that go on at the same line.
+    let both = on_lines(1201, [&[(1105.0, "+24VDC", "to 1201"), (1105.0, "0V", "to 1201")], &[(1201.0, "0V", "from 1105"), (1201.0, "+24VDC", "from 1105")]]);
+    assert_eq!(both, [v24(), Some("0V".to_string()), Some("0V".to_string()), v24()]);
+}
+
+#[test]
+fn an_end_whose_line_does_not_lead_back_stays_open() {
+    let none = || vec![None, None];
+    // Another line, another name, both lead away, lines counted twice.
+    assert_eq!(on_lines(1201, [&[(1105.0, "0V", "to 1201")], &[(1201.0, "0V", "from 1109")]]), none());
+    assert_eq!(on_lines(1201, [&[(1105.0, "0V", "to 1201")], &[(1201.0, "+24VDC", "from 1105")]]), none());
+    assert_eq!(on_lines(1201, [&[(1105.0, "0V", "to 1201")], &[(1201.0, "0V", "to 1105")]]), none());
+    assert_eq!(on_lines(1101, [&[(1105.0, "0V", "to 1108")], &[(1108.0, "0V", "from 1105")]]), none());
+    // Two ends that fit without names.
+    assert_eq!(on_lines(1201, [&[(1105.0, "", "to 1201")], &[(1201.0, "", "from 1105"), (1201.0, "", "from 1105")]]), [None, None, None]);
+}

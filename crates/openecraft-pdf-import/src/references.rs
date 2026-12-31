@@ -7,7 +7,7 @@
 //! names that agree. All other ends stay without a name.
 
 use crate::kinds::Kind;
-use crate::labels::{before_row, is_voltage, lines};
+use crate::labels::{before_row, is_voltage, ladder_line, lines};
 use crate::page::{holds, Document, Link, Page, Point, Rect, Text};
 use crate::symbols::{Drawing, Interruption};
 use crate::wires::Union;
@@ -37,6 +37,17 @@ const LINK_EDGE: f64 = 0.5;
 const ARROW: f64 = 8.0;
 /// How exactly two ends of one conductor stand at the same height on their sheets.
 const LEVEL: f64 = 0.3;
+/// The numbers at the lines of a ladder diagram: how many of them make a column at least, how far they stand off each
+/// other's place, the step from one to the next and how even it is.
+const RUNGS: usize = 8;
+const RUNG_ASIDE: f64 = 1.5;
+const RUNG_STEP: std::ops::RangeInclusive<f64> = 2.0..=40.0;
+const RUNG_EVEN: f64 = 0.15;
+const RUNG_DIGITS: usize = 7;
+/// How far an end is from the line its partner names, in lines: a rail begins and ends between two of them.
+const OWN_LINE: f64 = 0.75;
+/// How far beyond the first and the last line of its column.
+const BEYOND_LINES: f64 = 1.5;
 /// The reference of an end that only its link pairs.
 const LINKED: usize = usize::MAX;
 
@@ -368,6 +379,85 @@ fn linked(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Vec<O
     to.iter().enumerate().map(|(k, other)| other.filter(|o| to[*o] == Some(k) && agree(ends[k].1, ends[*o].1))).collect()
 }
 
+/// A column of numbers that count the lines of a ladder diagram: its place, its first number, where that stands, the step
+/// to the next one and how many there are.
+#[derive(Clone, Debug)]
+struct Rungs {
+    x: f64,
+    first: u32,
+    top: f64,
+    step: f64,
+    count: u32,
+}
+
+/// The columns of numbers on a sheet that rise by one from line to line downwards at even steps.
+fn rungs(page: &Page) -> Vec<Rungs> {
+    let mut by: BTreeMap<u32, Vec<(Point, usize)>> = BTreeMap::new();
+    for (k, t) in page.texts.iter().enumerate().filter(|t| t.1.angle.abs() < 0.5) {
+        let s = t.text.trim();
+        if all_digits(s) && s.len() <= RUNG_DIGITS {
+            let r = t.bounds();
+            by.entry(s.parse().unwrap_or_default()).or_default().push(([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], k));
+        }
+    }
+    let at = |n: u32| by.get(&n).map_or(&[][..], Vec::as_slice);
+    let (mut out, mut used) = (Vec::new(), HashSet::new());
+    for (&first, all) in &by {
+        for start in all {
+            for second in at(first + 1) {
+                let step = second.0[1] - start.0[1];
+                if used.contains(&start.1) || (second.0[0] - start.0[0]).abs() > RUNG_ASIDE || !RUNG_STEP.contains(&step) {
+                    continue;
+                }
+                let mut run = vec![*start, *second];
+                while let Some(next) = at(first + run.len() as u32).iter().find(|n| run.last().is_some_and(|l| (n.0[0] - l.0[0]).abs() <= RUNG_ASIDE && (n.0[1] - l.0[1] - step).abs() <= RUNG_EVEN * step)) {
+                    run.push(*next);
+                }
+                if run.len() < RUNGS || run.iter().any(|n| used.contains(&n.1)) {
+                    continue;
+                }
+                used.extend(run.iter().map(|n| n.1));
+                let (count, last) = (run.len(), run[run.len() - 1].0);
+                out.push(Rungs { x: run.iter().map(|n| n.0[0]).sum::<f64>() / count as f64, first, top: start.0[1], step: (last[1] - start.0[1]) / (count - 1) as f64, count: count as u32 });
+            }
+        }
+    }
+    out
+}
+
+/// For each end the one that goes on at its line, in a drawing that counts its lines through all sheets: each names the
+/// line of the other, one leads there and the other comes from there, no other end can be meant, and names agree. A
+/// number that counts lines in two places proves nothing.
+fn by_lines(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Vec<Option<usize>> {
+    let ends: Vec<(usize, &Interruption)> = drawings.iter().enumerate().flat_map(|(p, d)| d.iter().flat_map(|d| &d.interruptions).map(move |i| (p, i))).collect();
+    if !ends.iter().any(|e| ladder_line(&e.1.target).is_some()) {
+        return vec![None; ends.len()];
+    }
+    let columns: Vec<Vec<Rungs>> = doc.pages.iter().map(rungs).collect();
+    let mut uses: HashMap<u32, usize> = HashMap::new();
+    for n in columns.iter().flatten().flat_map(|c| c.first..c.first + c.count) {
+        *uses.entry(n).or_default() += 1;
+    }
+    // The line named, whether the conductor leads there, and its own line.
+    let refers: Vec<Option<(f64, bool, f64)>> = ends.iter().map(|(p, of)| {
+        let (line, _) = ladder_line(&of.target).filter(|_| kinds[*p] == Kind::Circuit)?;
+        // On a sheet with two columns that to the left of the end.
+        let own = columns[*p].iter().filter(|c| c.x <= of.at[0]).max_by(|a, b| a.x.total_cmp(&b.x))?;
+        let at = (of.at[1] - own.top) / own.step;
+        let once = (own.first..own.first + own.count).all(|n| uses[&n] == 1);
+        (once && (-BEYOND_LINES..f64::from(own.count) - 1.0 + BEYOND_LINES).contains(&at)).then(|| (f64::from(line), of.leaves, f64::from(own.first) + at))
+    }).collect();
+    let agree = |a: &Interruption, b: &Interruption| a.name.is_none() || b.name.is_none() || a.name == b.name;
+    let partner = |k: usize| -> Option<usize> {
+        let (line, leaves, own) = refers[k]?;
+        let mut fit = (0..ends.len()).filter(|o| *o != k && refers[*o].is_some_and(|r| r.1 != leaves && (r.0 - own).abs() <= OWN_LINE && (line - r.2).abs() <= OWN_LINE) && agree(ends[k].1, ends[*o].1));
+        let (one, None) = (fit.next()?, fit.next()) else { return None };
+        Some(one)
+    };
+    let to: Vec<Option<usize>> = (0..ends.len()).map(partner).collect();
+    to.iter().enumerate().map(|(k, other)| other.filter(|o| to[*o] == Some(k))).collect()
+}
+
 struct End<'a> {
     page: usize,
     index: usize,
@@ -619,7 +709,15 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
     if !missing.is_empty() {
         sheets.extend(proved(doc, drawings, kinds, &grids, &missing));
     }
-    let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids, &linked(doc, drawings, kinds));
+    // What the program knew counts more than what the texts say.
+    let mut known = linked(doc, drawings, kinds);
+    let by_lines = by_lines(doc, drawings, kinds);
+    for (k, o) in by_lines.into_iter().enumerate().filter_map(|(k, o)| Some((k, o?))) {
+        if k < o && known[k].is_none() && known[o].is_none() {
+            (known[k], known[o]) = (Some(o), Some(k));
+        }
+    }
+    let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids, &known);
     let mut out = Joined { doubts, open: open(&ends, &pairs, kinds, &sheets), ..Joined::default() };
     let structure = |e: &End| sheets.get(&e.page).map_or("", |s| s.structure.as_str());
     let joined: HashSet<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
