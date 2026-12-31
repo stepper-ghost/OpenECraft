@@ -308,7 +308,8 @@ fn candidates_from(paths: &Paths, single: f64) -> (Vec<Piece>, Vec<(Point, usize
     (pieces, dots)
 }
 
-/// A short line amid one stroke that was taken apart where it goes straight on: without it the rest would end there.
+/// A short line amid one stroke that was taken apart where it goes straight on: without it the rest would end there. Next to
+/// it on both sides are lines long enough for a conductor: a dash in many short pieces is none.
 fn amid(paths: &Paths, k: usize) -> bool {
     let line = |k: usize| paths.get(k).map(|q| q.1).filter(|p| p.fill.is_none()).and_then(|p| Some((p, if let [Segment::Line(a, b)] = p.segments[..] { (a, b) } else { return None })));
     let way = |(a, b): (Point, Point)| {
@@ -317,7 +318,7 @@ fn amid(paths: &Paths, k: usize) -> bool {
     };
     let (Some((p, own)), Some(before)) = (line(k), k.checked_sub(1).and_then(line)) else { return false };
     let Some(after) = line(k + 1) else { return false };
-    let on = |q: &Path, l: (Point, Point)| q.z == p.z && q.stroke == p.stroke && q.group == p.group && dist(way(l), way(own)) <= SKEW;
+    let on = |q: &Path, l: (Point, Point)| q.z == p.z && q.stroke == p.stroke && q.group == p.group && dist(way(l), way(own)) <= SKEW && dist(l.0, l.1) >= MIN_LENGTH - ROUNDING;
     on(before.0, before.1) && on(after.0, after.1) && dist(before.1 .1, own.0) <= SKEW && dist(own.1, after.1 .0) <= SKEW
 }
 

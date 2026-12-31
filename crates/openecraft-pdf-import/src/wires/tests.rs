@@ -796,3 +796,17 @@ fn a_stroke_with_a_point_just_before_a_crossing_goes_on_over_it() {
     let lines = [[20.0, 39.72], [39.72, 40.0], [40.0, 60.0]].map(|y| Path { z: 1, ..path(vec![Segment::Line([50.0, y[0]], [50.0, y[1]])], [0; 3]) });
     assert_eq!(wiring(&[&lines[..], &[dot, path(vec![Segment::Line([30.0, 40.0], [70.0, 40.0])], [0; 3])]].concat()).nets.len(), 1);
 }
+
+#[test]
+fn a_dash_drawn_in_many_short_pieces_is_no_conductor() {
+    // One stroke along x = 50, taken apart at its points.
+    let found = |points: &[f64]| {
+        let all: Vec<Path> = points.windows(2).map(|y| Path { z: 1, ..path(vec![Segment::Line([50.0, y[0]], [50.0, y[1]])], [0; 3]) }).collect();
+        candidates(&all.iter().enumerate().collect::<Vec<_>>()).0.len()
+    };
+    let dash: Vec<f64> = (0..10).map(|k| 20.0 + 0.25 * f64::from(k)).collect();
+    assert_eq!(found(&dash), 0);
+    // The same with one longer piece at its end, and a short piece between two long ones.
+    assert_eq!(found(&[&dash[..], &[30.0]].concat()), 1);
+    assert_eq!(found(&[20.0, 39.72, 40.0, 60.0]), 3);
+}
