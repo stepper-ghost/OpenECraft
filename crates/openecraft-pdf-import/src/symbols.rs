@@ -719,7 +719,7 @@ fn ends_in_arrow(head: &Path, line: &Path, widths: &BTreeSet<Width>) -> bool {
 }
 
 /// The small circle of a terminal; its middle.
-fn terminal_circle(p: &Path) -> Option<Point> {
+pub fn terminal_circle(p: &Path) -> Option<Point> {
     p.bounds().filter(|r| size(*r) <= TERMINAL).and_then(|_| circle(p)).map(|c| c.0)
 }
 
@@ -2102,7 +2102,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         Run { net: *n, lines: w.nets[*n].wires.iter().map(|k| (w.wires[*k].a, w.wires[*k].b)).collect(), ends }
     }).collect();
     let elsewhere: Vec<Point> = others.iter().flat_map(|n| &by[*n]).map(|k| w.ends[*k].at).collect();
-    for n in ruled::lines(page, &used, &runs, &elsewhere) {
+    for n in ruled::lines(page, &used, &runs, &elsewhere).into_iter().chain(ruled::outlines(page, &runs)) {
         real[n] = false;
     }
     let mut graphics = Vec::new();

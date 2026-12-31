@@ -1,12 +1,12 @@
 //! Lines that rule a sheet or a body: what hangs on the frame of the sheet, as its ticks, the title block and tables,
 //! and what parts a box. Many programs draw them as wide as conductors. Each of them ends on another one, a conductor
-//! sooner or later at something else.
+//! sooner or later at something else. The outline of a device stands between the circles of its connections in pieces.
 
 use crate::labels::from_line;
 use crate::page::{bounds, dist, within, Page, Path, Point, Rect, Segment};
-use crate::symbols::{Cells, Stretch};
+use crate::symbols::{terminal_circle, Cells, Stretch};
 use crate::wires::TOUCH;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 /// Part of the page the frame of the sheet takes at least, both ways.
 const SHARE: f64 = 0.6;
@@ -26,6 +26,16 @@ const BOX_SHORT: f64 = 5.0;
 const BOX_SLACK: f64 = 0.1;
 /// An end of a conductor meets another one.
 const REACH: f64 = 0.35;
+/// The outline of a device with circles on it: how many at least, its shortest side, how far its lines stop before a
+/// circle and before each other, and how far they are apart at its corners.
+const CIRCLES: usize = 3;
+const OUTLINE: f64 = 10.0;
+const AT_CIRCLE: f64 = 0.55;
+const AT_LINE: f64 = 0.2;
+const AT_CORNER: f64 = 0.35;
+/// How far the middle of a circle is off the line, and more pairs of long lines than any plan has.
+const OFF: f64 = 0.1;
+const PAIRS: usize = 4_000_000;
 /// How many lines hang on each other at most.
 const ROUNDS: usize = 40;
 
@@ -195,6 +205,95 @@ fn frames(page: &Page, drawn: &[(usize, Vec<Stretch>)]) -> HashSet<usize> {
             }
         }
     }
+    out
+}
+
+/// Lines and circles in a row without a gap: where the row is, from where to where, and its circles.
+struct Row {
+    at: f64,
+    from: f64,
+    to: f64,
+    circles: Vec<usize>,
+}
+
+/// The nets among `runs` that lie wholly on the outline of a device, which the circles of its connections part.
+pub fn outlines(page: &Page, runs: &[Run]) -> HashSet<usize> {
+    let circles: Vec<(Point, f64)> = page.paths.iter().filter(|p| p.fill.is_none()).filter_map(|p| Some((terminal_circle(p)?, p.bounds()?))).map(|(c, r)| (c, (r[2] - r[0]).max(r[3] - r[1]) / 2.0)).collect();
+    if circles.len() < CIRCLES || runs.is_empty() {
+        return HashSet::new();
+    }
+    let [level, upright] = [0, 1].map(|k| rows(page, &circles, k));
+    if level.len() * upright.len() > PAIRS {
+        return HashSet::new();
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= AT_CORNER;
+    let mut out = HashSet::new();
+    for top in &level {
+        let from_top = |x: f64| upright.iter().filter(move |u| near(u.at, x) && near(u.from, top.at));
+        for left in from_top(top.from) {
+            for right in from_top(top.to) {
+                for foot in level.iter().filter(|f| near(f.at, left.to) && near(f.at, right.to) && near(f.from, top.from) && near(f.to, top.to)) {
+                    let on: HashSet<usize> = [top, left, right, foot].iter().flat_map(|r| r.circles.iter().copied()).collect();
+                    if on.len() < CIRCLES {
+                        continue;
+                    }
+                    let c = [[top.from, top.at], [top.to, top.at], [top.to, foot.at], [top.from, foot.at]];
+                    let edge = |p: Point| (0..4).any(|k| from_line(p, c[k], c[(k + 1) % 4]) <= AT_CORNER);
+                    let along = |l: &Stretch| edge(l.0) && edge(l.1) && edge([(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0]);
+                    out.extend(runs.iter().filter(|r| !r.lines.is_empty() && r.lines.iter().all(along)).map(|r| r.net));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The rows along an axis that are long enough for the side of a device.
+fn rows(page: &Page, circles: &[(Point, f64)], k: usize) -> Vec<Row> {
+    let tenth = |v: f64| (v * 10.0).round() as i64;
+    let mut by: BTreeMap<i64, Vec<(f64, f64, Option<usize>)>> = BTreeMap::new();
+    for s in page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).flat_map(|p| &p.segments) {
+        let lines = match s {
+            Segment::Line(a, b) => vec![(*a, *b)],
+            Segment::Rect(a, b) => vec![(*a, [b[0], a[1]]), ([b[0], a[1]], *b), (*b, [a[0], b[1]]), ([a[0], b[1]], *a)],
+            _ => continue,
+        };
+        for (a, b) in lines.into_iter().filter(|(a, b)| (a[1 - k] - b[1 - k]).abs() <= LEVEL && dist(*a, *b) > MEET) {
+            by.entry(tenth(a[1 - k])).or_default().push((a[k].min(b[k]), a[k].max(b[k]), None));
+        }
+    }
+    for (n, (c, r)) in circles.iter().enumerate() {
+        for at in tenth(c[1 - k]) - 1..=tenth(c[1 - k]) + 1 {
+            if let Some(row) = by.get_mut(&at).filter(|_| (c[1 - k] - at as f64 / 10.0).abs() <= OFF) {
+                row.push((c[k] - r, c[k] + r, Some(n)));
+            }
+        }
+    }
+    let mut out: Vec<Row> = Vec::new();
+    for (at, mut pieces) in by {
+        pieces.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let at = at as f64 / 10.0;
+        let first = out.len();
+        // Whether the row ends at a circle so far.
+        let mut round = false;
+        for (from, to, circle) in pieces {
+            let gap = if round || circle.is_some() { AT_CIRCLE } else { AT_LINE };
+            match out[first..].last_mut().filter(|r| from - r.to <= gap) {
+                Some(row) => {
+                    if to >= row.to {
+                        row.to = to;
+                        round = circle.is_some();
+                    }
+                    row.circles.extend(circle);
+                }
+                None => {
+                    out.push(Row { at, from, to, circles: circle.into_iter().collect() });
+                    round = circle.is_some();
+                }
+            }
+        }
+    }
+    out.retain(|r| r.to - r.from >= OUTLINE);
     out
 }
 

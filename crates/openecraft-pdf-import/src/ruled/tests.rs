@@ -64,3 +64,27 @@ fn the_partitions_of_a_box_are_no_conductors() {
     assert!(found(vec![body()], &[([140.0, 50.0], [140.0, 80.0])]).is_empty());
     assert!(found(vec![body(), path(&boxed([138.0, 80.0, 142.0, 84.0]))], &[([140.0, 50.0], [140.0, 80.0])]).is_empty());
 }
+
+#[test]
+fn the_outline_between_the_circles_of_a_device_is_no_conductor() {
+    // Four connections on the upper edge, the line drawn between them; a conductor arrives at each from above.
+    let circle = |x: f64| Path { segments: vec![Segment::Circle { c: [x, 50.0], r: 0.9 }], ..path(&[]) };
+    let places = [110.0, 120.0, 130.0, 140.0];
+    let mut nets: Vec<Stretch> = [110.0, 120.0, 130.0].iter().map(|x: &f64| ([*x + 0.9, 50.0], [*x + 9.1, 50.0])).collect();
+    nets.extend(places.iter().map(|x| ([*x, 20.0], [*x, 49.1])));
+    let found = |circles: usize, foot: f64| {
+        let mut paths: Vec<Path> = places[..circles].iter().map(|x| circle(*x)).collect();
+        let body = [([109.1, 50.0], [100.0, 50.0]), ([100.0, 50.0], [100.0, foot]), ([100.0, foot], [150.0, foot]), ([150.0, foot], [150.0, 50.0]), ([150.0, 50.0], [140.9, 50.0])];
+        paths.push(path(&body));
+        // What the nets are made of is drawn too.
+        paths.extend(nets.iter().map(|l| path(&[*l])));
+        let page = Page { width: 420.0, height: 297.0, paths, ..Page::default() };
+        let mut out: Vec<usize> = outlines(&page, &runs(&page, &nets)).into_iter().collect();
+        out.sort_unstable();
+        out
+    };
+    assert_eq!(found(4, 80.0), [0, 1, 2]);
+    // Without the circles there are gaps; a row lower than any device is a strip of terminals with bridges.
+    assert!(found(2, 80.0).is_empty());
+    assert!(found(4, 55.0).is_empty());
+}
