@@ -22,12 +22,29 @@ const HOP_ON_LAYER: std::ops::RangeInclusive<f64> = 0.2..=12.0;
 /// The point of an arrow drawn with an outline and lines across: its largest side and how many lines at least.
 const HEAD: f64 = 5.0;
 const HATCH: usize = 4;
+/// A bar filled with lines along or across it: its longest side, and the room between two lines beyond their width.
+const BAR: f64 = 5.0;
+const BAR_GAP: f64 = 0.01;
+/// A round shape drawn as chords: how many an arc and a circle have at least, how far one turns from the last in degrees,
+/// how much their lengths differ, the least radius and how far a corner is off the circle.
+const CHORDS: usize = 6;
+const CHORDS_AROUND: usize = 10;
+const TURN: std::ops::RangeInclusive<f64> = 5.0..=46.0;
+const CHORD_EQUAL: f64 = 0.15;
+const CHORD_TRACE: f64 = 0.08;
+const ROUND_LEAST: f64 = 0.4;
+const OFF_ROUND: f64 = 0.05;
+/// Corners that are the same point, and a chord without length.
+const SAME: f64 = 0.01;
+const NO_LENGTH: f64 = 0.02;
 /// The element of an overload release: its sides, and the sides of the box around it.
 const ELEMENT: std::ops::RangeInclusive<f64> = 1.0..=4.0;
 const ELEMENT_BOX: std::ops::RangeInclusive<f64> = 2.0..=12.0;
 
 pub fn tidy(page: &mut Page) {
     fill_hatched(page);
+    fill_bars(page);
+    round_off(page);
     join_rings(page);
     over_others(page);
     branches(page);
@@ -61,6 +78,153 @@ fn fill_hatched(page: &mut Page) {
         page.paths.push(p);
         page.paths.extend(lines);
     }
+}
+
+/// A small upright box filled with lines from side to side, none farther from the next than the pen is wide, as the contact
+/// of a plug is drawn: on paper it is a filled one.
+fn fill_bars(page: &mut Page) {
+    let mut paths = std::mem::take(&mut page.paths).into_iter().peekable();
+    while let Some(mut p) = paths.next() {
+        let Some((r, pen)) = bar(&p) else {
+            page.paths.push(p);
+            continue;
+        };
+        let (mut lines, mut z, mut along) = (Vec::new(), p.z, None);
+        while let Some(q) = paths.next_if(|q| {
+            let Some((l, k)) = only_line(q).and_then(|l| Some((l, axis(l)?))) else { return false };
+            let whole = (l.0[k].min(l.1[k]) - r[k]).abs() <= SKEW && (l.0[k].max(l.1[k]) - r[k + 2]).abs() <= SKEW;
+            q.z.abs_diff(z) <= 1 && q.fill.is_none() && q.stroke == p.stroke && *along.get_or_insert(k) == k && whole && (r[1 - k] - SKEW..=r[3 - k] + SKEW).contains(&l.0[1 - k])
+        }) {
+            z = q.z;
+            lines.push(q);
+        }
+        if let Some(k) = along.filter(|_| lines.len() >= HATCH) {
+            let mut at: Vec<f64> = lines.iter().filter_map(only_line).map(|l| l.0[1 - k]).chain([r[1 - k], r[3 - k]]).collect();
+            at.sort_by(f64::total_cmp);
+            if at.windows(2).all(|w| w[1] - w[0] <= pen + BAR_GAP) {
+                p.fill = p.stroke.as_ref().map(|s| s.color);
+                lines.clear();
+            }
+        }
+        page.paths.push(p);
+        page.paths.extend(lines);
+    }
+}
+
+/// The frame of a small upright box drawn as four lines, and the width of its pen.
+fn bar(p: &Path) -> Option<(Rect, f64)> {
+    let pen = p.stroke.as_ref().filter(|s| p.fill.is_none() && s.dash.is_empty())?.width;
+    let lines: Vec<Stretch> = p.segments.iter().map(is_line).collect::<Option<_>>()?;
+    let r = p.bounds()?;
+    let around = lines.len() == 4 && (0..4).all(|k| axis(lines[k]).is_some_and(|x| axis(lines[(k + 1) % 4]) == Some(1 - x)) && dist(lines[k].1, lines[(k + 1) % 4].0) <= SKEW);
+    (around && (r[2] - r[0]).max(r[3] - r[1]) <= BAR).then_some((r, pen))
+}
+
+/// Circles and arcs that some programs write as short chords, all in one path or each a path of its own, become round
+/// again: the socket of a plug, the circle of a terminal.
+fn round_off(page: &mut Page) {
+    let mut paths = std::mem::take(&mut page.paths).into_iter().peekable();
+    while let Some(mut p) = paths.next() {
+        let solid = p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+        let Some(lines) = p.segments.iter().map(is_line).collect::<Option<Vec<Stretch>>>().filter(|l| solid && !l.is_empty()) else {
+            page.paths.push(p);
+            continue;
+        };
+        if lines.len() > 1 {
+            if let Some(round) = corners(&lines).and_then(|c| on_circle(&c)) {
+                p.segments = vec![round];
+            }
+            page.paths.push(p);
+            continue;
+        }
+        // Single lines one after the other, each beginning where the last one ended.
+        let mut row = vec![(p, lines[0])];
+        while let Some(q) = paths.next_if(|q| {
+            let (last, end) = &row[row.len() - 1];
+            q.z.abs_diff(last.z) <= 1 && q.fill.is_none() && q.stroke == last.stroke && q.group == last.group && q.role == last.role && only_line(q).is_some_and(|l| dist(l.0, end.1) <= SAME)
+        }) {
+            let Some(line) = only_line(&q) else { break };
+            row.push((q, line));
+        }
+        page.paths.extend(rounded(row));
+    }
+}
+
+/// The lines of a row that are chords of a circle as one path, the others as they are.
+fn rounded(row: Vec<(Path, Stretch)>) -> Vec<Path> {
+    let mut out = Vec::new();
+    let mut rest = row.into_iter().peekable();
+    while let Some((mut p, first)) = rest.next() {
+        // As many as are as long as the first one; what has no length is left out with them.
+        let (mut own, mut lines) = (Vec::new(), vec![first]);
+        while let Some((q, line)) = rest.next_if(|(_, l)| dist(l.0, l.1) <= NO_LENGTH || equal(dist(l.0, l.1), dist(first.0, first.1))) {
+            own.push(q);
+            lines.push(line);
+        }
+        if let Some(round) = corners(&lines).and_then(|c| on_circle(&c)) {
+            p.segments = vec![round];
+            own.clear();
+        }
+        out.push(p);
+        out.extend(own);
+    }
+    out
+}
+
+fn equal(a: f64, b: f64) -> bool {
+    (a - b).abs() <= (CHORD_EQUAL * a.max(b)).max(CHORD_TRACE)
+}
+
+/// The corners of lines that follow each other without a gap; none for others.
+fn corners(lines: &[Stretch]) -> Option<Vec<Point>> {
+    let mut out = vec![lines.first()?.0];
+    for (a, b) in lines {
+        let last = out[out.len() - 1];
+        if dist(*a, last) > NO_LENGTH {
+            return None;
+        }
+        if dist(*b, last) > NO_LENGTH {
+            out.push(*b);
+        }
+    }
+    Some(out)
+}
+
+/// The circle or the arc on which all these corners lie, about as far from each other, each the same way round.
+fn on_circle(q: &[Point]) -> Option<Segment> {
+    let n = q.len() - 1;
+    let closed = n > 0 && dist(q[0], q[n]) <= NO_LENGTH;
+    if n < if closed { CHORDS_AROUND } else { CHORDS } {
+        return None;
+    }
+    let chords: Vec<f64> = q.windows(2).map(|w| dist(w[0], w[1])).collect();
+    let (least, most) = chords.iter().fold((f64::MAX, 0.0_f64), |(a, b), c| (a.min(*c), b.max(*c)));
+    let c = middle(if closed { [q[0], q[n / 3], q[2 * n / 3]] } else { [q[0], q[n / 2], q[n]] })?;
+    let r = dist(c, q[0]);
+    if !equal(least, most) || r < ROUND_LEAST || q.iter().any(|p| (dist(*p, c) - r).abs() > OFF_ROUND) {
+        return None;
+    }
+    let angle = |p: Point| (p[1] - c[1]).atan2(p[0] - c[0]).to_degrees();
+    let turns: Vec<f64> = q.windows(2).map(|w| (angle(w[1]) - angle(w[0]) + 180.0).rem_euclid(360.0) - 180.0).collect();
+    let way = turns[0].signum();
+    let around: f64 = turns.iter().map(|t| t * way).sum();
+    if turns.iter().any(|t| !TURN.contains(&(t * way))) || around > 360.5 {
+        return None;
+    }
+    if closed {
+        return Some(Segment::Circle { c, r });
+    }
+    let (a, b) = if way > 0.0 { (q[0], q[n]) } else { (q[n], q[0]) };
+    let start = angle(a).rem_euclid(360.0);
+    Some(Segment::Arc { c, a, b, r, start, end: start + around })
+}
+
+/// The middle of the circle through three points; none for points in line.
+fn middle([a, b, c]: [Point; 3]) -> Option<Point> {
+    let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - a[0], c[1] - a[1]]);
+    let d = 2.0 * (u[0] * v[1] - u[1] * v[0]);
+    let (uu, vv) = (u[0] * u[0] + u[1] * u[1], v[0] * v[0] + v[1] * v[1]);
+    (d.abs() > 1e-9).then(|| [a[0] + (v[1] * uu - u[1] * vv) / d, a[1] + (u[0] * vv - v[0] * uu) / d])
 }
 
 /// The corners of a small closed triangle, a notch in one of its sides left out.

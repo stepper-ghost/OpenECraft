@@ -84,3 +84,60 @@ fn an_arrow_filled_with_lines_is_a_filled_triangle() {
     let boxed: Vec<Path> = std::iter::once(path(&[[10.0, 19.0], [12.0, 19.0], [12.0, 21.0], [10.0, 21.0], [10.0, 19.0]])).chain(arrow(5).into_iter().skip(1)).collect();
     assert!(tidied(boxed).iter().all(|p| p.fill.is_none()));
 }
+
+/// The corners of `n` chords on a circle of radius `r` around (50, 30), from one angle to the other in degrees.
+fn chords(n: usize, r: f64, from: f64, to: f64) -> Vec<Point> {
+    (0..=n).map(|k| (from + (to - from) * k as f64 / n as f64).to_radians()).map(|t| [50.0 + r * t.cos(), 30.0 + r * t.sin()]).collect()
+}
+
+#[test]
+fn chords_on_a_circle_are_round_again() {
+    let circle = tidied(vec![path(&chords(12, 1.0, 0.0, 360.0))]);
+    assert!(matches!(circle[0].segments[..], [Segment::Circle { c, r }] if dist(c, [50.0, 30.0]) < 0.01 && (r - 1.0).abs() < 0.01), "{circle:?}");
+    // The socket of a plug, open to the bottom, each chord a path of its own, drawn either way round, with a line that has no
+    // length at its end and its conductor after it.
+    for (from, to) in [(180.0, 360.0), (0.0, -180.0)] {
+        let q = chords(12, 1.5, from, to);
+        let mut all: Vec<Path> = q.windows(2).enumerate().map(|(k, w)| line(k, w[0], w[1])).collect();
+        all.extend([line(12, q[12], q[12]), line(13, [50.0, 28.5], [50.0, 10.0])]);
+        let all = tidied(all);
+        assert_eq!(all.len(), 2, "{all:?}");
+        let [Segment::Arc { c, a, b, r, start, end }] = all[0].segments[..] else { panic!("{all:?}") };
+        assert!(dist(c, [50.0, 30.0]) < 0.01 && dist(a, [48.5, 30.0]) < 0.01 && dist(b, [51.5, 30.0]) < 0.01 && (r - 1.5).abs() < 0.01);
+        assert!((start - 180.0).abs() < 0.1 && (end - 360.0).abs() < 0.1, "{start} {end}");
+        assert_eq!(all[1].segments, [Segment::Line([50.0, 28.5], [50.0, 10.0])]);
+    }
+}
+
+#[test]
+fn what_is_no_circle_keeps_its_corners() {
+    let stays = |p: Path| tidied(vec![p.clone()])[0].segments == p.segments;
+    // A hexagon, an oval, a zigzag, few chords of an arc and one that is dashed or filled.
+    let oval: Vec<Point> = chords(12, 2.0, 0.0, 360.0).iter().map(|p| [p[0], 30.0 + (p[1] - 30.0) * 0.8]).collect();
+    let zigzag: Vec<Point> = (0..9).map(|k| [10.0 + f64::from(k), 10.0 + f64::from(k % 2)]).collect();
+    for q in [chords(6, 2.0, 0.0, 360.0), oval, zigzag, chords(4, 2.0, 0.0, 90.0)] {
+        assert!(stays(path(&q)), "{q:?}");
+    }
+    let mut dashed = path(&chords(12, 1.0, 0.0, 360.0));
+    dashed.stroke.as_mut().unwrap().dash = vec![0.5, 0.5];
+    assert!(stays(dashed));
+    assert!(stays(Path { fill: Some(Default::default()), ..path(&chords(12, 1.0, 0.0, 360.0)) }));
+}
+
+#[test]
+fn a_bar_filled_with_lines_is_a_filled_one() {
+    // 0.6 mm wide and 3 mm long; the pen is 0.25 mm wide.
+    let bar = |gap: f64, long: f64| {
+        let outline = path(&[[10.0, 10.0], [10.6, 10.0], [10.6, 13.0], [10.0, 13.0], [10.0, 10.0]]);
+        let n = (3.0 / gap).round() as usize;
+        std::iter::once(outline).chain((0..=n).map(move |k| line(k + 1, [10.0, 10.0 + gap * k as f64], [10.0 + long, 10.0 + gap * k as f64]))).collect::<Vec<_>>()
+    };
+    let filled = tidied(bar(0.25, 0.6));
+    assert_eq!((filled.len(), filled[0].fill.is_some(), filled[0].segments.len()), (1, true, 4));
+    // Lines with room between them, as in a table or the winding of a relay, and ones that end within the box.
+    for other in [bar(0.5, 0.6), bar(0.25, 0.3)] {
+        let n = other.len();
+        let all = tidied(other);
+        assert!(all.len() == n && all.iter().all(|p| p.fill.is_none()));
+    }
+}
