@@ -6,7 +6,7 @@ use crate::model::{Definition, Function, Graphic, LineEnd, Page as Sheet, Placem
 use crate::symbols;
 use openecraft_core::document::Document;
 use openecraft_core::model::report_blocks::ReportPart;
-use openecraft_core::model::{TextSettings, PlacedProp, ConnDef, ImageItem, Junction, Page, PageKind, Shape, ShapeKind, SymbolInst, TextItem, TextPlace, VAnchor, Wire};
+use openecraft_core::model::{TextSettings, PlacedProp, ConnDef, ImageItem, Junction, Page, PageKind, Shape, ShapeKind, SymbolInst, TextItem, TextPlace, VAnchor, Wire, LINE_SPACING};
 use openecraft_core::symbols::{Anchor, FieldKind};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
@@ -351,6 +351,7 @@ fn text_item(id: u64, t: &Text) -> TextItem {
         italic: t.italic,
         underline: t.underline,
         width_factor: if usual { 1.0 } else { ((t.width_factor * 1000.0).round() / 1000.0) as f32 },
+        line_spacing: t.line_spacing.map_or(LINE_SPACING, |s| ((s * 1000.0).round() / 1000.0) as f32),
         link: t.link.clone(),
         layer: t.layer.clone(),
         ..Default::default()

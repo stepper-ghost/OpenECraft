@@ -1,8 +1,8 @@
 //! What is drawn on the sheets: graphics, forms, frames and the values in the title block.
 
-use super::symbols::{arc, WIDTH};
+use super::symbols::{arc, LINE_SPACING, WIDTH};
 use super::{r2, Import, LICENSE, TEXTS};
-use crate::graphics::{Dash, Form, Item, LeftOut, Placeholder, Text};
+use crate::graphics::{wrapped, Dash, Form, Item, LeftOut, Placeholder, Text};
 use crate::project::{Page, Props};
 use crate::symbols::Shape;
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -88,6 +88,13 @@ pub(crate) fn date(text: &str) -> String {
     }
 }
 
+/// The tag of a device as a page shows it: the structure it has in common with the page is left out.
+fn tag_on_page<'t>(tag: &'t str, page: &Page) -> &'t str {
+    let signed = |sign: &str, code: &str| if code.is_empty() { String::new() } else { format!("{sign}{code}") };
+    let own = signed("=", &page.plant) + &signed("+", &page.location);
+    tag.strip_prefix(&own).filter(|t| t.starts_with('-')).unwrap_or(tag)
+}
+
 /// The name of a file without its folder and ending.
 fn file_stem(path: &str) -> &str {
     let name = path.trim().rsplit(['\\', '/']).next().unwrap_or_default();
@@ -171,6 +178,11 @@ impl<'a> Import<'a> {
                 self.draw(sheet, &item.moved((0.0, 0.0), page.scale), height);
             }
             for t in self.graphics.evaluated(id) {
+                self.draw(sheet, &Item::Text(t), height);
+            }
+            for mut t in self.graphics.tags_in_views(id) {
+                let Some(f) = t.of.and_then(|(_, f)| project.functions.get(f)) else { continue };
+                t.text = tag_on_page(&f.tag, page).to_string();
                 self.draw(sheet, &Item::Text(t), height);
             }
             self.form(sheet, id, page, height);
@@ -335,8 +347,12 @@ impl<'a> Import<'a> {
             }
             let Some(value) = self.value(of, id, page, Some(frame)) else { continue };
             let most = p.frame.map_or(usize::MAX, |(_, height)| ((height + 0.05) / (LINE * if p.height > 0.0 { p.height } else { 2.5 })).max(1.0) as usize);
-            let is_cut = value.lines().count() > most;
-            let value = if is_cut { value.lines().take(most).collect::<Vec<_>>().join("\n") } else { value };
+            let lines = match p.frame {
+                Some((width, _)) if width > 0.0 => wrapped(&value, width, p.height * self.enlarged()),
+                _ => value.clone(),
+            };
+            let is_cut = lines != value || lines.lines().count() > most;
+            let value = lines.lines().take(most).collect::<Vec<_>>().join("\n");
             if !value.is_empty() {
                 out.push((of, value, is_cut));
             }
@@ -356,11 +372,13 @@ impl<'a> Import<'a> {
                 (COLUMN, ROW_LETTER) => row(form, height, p.pos.1)?,
                 _ => placeholder(of.0, of.1).filter(|_| !cut.contains(&of)).unwrap_or_else(|| format!("{{prop:import.{}}}", key(of))),
             };
-            Some(Item::Text(text_at(p, text)))
+            Some((Item::Text(text_at(p, text)), p.frame.is_some()))
         });
-        for item in form.drawing.items.iter().cloned().chain(texts) {
+        for (item, boxed) in form.drawing.items.iter().cloned().map(|i| (i, false)).chain(texts) {
             match self.drawn(&item, height) {
                 Some(Drawn::Shape(s)) => out.shapes.push(s),
+                // Its value may have several lines.
+                Some(Drawn::Text(t)) if boxed => out.texts.push(model::Text { line_spacing: Some(LINE_SPACING), ..t }),
                 Some(Drawn::Text(t)) => out.texts.push(t),
                 Some(Drawn::Image(i)) => out.images.push(i),
                 None => {}

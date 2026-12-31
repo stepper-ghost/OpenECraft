@@ -9,7 +9,7 @@ use crate::project::{End, EndKind, Function, Project, Props};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// First number of the definitions of channels and of cards.
-const CHANNEL: i64 = 300;
+pub const CHANNEL: i64 = 300;
 const CARD: i64 = 301;
 /// What the connection point of a definition is for.
 const SENSOR: i64 = 1;
@@ -160,14 +160,61 @@ impl<'a> Plc<'a> {
         self.project.text(p.fields(0xEA6B).text(id)).trim().to_string()
     }
 
+    /// The one sensor or actuator a channel is wired to: its tag, and with the connection point.
+    pub fn wired(&self, function: u32) -> Option<(String, String)> {
+        match self.follow(function, 0) {
+            (Target::Device { tag, with_pin }, true) => Some((tag, with_pin)),
+            _ => None,
+        }
+    }
+
     /// What a channel is wired to: over connections, through terminals, interruptions with the same tag and devices that
     /// pass a channel on, up to a sensor for an input and an actuator for an output.
     pub fn target(&self, function: u32, index: usize) -> Target {
+        self.follow(function, index).0
+    }
+
+    /// The functions a function is wired to, nearest first: over connections, through interruptions with the same tag
+    /// and devices whose connection points are joined.
+    pub fn on_the_way(&self, function: u32) -> Vec<u32> {
+        let pins = self.project.functions.get(function).map_or(0, |f| f.pins.len().max(1));
+        let mut open: VecDeque<End> = (0..pins).map(|pin| End { kind: EndKind::Function, id: function, pin: pin as i64 }).collect();
+        let mut seen: HashSet<End> = open.iter().copied().collect();
+        let mut out = Vec::new();
+        while let Some(from) = open.pop_front() {
+            for &(end, _) in self.connected.get(&from).into_iter().flatten() {
+                if !seen.insert(end) {
+                    continue;
+                }
+                let on: Vec<End> = match end.kind {
+                    EndKind::Interruption => {
+                        let tag = self.project.interruptions.get(end.id).map(|p| p.tag.as_str()).unwrap_or_default();
+                        let others = self.same_tag.get(tag).into_iter().flatten().flat_map(|&id| [0, 1].map(|pin| End { id, pin, ..end }));
+                        std::iter::once(End { pin: 1 - end.pin, ..end }).chain(others).collect()
+                    }
+                    EndKind::Function => {
+                        let Some(f) = self.project.functions.get(end.id).filter(|f| f.readable) else { continue };
+                        if !out.contains(&end.id) {
+                            out.push(end.id);
+                        }
+                        let index = usize::try_from(end.pin).unwrap_or(usize::MAX);
+                        if passes_through(f) { self.passed_on(f, index).into_iter().map(|pin| End { pin, ..end }).collect() } else { Vec::new() }
+                    }
+                    _ => Vec::new(),
+                };
+                open.extend(on.into_iter().filter(|&e| seen.insert(e)));
+            }
+        }
+        out
+    }
+
+    /// [`Plc::target`], and whether that is a sensor or an actuator and not just the last device on the way.
+    fn follow(&self, function: u32, index: usize) -> (Target, bool) {
         let fields = self.record(function).fields(0xEA6B);
         if fields.text(DISABLED) == "1" || fields.text(NOT_FOLLOWED) == "1" {
-            return Target::Off;
+            return (Target::Off, false);
         }
-        let Some(signal) = self.signal(function, index) else { return Target::NoSignal };
+        let Some(signal) = self.signal(function, index) else { return (Target::NoSignal, false) };
         let wanted = if signal.is_input() { SENSOR } else { ACTUATOR };
         let start = End { kind: EndKind::Function, id: function, pin: index as i64 };
         let (mut seen, mut open) = (HashSet::from([start]), VecDeque::from([start]));
@@ -204,13 +251,13 @@ impl<'a> Plc<'a> {
             }
         }
         if found.len() > 1 {
-            return Target::Several(found.into_keys().collect());
+            return (Target::Several(found.into_keys().collect()), true);
         }
         match (found.pop_first().filter(|(tag, _)| !tag.is_empty()), last) {
-            (Some((tag, with_pin)), _) => Target::Device { tag, with_pin },
-            (None, Some((tag, with_pin, true))) if !tag.is_empty() => Target::Device { tag, with_pin },
-            (None, Some((tag, with_pin, false))) if !tag.is_empty() => Target::Untagged(with_pin),
-            _ => Target::Nothing,
+            (Some((tag, with_pin)), _) => (Target::Device { tag, with_pin }, true),
+            (None, Some((tag, with_pin, true))) if !tag.is_empty() => (Target::Device { tag, with_pin }, false),
+            (None, Some((tag, with_pin, false))) if !tag.is_empty() => (Target::Untagged(with_pin), false),
+            _ => (Target::Nothing, false),
         }
     }
 

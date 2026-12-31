@@ -71,7 +71,7 @@ impl Import<'_> {
     fn cross_references(&mut self) {
         let is_set = |name: &str| self.settings.get(&format!("EsCrossReference.{name}")).is_some_and(|v| v.trim() == "1");
         // Without a source the 1st and 2nd, 3rd and 4th interruption with the same name refer to each other.
-        let mut out = json!({ "interruptions": "Pairs", "skip_points": true, "contact_image_place": "page_bottom" });
+        let mut out = json!({ "interruptions": "Pairs", "skip_points": !self.channels_apart, "contact_image_place": "page_bottom", "contact_image_parts": true });
         for (name, field) in [("SeparatorForPage", "prefix"), ("SeparatorBetweenPageAndPath", "separator")] {
             if let Some(sign) = self.settings.get(&format!("EsCrossReference.Format.{name}")) {
                 out[field] = sign.as_str().into();

@@ -1,7 +1,9 @@
 //! Parts of the project and how many of them each device has.
 
+use super::functions::{contact, COIL};
 use super::{is_representation, Import};
-use crate::project::{Function, Part, PartRef};
+use crate::project::{Function, Part, PartRef, Template};
+use openecraft_parts::FnKind;
 use openecraft_import::model::LossKind;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -44,6 +46,20 @@ fn pieces(f: &Function, number: &str) -> Option<u32> {
     Some(own.sum())
 }
 
+/// A coil or contact a part offers; the names of its connection points are separated by blanks.
+fn function(t: &Template) -> Option<Value> {
+    let kind = if t.definition.0 == Some(COIL) { FnKind::Coil } else { contact(t.definition)?.function() };
+    let mut pins: Vec<&str> = t.pins.iter().map(|p| p.trim()).collect();
+    if pins.iter().any(|p| p.contains(char::is_whitespace)) {
+        return None;
+    }
+    // Here the common one is the second of a changeover contact, in the program the first.
+    if kind == FnKind::Changeover && pins.len() == 3 {
+        pins.swap(0, 1);
+    }
+    Some(json!({ "kind": kind, "pins": pins.join(" ") }))
+}
+
 fn record(p: &Part) -> Value {
     let mut out = Map::new();
     for (key, v) in [("number", &p.number), ("type_number", &p.kind), ("order_number", &p.order_number), ("manufacturer", &p.manufacturer), ("description", &p.descriptions[0])] {
@@ -65,6 +81,11 @@ fn record(p: &Part) -> Value {
     }
     if !p.contents.is_empty() {
         out.insert("components".into(), p.contents.iter().map(|(number, n)| json!({ "number": number, "quantity": n })).collect());
+    }
+    // Coils and contacts: a contact image also shows those that are free.
+    let functions: Vec<Value> = p.templates.iter().filter_map(function).collect();
+    if !functions.is_empty() {
+        out.insert("functions".into(), functions.into());
     }
     // Accessories go with a device only once they are chosen there.
     if !p.accessories.is_empty() {
@@ -253,3 +274,6 @@ impl<'a> Import<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

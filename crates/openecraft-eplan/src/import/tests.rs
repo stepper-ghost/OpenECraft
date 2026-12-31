@@ -363,3 +363,14 @@ fn the_rows_of_a_frame_have_letters() {
     let single = crate::graphics::Form { rows: (17.0, vec![280.0]), ..Default::default() };
     assert_eq!((super::drawing::rows(&single, 297.0), super::drawing::row(&single, 297.0, 100.0)), (None, None));
 }
+
+#[test]
+fn a_symbol_can_be_drawn_smaller_and_a_cable_shows_its_length() {
+    let placed = |scale: [f64; 2]| {
+        let list = |id, v: f64| prop(id, Value::Float(v));
+        let place = vec![prop(0xED59, Value::Object(39, vec![list(0xED4F, scale[0]), list(0xED52, scale[1])])), prop(0xED5A, Value::Point(10.0, 20.0))];
+        crate::project::enlarged(&[prop(0xEF11, Value::Object(40, place))])
+    };
+    assert_eq!([[0.5, 0.5], [0.5, 0.7], [0.0, 0.0]].map(placed), [Some(0.5), None, None]);
+    assert_eq!(crate::project::enlarged(&[]), None);
+}

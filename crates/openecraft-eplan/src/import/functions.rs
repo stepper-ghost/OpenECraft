@@ -6,7 +6,7 @@ use super::{cables::CONDUCTOR, Import, TAG, TEXTS};
 use crate::eod::{Prop, Value};
 use crate::graphics::Dash;
 use crate::plc::{Channel, Signal, Source};
-use crate::project::{Function, Props};
+use crate::project::{Definition, Function, Props};
 use crate::symbols::has_contact_image;
 use openecraft_core::symbols::{ContactKind, FieldKind, PlcPoint};
 use openecraft_import::model::{LossKind, Placement};
@@ -18,7 +18,7 @@ const STRUCTURE_BOX: u16 = 0x58;
 pub(super) const BOXES: [i64; 2] = [301, 1303];
 const CHANNEL: i64 = 300;
 const CABLE: i64 = 400;
-const COIL: i64 = 200;
+pub(super) const COIL: i64 = 200;
 /// The group of functions that are only drawn.
 const DRAWN_ONLY: i64 = 98;
 /// User properties: note, cross reference display and the tag.
@@ -28,8 +28,10 @@ const TAG_TEXT: i64 = SHOWN_TAG[0];
 const FUNCTION_TEXT: i64 = SHOWN_TAG[1];
 const SHOWN_TAG: [i64; 2] = [20010, 20011];
 
-pub(super) fn contact(category: Option<i64>) -> Option<ContactKind> {
-    match category? {
+/// Main contacts are those of one pole with the number 3.
+pub(super) fn contact(definition: Definition) -> Option<ContactKind> {
+    match definition.0? {
+        201 if (definition.1, definition.2) == (Some(1), Some(3)) => Some(ContactKind::MainNo),
         201 => Some(ContactKind::No),
         202 => Some(ContactKind::Nc),
         203 | 204 => Some(ContactKind::Changeover),
@@ -140,7 +142,7 @@ impl<'a> Import<'a> {
             let label = self.printed_height(&self.text_places(id, f), TERMINAL_NUMBER, f.page).filter(|_| role == Role::Terminal).map(|size| (FieldKind::Label, size));
             let outline = props.iter().find_map(|q| if let Value::Object(RECTANGLE, o) = &q.value { (q.id == 0xEA65).then_some(o) } else { None });
             let dashed = outline.is_none_or(|o| self.graphics.style(o).dash != Dash::None);
-            let definition = self.definition(&Wanted { label, dashed, symbol: f.symbol, scale: self.drawn_scale(f.page), role, pins, joined, frame, show_tag, fields });
+            let definition = self.definition(&Wanted { label, dashed, symbol: f.symbol, scale: self.drawn_scale(f.page) / f.enlarged.unwrap_or(1.0), role, pins, joined, frame, show_tag, fields });
             let movable = self.out.definitions[&definition].replacement;
             if movable {
                 self.find(LossKind::GraphicOnly, "symbol that is not in the project or has too few connection points, drawn as a box", self.place(f));
@@ -196,7 +198,7 @@ impl<'a> Import<'a> {
         } else if f.main {
             Role::Main
         } else {
-            contact(f.definition.0).map_or(Role::Auxiliary, Role::Contact)
+            contact(f.definition).map_or(Role::Auxiliary, Role::Contact)
         }
     }
 

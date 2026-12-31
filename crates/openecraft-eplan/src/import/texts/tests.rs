@@ -36,13 +36,12 @@ fn points_of_a_box_by_their_number() {
 #[test]
 fn texts_of_a_connection_point_are_measured_from_it() {
     let (frame, pin) = (Some([1.0, -10.0, 21.0, 0.0]), Some((4.0, -3.0)));
-    // The description of a connection point says so, its designation always is.
-    assert_eq!(measured_from(None, Some(16), Some(20029), pin), (4.0, -3.0));
-    assert_eq!(measured_from(None, None, Some(PIN_NAME), pin), (4.0, -3.0));
-    assert_eq!(measured_from(None, None, Some(20029), pin), (0.0, 0.0));
-    assert_eq!(measured_from(None, Some(16), Some(20029), None), (0.0, 0.0));
+    // Only those that say so: designations of connection points may be measured from the symbol.
+    assert_eq!(measured_from(None, Some(16), pin), (4.0, -3.0));
+    assert_eq!(measured_from(None, None, pin), (0.0, 0.0));
+    assert_eq!(measured_from(None, Some(16), None), (0.0, 0.0));
     // A point of the box goes before it.
-    assert_eq!(measured_from(frame, Some(2), Some(PIN_NAME), pin), (21.0, 0.0));
+    assert_eq!(measured_from(frame, Some(2), pin), (21.0, 0.0));
 }
 
 #[test]
@@ -58,7 +57,7 @@ fn texts_of_a_column_are_turned_like_its_first_one() {
         let angle = |p: &[Prop]| if p.int(NUMBER) == Some(1) { turned } else { 0.0 };
         let texts = Texts::read(&props, |p| Placeholder { property: None, index: 0, source: None, pos: (0.0, 0.0), height: 2.0, angle: angle(p), anchor: 1, frame: None }, 1.0, 1.0);
         assert_eq!([1, 2, 3].map(|n| texts.angle(n)), [turned; 3]);
-        [1, 2, 3].map(|n| texts.place(n, &|_, _| (50.0, 50.0), &|_| 1)).map(|(x, y)| (x - 50.0, y - 50.0))
+        [1, 2, 3].map(|n| texts.place(n, &|_, _| (50.0, 50.0), &|_| 1, &|_| "")).map(|(x, y)| (x - 50.0, y - 50.0))
     };
     let (upright, turned) = (column(0.0), column(std::f64::consts::FRAC_PI_2));
     assert!(upright[1].1 < 0.0 && upright[2].1 < upright[1].1, "{upright:?}");
@@ -76,7 +75,7 @@ fn the_first_text_to_be_seen_begins_its_column() {
     let moved = |first: i64| {
         let anchor = |p: &[Prop]| if p.int(NUMBER) == Some(1) { first } else { 7 };
         let texts = Texts::read(&props, |p| Placeholder { property: None, index: 0, source: None, pos: (0.0, 0.0), height: 2.0, angle: 0.0, anchor: anchor(p), frame: None }, 1.0, 1.0);
-        texts.place(2, &|_, _| (0.0, 0.0), &|n| usize::from(n == 2)).1
+        texts.place(2, &|_, _| (0.0, 0.0), &|n| usize::from(n == 2), &|_| "").1
     };
     let line = -moved(1);
     assert!(line > 2.0 && moved(7) == 0.0 && (moved(4) + line / 2.0).abs() < 1e-9, "{line} {} {}", moved(7), moved(4));
@@ -102,4 +101,26 @@ fn on_a_layout_only_a_column_placed_on_the_page_is_as_large_as_the_panel() {
     assert_eq!([heights(0, 10.0, true), heights(3, 10.0, true), heights(3, 1.0, true)], [[20.0; 2], [2.0; 2], [20.0; 2]]);
     // The height of a layer is one on paper.
     assert_eq!(heights(3, 10.0, false), [20.0; 2]);
+}
+
+#[test]
+fn texts_of_a_row_stand_beside_each_other() {
+    let prop = |id, value| Prop { id, kind: crate::eod::Kind::U8, value };
+    let row = |refers: i64, first: &'static str| {
+        let props = [vec![prop(NUMBER, Value::Int(1)), prop(REFERS, Value::Int(refers))], vec![prop(NUMBER, Value::Int(2)), prop(BELOW, Value::RefWith(17, 1, 1))]].map(|p| prop(SHOWN, Value::Object(CLASS, p)));
+        let texts = Texts::read(&props, |_| Placeholder { property: None, index: 0, source: None, pos: (0.0, 0.0), height: 2.0, angle: 0.0, anchor: 1, frame: None }, 1.0, 1.0);
+        texts.place(2, &|_, _| (50.0, 50.0), &|_| 1, &|n| if n == 1 { first } else { "B" })
+    };
+    let (right, left) = (row(TO_THE_RIGHT, "-X1"), row(TO_THE_LEFT, "-X1"));
+    assert!(right.0 > 50.0 + ROW_GAP && right.1 == 50.0 && (right.0 + left.0 - 100.0).abs() < 1e-9 && left.1 == 50.0, "{right:?} {left:?}");
+    assert!(row(TO_THE_RIGHT, "-X1:12").0 > right.0);
+    // Nothing takes no place.
+    assert_eq!(row(TO_THE_RIGHT, ""), (50.0, 50.0));
+}
+
+#[test]
+fn a_property_beside_that_of_a_text_is_not_its_number() {
+    let prop = |id, value| Prop { id, kind: crate::eod::Kind::U8, value };
+    assert_eq!(index(&[prop(INDEX, Value::Int(2)), prop(0xED65, Value::Int(20064))]), 2);
+    assert_eq!(index(&[prop(0xED65, Value::Int(20064))]), 0);
 }

@@ -3,7 +3,7 @@
 use super::terminals::number;
 use super::{Core, Import, TAG, TEXTS};
 use crate::eod::Prop;
-use crate::project::{Connection, EndKind, Props};
+use crate::project::{Connection, EndKind, Function, Props};
 use openecraft_import::model::{self, LossKind};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -12,6 +12,8 @@ pub(super) const CONDUCTOR: u16 = 0x3B;
 const SHIELD: i64 = 401;
 /// Unit of a length: metre.
 const METRE: i64 = 4;
+/// Setting: the unit of lengths that name none, 0 for metres.
+const LENGTH_UNIT: &str = "CableLog.CableManuell.UnitOfCableLength";
 /// User property of a connection: the shield around it.
 const SHIELDED_BY: u16 = 31049;
 
@@ -95,6 +97,14 @@ impl Import<'_> {
         self.shields(&owner);
     }
 
+    /// Whether the length of a cable is in metres: said by itself or, without a unit of its own, by the project.
+    pub(super) fn in_metres(&self, f: &Function) -> bool {
+        match f.length_unit {
+            Some(0) => self.settings.get(LENGTH_UNIT).is_some_and(|u| u.trim() == "0"),
+            unit => unit == Some(METRE),
+        }
+    }
+
     fn lengths(&mut self, owner: &HashMap<u32, String>) {
         let mut lengths: BTreeMap<String, Vec<f64>> = BTreeMap::new();
         for (id, f) in self.project.functions.iter().filter(|(_, f)| f.readable && !f.length.trim().is_empty()) {
@@ -102,7 +112,7 @@ impl Import<'_> {
             match number(&f.length) {
                 // Not given.
                 Some(0.0) => {}
-                Some(v) if v > 0.0 && f.length_unit == Some(METRE) => {
+                Some(v) if v > 0.0 && self.in_metres(f) => {
                     let all = lengths.entry(tag).or_default();
                     if !all.contains(&v) {
                         all.push(v);

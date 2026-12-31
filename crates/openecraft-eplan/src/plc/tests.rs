@@ -62,3 +62,14 @@ fn names_of_inputs_and_outputs() {
         assert!(!is_channel_name(name), "{name}");
     }
 }
+
+#[test]
+fn what_is_wired_to_a_channel() {
+    let (p, d) = project(vec![wire(FF, [(1, 0, "-A1:DI 1"), (2, 0, "-X1:1")]), wire(FF, [(2, 1, "-X1:1"), (3, 1, "-S1:4")])]);
+    let plc = Plc::new(&p, &d);
+    assert_eq!(plc.wired(1), Some(("-S1".into(), "-S1:4".into())));
+    assert_eq!(plc.on_the_way(1).first(), Some(&2));
+    // The last device on the way is not what the channel is for.
+    let (p, d) = project(vec![wire(FF, [(1, 0, "-A1:DI 1"), (2, 0, "-X1:1")])]);
+    assert_eq!(Plc::new(&p, &d).wired(1), None);
+}

@@ -14,6 +14,8 @@ use std::f64::consts::TAU;
 pub(crate) const CAPITALS: f64 = 0.8975;
 /// Height of the line of a text to its height, and how much of that is above and below the baseline.
 const LINE: f64 = 1.5;
+/// The same to the height of the capitals, by which the program measures texts.
+pub(super) const LINE_SPACING: f64 = LINE / CAPITALS;
 const BELOW: f64 = LINE * (1.0 - 2049.0 / 2472.0);
 const ABOVE: f64 = LINE - BELOW;
 /// Width of lines without one.
@@ -135,6 +137,7 @@ impl Import<'_> {
             color: t.color,
             bold: t.bold,
             italic: t.italic,
+            line_spacing: t.text.contains('\n').then_some(LINE_SPACING),
             ..Default::default()
         }
     }

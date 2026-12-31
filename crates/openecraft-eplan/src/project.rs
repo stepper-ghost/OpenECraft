@@ -7,7 +7,7 @@ mod tests;
 use crate::archive::Files;
 use crate::eod::{Prop, Reader, Record, Table, Value};
 use crate::settings;
-pub use parts::{Accessory, Part, PartRef};
+pub use parts::{Accessory, Part, PartRef, Template};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Lists of texts by the number of a user property: the tag of an object and its other ones, and those of a page.
@@ -247,6 +247,8 @@ pub struct Function {
     pub parts_hidden: usize,
     /// Two corners, from its place.
     pub frame: Option<[f64; 4]>,
+    /// By how much its symbol is drawn larger than in the library, if it is not as large; diagrams have small ones.
+    pub enlarged: Option<f64>,
     pub only_3d: bool,
     pub has_place: bool,
     /// The letter of the tag when there is no tag.
@@ -616,6 +618,7 @@ impl Project {
                 .collect(),
             parts_hidden: with_part().filter(|(_, _, h)| hidden(h)).count(),
             frame: self.frame(p, page),
+            enlarged: enlarged(p),
             only_3d: p.iter().any(|q| ONLY_3D.contains(&q.id)),
             has_place: p.has(0xED5A),
             letter: (!p.iter().any(|q| q.id == TAG)).then(|| p.text(0xEE2C).unwrap_or_default().to_string()),
@@ -799,6 +802,13 @@ fn either_filled<'a>(a: &'a str, b: &'a str) -> &'a str {
 
 fn whole(text: &str) -> Option<i64> {
     text.trim().parse().ok().filter(|_| !text.trim().starts_with('+'))
+}
+
+/// By how much a symbol is drawn larger, the same in both directions.
+pub(crate) fn enlarged(p: &[Prop]) -> Option<f64> {
+    let Some(Value::Object(_, placement)) = p.value(0xEF11) else { return None };
+    let Some(Value::Object(_, scale)) = placement.value(0xED59) else { return None };
+    scale.float(0xED4F).filter(|s| *s > 0.0 && s.is_finite() && scale.float(0xED52) == Some(*s))
 }
 
 /// The scale of a page; a text that is none is returned.

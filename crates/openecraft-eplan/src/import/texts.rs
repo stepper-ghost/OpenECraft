@@ -5,7 +5,7 @@ use super::symbols::{self, extent};
 use super::{r2, Import, LAYOUT, TAG, TEXTS};
 use crate::eod::{Prop, Value};
 use crate::graphics::{Form, Placeholder, Text};
-use crate::plc::Target;
+use crate::plc::{Source, CHANNEL};
 use crate::project::{Fields, Function, Point, Props, SymbolRef};
 use openecraft_core::render::{name_width, without_structure, SMALL_SIZE};
 use openecraft_core::symbols::{Anchor, FieldKind};
@@ -19,6 +19,8 @@ const SHOWN: u16 = 0xEA65;
 /// Of such a text: its number, marks, the one it is below, what its place refers to, and which of two it is.
 const NUMBER: u16 = 0xEA64;
 const MARKS: u16 = 0xEBF4;
+/// Which value of its property it shows.
+const INDEX: u16 = 0xED64;
 const LAYER: u16 = 0xEBFB;
 const BELOW: u16 = 0xEC56;
 const REFERS: u16 = 0xEC57;
@@ -43,6 +45,11 @@ const HEIGHT: u16 = 0xEE21;
 const CONNECTION_POINT: i64 = 16;
 /// Bit of `REFERS` of the first one of a column: the others stand above it.
 const UPWARDS: i64 = 16;
+/// Bits of `REFERS` of the first one of a row: the others stand to the right of it, or to the left.
+const TO_THE_RIGHT: i64 = 32;
+const TO_THE_LEFT: i64 = 64;
+/// Between the texts of a row, in mm.
+const ROW_GAP: f64 = 0.5;
 /// Value of `REFERS`: a text the source does not show.
 const NOT_SHOWN: i64 = 64;
 /// Bit of `MARKS`: the source does not show the value of the main function there.
@@ -51,6 +58,10 @@ const OWN_ONLY: i64 = 0x40;
 const PIN_TEXTS: u16 = 0xEB1A;
 /// Layer of the text of a path.
 const PATH_TEXTS: i64 = 110;
+/// Field of a frame: how far above the lower edge of the sheet the images of the contacts begin, and how much lower the
+/// middle of their first row is than the text there.
+const IMAGE_HEIGHT: u16 = 12060;
+const TO_FIRST_ROW: f64 = 1.0;
 /// Width of a path without a frame that says it.
 const PATH: f64 = 42.0;
 
@@ -61,6 +72,11 @@ pub(super) const POINT_NAME: i64 = TAG_SHOWN;
 const PART: u16 = 20100;
 const ADDRESS: i64 = 20400;
 const SYMBOLIC: [i64; 2] = [20402, 20404];
+/// Setting: a channel without a symbolic address shows its own address, otherwise its tag and connection point.
+const OWN_ADDRESS: &str = "PlcGui.SubstituteSymbolicAddressByOwnPlcAddress";
+/// Format of the tag a function shows, and the part of it with the sign and what is before that.
+const TAG_FORMAT: u16 = 0xEAF1;
+const WITH_SIGN: &str = "[20012]";
 const BLOCK: i64 = 20201;
 const BLOCK_FORMAT: u16 = 20202;
 const PIN_NAME: i64 = 20028;
@@ -68,6 +84,9 @@ const PATH_TEXT: i64 = 20031;
 const ADDITIONAL: i64 = 20901;
 const PLUG: u16 = 20406;
 const CABLE: [u16; 3] = [20042, 20043, 20068];
+/// Of a cable: its conductors with their cross-section, and its length with the unit.
+const CONDUCTORS: i64 = 20053;
+const LENGTH: i64 = 20041;
 const SECTION: i64 = 31007;
 const SECTION_AND_UNIT: [u16; 2] = [31002, 31059];
 const PART_NUMBER: u16 = 22001;
@@ -129,12 +148,11 @@ fn on_box([left, bottom, right, top]: [f64; 4], number: i64) -> Option<(f64, f64
 
 /// Where the place of a text of a function is measured from, seen from its insertion point: a point of its box or the
 /// connection point `pin` it is about.
-fn measured_from(frame: Option<[f64; 4]>, reference: Option<i64>, property: Option<i64>, pin: Option<(f64, f64)>) -> (f64, f64) {
+fn measured_from(frame: Option<[f64; 4]>, reference: Option<i64>, pin: Option<(f64, f64)>) -> (f64, f64) {
     if let Some(at) = frame.zip(reference).and_then(|(frame, number)| on_box(frame, number)) {
         return at;
     }
-    let of_pin = reference == Some(CONNECTION_POINT) || property == Some(PIN_NAME);
-    pin.filter(|_| of_pin).unwrap_or_default()
+    pin.filter(|_| reference == Some(CONNECTION_POINT)).unwrap_or_default()
 }
 
 /// The place of a text that is `at` on the page unless its coordinates themselves are those of the page.
@@ -227,11 +245,23 @@ impl<'p> Texts<'p> {
     }
 
     /// The place of a text: `own` for the first one of a column. The others follow without a gap, all of them below it or
-    /// all above it as the first one is turned.
-    fn place(&self, number: i64, own: &impl Fn(&Placeholder, &[Prop]) -> (f64, f64), lines: &impl Fn(i64) -> usize) -> (f64, f64) {
+    /// all above it as the first one is turned, or beside each other in a row.
+    fn place<'v>(&self, number: i64, own: &impl Fn(&Placeholder, &[Prop]) -> (f64, f64), lines: &impl Fn(i64) -> usize, value: &impl Fn(i64) -> &'v str) -> (f64, f64) {
         let column = self.column(number);
         let first = &self.all[&column[column.len() - 1]];
-        let upwards = first.1.int(REFERS).unwrap_or_default() & UPWARDS != 0;
+        let refers = first.1.int(REFERS).unwrap_or_default();
+        if refers & (TO_THE_RIGHT | TO_THE_LEFT) != 0 {
+            let width = |n: &i64| {
+                let size = self.all[n].0.height * self.enlarged * symbols::CAPITALS;
+                let longest = value(*n).lines().map(|l| f64::from(name_width(l, size as f32))).fold(0.0, f64::max);
+                if longest > 0.0 { longest + ROW_GAP } else { 0.0 }
+            };
+            let before: f64 = column[1..].iter().map(width).sum();
+            let along = if refers & TO_THE_LEFT != 0 { -before } else { before };
+            let ((x, y), (sin, cos)) = (own(&first.0, first.1), first.0.angle.sin_cos());
+            return (x + along * cos, y + along * sin);
+        }
+        let upwards = refers & UPWARDS != 0;
         let extent = |n: i64| extent(self.all[&n].0.anchor, self.all[&n].0.height * self.enlarged, lines(n));
         let (x, y) = own(&first.0, first.1);
         // The first text to be seen takes the place where the column begins, on the side its first entry has.
@@ -265,6 +295,11 @@ type Shown = (i64, String, (f64, f64));
 /// Two properties that say the same at one place are one text; the values of one property stand below each other.
 fn one_text(a: &Shown, b: &Shown) -> bool {
     a.0 != b.0 && a.1 == b.1 && (a.2 .0 - b.2 .0).abs() < 3.0 && (a.2 .1 - b.2 .1).abs() < 3.0
+}
+
+/// Which value of its property a text shows. What texts of a frame have instead of it is another property here.
+fn index(p: &[Prop]) -> i64 {
+    p.int(INDEX).unwrap_or_default()
 }
 
 /// The parts a function names, by their place.
@@ -342,17 +377,14 @@ impl<'a> Import<'a> {
 
     /// What a channel is wired to as its symbolic address.
     fn symbolic(&self, id: u32, f: &Function, property: i64, signs: Option<&BTreeMap<&str, String>>) -> Shows {
-        let target = |id: u32, with_pin: bool| match self.plc.target(id, 0) {
-            Target::Device { tag, with_pin: full } => if with_pin { full } else { tag },
-            _ => String::new(),
-        };
+        let target = |id: u32, with_pin: bool| self.plc.wired(id).map(|(tag, full)| if with_pin { full } else { tag }).unwrap_or_default();
         let with_pin = signs.is_some();
         let mut found = target(id, with_pin);
         if property == SYMBOLIC[1] && found.is_empty() {
             found = self.of_counterpart(id, |o| target(o, with_pin));
         }
         match signs {
-            _ if found.is_empty() => Ok(found),
+            _ if found.is_empty() => Ok(self.own_address(id, f)),
             Some(signs) => with_signs(&found, signs).ok_or("text with a symbolic address whose format is not known"),
             None if property == SYMBOLIC[0] => Err("text with a symbolic address whose format is not known"),
             None => {
@@ -367,6 +399,18 @@ impl<'a> Import<'a> {
                 Ok(found)
             }
         }
+    }
+
+    /// What a channel shows that is not wired to a sensor or an actuator.
+    fn own_address(&self, id: u32, f: &Function) -> String {
+        let Some((address, Source::Address)) = self.plc.address(id) else { return String::new() };
+        if self.settings.get(OWN_ADDRESS).is_none_or(|v| v.trim() == "1") {
+            return address;
+        }
+        let pin = f.pins.first().map(|n| n.trim()).filter(|n| !n.is_empty()).unwrap_or(&address);
+        let device = f.tag.find('-').map_or("", |i| &f.tag[i..]);
+        let signed = self.function_props(id).text(TAG_FORMAT).is_none_or(|t| t.contains(WITH_SIGN));
+        format!("{}:{pin}", if signed { device } else { device.trim_start_matches('-') })
     }
 
     /// The value a text of a function shows.
@@ -425,6 +469,18 @@ impl<'a> Import<'a> {
                     None => return Err("text with a cross-section in a unit that is not known"),
                 }
             }
+            CONDUCTORS => {
+                // `4G` and `0.75` are written together, only a number is multiplied.
+                let [count, size, _] = CABLE.map(|id| fields.text(id).trim());
+                let times = if count.ends_with(|c: char| c.is_ascii_digit()) { "x" } else { "" };
+                if count.is_empty() || size.is_empty() { count.to_string() } else { format!("{count}{times}{size}") }
+            }
+            LENGTH if !matches!(f.length.trim(), "" | "0") => {
+                if !self.in_metres(f) {
+                    return Err("text with the length of a cable in a unit that is not known");
+                }
+                format!("{} m", f.length.trim())
+            }
             SECTION => section(&fields)?,
             BLOCK => {
                 let of = |list: u16| p.entries(list).into_iter().find(|e| e.0 == BLOCK_FORMAT && i64::from(e.1) == index && !e.2.trim().is_empty()).map(|e| e.2);
@@ -453,6 +509,10 @@ impl<'a> Import<'a> {
                 }
                 PATH_TEXT => {
                     value = self.of_counterpart(id, |o| self.path_text(o, paths));
+                    if value.is_empty() && f.definition.0 == Some(CHANNEL) {
+                        let text = |o: u32| self.function_props(o).fields(TEXTS).text(FUNCTION_TEXT as u16).trim().to_string();
+                        value = self.plc.on_the_way(id).into_iter().map(text).find(|t| !t.is_empty()).unwrap_or_default();
+                    }
                     if !value.is_empty() && marks(REFERS) == Some(NOT_SHOWN) {
                         return Err("text of the path of a function shown again that the source does not show");
                     }
@@ -495,7 +555,7 @@ impl<'a> Import<'a> {
     /// A mark of the text of a function that shows a property.
     fn text_mark(&self, id: u32, f: &Function, property: i64, index: i64, mark: u16) -> Option<i64> {
         self.text_places(id, f).iter().filter(|q| q.id == SHOWN).find_map(|q| match &q.value {
-            Value::Object(CLASS, o) if o.int(0xED63) == Some(property) && o.int(0xED64).unwrap_or_default() == index => Some(o.int(mark)),
+            Value::Object(CLASS, o) if o.int(0xED63) == Some(property) && self::index(o) == index => Some(o.int(mark)),
             _ => None,
         })?
     }
@@ -508,8 +568,25 @@ impl<'a> Import<'a> {
         field || matches!(d.function, model::Function::Terminal | model::Function::Interruption | model::Function::Plc) && d.plc_channels.is_empty()
     }
 
+    /// Whether the controllers have channels on their sheets and none is in a box of its controller.
+    fn channels_apart(&self, shared: &Shared) -> bool {
+        let mut any = false;
+        for (_, c) in self.project.functions.iter().filter(|(_, c)| c.readable && !c.main && c.definition.0 == Some(CHANNEL)) {
+            let Some((x, y)) = c.pos else { continue };
+            for b in shared.placed.get(c.tag.as_str()).into_iter().flatten().filter_map(|&b| self.project.functions.get(b)).filter(|b| b.page == c.page) {
+                let (Some([left, bottom, right, top]), Some(at)) = (b.frame, b.pos) else { continue };
+                any = true;
+                if (at.0 + left..=at.0 + right).contains(&x) && (at.1 + bottom..=at.1 + top).contains(&y) {
+                    return false;
+                }
+            }
+        }
+        any
+    }
+
     pub(super) fn texts(&mut self) {
         let shared = self.shared();
+        self.channels_apart = self.channels_apart(&shared);
         let mut paths = Paths::new();
         let horizontal = self.settings.get(CONFIGURATION.0).is_some_and(|v| v == CONFIGURATION.1);
         let (shown, not_shown) = if horizontal { (HORIZONTAL, TURNED) } else { (TURNED, HORIZONTAL) };
@@ -518,7 +595,10 @@ impl<'a> Import<'a> {
         for (id, f) in functions {
             let (Some(pos), Some(&sheet)) = (f.pos, f.page.and_then(|p| self.sheets.get(&p))) else { continue };
             let places = self.text_places(id, f);
-            let texts = Texts::read(&places, |p| self.placeholder(p, f.page), self.enlarged(), self.panel_scale(f.page));
+            let texts = Texts::read(&places, |p| {
+                let (t, by) = (self.placeholder(p, f.page), f.enlarged.unwrap_or(1.0));
+                Placeholder { pos: (t.pos.0 * by, t.pos.1 * by), height: t.height * by, ..t }
+            }, self.enlarged(), self.panel_scale(f.page));
             if texts.all.is_empty() {
                 continue;
             }
@@ -539,16 +619,18 @@ impl<'a> Import<'a> {
                 (_, Ok(v)) if !v.is_empty() => v.lines().count(),
                 (property, _) => usize::from(property.is_some_and(|p| ALWAYS_A_LINE.contains(&p))),
             };
+            let value_of = |n: i64| values[&n].as_deref().unwrap_or_default();
             let pins: Vec<(f64, f64)> = self.placed.get(&format!("F{id}")).map(|&(s, i)| self.out.definitions[&self.out.pages[s].placements[i].definition].pins.iter().map(|p| p.at).collect()).unwrap_or_default();
             let own = |t: &Placeholder, p: &[Prop]| {
                 let pin = usize::try_from(t.index - 1).ok().and_then(|i| pins.get(i)).map(|p| (p.0, -p.1));
-                let from = measured_from(f.frame, p.int(REFERENCE), t.property, pin);
+                let from = measured_from(f.frame, p.int(REFERENCE), pin);
                 on_page(p.int(ON_PAGE), t.pos, (pos.0 + from.0 + t.pos.0, pos.1 + from.1 + t.pos.1))
             };
             let twice: HashSet<(Option<i64>, i64)> = texts.all.values().filter(|t| t.1.int(WHICH) == Some(shown)).map(|t| (t.0.property, t.0.index)).collect();
             let height = self.sheet_height(f.page);
             if let Some(placed) = placed {
-                self.fields(placed, &texts, &own, &lines, height, references > 0);
+                self.contact_image(placed, f.page);
+                self.fields(placed, &texts, &own, (&lines, &value_of), height, references > 0);
             }
             // The symbolic address and a block with it are one text.
             let mut addresses: Vec<Shown> = Vec::new();
@@ -570,7 +652,7 @@ impl<'a> Import<'a> {
                         continue;
                     }
                 };
-                let at = texts.place(n, &own, &lines);
+                let at = texts.place(n, &own, &lines, &value_of);
                 if SYMBOLIC.contains(&property) || property == BLOCK {
                     let address = (property, value.clone(), at);
                     if addresses.iter().any(|a| one_text(a, &address)) {
@@ -593,7 +675,7 @@ impl<'a> Import<'a> {
             let texts = Texts::read(&places, |p| self.placeholder(p, point.page), self.enlarged(), self.panel_scale(point.page));
             let name = texts.all.iter().find(|(_, (t, p))| t.property == Some(POINT_NAME) && !self.graphics.is_hidden(p.int(LAYER)));
             let Some((&n, (t, _))) = name else { continue };
-            let at = texts.place(n, &|t, _| (pos.0 + t.pos.0, pos.1 + t.pos.1), &|_| 1);
+            let at = texts.place(n, &|t, _| (pos.0 + t.pos.0, pos.1 + t.pos.1), &|_| 1, &|_| "");
             let drawn = self.text(&Text { pos: at, text: String::new(), height: t.height, on_paper: false, angle: texts.angle(n), anchor: texts.anchor(n), color: None, bold: false, italic: false, of: None }, self.sheet_height(point.page));
             let q = &mut self.out.pages[sheet].placements[index];
             let (dx, dy) = (drawn.at.0 - q.at.0, drawn.at.1 - q.at.1);
@@ -624,13 +706,25 @@ impl<'a> Import<'a> {
         let others = || shared.placed.get(f.tag.as_str()).into_iter().flatten().filter(|&&o| o != id).filter_map(|&o| self.project.functions.get(o));
         match (coil, is_box(f)) {
             (true, _) => 0,
-            (_, true) => others().filter(|o| is_box(o) && o.page != f.page).count(),
-            _ => others().filter(|o| contact(o.definition.0).is_some()).count(),
+            (_, true) => others().filter(|o| is_box(o) && o.page != f.page || self.channels_apart && o.definition.0 == Some(CHANNEL)).count(),
+            _ => others().filter(|o| contact(o.definition).is_some()).count(),
         }
     }
 
+    /// The image of the contacts of a coil stands below it where the frame of the sheet has them.
+    fn contact_image(&mut self, (sheet, index): (usize, usize), page: Option<u32>) {
+        let q = &self.out.pages[sheet].placements[index];
+        if self.out.definitions[&q.definition].function != model::Function::Coil {
+            return;
+        }
+        let field = |f: &Form| f.fields.iter().find(|x| x.0 == IMAGE_HEIGHT)?.2.trim().parse::<f64>().ok().filter(|h| *h > 0.0);
+        let Some(above) = page.and_then(|p| self.with_frame(&self.frame_name(p), field)?) else { return };
+        let down = self.sheet_height(page) - above + TO_FIRST_ROW - q.at.1;
+        self.out.pages[sheet].placements[index].text_places.insert("mirror".into(), (0.0, r2(down), None, 0.0));
+    }
+
     /// The tag, the function text, the cross references and the number of a terminal stand where the source has them.
-    fn fields(&mut self, (sheet, index): (usize, usize), texts: &Texts, own: &impl Fn(&Placeholder, &[Prop]) -> (f64, f64), lines: &impl Fn(i64) -> usize, height: f64, references: bool) {
+    fn fields<'v>(&mut self, (sheet, index): (usize, usize), texts: &Texts, own: &impl Fn(&Placeholder, &[Prop]) -> (f64, f64), (lines, values): (&impl Fn(i64) -> usize, &impl Fn(i64) -> &'v str), height: f64, references: bool) {
         let q = &self.out.pages[sheet].placements[index];
         let d = &self.out.definitions[&q.definition];
         let (at, terminal) = (q.at, d.function == model::Function::Terminal);
@@ -648,7 +742,7 @@ impl<'a> Import<'a> {
             if self.graphics.is_hidden(p.int(LAYER)) {
                 continue;
             }
-            let pos = texts.place(n, own, lines);
+            let pos = texts.place(n, own, lines, values);
             let drawn = self.text(&Text { pos, text: String::new(), height: t.height, on_paper: false, angle: texts.angle(n), anchor: texts.anchor(n), color: None, bold: false, italic: false, of: None }, height);
             let field = model::Field { shows, at: (r2(drawn.at.0 - at.0), r2(drawn.at.1 - at.1)), size: drawn.size, angle: drawn.angle, anchor: drawn.anchor };
             if t.property == Some(TERMINAL_NUMBER) {
@@ -667,7 +761,7 @@ impl<'a> Import<'a> {
     /// A place for a text as the page shows it.
     fn placeholder(&self, p: &[Prop], page: Option<u32>) -> Placeholder {
         let (t, scale) = (self.graphics.placeholder(p), page.and_then(|id| self.project.pages.get(id)).map_or(1.0, |p| p.scale));
-        Placeholder { pos: (t.pos.0 / scale, t.pos.1 / scale), height: t.height / self.drawn_scale(page), ..t }
+        Placeholder { pos: (t.pos.0 / scale, t.pos.1 / scale), height: t.height / self.drawn_scale(page), index: index(p), ..t }
     }
 
     fn panel_scale(&self, page: Option<u32>) -> f64 {
@@ -704,7 +798,7 @@ impl<'a> Import<'a> {
                 match &values[&n] {
                     Ok(v) if v.is_empty() => {}
                     Ok(v) => {
-                        let at = texts.place(n, &|t, _| (pos.0 + t.pos.0, pos.1 + t.pos.1), &lines);
+                        let at = texts.place(n, &|t, _| (pos.0 + t.pos.0, pos.1 + t.pos.1), &lines, &|n| values[&n].as_deref().unwrap_or_default());
                         self.put(sheet, t, (texts.anchor(n), texts.angle(n)), at, v.clone(), height);
                     }
                     Err(why) => {

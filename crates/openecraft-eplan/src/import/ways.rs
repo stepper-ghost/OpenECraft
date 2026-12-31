@@ -66,6 +66,9 @@ fn without_contact(mut ways: Vec<Drawn>, pins: &HashMap<Key, BTreeSet<usize>>) -
     }
 }
 
+/// What a connection has whose texts are on the sheet already.
+const HIDE_LABELS: &str = "hide_labels";
+
 /// The value all of these have.
 fn common<'a>(of: &[&'a Connection], value: impl Fn(&'a Connection) -> &'a str) -> String {
     let first = of.first().map(|c| value(c)).unwrap_or_default();
@@ -94,6 +97,9 @@ fn wires(ways: &[Drawn], connections: &[Connection], pins: &HashSet<Key>) -> (Ve
         // What only one connection has is on a piece that is its own.
         let own = if let [c] = all[..] { Some(c) } else { None };
         let number = own.filter(|c| !c.number.is_empty() && numbered.insert(&c.id)).map(|c| c.number.clone()).unwrap_or_default();
+        // The texts of all that share a piece are on the sheet: the piece would show the number of one of them again.
+        let hidden = || all.iter().all(|c| c.source.contains_key(HIDE_LABELS)).then(|| (HIDE_LABELS.to_string(), true.into()));
+        let source = own.map(|c| c.source.clone()).unwrap_or_else(|| hidden().into_iter().collect());
         Wire {
             id: format!("{}:{}:{}", all[0].id, p.0 .0, p.0 .1),
             points: vec![point(p.0), point(p.1)],
@@ -104,7 +110,7 @@ fn wires(ways: &[Drawn], connections: &[Connection], pins: &HashSet<Key>) -> (Ve
             connection: own.map(|c| c.id.clone()).unwrap_or_default(),
             wire_type: common(all, |c| &c.wire_type),
             number,
-            source: own.map(|c| c.source.clone()).unwrap_or_default(),
+            source,
             ..Default::default()
         }
     }).collect();

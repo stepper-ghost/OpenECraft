@@ -104,6 +104,7 @@ fn texts_in_languages_and_their_line_breaks() {
     assert_eq!(wrapped("one two three", 4.8, 1.0), "one two\nthree");
     assert_eq!(wrapped("a;b\u{a0}c", 1.2, 1.0), "a;\nb\u{a0}c");
     assert_eq!(wrapped("unbroken", 1.0, 1.0), "unbroken");
+    assert_eq!(wrapped("+A1-X1", 3.2, 1.0), "+A1-\nX1");
 }
 
 #[test]
@@ -156,4 +157,21 @@ fn a_name_on_the_layout_of_a_panel_keeps_its_height_on_a_page_with_a_scale() {
 #[test]
 fn an_address_is_no_text_in_a_language() {
     assert_eq!(shown("a.name@company.com", None), "a.name@company.com");
+}
+
+#[test]
+fn the_tag_of_a_part_stands_in_the_middle_of_it_in_a_view_of_the_layout() {
+    let tag = |layer: u16, from: u16| inner(0xEA65, 167, &[number(0xEBFB, layer), number(0xED63, 20010), number(0xEE1A, from), inner(0xEC59, 54, &[floats(0xEE21, &[10.0]), number(0xEE26, 5)])]);
+    let place = inner(0xEF11, 40, &[inner(0xED59, 39, &[floats(0xED4F, &[0.25]), floats(0xED52, &[0.25])]), floats(0xED5A, &[100.0, 200.0])]);
+    let read = |tag: Vec<u8>| {
+        let part = [named(0xEBF2, PAGE, 3), place.clone(), named(0xF4F4, 180, 12), floats(0xFA0F, &[30.0, 40.0]), floats(0xFA10, &[110.0, 80.0]), tag].concat();
+        let hidden = [text(0xEFF0, "HIDDEN"), number(0xEFF2, 8)].concat();
+        let files = files(&[("Layer", vec![(1, 1, hidden)]), ("Instance", vec![(1, IN_VIEW, part)])]);
+        Graphics::read(&files, "", None, None, "2.9").tags_in_views(3)
+    };
+    let found = read(tag(7, 9));
+    let [t] = &found[..] else { panic!("{found:?}") };
+    assert_eq!((t.pos, t.height, t.anchor, t.of), ((110.0, 205.0), 2.5, 5, Some((180, 12))));
+    // On a layer that is not shown, or measured from another point.
+    assert!(read(tag(8, 9)).is_empty() && read(tag(7, 1)).is_empty());
 }

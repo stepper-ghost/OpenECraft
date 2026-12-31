@@ -119,6 +119,8 @@ struct Import<'a> {
     pieces: Vec<(u32, [End; 2], Option<u32>)>,
     /// The sheet and the index of the placement of each function and interruption.
     placed: HashMap<String, (usize, usize)>,
+    /// Channels are drawn beside the boxes of their controllers, never in them: the boxes name them.
+    channels_apart: bool,
 }
 
 impl<'a> Import<'a> {
@@ -163,6 +165,7 @@ impl<'a> Import<'a> {
             plug_texts,
             pieces: Vec::new(),
             placed: HashMap::new(),
+            channels_apart: false,
         }
     }
 

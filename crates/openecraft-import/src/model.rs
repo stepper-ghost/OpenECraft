@@ -208,13 +208,16 @@ pub struct Text {
     pub italic: bool,
     pub underline: bool,
     pub width_factor: f64,
+    /// Distance of the lines in text heights, the usual one without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_spacing: Option<f64>,
     pub link: String,
     pub layer: String,
 }
 
 impl Default for Text {
     fn default() -> Text {
-        Text { at: (0.0, 0.0), text: String::new(), size: 2.5, angle: 0.0, anchor: None, vertical: String::new(), color: None, bold: false, italic: false, underline: false, width_factor: 1.0, link: String::new(), layer: String::new() }
+        Text { at: (0.0, 0.0), text: String::new(), size: 2.5, angle: 0.0, anchor: None, vertical: String::new(), color: None, bold: false, italic: false, underline: false, width_factor: 1.0, line_spacing: None, link: String::new(), layer: String::new() }
     }
 }
 

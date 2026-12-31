@@ -31,3 +31,14 @@ fn a_common_piece_is_one_wire_with_what_all_have_in_common() {
     assert_eq!(shown, [((10.0, 0.0), "", "1,5", "", ""), ((20.0, 0.0), "BK", "1,5", "1", "a"), ((10.0, 10.0), "RD", "1,5", "2", "b")]);
     assert_eq!(junctions, [(10.0, 0.0)]);
 }
+
+#[test]
+fn a_common_piece_shows_no_number_when_those_of_all_are_on_the_sheet() {
+    let connection = |id: &str, hidden: bool| Connection { id: id.into(), number: id.into(), source: hidden.then(|| (HIDE_LABELS.to_string(), true.into())).into_iter().collect(), ..Default::default() };
+    let ways = [drawn(0, 0, &[(0, 0), (1000, 0), (2000, 0)]), drawn(1, 0, &[(0, 0), (1000, 0), (1000, 1000)])];
+    let hidden = |second| {
+        let all = [connection("1", true), connection("2", second)];
+        wires(&ways, &all, &HashSet::new()).0.iter().map(|w| w.source.contains_key(HIDE_LABELS)).collect::<Vec<_>>()
+    };
+    assert_eq!((hidden(true), hidden(false)), (vec![true; 3], vec![false, true, false]));
+}

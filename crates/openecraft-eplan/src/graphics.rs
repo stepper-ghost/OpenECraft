@@ -8,6 +8,8 @@ use crate::archive::Files;
 use crate::eod::{Kind, Kinds, Prop, Reader, Record, Table, Value};
 use crate::project::{Props, SymbolRef};
 use crate::symbols::{self, drawing_kinds, Libraries, Shape};
+use openecraft_core::text::drawn_width;
+use crate::import::symbols::CAPITALS;
 use std::f64::consts::FRAC_PI_2;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -51,6 +53,11 @@ const RECTANGLES: [u16; 2] = [89, 128];
 const PICTURE: u16 = 91;
 const DIMENSION: u16 = 97;
 const LINK: u16 = 122;
+/// A placed part in a view of a 3D layout.
+const IN_VIEW: u16 = 191;
+/// The tag of a device among the texts of an object, and the middle of the object as what a text is measured from.
+const TAG: i64 = 20010;
+const MIDDLE: i64 = 9;
 const BLOCK: u16 = 144;
 /// The color of the layer.
 const COLOR_OF_LAYER: i64 = 49534;
@@ -439,6 +446,35 @@ impl<'a> Graphics<'a> {
             .collect()
     }
 
+    /// The tags in the middle of the parts in the views of a 3D layout, without their text: `of` is the part.
+    pub fn tags_in_views(&self, page: u32) -> Vec<Text> {
+        let tag = |r: &Record| {
+            let p = r.props.as_deref().filter(|_| r.class == IN_VIEW)?;
+            let texts = p.iter().filter(|q| q.id == 0xEA65).filter_map(|q| if let Value::Object(_, t) = &q.value { Some(t) } else { None });
+            let t = texts.into_iter().find(|t| t.int(0xED63) == Some(TAG) && t.int(0xEE1A) == Some(MIDDLE) && t.value(0xEC55).is_none())?;
+            if self.is_hidden(t.int(0xEBFB)) {
+                return None;
+            }
+            // The box is that of the part itself, its lower left corner stands at the place.
+            let (place, a, b) = (object(p, 0xEF11)?, point(p, 0xFA0F)?, point(p, 0xFA10)?);
+            let (at, scale) = (point(place, 0xED5A)?, object(place, 0xED59).and_then(|s| Some((s.float(0xED4F)?, s.float(0xED52)?))).unwrap_or((1.0, 1.0)));
+            let format = self.format(t);
+            Some(Text {
+                pos: (at.0 + (b.0 - a.0) * scale.0 / 2.0, at.1 + (b.1 - a.1) * scale.1 / 2.0),
+                text: String::new(),
+                height: format.0 * scale.1,
+                on_paper: false,
+                angle: format.1,
+                anchor: format.2,
+                color: self.color(object(t, 0xEC59).and_then(|f| f.int(0xEE24)), t.int(0xEBFB)),
+                bold: false,
+                italic: false,
+                of: Some(reference(p, 0xF4F4)?),
+            })
+        };
+        self.on_page(page).filter_map(tag).collect()
+    }
+
     /// The form with this name, without what is below `from`: the title block belongs to the frame.
     pub fn form(&self, name: &str, kind: Option<i64>, from: f64) -> Option<Form> {
         let named = || self.named_forms().filter(|(_, p)| p.text(0xEDE6) == Some(name));
@@ -616,14 +652,15 @@ fn shown(text: &str, language: Option<&str>) -> String {
     out + rest
 }
 
-/// Breaks lines at spaces and behind `;` so that they fit; letters are taken to be 0.6 of their height wide.
-fn wrapped(text: &str, width: f64, height: f64) -> String {
-    let most = width / (0.6 * height);
+/// Breaks lines at spaces and behind `;` and `-` so that they fit; `height` is that of the text, its capitals are lower.
+pub(crate) fn wrapped(text: &str, width: f64, height: f64) -> String {
+    let fits = |line: &[char]| f64::from(drawn_width(&line.iter().collect::<String>(), (height * CAPITALS) as f32, false)) <= width;
     let wrap = |line: &str| {
         let (mut out, mut rest) = (String::new(), line.chars().collect::<Vec<_>>());
-        while rest.len() as f64 > most {
-            let breaks = || rest.iter().enumerate().filter(|(_, &c)| c == ';' || c.is_whitespace() && c != '\u{a0}').map(|(i, &c)| (i, i + usize::from(c == ';')));
-            let Some((at, end)) = breaks().rfind(|b| b.1 as f64 <= most).or_else(|| breaks().next()) else { break };
+        while !fits(&rest) {
+            let after = |c: char| matches!(c, ';' | '-');
+            let breaks = || rest.iter().enumerate().filter(|(i, &c)| after(c) && *i > 0 && i + 1 < rest.len() || c.is_whitespace() && c != '\u{a0}').map(|(i, &c)| (i, i + usize::from(after(c))));
+            let Some((at, end)) = breaks().rfind(|b| fits(&rest[..b.1])).or_else(|| breaks().next()) else { break };
             out.extend(&rest[..end]);
             out.push('\n');
             rest = rest[at + 1..].iter().copied().skip_while(|&c| c == ' ').collect();
