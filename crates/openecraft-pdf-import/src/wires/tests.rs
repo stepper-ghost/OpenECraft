@@ -653,6 +653,37 @@ fn conductors_on_one_potential_beside_the_type_of_a_cable_are_joined() {
     assert_eq!(apart(&level), (1, 0, 0));
 }
 
+/// Cores down from a line at y = 40 with these letters beside them, and one line up from it at `on`, with a dot there or not.
+fn lettered_cores(letters: &[&str], on: &[f64], below: f64, dot: bool) -> (Vec<Path>, Vec<Text>) {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let at: Vec<f64> = (0..letters.len()).map(|k| 20.0 + 6.0 * k as f64).collect();
+    let mut all: Vec<Path> = at.iter().map(|x| line([*x, 40.0], [*x, 70.0])).collect();
+    all.push(line([at[0], 40.0], [at[at.len() - 1], 40.0]));
+    all.extend(on.iter().map(|x| line([*x, 15.0], [*x, 40.0])));
+    if dot {
+        all.push(Path { segments: vec![Segment::Circle { c: [on[0], 40.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), ..Path::default() });
+    }
+    let texts = at.iter().zip(letters).map(|(x, s)| Text { text: s.to_string(), at: [x - 0.6, 40.0 + below], width: 2.0, size: 2.4, angle: -90.0, sure: true, ..Text::default() }).collect();
+    (all, texts)
+}
+
+#[test]
+fn cores_with_the_letters_of_their_colours_that_run_into_one_line_stay_apart() {
+    assert_eq!(apart(&lettered_cores(&["M", "B"], &[23.0], 6.0, false)), (2, 2, 1));
+    assert_eq!(apart(&lettered_cores(&["M", "B", "J", "V"], &[29.0], 6.0, false)), (4, 4, 1));
+}
+
+#[test]
+fn conductors_without_the_letters_of_a_cable_are_joined() {
+    // A dot, two lines that lead on, letters far below, one letter twice, one missing, and those of potentials and lamps.
+    assert_eq!(apart(&lettered_cores(&["M", "B"], &[23.0], 6.0, true)), (1, 0, 0));
+    assert_eq!(apart(&lettered_cores(&["M", "B"], &[22.0, 24.0], 6.0, false)), (1, 0, 0));
+    assert_eq!(apart(&lettered_cores(&["M", "B"], &[23.0], 20.0, false)), (1, 0, 0));
+    for letters in [&["M", "B", "B"][..], &["M", "B", ""], &["L", "N"], &["M", "N"], &["R", "V", "B"]] {
+        assert_eq!(apart(&lettered_cores(letters, &[23.0], 6.0, false)), (1, 0, 0), "{letters:?}");
+    }
+}
+
 /// Whether the conductors above and below lines from (30, 30) to (30, `end`) are on one net, and how much is told of.
 fn through(way: &[Point], more: Vec<Path>) -> (bool, usize) {
     let line = |a: Point, b: Point| Path { cap: 0.125, ..path(vec![Segment::Line(a, b)], [0; 3]) };
