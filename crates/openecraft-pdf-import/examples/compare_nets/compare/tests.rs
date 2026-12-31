@@ -408,3 +408,19 @@ fn pages_paired_a_step_beside_are_told_apart_again_in_the_right_place() {
     assert!(dist(r.fit.offset, (0.0, 0.0)) < 0.01, "{:?}", r.fit);
     assert_eq!(r.pages.iter().map(|p| p.count.map(|c| (c.right, c.missing, c.wrong))).collect::<Vec<_>>(), [Some((2, 0, 0)), Some((2, 0, 0)), Some((7, 0, 0))]);
 }
+
+#[test]
+fn points_stand_at_the_ends_of_wires_and_not_at_those_of_symbols_a_step_beside() {
+    let (devices, wires) = rows();
+    let points: Vec<Point> = devices.iter().flat_map(|d| [(d.1, d.2), (d.1, d.2 + 10.0)]).collect();
+    let mut print: Vec<Line> = points.iter().map(|p| (*p, *p)).collect();
+    // The symbols have a line that ends 5 mm below almost each point.
+    print.extend(points[2..].iter().map(|p| ((p.0, p.1 + 5.0), (p.0 + 1.3, p.1 + 6.7))));
+    let ends_of_wires: Vec<Point> = wires.iter().flat_map(|w| [w[0], w[w.len() - 1]]).collect();
+    let right = Fit { scale: 1.0, offset: (0.0, 0.0) };
+    let below = Fit { offset: (0.0, 5.0), ..right };
+    // By all lines neither place is clearly better.
+    assert_eq!(stepped(below, &[(&points[..], &Places::of(&print))]), below);
+    let found = stepped(below, &[(&points[..], &Places::with(&print, &ends_of_wires))]);
+    assert!(dist(found.offset, right.offset) < 0.01, "{found:?}");
+}

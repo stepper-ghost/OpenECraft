@@ -483,16 +483,22 @@ fn refine(points: &[Point], ends: &[Point], mut fit: Fit) -> Option<Fit> {
     Some(fit)
 }
 
-/// Places by the squares they are in, for the nearest ones.
-struct Places(HashMap<(i64, i64), Vec<Point>>);
+/// Places by the squares they are in, for the nearest ones: the ends of all lines, and those of the wires among them.
+struct Places(HashMap<(i64, i64), Vec<Point>>, HashMap<(i64, i64), Vec<Point>>);
 
 impl Places {
+    #[cfg(test)]
     fn of(lines: &[Line]) -> Places {
-        let mut out: HashMap<(i64, i64), Vec<Point>> = HashMap::new();
-        for p in lines.iter().flat_map(|l| [l.0, l.1]) {
-            out.entry(Places::cell(p)).or_default().push(p);
-        }
-        Places(out)
+        Places::with(lines, &[])
+    }
+
+    fn with(lines: &[Line], wires: &[Point]) -> Places {
+        let squares = |points: &mut dyn Iterator<Item = Point>| {
+            let mut out: HashMap<(i64, i64), Vec<Point>> = HashMap::new();
+            points.for_each(|p| out.entry(Places::cell(p)).or_default().push(p));
+            out
+        };
+        Places(squares(&mut lines.iter().flat_map(|l| [l.0, l.1])), squares(&mut wires.iter().copied()))
     }
 
     fn cell(p: Point) -> (i64, i64) {
@@ -500,18 +506,28 @@ impl Places {
     }
 
     fn near(&self, p: Point) -> impl Iterator<Item = Point> + '_ {
+        Places::beside(&self.0, p)
+    }
+
+    fn beside(squares: &HashMap<(i64, i64), Vec<Point>>, p: Point) -> impl Iterator<Item = Point> + '_ {
         let (x, y) = Places::cell(p);
-        (-1..=1).flat_map(move |dx| (-1..=1).map(move |dy| (x + dx, y + dy))).filter_map(move |c| self.0.get(&c)).flatten().copied()
+        (-1..=1).flat_map(move |dx| (-1..=1).map(move |dy| (x + dx, y + dy))).filter_map(move |c| squares.get(&c)).flatten().copied()
     }
 
     /// How many of the points stand at an end of a line.
     fn met(&self, fit: Fit, points: &[Point]) -> usize {
         points.iter().map(|p| fit.at(*p)).filter(|p| self.near(*p).any(|e| dist(e, *p) <= SAME / 2.0)).count()
     }
+
+    /// How many of them stand at an end of a wire.
+    fn wired(&self, fit: Fit, points: &[Point]) -> usize {
+        points.iter().map(|p| fit.at(*p)).filter(|p| Places::beside(&self.1, *p).any(|e| dist(e, *p) <= SAME / 2.0)).count()
+    }
 }
 
 /// The same fit a step beside, where clearly more connection points stand at ends of lines. A solution without the way of
-/// its conductors has lines its reader made up: they may lie on each other better in the wrong place.
+/// its conductors has lines its reader made up: they may lie on each other better in the wrong place. There the points may
+/// stand at ends of the lines of symbols, but not at those of wires: these count once more.
 fn stepped(fit: Fit, pages: &[(&[Point], &Places)]) -> Fit {
     let met = |fit: Fit| pages.iter().map(|(points, ends)| ends.met(fit, points)).sum::<usize>();
     let mut votes: BTreeMap<(i64, i64), usize> = BTreeMap::new();
@@ -533,9 +549,10 @@ fn stepped(fit: Fit, pages: &[(&[Point], &Places)]) -> Fit {
         }).collect::<Vec<_>>()).collect();
         through(&on, fit.scale).filter(|f| (f.scale - fit.scale).abs() <= SCALE_STEP.max(SCALE_OFF * fit.scale))
     });
-    let before = met(fit);
-    match refined.map(|f| (met(f), f)).reduce(|a, b| if b.0 > a.0 { b } else { a }) {
-        Some((n, there)) if n >= SHOWING && n as f64 > CLEARER * before as f64 => there,
+    let all = |fit: Fit| met(fit) + pages.iter().map(|(points, ends)| ends.wired(fit, points)).sum::<usize>();
+    let before = all(fit);
+    match refined.map(|f| (all(f), f)).reduce(|a, b| if b.0 > a.0 { b } else { a }) {
+        Some((n, there)) if met(there) >= SHOWING && n as f64 > CLEARER * before as f64 => there,
         _ => fit,
     }
 }
@@ -920,7 +937,8 @@ fn in_order(solution: &Source, got: &Source) -> Option<Ordered> {
     let mut fits = vec![fit; got.pages.len().max(ours.len())];
     if wires {
         let points = wired_places(solution);
-        let ends: Vec<Places> = theirs.iter().map(|l| Places::of(l)).collect();
+        let of_wires = |page: &openecraft_import::model::Page| page.wires.iter().filter_map(|w| Some([*w.points.first()?, *w.points.last()?])).flatten().collect::<Vec<Point>>();
+        let ends: Vec<Places> = theirs.iter().zip(&got.pages).map(|(l, page)| Places::with(l, &of_wires(page))).collect();
         let sure: Vec<(&[Point], &Places)> = of.iter().zip(&points).filter_map(|(o, p)| o.filter(|o| o.0 >= ON_LINES).map(|o| (&p[..], &ends[o.1]))).collect();
         let there = stepped(fit, &sure);
         if there != fit {
