@@ -73,9 +73,9 @@ pub fn assign(d: &Drawing, groups: &[usize], blocks: &[Block], sure: usize) -> B
         // What each place gives: the symbols with one tag there, each tag once.
         let mut found: Vec<BTreeMap<usize, usize>> = Vec::new();
         for (_, _, x, y) in &near {
-            for m in 0..3 {
+            for (m, x) in x.iter().enumerate() {
                 let mut here: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-                for n in near.iter().filter(|n| (n.2[m] - x[m]).abs() <= EVEN && (n.3 - y).abs() <= EVEN) {
+                for n in near.iter().filter(|n| (n.2[m] - x).abs() <= EVEN && (n.3 - y).abs() <= EVEN) {
                     here.entry(n.0).or_default().push(n.1);
                 }
                 let one: BTreeMap<usize, usize> = here.into_iter().filter(|h| h.1.len() == 1).map(|(g, k)| (g, k[0])).collect();
