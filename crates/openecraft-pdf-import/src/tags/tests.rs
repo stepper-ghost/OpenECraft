@@ -291,6 +291,20 @@ fn names_by_custom_stand_beside_the_one_that_goes_with_them() {
 }
 
 #[test]
+fn the_text_of_a_tag_is_no_name_of_a_connection() {
+    // `K2` at the left of a contact, near its upper connection; the plan has the sign elsewhere.
+    let names = |tag: &str| {
+        let page = drawn_page(&[], &[("-K1", [300.0, 50.0]), ("-K2", [300.0, 100.0]), (tag, [87.0, 104.0]), ("14", [103.0, 111.5])]);
+        let group = Group { frame: [100.0, 100.0, 104.0, 108.0], pins: [[102.0, 100.0], [102.0, 108.0]].map(|at| Pin { at, wire: None, dir: None }).into(), ..Group::default() };
+        let found = read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed);
+        found.get(&0).map(|t| (t.tag.clone(), t.names.clone())).unwrap_or_default()
+    };
+    assert_eq!(names("K2"), ("-K2".to_string(), vec![String::new(), "14".to_string()]));
+    // One that is no tag stays the name of the connection.
+    assert_eq!(names("13").1, ["13", "14"]);
+}
+
+#[test]
 fn a_rating_is_no_connection() {
     for s in ["250mA", "2.5A", "4.0A", "10AT", "1.5kW", "50Hz"] {
         assert!(!connection_name(s), "{s}");

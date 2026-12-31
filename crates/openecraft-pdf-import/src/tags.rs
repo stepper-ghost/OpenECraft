@@ -1190,6 +1190,15 @@ fn group_text(page: &Page, name: &str, p: Point) -> Option<String> {
     found.next().filter(|_| found.next().is_none()).map(|u| u.text.trim().to_string())
 }
 
+/// The text `name` beside the connection at `at` of the symbol `g` is the one its tag was read from, or in a plan with
+/// bare tags that of another device: `K1` at the left of a contact is as near to its upper connection as `13` would be.
+fn names_a_device(page: &Page, tagged: &BTreeMap<usize, Tagged>, g: usize, at: Point, name: &str, style: Style) -> bool {
+    tagged.iter().filter(|(o, _)| **o == g || style == Style::Bare).any(|(_, t)| {
+        let Some((frame, _)) = t.block.filter(|_| t.tag.ends_with(&format!("-{name}"))) else { return false };
+        from_frame(at, frame) <= NAME_DISTANCE && page.texts.iter().any(|t| t.text.trim() == name && t.bounds() == frame)
+    })
+}
+
 /// Whether a name is one that connections of a device have by custom, beside another one that goes with it: `A1` and `A2`,
 /// `13` and `14`, `11` and `12` or `14`, `1/L1` and `2/T1`, `U1`, `V1` and `W1`. `own` are the names of the device in
 /// capitals. Alone it may be the number of a wire, as at the boxes of a terminal strip.
@@ -1316,6 +1325,10 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
                 t.labelled = true;
             }
         }
+    }
+    let twice: Vec<(usize, usize)> = names.iter().filter(|((g, i), name)| names_a_device(page, &out, *g, d.groups[*g].pins[*i].at, name, style)).map(|n| *n.0).collect();
+    for k in twice {
+        names.remove(&k);
     }
     for ((g, i), texts) in naming.unclear {
         if let Some(t) = out.get_mut(&g) {
