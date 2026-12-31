@@ -39,6 +39,10 @@ fn rings_around_one_middle_are_a_dot() {
     assert!(dot[0].fill.is_some());
     // The circle of a terminal is alone.
     assert!(tidied(vec![ring(0.5)])[0].fill.is_none());
+    // Two rings with a hair of white between them are a dot, the thin ones of a terminal are not.
+    let two = |width: f64| tidied([0.3, 0.6].map(|r| Path { stroke: Some(Stroke { color: Default::default(), width, dash: Vec::new() }), ..ring(r) }).into());
+    assert!(two(0.25).len() == 1 && two(0.25)[0].fill.is_some());
+    assert!(two(0.13).len() == 2 && two(0.13).iter().all(|p| p.fill.is_none()));
 }
 
 #[test]

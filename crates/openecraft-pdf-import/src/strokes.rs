@@ -11,6 +11,8 @@ use crate::wires::{SKEW, TOUCH};
 /// A dot of rings: its largest radius and the widest gap between two of them.
 const RING: f64 = 1.0;
 const RING_GAP: f64 = 0.35;
+/// The same gap in widths of their pen.
+const RING_PENS: f64 = 1.5;
 /// How far the ends of a line may be off its axis, and in parts of its length.
 const OFF_AXIS: f64 = 0.4;
 const OFF_AXIS_SHARE: f64 = 0.015;
@@ -610,21 +612,23 @@ fn cut((a, b): Stretch, r: Rect) -> (Option<Stretch>, Vec<Stretch>) {
 /// A dot some programs fill with rings around one middle, each as far from the next as they are wide, becomes one.
 fn join_rings(page: &mut Page) {
     let ring = |p: &Path| match p.segments[..] {
-        [Segment::Circle { c, r }] if p.fill.is_none() => p.stroke.as_ref().filter(|s| s.dash.is_empty()).map(|_| (c, r)),
+        [Segment::Circle { c, r }] if p.fill.is_none() => p.stroke.as_ref().filter(|s| s.dash.is_empty()).map(|s| (c, r, s.width)),
         _ => None,
     };
     let mut k = 0;
     while k < page.paths.len() {
-        let Some((c, outer)) = ring(&page.paths[k]) else {
+        let Some((c, outer, pen)) = ring(&page.paths[k]) else {
             k += 1;
             continue;
         };
-        let same = |p: &Path| p.stroke == page.paths[k].stroke && ring(p).is_some_and(|(o, _)| dist(o, c) <= TOUCH / 2.0);
+        let same = |p: &Path| p.stroke == page.paths[k].stroke && ring(p).is_some_and(|(o, ..)| dist(o, c) <= TOUCH / 2.0);
         let end = (k + 1..page.paths.len()).find(|j| !same(&page.paths[*j])).unwrap_or(page.paths.len());
         let mut radii: Vec<f64> = page.paths[k..end].iter().filter_map(|p| ring(p).map(|r| r.1)).collect();
         radii.sort_by(f64::total_cmp);
         let most = radii.last().copied().unwrap_or(outer);
-        if radii.len() >= 2 && most <= RING && radii[0] <= RING_GAP && radii.windows(2).all(|w| w[1] - w[0] <= RING_GAP) {
+        // Some leave a trace of white between them, but not as much as two thin circles of a terminal.
+        let gap = RING_GAP.min(RING_PENS * pen);
+        if radii.len() >= 2 && most <= RING && radii[0] <= gap && radii.windows(2).all(|w| w[1] - w[0] <= gap) {
             page.paths[k].segments = vec![Segment::Circle { c, r: most }];
             page.paths[k].fill = page.paths[k].stroke.as_ref().map(|s| s.color);
             page.paths.drain(k + 1..end);
