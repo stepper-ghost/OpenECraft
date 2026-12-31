@@ -2315,7 +2315,11 @@ fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) 
             Segment::Rect(c, d) => [([c[0], c[1]], [d[0], c[1]]), ([d[0], c[1]], [d[0], d[1]]), ([d[0], d[1]], [c[0], d[1]]), ([c[0], d[1]], [c[0], c[1]])].iter().any(|s| crosses(s.0, s.1)),
             // The conductor may end right at it.
             Segment::Circle { c, r } => (dist(middle, *c) - r).abs() <= near + SKEW,
-            Segment::Arc { .. } => false,
+            Segment::Arc { c, r, start, end, .. } => {
+                // With a degree to spare, as an outline in several arcs may have an end right there.
+                let turn = (middle[1] - c[1]).atan2(middle[0] - c[0]).to_degrees();
+                (dist(middle, *c) - r).abs() <= near + SKEW && (turn - start + 1.0).rem_euclid(360.0) <= end - start + 2.0
+            }
             Segment::Bezier(p) => crate::graphics::curve(p).windows(2).any(|l| within(l[0], l[1], near + SKEW)),
         })
     };

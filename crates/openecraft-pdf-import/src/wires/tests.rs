@@ -81,8 +81,16 @@ fn a_conductor_that_ends_at_a_round_outline_does_not_join_the_leg_inside() {
     assert!(!joined(round(30.0)));
     assert!(!joined(round(30.5)));
     assert!(!joined(vec![Segment::Circle { c: [30.0, 26.0], r: 6.0 }]));
-    // One beside the conductor says nothing.
+    // The reader makes arcs of curves around one middle: both halves of a motor, or its four quarters.
+    let arc = |start: f64, end: f64| {
+        let at = |turn: f64| [30.0 + 6.0 * turn.to_radians().cos(), 26.0 + 6.0 * turn.to_radians().sin()];
+        Segment::Arc { c: [30.0, 26.0], a: at(start), b: at(end), r: 6.0, start, end }
+    };
+    assert!(!joined(vec![arc(180.0, 360.0)]));
+    assert!(!joined(vec![arc(180.0, 270.0), arc(270.0, 360.0)]));
+    // One beside the conductor says nothing, nor does the half of the motor on the other side.
     assert!(joined(round(50.0)));
+    assert!(joined(vec![arc(0.0, 180.0)]));
 }
 
 #[test]
