@@ -268,12 +268,11 @@ fn is_terminal_name(s: &str) -> bool {
     (1..=3).contains(&letters) && s[letters..].split_once([':', '.']).is_some_and(|(a, b)| digits(a, 4) && digits(b, 3))
 }
 
-/// Two names of connections of one device: `A1` and `A2`, `1` and `2`, `13` and `14`, `95` and `96`.
+/// Two names of connections of one device: `A1` and `A2`, `13` and `14`, `95` and `96`. `1` and `2` may be numbers of parts.
 fn belong_together(a: &str, b: &str) -> bool {
     let (a, b) = if a <= b { (a, b) } else { (b, a) };
     match (a.as_bytes(), b.as_bytes()) {
         (b"A1", b"A2") => true,
-        ([a], [b]) => matches!((a, b), (b'1', b'2') | (b'3', b'4') | (b'5', b'6') | (b'7', b'8')),
         ([p @ b'1'..=b'9', a], [q, b]) => p == q && matches!((a, b), (b'1', b'2' | b'4') | (b'3', b'4') | (b'5', b'6') | (b'7', b'8')),
         _ => false,
     }
@@ -320,7 +319,7 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     if lines.len() < ELECTRICAL || (lines.len() as f64) < IN_LINE_SHARE * wired as f64 {
         return 0;
     }
-    let connections: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0).map(|t| (t.text.trim().trim_start_matches(':'), t.size, t.bounds())).filter(|t| matches!(t.0.as_bytes(), [b'A', b'1' | b'2'] | [b'1'..=b'9'] | [b'1'..=b'9', b'1'..=b'8'])).collect();
+    let connections: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0).map(|t| (t.text.trim().trim_start_matches(':'), t.size, t.bounds())).filter(|t| matches!(t.0.as_bytes(), [b'A', b'1' | b'2'] | [b'1'..=b'9', b'1'..=b'8'])).collect();
     let at = |p: Point| connections.iter().filter(|t| gap([p[0], p[1], p[0], p[1]], t.2) <= AT_PIN * t.1).map(|t| t.0).collect::<HashSet<_>>();
     let named = |l: &InLine| {
         let [a, b] = l.ends.map(at);

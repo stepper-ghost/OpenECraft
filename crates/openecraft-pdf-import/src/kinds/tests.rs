@@ -214,7 +214,7 @@ fn names_of_devices_and_potentials_are_told_apart() {
     assert!(is_device("-K1") && is_device("Q101"));
     assert!(is_terminal_name("-X3:22") && is_terminal_name("X3.22"));
     assert!(!is_terminal_name("-X3") && !is_terminal_name("1.5") && !is_terminal_name("Q1:A"));
-    assert!(belong_together("A2", "A1") && belong_together("3", "4") && belong_together("95", "96") && belong_together("11", "14"));
-    assert!(!belong_together("2", "3") && !belong_together("13", "24") && !belong_together("12", "14") && !belong_together("01", "02"));
+    assert!(belong_together("A2", "A1") && belong_together("95", "96") && belong_together("11", "14"));
+    assert!(!belong_together("3", "4") && !belong_together("13", "24") && !belong_together("12", "14") && !belong_together("01", "02"));
     assert!(!is_device("24VDC") && !is_device("K") && !is_device("Q1a") && !is_device("M8x20"));
 }
