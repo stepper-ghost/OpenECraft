@@ -855,3 +855,27 @@ fn a_heater_with_a_conductor_on_both_sides_is_a_device() {
     assert!(heaters(28.8, 34.2, &[]).is_empty());
     assert!(heaters(5.0, 70.0, &[2.0, 1.0]).is_empty());
 }
+
+#[test]
+fn a_dot_belongs_to_the_conductor_that_turns_there_and_not_to_one_on_top_of_it() {
+    let way = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let dot = |c: Point| Path { segments: vec![Segment::Circle { c, r: 0.4 }], fill: Some([0; 3]), ..Path::default() };
+    // From one device to the dot and down to a terminal, and one more from the terminal on to the right.
+    let turns = [way(&[[10.0, 25.0], [20.0, 25.0], [20.0, 20.0], [40.0, 20.0], [40.0, 23.0]]), way(&[[40.0, 23.0], [40.0, 20.0], [60.0, 20.0], [60.0, 23.0]]), dot([40.0, 20.0])];
+    let nets = |all: &[Path]| {
+        let w = wiring(all);
+        let of = |p: Point| w.wires.iter().position(|l| l.a == p || l.b == p).map(|k| w.net_of[k]).unwrap();
+        let dots = w.nodes.iter().filter(|n| n.kind == NodeKind::Dot);
+        assert!(dots.clone().count() == 1 && dots.clone().all(|n| n.wires.iter().all(|k| w.net_of[*k] == w.net_of[n.wires[0]])), "{:?}", w.nodes);
+        (of([10.0, 20.0]) == of([10.0, 25.0]), of([10.0, 20.0]) == of([80.0, 20.0]), of([10.0, 25.0]) == of([60.0, 23.0]))
+    };
+    let with = |other: &[Path]| nets(&[&turns[..], other].concat());
+    // Another conductor lies on both from its one end to the other.
+    let over = way(&[[10.0, 20.0], [80.0, 20.0]]);
+    assert_eq!(with(std::slice::from_ref(&over)), (false, true, true));
+    // One that begins at the terminal as well joins them.
+    let third = way(&[[80.0, 20.0], [80.0, 40.0], [50.0, 40.0], [50.0, 30.0], [40.0, 30.0], [40.0, 23.0]]);
+    assert_eq!(with(&[over, third]), (true, true, true));
+    // A conductor that is not drawn whole: the dot joins its two parts with the others.
+    assert_eq!(with(&[way(&[[10.0, 20.0], [40.0, 20.0]]), way(&[[40.0, 20.0], [80.0, 20.0]])]), (true, true, true));
+}

@@ -46,6 +46,7 @@ const LEG: f64 = 1.0;
 const ON_LEG: f64 = 0.4;
 /// How far such a leg may turn aside, as a part of its length: less than the blade of a switch does.
 const ASLANT: f64 = 0.2;
+const ON_TOP: &str = "Wires lie on top of each other; they are not connected here";
 const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
 /// The stroke across a core in the line of its cable: its extent both ways and how much they differ. How many cores such a
 /// line marks at least, and how far it goes on beyond the last stroke.
@@ -1165,6 +1166,31 @@ fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> HashSet<(usize, 
     out
 }
 
+/// Where a conductor drawn as one path begins and ends; none when it has branches or curves.
+fn both_ends(path: &Path) -> Option<[Point; 2]> {
+    let lines: Option<Vec<[Point; 2]>> = path.segments.iter().map(|s| if let Segment::Line(a, b) = s { Some([*a, *b]) } else { None }).collect();
+    let all: Vec<Point> = lines?.concat();
+    let once: Vec<Point> = all.iter().copied().filter(|p| all.iter().filter(|q| dist(*p, **q) <= TOUCH).count() == 1).collect();
+    <[Point; 2]>::try_from(once).ok()
+}
+
+/// Whether one of two conductors begins or ends on the other one, other than at `but`; so as well when that is not known.
+fn meet(a: &Path, b: &Path, but: Option<Point>) -> bool {
+    let (Some(from), Some(to)) = (both_ends(a), both_ends(b)) else { return true };
+    let on = |path: &Path, p: Point| path.segments.iter().filter_map(Segment::ends).any(|(a, b)| (0..2).all(|k| a[k].min(b[k]) - TOUCH <= p[k] && p[k] <= a[k].max(b[k]) + TOUCH));
+    let there = |p: &Point| but.is_none_or(|q| dist(*p, q) > TOUCH);
+    from.iter().filter(|p| there(*p)).any(|p| on(b, *p)) || to.iter().filter(|p| there(*p)).any(|p| on(a, *p))
+}
+
+/// The conductors that only pass a dot on their way, on top of another one that turns there. Each is drawn as one path from
+/// one connection to another, and neither ends on the other: the dot belongs to the one that turns.
+fn passing(at: Point, here: &BTreeSet<usize>, shared: &HashSet<(usize, usize)>, by_id: &HashMap<usize, &Path>) -> Vec<usize> {
+    let here: Vec<(usize, &Path)> = here.iter().filter_map(|q| Some((*q, *by_id.get(q)?))).collect();
+    let turning: Vec<&(usize, &Path)> = here.iter().filter(|q| turn(q.1, at).is_some()).collect();
+    let straight = |path: &Path| turn(path, at).is_none() && both_ends(path).is_some_and(|e| e.iter().all(|p| dist(*p, at) > TOUCH));
+    here.iter().filter(|(a, path)| straight(*path) && turning.iter().any(|(b, other)| shared.contains(&(*a.min(b), *a.max(b))) && !meet(path, other, None))).map(|q| q.0).collect()
+}
+
 /// The ways in which a path leaves a place where two of its lines meet at a right angle.
 fn turn(path: &Path, at: Point) -> Option<[Dir; 2]> {
     let way = |to: Point| match ((to[0] - at[0]).abs() > (to[1] - at[1]).abs(), to[0] > at[0], to[1] > at[1]) {
@@ -1833,7 +1859,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             return true;
         }
         for (a, b) in pairs {
-            doubt((false, a, b), "Wires lie on top of each other; they are not connected here");
+            doubt((false, a, b), ON_TOP);
         }
         false
     };
@@ -2011,9 +2037,19 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             out.crossings.push((at, ids));
             continue;
         }
+        let over = if dot { passing(p, &ids.iter().flat_map(|i| &st[*i].paths).copied().collect(), &shared, &by_id) } else { Vec::new() };
+        // One that passes goes on by itself, unless it is joined with the other at an end of one of them.
+        let alone = |i: usize, j: usize| {
+            let same = |a: usize, b: usize| a == b || by_id.get(&a).zip(by_id.get(&b)).is_none_or(|(a, b)| meet(a, b, Some(p)));
+            let passes = |k: usize| st[k].paths.iter().all(|q| over.contains(q));
+            !over.is_empty() && (passes(i) || passes(j)) && !st[i].paths.iter().any(|a| st[j].paths.iter().any(|b| same(*a, *b)))
+        };
         let [mut join, mut apart]: [Vec<(usize, usize)>; 2] = Default::default();
         for (n, &i) in ids.iter().enumerate() {
             for &j in &ids[n + 1..] {
+                if alone(i, j) {
+                    continue;
+                }
                 if dot || may_join(i, j, p, &mut out.findings) { &mut join } else { &mut apart }.push((i, j));
             }
         }
@@ -2031,7 +2067,15 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             continue;
         }
         let kind = match ids.len() {
-            _ if dot => NodeKind::Dot,
+            _ if dot => {
+                let first = ids.iter().copied().find(|i| !st[*i].paths.iter().all(|q| over.contains(q))).unwrap_or(ids[0]);
+                let own = ids.iter().copied().filter(|i| union.find(*i) == union.find(first)).collect::<Vec<_>>();
+                if own.len() < ids.len() {
+                    out.findings.push(Finding { doubt: Doubt::Connection, at, text: ON_TOP.to_string() });
+                    out.crossings.push((at, std::mem::replace(&mut ids, own)));
+                }
+                NodeKind::Dot
+            }
             2 if st[ids[0]].level == st[ids[1]].level => NodeKind::Straight,
             2 => NodeKind::Corner,
             _ => NodeKind::Branch,
