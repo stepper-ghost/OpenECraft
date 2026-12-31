@@ -122,6 +122,14 @@ fn lettered(s: &str) -> bool {
     s.contains(|c: char| c.is_ascii_alphabetic()) || s.trim().strip_prefix(['+', '-']).is_some_and(digits)
 }
 
+/// `11-A1`, `/11.A1`, a sheet, a row and a column: `11.1/A`.
+fn row_first(s: &str) -> Option<String> {
+    let s = s.trim();
+    let (sheet, field) = s.strip_prefix('/').map_or_else(|| s.split_once('-'), |s| s.split_once('.'))?;
+    let column = field.strip_prefix(|c: char| c.is_ascii_uppercase())?;
+    (digits(sheet) && digits(column) && column.len() <= 2).then(|| format!("{sheet}.{column}/{}", &field[..1]))
+}
+
 /// `VERS 045-2`, `DE 035-20`, the sheet and the column behind a word: `/045.2`.
 fn worded(s: &str) -> Option<String> {
     let (word, to) = s.trim().split_once(' ')?;
@@ -169,7 +177,7 @@ pub fn lines(texts: &[Text]) -> Vec<Line> {
     let mut out = turned_lines(turned);
     out.extend(level);
     for l in &mut out {
-        if let Some(to) = worded(&l.text) {
+        if let Some(to) = worded(&l.text).or_else(|| row_first(&l.text)) {
             l.text = to;
         }
     }

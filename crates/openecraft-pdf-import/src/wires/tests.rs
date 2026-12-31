@@ -136,3 +136,15 @@ fn symbols_thicker_than_the_conductors_are_no_conductors() {
     mark_symbol_widths(&mut thin);
     assert!(thin[0].symbol_widths.is_empty());
 }
+
+#[test]
+fn conductors_on_top_of_each_other_from_one_end_on_have_one_end() {
+    // Both begin at one place; one goes on, the other turns off.
+    let line = |p: &[Point]| path(p.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let two = [line(&[[10.0, 10.0], [60.0, 10.0]]), line(&[[10.0, 10.0], [30.0, 10.0], [30.0, 40.0]])];
+    let w = wiring(&two);
+    assert_eq!(w.nets.len(), 1);
+    let mut ends: Vec<[i64; 2]> = w.ends.iter().map(|e| e.at.map(|v| v as i64)).collect();
+    ends.sort();
+    assert_eq!(ends, [[10, 10], [30, 40], [60, 10]]);
+}

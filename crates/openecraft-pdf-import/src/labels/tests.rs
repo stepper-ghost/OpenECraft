@@ -24,3 +24,11 @@ fn a_sheet_and_a_column_behind_a_word_are_a_reference() {
     assert_eq!([read("VERS 045-2"), read("from 3-12")], ["/045.2", "/3.12"]);
     assert_eq!([read("DE 24-A"), read("TYP 045-2"), read("045-2")], ["DE 24-A", "TYP 045-2", "045-2"]);
 }
+
+#[test]
+fn a_field_named_by_its_row_and_column_is_a_reference() {
+    let t = |text: &str| Text { text: text.into(), at: [20.0, 50.0], width: 12.0, size: 2.0, ..Text::default() };
+    let read = |text: &str| lines(&[t(text)])[0].text.clone();
+    assert_eq!([read("11-A1"), read("/38.C12")], ["11.1/A", "38.12/C"]);
+    assert_eq!([read("1-X123"), read("-A1"), read("11-1A"), read("38.C1")], ["1-X123", "-A1", "11-1A", "38.C1"]);
+}

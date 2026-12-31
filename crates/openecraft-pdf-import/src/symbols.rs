@@ -31,6 +31,9 @@ const ARM_SKEW: f64 = 0.1;
 /// The sides of a box made of four paths are at most this many apart in the drawing order.
 const BOX_ORDER: usize = 5;
 const TRIANGLE: f64 = 4.0;
+/// The line that joins the triangle of an arrow with its conductor: its length and its place in the drawing order.
+const LEAD: f64 = 3.0;
+const LEAD_ORDER: usize = 2;
 const ARROW_LINE: f64 = 5.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
@@ -1335,7 +1338,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
     let w = &mut d.wiring;
     let used: HashSet<usize> = w.wires.iter().flat_map(|l| l.paths.iter().copied()).collect();
     let mut marks: Vec<Mark> = Vec::new();
-    let (mut arrows, mut triangles) = (Vec::new(), Vec::new());
+    let (mut arrows, mut triangles, mut leads) = (Vec::new(), Vec::new(), Vec::new());
     for (i, p) in page.paths.iter().enumerate().filter(|(i, _)| !used.contains(i)) {
         let head = arrow(p);
         let small = terminal_circle(p).is_some();
@@ -1347,7 +1350,12 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
             }
         }
         arrows.extend(head.map(|(tip, arms)| (i, tip, arms)));
-        triangles.extend(triangle(p).map(|(r, tip)| (i, r, tip)));
+        if let Some((r, tip)) = triangle(p) {
+            leads.extend(lead(page, i, tip).map(|(root, leaves)| (i, root, tip, leaves)));
+            if p.fill.is_some() {
+                triangles.push((i, r, tip));
+            }
+        }
     }
     marks.extend(w.wires.iter().enumerate().map(|(k, l)| Mark { a: l.a, b: l.b, net: Some(w.net_of[k]), slant: false }));
     let cells = Cells::new(marks.iter().map(|m| (m.a, m.b)));
@@ -1379,7 +1387,10 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
                 (ahead.abs() > SKEW).then_some((*tip, *i, ahead > 0.0))
             }),
         };
-        if let Some((label, (_, path, leaves))) = head.and_then(|h| labels::at_end(p, &lines, h.0).map(|l| (l, h))) {
+        let label = |h: (Point, usize, bool)| labels::at_end(p, &lines, h.0).map(|l| (l, h));
+        // A symbol with a leg may be anything, only the reference makes it an arrow.
+        let on_leg = || leads.iter().find(|(_, root, tip, _)| dist(*root, p) <= REACH && along(*tip) < 0.0 && ((tip[0] - p[0]) * dir[1] - (tip[1] - p[1]) * dir[0]).abs() <= REACH).map(|(i, _, tip, leaves)| (*tip, *i, *leaves));
+        if let Some((label, (_, path, leaves))) = head.and_then(label).or_else(|| on_leg().and_then(label).filter(|l| !l.0.target.is_empty())) {
             held.insert(k);
             goes_on.insert(net);
             d.interruptions.push(Interruption { at: p, target: label.target, name: label.name, net, leaves, path, texts: label.ids });
@@ -1428,9 +1439,24 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
     }
 }
 
-/// A small filled triangle: its frame and its point, the corner across from the shortest side.
+/// The outer end of the line that joins a triangle with its conductor, drawn right before or after it, and whether it
+/// starts at the foot across from the point.
+fn lead(page: &Page, i: usize, tip: Point) -> Option<(Point, bool)> {
+    let p = &page.paths[i];
+    let foot: Vec<Point> = p.segments.iter().filter_map(is_line).map(|l| l.0).filter(|q| dist(*q, tip) > TOUCH).collect();
+    let [a, b] = foot[..] else { return None };
+    let foot = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let long = dist(foot, tip);
+    page.paths[i.saturating_sub(LEAD_ORDER)..].iter().take(2 * LEAD_ORDER + 1).filter(|q| q.stroke == p.stroke).filter_map(only_line).filter(|l| dist(l.0, l.1) <= LEAD).find_map(|(c, d)| {
+        [(c, d), (d, c)].into_iter().find_map(|(near, far)| {
+            let on = |from: Point, to: Point| dist(near, from) <= TOUCH && dist(far, to) > long && (dist(far, to) - long - dist(near, far)).abs() <= SKEW;
+            if on(foot, tip) { Some((far, true)) } else { on(tip, foot).then_some((far, false)) }
+        })
+    })
+}
+
+/// A small triangle: its frame and its point, the corner across from the shortest side.
 fn triangle(p: &Path) -> Option<(Rect, Point)> {
-    p.fill?;
     let [a, b, c] = &p.segments[..] else { return None };
     let (a, b, c) = (is_line(a)?, is_line(b)?, is_line(c)?);
     let r = p.bounds()?;

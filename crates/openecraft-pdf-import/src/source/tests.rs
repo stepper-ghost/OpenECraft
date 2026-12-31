@@ -243,6 +243,43 @@ fn a_page_that_does_not_show_what_it_is_stays_a_drawing() {
     assert!(src.pages[0].wires.is_empty() && src.pages[0].placements.is_empty());
 }
 
+/// Two sheets whose conductors go on in triangles without a name, each `(y, reference on the first, on the second)`.
+fn unnamed(rows: &[(f64, &str, &str)]) -> [Sheet; 2] {
+    let (mut a, mut b) = (Sheet::default(), Sheet::default());
+    a.numbered(1).coil(80.0, 120.0, "-K1", 40.0).coil(140.0, 120.0, "-K2", 70.0).coil(200.0, 120.0, "-K3", 100.0).line((80.0, RAIL), (200.0, RAIL));
+    b.numbered(2).coil(140.0, 120.0, "-K4", 40.0).coil(200.0, 120.0, "-K5", 70.0).coil(260.0, 120.0, "-K6", 100.0).line((140.0, RAIL), (260.0, RAIL));
+    let head = |s: &mut Sheet, x: f64, y: f64| {
+        let p = |x: f64, y: f64| format!("{:.4} {:.4}", x * MM, (HEIGHT - y) * MM);
+        s.0 += &format!("{} m {} l {} l h S\n", p(x, y - 1.1), p(x, y + 1.1), p(x + 3.0, y));
+    };
+    for (k, &(y, there, back)) in rows.iter().enumerate() {
+        let x = 60.0 * k as f64;
+        a.line((80.0 + x, y), (394.7, y));
+        head(&mut a, 396.0, y);
+        a.line((396.0, y), (395.0, y)).text((400.0, y + 0.8), there);
+        b.line((25.3, y), (140.0 + x, y));
+        head(&mut b, 21.0, y);
+        b.line((24.0, y), (25.0, y)).text((14.0, y + 0.8), back);
+    }
+    [a, b]
+}
+
+#[test]
+fn ends_without_a_name_are_joined_when_only_they_can_be_meant() {
+    let joined = |rows: &[(f64, &str, &str)]| -> Vec<Vec<String>> {
+        let src = read(&file(&unnamed(rows), None), "").unwrap();
+        src.pages.iter().map(|p| p.placements.iter().filter(|q| q.definition == crate::source::INTERRUPTION).map(|q| q.label.clone()).filter(|l| !l.is_empty()).collect()).collect()
+    };
+    let sure = [(40.0, "2-A0", "1-A9"), (70.0, "2-B0", "1-B9"), (100.0, "2-C0", "1-C9")];
+    let found = joined(&sure);
+    assert_eq!((found[0].len(), found[0].iter().collect::<std::collections::BTreeSet<_>>().len()), (3, 3));
+    assert_eq!(found[0].iter().collect::<std::collections::BTreeSet<_>>(), found[1].iter().collect());
+    // Three that refer to one field: which goes on where is not drawn.
+    assert!(joined(&[(40.0, "2-A0", "1-A9"), (45.0, "2-A0", "1-A9"), (50.0, "2-A0", "1-A9")]).concat().is_empty());
+    // One leads elsewhere, the two others are too few to tell the numbers of the sheets.
+    assert!(joined(&[sure[0], sure[1], (100.0, "2-C0", "1-D9")]).concat().is_empty());
+}
+
 #[test]
 fn the_body_of_an_arrow_at_the_end_of_a_wire_tells_its_way() {
     // The rail goes on to the right from the foot of an arrow and comes in from the left at the point of another one.

@@ -2,10 +2,11 @@
 //!
 //! An end is joined with one on another sheet only when both refer to each other: the same name, a
 //! reference to the sheet of the other one and to the column it stands in, and arrows of opposite
-//! directions. Links of the file must not say otherwise. All other ends stay without a name.
+//! directions. Where a name is missing, the row must fit too and no other text on the two sheets may refer to the same
+//! place. Links of the file must not say otherwise. All other ends stay without a name.
 
 use crate::kinds::Kind;
-use crate::labels::{before_row, is_voltage};
+use crate::labels::{before_row, is_voltage, lines};
 use crate::page::{holds, Document, Link, Page, Point, Text};
 use crate::symbols::{Drawing, Interruption};
 use crate::wires::Union;
@@ -233,6 +234,15 @@ fn rows(page: &Page) -> Vec<(f64, String)> {
     edge
 }
 
+/// How often each reference stands on a sheet.
+fn targets(page: &Page) -> HashMap<String, usize> {
+    let mut out = HashMap::new();
+    for l in lines(&page.texts) {
+        *out.entry(l.text.trim().to_string()).or_default() += 1;
+    }
+    out
+}
+
 /// `=S1.0-L1` → `-L1`
 fn short(name: &str) -> &str {
     let s = name.trim();
@@ -282,6 +292,8 @@ struct Pairs<'a> {
 struct Grid {
     columns: Vec<(f64, String)>,
     rows: Vec<(f64, String)>,
+    /// How often a text refers to the same place.
+    targets: HashMap<String, usize>,
 }
 
 /// The place is in the field of this mark, or on the line between it and the next one. Without marks it may be.
@@ -325,7 +337,10 @@ fn pairs<'a>(doc: &Document, drawings: &'a [Option<Drawing>], kinds: &[Kind], sh
         }
     }
     let leads = |a: &End, b: &End| a.to.as_ref().is_none_or(|(_, to)| grids[b.page].holds(to, b.of.at));
-    let fits = |a: &End, b: &End| !a.name().is_empty() && short(a.name()) == short(b.name()) && b.to.as_ref().is_some_and(|t| t.0 == a.page) && a.of.leaves != b.of.leaves && leads(a, b) && leads(b, a);
+    // All of a reference is on the sheet once: no other end can be meant, also none that was not recognised.
+    let only = |e: &End| e.to.as_ref().is_some_and(|(_, to)| !to.row.is_empty()) && !grids[e.page].columns.is_empty() && !grids[e.page].rows.is_empty() && grids[e.page].targets.get(e.of.target.trim()) == Some(&1);
+    let same = |a: &End, b: &End| if a.name().is_empty() || b.name().is_empty() { only(a) && only(b) } else { short(a.name()) == short(b.name()) };
+    let fits = |a: &End, b: &End| same(a, b) && b.to.as_ref().is_some_and(|t| t.0 == a.page) && a.of.leaves != b.of.leaves && leads(a, b) && leads(b, a);
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     for (i, a) in ends.iter().enumerate() {
         let Some((page, _)) = a.to else { continue };
@@ -396,7 +411,7 @@ fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &
 }
 
 pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joined {
-    let grids: Vec<Grid> = doc.pages.iter().map(|p| Grid { columns: columns(p), rows: rows(p) }).collect();
+    let grids: Vec<Grid> = doc.pages.iter().map(|p| Grid { columns: columns(p), rows: rows(p), targets: targets(p) }).collect();
     let mut sheets = sheets(doc);
     if sheets.is_empty() {
         sheets = proved(doc, drawings, kinds, &grids);
@@ -405,6 +420,15 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
     let mut out = Joined { doubts, ..Joined::default() };
     let structure = |e: &End| sheets.get(&e.page).map_or("", |s| s.structure.as_str());
     let joined: HashSet<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
+    // A pair without a name on one side has that of the other one, without any that of the place it comes from.
+    let mut given: HashMap<usize, String> = HashMap::new();
+    for &(a, b) in &pairs {
+        let from = if ends[a].of.leaves { b } else { a };
+        for (k, other) in [(a, b), (b, a)].into_iter().filter(|(k, _)| ends[*k].name().is_empty()) {
+            let name = Some(full(structure(&ends[other]), ends[other].name())).filter(|n| !n.is_empty());
+            given.insert(k, name.unwrap_or_else(|| ends[from].of.target.trim().to_string()));
+        }
+    }
     // Ends in one net of a sheet are one group; separate groups of one name must not be joined by it.
     let mut groups = Union::new(ends.len());
     let mut nets = HashMap::new();
@@ -416,7 +440,7 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
     }
     let mut named: HashMap<String, Vec<usize>> = HashMap::new();
     for (k, e) in ends.iter().enumerate().filter(|e| joined.contains(&e.0)) {
-        let name = full(structure(e), e.name());
+        let name = given.get(&k).cloned().unwrap_or_else(|| full(structure(e), e.name()));
         let same = named.entry(name.clone()).or_default();
         let group = groups.find(k);
         let i = same.iter().position(|g| *g == group).unwrap_or_else(|| {

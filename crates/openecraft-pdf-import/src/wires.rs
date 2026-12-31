@@ -1043,6 +1043,12 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
                 }
             }
         }
+        // Conductors of two colours and those to several places are drawn on top of each other from one end on.
+        let way = dir(&st[ids[0]], p);
+        if !dot && ids[1..].iter().all(|i| dir(&st[*i], p) == way && union.find(*i) == union.find(ids[0])) {
+            out.ends.push(End { wire: ids[0], at, dir: way });
+            continue;
+        }
         let kind = match ids.len() {
             _ if dot => NodeKind::Dot,
             2 if st[ids[0]].level == st[ids[1]].level => NodeKind::Straight,
