@@ -1119,3 +1119,51 @@ fn a_cross_is_two_lines_that_halve_each_other_on_a_leg() {
     assert!(crosses(&[([31.0, 24.0], [31.0, 27.0]), a, b]).is_empty());
     assert!(crosses(&[leg, ([29.3, 26.3], [30.0, 27.0]), ([30.7, 26.3], [30.0, 27.0])]).is_empty());
 }
+
+/// Two ovals above each other, their middles `apart`, each with two legs and conductors that go on from them: how many
+/// connections each device there has.
+fn two_ovals(apart: f64) -> Vec<usize> {
+    let oval = |z: usize, y: f64| {
+        let (x, rx, ry) = (30.0, 4.2, 3.2);
+        let (cx, cy) = (0.5523 * rx, 0.5523 * ry);
+        let quarters = [
+            [[x + rx, y], [x + rx, y + cy], [x + cx, y + ry], [x, y + ry]],
+            [[x, y + ry], [x - cx, y + ry], [x - rx, y + cy], [x - rx, y]],
+            [[x - rx, y], [x - rx, y - cy], [x - cx, y - ry], [x, y - ry]],
+            [[x, y - ry], [x + cx, y - ry], [x + rx, y - cy], [x + rx, y]],
+        ];
+        Path { segments: quarters.into_iter().map(Segment::Bezier).collect(), ..line(z, [x, y], [x, y]) }
+    };
+    let low = 30.0 + apart;
+    let mut paths = vec![oval(50, low), oval(51, 30.0)];
+    for (n, x) in [27.2, 32.8].into_iter().enumerate() {
+        paths.push(line(52 + n, [x, 24.3], [x, 27.2]));
+        paths.push(line(54 + n, [x, low + 2.8], [x, low + 5.7]));
+        paths.push(line(100 + 50 * n, [x, 5.0], [x, 24.3]));
+        paths.push(line(200 + 50 * n, [x, low + 5.7], [x, 70.0]));
+    }
+    paths.extend((0..4).map(|k| line(300 + 50 * k, [70.0 + 10.0 * k as f64, 5.0], [70.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(500, [70.0, 5.0], [100.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    d.groups.iter().filter(|g| holds(g.frame, [30.0, 30.0 + apart / 2.0], 10.0)).map(|g| g.pins.len()).collect()
+}
+
+#[test]
+fn two_rings_that_overlap_are_one_transformer() {
+    assert_eq!(two_ovals(5.3), [4]);
+}
+
+#[test]
+fn two_rings_apart_are_two_devices() {
+    assert_eq!(two_ovals(8.0), [2, 2]);
+}
+
+#[test]
+fn windings_are_as_large_as_each_other_and_overlap() {
+    let ring = |x: f64, y: f64, r: f64| [x - r, y - r, x + r, y + r];
+    assert!(are_windings(ring(30.0, 30.0, 4.0), ring(30.0, 36.0, 4.0)));
+    // One in the other, one that only touches, one beside the line, another size.
+    for other in [ring(30.0, 30.5, 4.0), ring(30.0, 38.0, 4.0), ring(33.0, 36.0, 4.0), ring(30.0, 36.0, 3.0)] {
+        assert!(!are_windings(ring(30.0, 30.0, 4.0), other));
+    }
+}

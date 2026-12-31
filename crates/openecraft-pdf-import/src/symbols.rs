@@ -71,6 +71,12 @@ const CROSS: std::ops::RangeInclusive<f64> = 0.8..=4.0;
 const CROSS_LINES: usize = 12;
 const CROSS_TIP: f64 = 1.5;
 const CROSS_ORDER: usize = 50;
+/// The two rings of a transformer: how far apart their middles are at least and at most, as part of the ring, how far apart
+/// they are in the drawing order, and how much their sizes differ. They are ovals up to this much longer than wide.
+const WINDINGS: std::ops::RangeInclusive<f64> = 0.5..=0.95;
+const WINDINGS_ORDER: usize = 3;
+const WINDINGS_EQUAL: f64 = 0.1;
+const OVAL: f64 = 1.5;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -927,6 +933,23 @@ fn axis((a, b): Stretch) -> Option<usize> {
     (0..2).find(|k| (a[1 - k] - b[1 - k]).abs() <= SKEW)
 }
 
+/// A whole open ring larger than a terminal, round or oval; the rectangle around it.
+fn oval(p: &Path) -> Option<Rect> {
+    let r = p.bounds().filter(|_| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty()))?;
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    let round = p.segments.iter().all(|s| matches!(s, Segment::Circle { .. } | Segment::Arc { .. } | Segment::Bezier(_)));
+    let closed = || p.segments.len() >= 2 && p.segments.first().and_then(Segment::ends).zip(p.segments.last().and_then(Segment::ends)).is_some_and(|(a, b)| dist(a.0, b.1) <= TOUCH);
+    let whole = matches!(p.segments[..], [Segment::Circle { .. }]) || closed();
+    (round && whole && w.min(h) > TERMINAL && w.max(h) <= OVAL * w.min(h)).then_some(r)
+}
+
+/// Two rings of one size side by side that overlap: the two windings of a transformer.
+fn are_windings(a: Rect, b: Rect) -> bool {
+    let long = |r: Rect, k: usize| r[k + 2] - r[k];
+    let apart = |k: usize| (a[k] + a[k + 2] - b[k] - b[k + 2]).abs() / 2.0;
+    (0..2).all(|k| (long(a, k) - long(b, k)).abs() <= WINDINGS_EQUAL * long(a, k)) && (0..2).any(|k| apart(1 - k) <= MIDDLE && WINDINGS.contains(&(apart(k) / long(a, k))))
+}
+
 /// The crosses on upright or level legs: the middle of each and the axis of its leg. Two short lines of one length halve
 /// each other squarely, and the leg ends there or goes on through it.
 fn crosses(lines: &[Stretch]) -> Vec<(Point, usize)> {
@@ -1081,7 +1104,7 @@ impl Sheet<'_> {
         }
         let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect());
         let groups = self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_bars(groups)))));
-        self.with_crosses(groups)
+        self.with_windings(self.with_crosses(groups))
     }
 
     /// Parts of one symbol: they touch and were drawn by turns.
@@ -1184,6 +1207,35 @@ impl Sheet<'_> {
                 let plug = std::mem::take(&mut groups[*n]);
                 groups[g].extend(plug);
             }
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
+    }
+
+    /// The two overlapping rings of a transformer, each with legs of its own: no line of one ends at the other, so they are
+    /// two symbols so far.
+    fn with_windings(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let ring = |ids: &[usize]| {
+            let mut rings = ids.iter().filter_map(|i| Some((self.z(*i), oval(&self.page.paths[*i])?)));
+            let first = rings.next()?;
+            let leg = ids.iter().any(|i| only_line(&self.page.paths[*i]).is_some_and(|l| axis(l).is_some()));
+            (leg && rings.next().is_none()).then_some(first)
+        };
+        let mut rings: Vec<(usize, Rect, usize)> = groups.iter().enumerate().filter_map(|(g, ids)| ring(ids).map(|(z, r)| (z, r, g))).collect();
+        rings.sort_by_key(|r| r.0);
+        let near = |n: usize| {
+            let (z, r, _) = rings[n];
+            let (first, last) = (n.saturating_sub(WINDINGS_ORDER), (n + WINDINGS_ORDER).min(rings.len() - 1));
+            (first..=last).filter(|m| *m != n && rings[*m].0.abs_diff(z) <= WINDINGS_ORDER && are_windings(r, rings[*m].1)).collect::<Vec<usize>>()
+        };
+        for n in 0..rings.len() {
+            let [m] = near(n)[..] else { continue };
+            let (g, other) = (rings[n].2, rings[m].2);
+            if m < n || near(m)[..] != [n] || size(union(self.frame(&groups[g]), self.frame(&groups[other]))) > SYMBOL_SIZE {
+                continue;
+            }
+            let taken = std::mem::take(&mut groups[other]);
+            groups[g].extend(taken);
         }
         groups.retain(|g| !g.is_empty());
         groups
