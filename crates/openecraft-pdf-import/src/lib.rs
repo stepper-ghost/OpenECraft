@@ -4,6 +4,7 @@ pub mod assemblies;
 mod bare;
 mod changeover;
 pub mod color;
+mod columns;
 mod contacts;
 pub mod content;
 pub mod document;

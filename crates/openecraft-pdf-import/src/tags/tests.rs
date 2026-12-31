@@ -697,3 +697,43 @@ fn two_contacts_with_a_tag_at_each_side_do_not_take_those_of_the_next_devices() 
     // Beside a conductor that goes on they may be its number.
     assert_eq!(of(30.0), BTreeMap::from([(0, 1), (1, 3)]));
 }
+
+/// The tags of symbols with these frames, each with a connection at its upper and its lower side.
+fn in_a_column(frames: &[Rect], texts: &[(&str, Point)], style: Style) -> Vec<String> {
+    let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };
+    let groups = frames.iter().map(|r| Group { frame: *r, pins: vec![pin(r[0] + 1.0, r[1], Dir::Up), pin(r[0] + 1.0, r[3], Dir::Down)], ..Group::default() }).collect();
+    let texts = texts.iter().map(|(s, at)| Text { text: s.to_string(), at: *at, width: 6.0, size: 2.5, ..Text::default() }).collect();
+    let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+    let found = read(&page, &Drawing { groups, ..Drawing::default() }, style);
+    (0..frames.len()).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect()
+}
+
+#[test]
+fn a_tag_far_above_is_not_that_of_a_symbol() {
+    let at = |y: f64| [100.0, y, 104.0, y + 6.0];
+    // Right above its symbol, and that of a device whose drawing is not read.
+    assert_eq!(in_a_column(&[at(52.0)], &[("-K1", [98.0, 50.0])], Style::Signed), ["-K1"]);
+    assert_eq!(in_a_column(&[at(80.0)], &[("-K1", [98.0, 50.0])], Style::Signed), [""]);
+    assert_eq!(in_a_column(&[at(80.0)], &[("12K1", [98.0, 50.0])], Style::BySheet), [""]);
+    // The next device below the first one, and the poles of one.
+    assert_eq!(in_a_column(&[at(52.0), at(85.0)], &[("-K1", [98.0, 50.0])], Style::Signed), ["-K1", ""]);
+    assert_eq!(in_a_column(&[at(52.0), at(62.0), at(72.0)], &[("-K1", [98.0, 50.0])], Style::Signed), ["-K1"; 3]);
+}
+
+#[test]
+fn a_tag_above_a_box_is_that_of_the_connections_at_its_lower_edge() {
+    let (device, pin) = ([95.0, 53.0, 130.0, 80.0], [100.0, 79.9, 102.0, 83.0]);
+    assert_eq!(in_a_column(&[device, pin], &[("-A1", [97.0, 50.0])], Style::Signed), ["-A1", "-A1"]);
+    // A symbol below the box that does not touch it.
+    assert_eq!(in_a_column(&[device, [100.0, 95.0, 102.0, 98.0]], &[("-A1", [97.0, 50.0])], Style::Signed), ["-A1", ""]);
+}
+
+#[test]
+fn a_device_between_a_symbol_and_a_tag_keeps_them_apart() {
+    // A coil with its tag beside it below a contact, and the contacts of the coil listed below that.
+    let (contact, coil, listed) = ([100.0, 50.0, 102.0, 56.0], [97.0, 62.0, 105.0, 67.0], [96.0, 71.0, 106.0, 73.0]);
+    let tags = [("-K2", [101.0, 46.0]), ("-K1", [88.0, 65.0])];
+    let found = in_a_column(&[contact, coil, listed], &tags, Style::Signed);
+    assert_eq!(found[..2], ["-K2", "-K1"]);
+    assert_ne!(found[2], "-K2");
+}
