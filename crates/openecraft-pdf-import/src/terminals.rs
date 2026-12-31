@@ -1,10 +1,11 @@
 //! Tells terminals, whose connections are all one potential, and the connections of overviews that show
 //! devices without conductors.
 
-use crate::page::{dist, union, Page, Point, Segment};
-use crate::symbols::{Group, Pin};
-use crate::tags::is_connector;
-use crate::wires::Union;
+use crate::labels::from_line;
+use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
+use crate::symbols::{only_line, Group, Pin};
+use crate::tags::is_strip;
+use crate::wires::{rectangle, Union, TOUCH};
 
 /// Largest radius of a terminal, and how exact its parts are.
 const RADIUS: f64 = 1.0;
@@ -12,9 +13,20 @@ const RADIUS: f64 = 1.0;
 const SQUARE: f64 = 1.5;
 const EDGE: f64 = 0.1;
 const AXIS: f64 = 0.01;
+/// Files round the radius of a circle.
+const ROUNDED: f64 = 0.01;
 const RING: f64 = 0.05;
 const BEFORE: f64 = 0.35;
 const MIDDLE: f64 = 0.15;
+/// The half circle of a socket: how wide it is, and how much its depth differs from half of that.
+const SOCKET: std::ops::RangeInclusive<f64> = 1.0..=4.0;
+const SOCKET_DEPTH: f64 = 0.15;
+/// The bar of a plug: how long it is at most, how much longer than wide at least, and how far before its socket it ends.
+const BAR: f64 = 4.0;
+const BAR_RATIO: f64 = 1.2;
+const BAR_GAP: f64 = 0.5;
+/// The longest line from a contact of a plug to its connection.
+const LEAD: f64 = 5.002;
 /// A connection without a conductor: a short line with a circle at its end.
 const MARK: std::ops::RangeInclusive<f64> = 1.5..=5.0;
 const MARK_RADIUS: f64 = 1.5;
@@ -63,10 +75,32 @@ fn covered(l: &Line, by: &Line) -> bool {
 
 /// The symbol is a terminal: nothing but circles of one small size and upright or level lines from
 /// their edges, all of it joined, with the connections at the circles or the lines. With two
-/// connections it may be where a device is connected; then only a tag of a terminal or plug says so.
+/// connections it may be where a device is connected; then only a tag of a terminal or plug says so, or `leads_through`.
 pub fn is_terminal(page: &Page, g: &Group, tag: &str) -> bool {
     let boxed = || g.paths.iter().any(|i| square(&page.paths[*i].segments).is_some());
-    g.pins.len() >= 2 && (is_connector(tag) || g.pins.len() > 2 && !boxed()) && is_circle(page, g)
+    g.pins.len() >= 2 && (is_strip(tag) || g.pins.len() > 2 && !boxed()) && is_circle(page, g)
+}
+
+/// A conductor goes in at one side of the only circle of a symbol and out across from it: whatever its tag, a terminal
+/// or a point of connection. The two sides of a device would have circles of their own, a letter in it or names.
+pub fn leads_through(page: &Page, g: &Group, names: &[String]) -> bool {
+    let [a, b] = &g.pins[..] else { return false };
+    let (Some(one), Some(other)) = (a.dir, b.dir) else { return false };
+    if one != other.back() || a.wire == b.wire || g.paths.iter().any(|i| square(&page.paths[*i].segments).is_some()) {
+        return false;
+    }
+    let Some((circles, _)) = parts(page, g) else { return false };
+    let [(c, r)] = circles[..] else { return false };
+    let d = one.vector();
+    let ahead = |p: Point| (p[0] - c[0]) * d[0] + (p[1] - c[1]) * d[1];
+    let aside = |p: Point| ((p[0] - c[0]) * d[1] - (p[1] - c[1]) * d[0]).abs();
+    let in_line = [a, b].iter().all(|p| aside(p.at) <= EDGE) && ahead(a.at) >= r - EDGE && -ahead(b.at) >= r - EDGE;
+    let named: std::collections::BTreeSet<&str> = names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()).collect();
+    let letter = || page.texts.iter().filter(|t| !t.text.trim().is_empty()).any(|t| {
+        let b = t.bounds();
+        dist([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], c) <= r
+    });
+    in_line && named.len() < 2 && is_circle(page, g) && !letter()
 }
 
 /// It is drawn as a terminal, which a connection of a device may be too.
@@ -77,10 +111,10 @@ pub fn is_circle(page: &Page, g: &Group) -> bool {
 /// The middle of the circles of a terminal.
 pub fn circle(page: &Page, g: &Group) -> Option<Point> {
     let (circles, free) = parts(page, g)?;
-    // At the end of a line or a little before it in its line.
+    // On a line, or in its line a little before its end.
     let at_line = |p: Point| free.iter().any(|&(e, o)| {
         let k = usize::from((e[0] - o[0]).abs() <= AXIS);
-        dist(p, e) <= EDGE || (p[1 - k] - e[1 - k]).abs() <= AXIS * 10.0 && (0.0..=BEFORE).contains(&((p[k] - o[k]).abs() - (e[k] - o[k]).abs()))
+        from_line(p, e, o) <= EDGE || (p[1 - k] - e[1 - k]).abs() <= AXIS * 10.0 && (0.0..=BEFORE).contains(&((p[k] - o[k]).abs() - (e[k] - o[k]).abs()))
     });
     let n = circles.len() as f64;
     let middle = [circles.iter().map(|c| c.0[0]).sum::<f64>() / n, circles.iter().map(|c| c.0[1]).sum::<f64>() / n];
@@ -104,7 +138,7 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
         }
     }
     let first = circles.first().map(|c| c.1).filter(|r| *r <= SQUARE)?;
-    if first > RADIUS && g.paths.iter().all(|i| square(&page.paths[*i].segments).is_none()) {
+    if first > RADIUS + ROUNDED && g.paths.iter().all(|i| square(&page.paths[*i].segments).is_none()) {
         return None;
     }
     let extent = circles.iter().fold((first, first), |e, c| (e.0.min(c.1), e.1.max(c.1)));
@@ -127,6 +161,69 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
         return None;
     }
     Some((circles, free))
+}
+
+/// The half circle a contact of a plug goes into.
+struct Socket {
+    frame: Rect,
+    /// The axis along which it is open: 0 level, 1 upright.
+    axis: usize,
+    /// Which way its bottom lies from the opening, 1 or -1.
+    way: f64,
+}
+
+fn socket(p: &Path) -> Option<Socket> {
+    if p.fill.is_some() || p.segments.is_empty() || !p.segments.iter().all(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_))) {
+        return None;
+    }
+    let frame = p.bounds()?;
+    let ends: Vec<Point> = p.segments.iter().filter_map(Segment::ends).flat_map(|(a, b)| [a, b]).collect();
+    let free: Vec<Point> = ends.iter().enumerate().filter(|(i, a)| !ends.iter().enumerate().any(|(j, b)| *i != j && dist(**a, *b) <= AXIS)).map(|e| *e.1).collect();
+    let [a, b] = free[..] else { return None };
+    let axis = (0..2).find(|k| (a[*k] - b[*k]).abs() <= EDGE)?;
+    let (wide, deep) = (frame[3 - axis] - frame[1 - axis], frame[axis + 2] - frame[axis]);
+    let whole = (dist(a, b) - wide).abs() <= EDGE && SOCKET.contains(&wide) && (deep - wide / 2.0).abs() <= SOCKET_DEPTH * wide;
+    let way = if (a[axis] - frame[axis]).abs() <= EDGE { 1.0 } else { -1.0 };
+    whole.then_some(Socket { frame, axis, way })
+}
+
+pub fn is_socket(p: &Path) -> bool {
+    socket(p).is_some()
+}
+
+/// These paths are a contact of a plug in its socket and nothing else: a filled bar with its tip in the opening of a
+/// half circle, and the lines from both to their connections, all of it on one axis.
+pub fn is_mated(page: &Page, ids: &[usize]) -> bool {
+    let paths: Vec<&Path> = ids.iter().map(|i| &page.paths[*i]).collect();
+    let sockets: Vec<Socket> = paths.iter().filter_map(|p| socket(p)).collect();
+    let [Socket { frame, axis: k, way }] = sockets[..] else { return false };
+    let area = |p: &Path| rectangle(p).or_else(|| if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { None });
+    let bars: Vec<Rect> = paths.iter().filter(|p| p.fill.is_some()).filter_map(|p| area(p)).collect();
+    let [bar] = bars[..] else { return false };
+    // From the opening of the socket towards its bottom.
+    let mouth = if way > 0.0 { frame[k] } else { frame[k + 2] };
+    let deep = |v: f64| (v - mouth) * way;
+    let (tail, tip) = (deep(bar[k]).min(deep(bar[k + 2])), deep(bar[k]).max(deep(bar[k + 2])));
+    let bottom = frame[k + 2] - frame[k];
+    let (long, across) = (tip - tail, bar[3 - k] - bar[1 - k]);
+    let middle = (frame[1 - k] + frame[3 - k]) / 2.0;
+    let fits = across > 0.0 && across < frame[3 - k] - frame[1 - k] && long >= BAR_RATIO * across && long <= BAR && tail < 0.0 && (-BAR_GAP..=bottom).contains(&tip);
+    if !fits || ((bar[1 - k] + bar[3 - k]) / 2.0 - middle).abs() > EDGE {
+        return false;
+    }
+    let lead = |p: &Path| only_line(p).is_some_and(|(a, b)| {
+        let (from, to) = (deep(a[k]).min(deep(b[k])), deep(a[k]).max(deep(b[k])));
+        [a, b].iter().all(|p| (p[1 - k] - middle).abs() <= EDGE) && to - from <= LEAD && ((to - tail).abs() <= TOUCH || (from - bottom).abs() <= TOUCH)
+    });
+    let outline = |p: &Path| area(p).is_some_and(|r| (0..4).all(|n| (r[n] - bar[n]).abs() <= EDGE));
+    paths.iter().all(|p| socket(p).is_some() || outline(p) || p.fill.is_none() && lead(p))
+}
+
+/// A plug in its socket with one conductor on each side: both are one potential.
+pub fn joins_plug(page: &Page, g: &Group) -> bool {
+    let [a, b] = &g.pins[..] else { return false };
+    let (Some(one), Some(other)) = (a.dir, b.dir) else { return false };
+    one == other.back() && is_mated(page, &g.paths)
 }
 
 /// The connections of a sheet without conductors, as overviews of cards show them: each a symbol with
@@ -160,3 +257,6 @@ pub fn marks(page: &Page) -> Vec<Group> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

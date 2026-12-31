@@ -32,6 +32,8 @@ const CABLE_CORNER: f64 = 0.3;
 const CABLE_BEYOND: f64 = 0.5;
 /// Gap between the tag of a cable and its data below, in heights of the tag.
 const CABLE_DATA: f64 = 0.5;
+/// The boxes of the two texts overlap a little where the lines are close.
+const CABLE_LAPS: f64 = -0.1;
 /// The title block, from the lower edge of the sheet.
 pub const TITLE_BLOCK: f64 = 30.0;
 /// A sign alone in a title block and its value.
@@ -75,6 +77,8 @@ const GROUP_BEFORE: f64 = 40.0;
 const DEVICE_SIDE: f64 = 8.0;
 const DEVICE_TAG: f64 = 4.0;
 const DASH_GAP: f64 = 1.6;
+/// Tags in a row above boxes with one upper line: how high they stand.
+const BOX_TAGS: f64 = 10.0;
 /// A symbol with others in it: its longer and its shorter side, and its largest part of the sheet.
 const HOST: [f64; 2] = [8.0, 3.0];
 const HOST_SHARE: f64 = 0.5;
@@ -238,6 +242,13 @@ pub fn is_connector(tag: &str) -> bool {
     s.len() - rest.len() <= 3 && rest.starts_with('X') && word(s)
 }
 
+/// A terminal, a plug or a terminal block of class TB, as American plans name it: `-TB1`, `-TB24V`.
+pub fn is_strip(tag: &str) -> bool {
+    let own = before_remark(tag);
+    let own = own.rsplit_once('-').map_or(own, |t| t.1);
+    is_connector(tag) || own.strip_prefix("TB").is_some_and(word)
+}
+
 /// `=A1+S1-X1:7` or `X1:7`: the tag with its sign and the number of a terminal or of the connection of a plug.
 fn strip_and_number(s: &str) -> Option<(String, String)> {
     let (tag, number) = s.rsplit_once(':')?;
@@ -346,6 +357,12 @@ fn cable_data(s: &str) -> bool {
     })
 }
 
+/// `/12.4`: where else the cable is drawn.
+fn to_sheet(s: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    s.strip_prefix('/').and_then(|s| s.split_once('.')).is_some_and(|(sheet, column)| digits(sheet) && digits(column))
+}
+
 /// Level or upright.
 fn squarely(t: &Text) -> bool {
     let m = t.angle.rem_euclid(90.0);
@@ -442,7 +459,7 @@ fn cable_tags(page: &Page, w: &Wiring, blocks: &[Block]) -> BTreeSet<usize> {
     // The tag with its data below, where the line often begins.
     let reach: Vec<Rect> = blocks.iter().map(|b| {
         let mut r = b.frame;
-        let mut data = page.texts.iter().filter(|t| level(t) && cable_data(&t.text)).map(Text::bounds).filter(|q| (0.0..=CABLE_DATA * (r[3] - r[1])).contains(&(q[1] - r[3])) && q[0] < r[2] && q[2] > r[0]);
+        let mut data = page.texts.iter().filter(|t| level(t) && (cable_data(&t.text) || to_sheet(t.text.trim()))).map(Text::bounds).filter(|q| (CABLE_LAPS * (r[3] - r[1])..=CABLE_DATA * (r[3] - r[1])).contains(&(q[1] - r[3])) && q[0] < r[2] && q[2] > r[0]);
         if let (Some(q), None) = (data.next(), data.next()) {
             r = [r[0].min(q[0]), r[1], r[2].max(q[2]), q[3]];
         }
@@ -479,7 +496,8 @@ fn cable_tags(page: &Page, w: &Wiring, blocks: &[Block]) -> BTreeSet<usize> {
     out
 }
 
-/// The box of a device, drawn through or dashed, whose tag stands at the upper end of its left side.
+/// The box of a device, drawn through or dashed, whose tag stands at the upper end of its left side or above its upper
+/// left corner.
 #[derive(Clone, Debug)]
 pub struct DeviceBox {
     pub tag: Rect,
@@ -509,18 +527,56 @@ pub fn device_boxes(page: &Page, blocks: &[Block]) -> Vec<DeviceBox> {
     let mut out = Vec::new();
     for b in devices.iter().filter(|b| !b.text.is_empty()) {
         let r = b.frame;
-        let left = columns.iter().filter(|c| (-0.5..=DEVICE_TAG).contains(&(c[2] - r[2])) && c[0] - 0.5 <= r[3] && r[1] - c[0] <= DEVICE_TAG).min_by(|a, b| a[2].total_cmp(&b[2]));
+        let first = |fits: &dyn Fn(&[f64; 3]) -> bool| columns.iter().filter(|c| (-0.5..=DEVICE_TAG).contains(&(c[2] - r[2])) && fits(c)).min_by(|a, b| a[2].total_cmp(&b[2])).copied();
+        let own = |c: [f64; 3]| own_side(b, c, rows, &devices);
+        let left = match first(&|c| c[0] - 0.5 <= r[3] && r[1] - c[0] <= DEVICE_TAG) {
+            Some(c) => own(c),
+            None => first(&|c| c[0] < r[1] && r[1] < c[1]).and_then(own).or_else(|| side_below(r, rows, columns).copied()),
+        };
         let Some(left) = left else { continue };
         let across = |y: f64| rows.iter().filter(move |l| same(l[2], y) && same(l[0], left[2])).map(|l| l[1]).collect::<Vec<_>>();
         let (top, bottom) = (across(left[0]), across(left[1]));
         let right = top.iter().filter(|x| bottom.iter().any(|b| same(**x, *b)) && columns.iter().any(|c| same(c[2], **x) && c[0] <= left[0] + DASH_GAP && c[1] >= left[1] - DASH_GAP));
         let Some(right) = right.max_by(|a, b| a.total_cmp(b)) else { continue };
         let frame = [left[2], left[0], *right, left[1]];
-        if !devices.iter().any(|o| holds(frame, middle(o.frame), 0.0)) {
+        // Several tags above one line: it may be that of several boxes.
+        let over = |o: Rect| r[2] > frame[0] + 0.5 && (frame[0]..=frame[2]).contains(&middle(o)[0]) && (0.0..=BOX_TAGS).contains(&(frame[1] - o[3]));
+        if !devices.iter().any(|o| holds(frame, middle(o.frame), 0.0) || o.text != b.text && over(o.frame)) {
             out.push(DeviceBox { tag: r, frame });
         }
     }
     out
+}
+
+/// The part of the left side of a box that is that of the device `b`. Boxes on each other share a line: each begins at a
+/// level line beside its tag. With another tag beside the side and no such line it is not clear what the box is of.
+fn own_side(b: &Block, side: [f64; 3], rows: &[[f64; 3]], devices: &[&Block]) -> Option<[f64; 3]> {
+    let [from, to, x] = side;
+    let beside = |r: Rect| (-0.5..=DEVICE_TAG).contains(&(x - r[2])) && (from..=to).contains(&middle(r)[1]);
+    let others: Vec<Rect> = devices.iter().filter(|o| !o.text.is_empty() && o.text != b.text && beside(o.frame)).map(|o| o.frame).collect();
+    let lines = || rows.iter().filter(|l| (l[0] - x).abs() <= DASH_GAP && from + DASH_GAP < l[2] && l[2] < to - DASH_GAP).map(|l| l[2]);
+    let start = |r: Rect| std::iter::once(from).chain(lines()).filter(|y| y - 0.5 <= r[3] && r[1] - y <= DEVICE_TAG).min_by(f64::total_cmp);
+    let top = start(b.frame)?;
+    // A line beside a tag begins a box only below that of another one.
+    if top > from && !others.iter().any(|o| o[1] < b.frame[1]) {
+        return None;
+    }
+    let mut bottom = to;
+    for o in others.iter().filter(|o| o[1] > b.frame[1]) {
+        bottom = bottom.min(start(*o).filter(|y| *y > top)?);
+    }
+    (bottom - top >= DEVICE_SIDE).then_some([top, bottom, x])
+}
+
+/// The left side of the box whose upper left corner is close below a tag. Between two lines the text may be that of
+/// either box, or of a table.
+fn side_below<'a>(tag: Rect, rows: &[[f64; 3]], columns: &'a [[f64; 3]]) -> Option<&'a [f64; 3]> {
+    let close = |d: f64| (-0.5..=DEVICE_TAG).contains(&d);
+    if rows.iter().any(|l| l[0] <= tag[0] && l[1] >= tag[2] && close(tag[1] - l[2])) {
+        return None;
+    }
+    let top = rows.iter().filter(|l| close(l[2] - tag[3]) && (tag[0] - l[0]).abs() <= DEVICE_TAG && tag[0] < l[1]).min_by(|a, b| a[2].total_cmp(&b[2]))?;
+    columns.iter().find(|c| (c[2] - top[0]).abs() <= DASH_GAP && (c[0] - top[2]).abs() <= DASH_GAP)
 }
 
 struct PlaceBox {
@@ -691,6 +747,8 @@ struct Sheet {
     function: String,
     place: String,
     boxes: Vec<PlaceBox>,
+    /// Strips for the protective conductor without a sign: `GND2`.
+    grounds: Vec<Rect>,
 }
 
 impl Sheet {
@@ -700,7 +758,9 @@ impl Sheet {
         let cables: Vec<Block> = cables.into_iter().map(|k| blocks[k].clone()).collect();
         blocks.retain(|b| !cables.contains(b));
         let boxes = place_boxes(page, &blocks);
-        Sheet { unsigned: style == Style::BySheet, function: of_sheet(page, '='), place: of_sheet(page, '+'), boxes, blocks }
+        let ground = |s: &str| s.strip_prefix("GND").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let grounds = page.texts.iter().filter(|t| level(t) && ground(t.text.trim())).map(Text::bounds).collect();
+        Sheet { unsigned: style == Style::BySheet, function: of_sheet(page, '='), place: of_sheet(page, '+'), boxes, grounds, blocks }
     }
 
     /// A tag with the place and the function of the sheet.
@@ -729,6 +789,11 @@ impl Sheet {
             return None;
         }
         if near.get(1).is_some_and(|n| n.0 - d < UNCLEAR && self.blocks[n.1].text != b.text) {
+            return None;
+        }
+        // Another strip as large as the tag and nearer to the terminal: which one it is of is not told.
+        let high = |r: Rect| r[3] - r[1];
+        if terminal && self.grounds.iter().any(|r| (high(*r) - high(b.frame)).abs() < 0.1 && beside(*r, g).is_some_and(|n| n.1 < d)) {
             return None;
         }
         Some(self.placed(&b.text, b.frame, side, g))
@@ -1094,21 +1159,24 @@ fn terminal_numbers(page: &Page, d: &Drawing, groups: &[usize], tagged: &BTreeMa
     let (circles, others): (Vec<usize>, Vec<usize>) = groups.iter().copied().partition(|g| is_terminal(*g));
     let own: Vec<(usize, Point)> = circles.iter().filter_map(|g| Some((*g, terminals::circle(page, &d.groups[*g])?))).collect();
     let pins: Vec<Point> = others.iter().flat_map(|g| &d.groups[*g].pins).map(|p| p.at).collect();
-    let texts: Vec<(&str, Rect)> = page.texts.iter().filter(|t| squarely(t) && terminal_number(t.text.trim()) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds())).collect();
+    let texts: Vec<(&str, Rect)> = page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).filter_map(|t| Some((terminal_number(t.text.trim())?, t.bounds()))).collect();
     let clearly = |mut d: Vec<(f64, usize)>| {
         d.sort_by(|a, b| a.0.total_cmp(&b.0));
         d.first().copied().filter(|n| n.0 <= NAME_DISTANCE && d.get(1).is_none_or(|m| m.0 - n.0 > 0.2))
     };
-    own.iter().filter(|(g, _)| tagged.get(g).is_some_and(|t| is_connector(&t.tag))).filter_map(|(g, at)| {
+    own.iter().filter(|(g, _)| tagged.get(g).is_some_and(|t| is_strip(&t.tag))).filter_map(|(g, at)| {
         let (_, j) = clearly(texts.iter().enumerate().map(|(j, t)| (from_frame(*at, t.1), j)).collect())?;
         let (n, k) = clearly(own.iter().map(|(g, p)| (from_frame(*p, texts[j].1), *g)).collect())?;
         (k == *g && pins.iter().all(|p| from_frame(*p, texts[j].1) > n)).then(|| (*g, texts[j].0.to_string()))
     }).collect()
 }
 
-/// `7`, `L1`, `PE`
-fn terminal_number(s: &str) -> bool {
-    connection_name(s) && !is_connector(s)
+/// The number in `7`, `L1`, `PE` and in `7 a`, where the letter names the connection of the terminal.
+fn terminal_number(s: &str) -> Option<&str> {
+    let digits = |n: &str| (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+    let letter = |c: &str| c.len() == 1 && c.as_bytes()[0].is_ascii_lowercase();
+    let number = s.split_once(' ').filter(|(n, c)| digits(n) && letter(c)).map_or(s, |p| p.0);
+    (connection_name(number) && !is_connector(number)).then_some(number)
 }
 
 /// Symbols whose tag at the left is not theirs: another device or an upright conductor lies between, or it is far away

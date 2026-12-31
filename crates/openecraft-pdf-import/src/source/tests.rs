@@ -490,3 +490,23 @@ fn ends_without_a_proved_partner_are_asked_about() {
     assert!(ends(1).is_empty());
     assert_eq!(ends(5), vec![vec![0, 1]; 3]);
 }
+
+#[test]
+fn a_terminal_joins_its_two_sides_whatever_its_tag() {
+    // A branch more, over a terminal; the same place with two circles is a contact and stays open.
+    let net = |contact: bool| {
+        let mut s = circuit();
+        let below = if contact { 66.0 } else { 62.0 };
+        s.line((200.0, 40.0), (230.0, 40.0)).line((230.0, 40.0), (230.0, 58.0)).line((230.0, below), (230.0, 115.0)).line((230.0, 125.0), (230.0, 160.0)).line((200.0, 160.0), (230.0, 160.0));
+        s.device(230.0, 120.0, "-K4", ["A1", "A2"]);
+        s.circle((230.0, 60.0), 0.9, "S").line((230.0, 58.0), (230.0, 59.1)).line((230.0, below), (230.0, below - 1.1));
+        if contact {
+            s.circle((230.0, 64.0), 0.9, "S").line((231.2, 59.0), (231.2, 65.0));
+        }
+        s.text((214.0, 60.8), "-TB1");
+        let src = read(&file(&[s], None), "").unwrap();
+        nets(&src).into_iter().find(|n| n.contains(&"-F1:1".to_string())).unwrap()
+    };
+    assert!(net(false).contains(&"-K4:A1".to_string()));
+    assert!(!net(true).contains(&"-K4:A1".to_string()));
+}

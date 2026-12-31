@@ -8,6 +8,7 @@
 
 use crate::labels::{self, from_line, Line};
 use crate::page::{dist, holds, union, within, Page, Path, Point, Rect, Segment};
+use crate::terminals;
 use crate::wires::{self, points, r3, Dir, Doubt, End, Ends, Finding, NodeKind, Paths, Union, Width, Wiring, SKEW, TOUCH};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -48,6 +49,9 @@ const BLADE_TIP: f64 = 1.0;
 /// The slant of a joint of conductors on each axis, and how close its lines stand in the order of the paths.
 const NODE: std::ops::RangeInclusive<f64> = 0.9..=2.05;
 const NODE_ORDER: usize = 4;
+/// Two bars across from each other, a contact or a capacitor: how long they are, and the least gap between them.
+const PLATE: std::ops::RangeInclusive<f64> = 2.0..=5.002;
+const PLATE_GAP: f64 = 0.8;
 /// Lines from a symbol to its connections, with room for rounding.
 const LEG: std::ops::RangeInclusive<f64> = 1.35..=5.002;
 /// Part of the sheet a box may take to be a device.
@@ -723,6 +727,22 @@ fn meets(p: Point, dir: Dir, graphics: &[Stretch]) -> bool {
     })
 }
 
+/// The conductor is drawn on over a line that leads out of the symbol, and ends on it or where it begins. What else of
+/// the symbol lies on the conductor, as the leg on the other side of a contact, tells that it leads through.
+fn over_leg(p: Point, dir: Dir, graphics: &[Stretch]) -> bool {
+    let d = dir.vector();
+    let along = |q: Point| (q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1];
+    let aside = |q: Point| ((q[0] - p[0]) * d[1] - (q[1] - p[1]) * d[0]).abs();
+    let ends = graphics.iter().filter(|(a, b)| aside(*a).max(aside(*b)) <= SKEW).filter_map(|&(a, b)| {
+        let (near, far) = (along(a).min(along(b)), along(a).max(along(b)));
+        (near <= REACH && far > REACH && far <= *LEG.end()).then_some(far)
+    });
+    let Some(outer) = ends.max_by(f64::total_cmp) else { return false };
+    let on = |t: f64| [p[0] + d[0] * t, p[1] + d[1] * t];
+    let (from, to) = (on(outer + REACH), on(outer + SYMBOL_SIZE));
+    !graphics.iter().any(|(a, b)| between(from, to, *a, *b) <= TOUCH)
+}
+
 /// A conductor goes on as a slanted line to the circle of a motor, both one path.
 fn meets_slant(p: Point, dir: Dir, path: &Path) -> bool {
     let d = dir.vector();
@@ -731,6 +751,34 @@ fn meets_slant(p: Point, dir: Dir, path: &Path) -> bool {
             Segment::Line(a, b) => [(a, b), (b, a)].iter().any(|(end, far)| dist(**end, p) <= TOUCH && (p[0] - far[0]) * d[0] + (p[1] - far[1]) * d[1] > REACH),
             _ => false,
         })
+}
+
+/// The axis along which a line runs: 0 level, 1 upright.
+fn axis((a, b): Stretch) -> Option<usize> {
+    (0..2).find(|k| (a[1 - k] - b[1 - k]).abs() <= SKEW)
+}
+
+/// Two bars of one length right across from each other; the axis along which they run.
+fn plates(a: Stretch, b: Stretch) -> Option<usize> {
+    let k = axis(a).filter(|k| axis(b) == Some(*k))?;
+    let ends = |l: Stretch| [l.0[k].min(l.1[k]), l.0[k].max(l.1[k])];
+    let (one, other) = (ends(a), ends(b));
+    let (long, gap) = (one[1] - one[0], (a.0[1 - k] - b.0[1 - k]).abs());
+    ((0..2).all(|n| (one[n] - other[n]).abs() <= TOUCH) && PLATE.contains(&long) && gap >= PLATE_GAP && gap < long).then_some(k)
+}
+
+/// The leads of two such bars, each away from the middle of its bar, with nothing at the ends of the bars.
+fn leads(a: Stretch, b: Stretch, k: usize, near: &[(usize, Stretch)]) -> Option<[usize; 2]> {
+    let lead = |bar: Stretch, other: Stretch| {
+        let root = [(bar.0[0] + bar.1[0]) / 2.0, (bar.0[1] + bar.1[1]) / 2.0];
+        let away = (bar.0[1 - k] - other.0[1 - k]).signum();
+        let from = |r: Point, tip: Point| dist(r, root) <= TOUCH && (tip[1 - k] - root[1 - k]) * away > TOUCH;
+        let mut hits = near.iter().filter(|(_, l)| axis(*l) == Some(1 - k) && dist(l.0, l.1) <= *LEG.end() && (from(l.0, l.1) || from(l.1, l.0)));
+        let first = hits.next()?.0;
+        hits.next().is_none().then_some(first)
+    };
+    let free = [a.0, a.1, b.0, b.1].iter().all(|p| near.iter().all(|(_, l)| from_line(*p, l.0, l.1) > TOUCH));
+    Some([lead(a, b)?, lead(b, a)?]).filter(|_| free)
 }
 
 pub fn meet(a: Rect, b: Rect) -> bool {
@@ -824,7 +872,8 @@ impl Sheet<'_> {
         for (k, id) in ids.iter().enumerate() {
             out.entry(same.find(k)).or_default().push(*id);
         }
-        self.interleaved(self.with_bars(self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect())))
+        let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect());
+        self.interleaved(self.with_sockets(self.with_plates(self.with_bars(groups))))
     }
 
     /// Parts of one symbol: they touch and were drawn by turns.
@@ -878,6 +927,54 @@ impl Sheet<'_> {
             if let Some(t) = near.filter(|(t, i)| *t != g && through(*i)).map(|(t, _)| *t).min() {
                 groups[g].clear();
                 groups[t].push(bar);
+            }
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
+    }
+
+    /// Two bars with a gap between them and their leads are one symbol, although no line of it goes over the gap.
+    fn with_plates(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let order = self.by_order(&groups);
+        let mut of: HashMap<usize, usize> = order.values().flatten().map(|(g, i)| (*i, *g)).collect();
+        let ids: Vec<usize> = order.values().flatten().map(|o| o.1).collect();
+        let path = |i: usize| &self.page.paths[i];
+        let line = |i: usize| only_line(path(i)).filter(|_| path(i).stroke.as_ref().is_some_and(|s| s.dash.is_empty()));
+        for (n, &a) in ids.iter().enumerate() {
+            let Some(bar) = line(a).filter(|l| PLATE.contains(&dist(l.0, l.1))) else { continue };
+            for &b in ids[n + 1..].iter().take_while(|b| self.z(**b) <= self.z(a) + BOX_ORDER) {
+                let Some((other, k)) = line(b).filter(|_| path(a).stroke == path(b).stroke).and_then(|l| Some((l, plates(bar, l)?))) else { continue };
+                let around = order.range(self.z(a).saturating_sub(BOX_ORDER)..=self.z(b) + BOX_ORDER).flat_map(|o| o.1).map(|o| o.1).filter(|i| *i != a && *i != b);
+                let near: Vec<(usize, Stretch)> = around.flat_map(|i| all_stretches(path(i)).into_iter().map(move |s| (i, s))).collect();
+                let Some([c, d]) = leads(bar, other, k, &near).filter(|l| l.iter().all(|i| line(*i).is_some())) else { continue };
+                let parts: BTreeSet<usize> = [a, b, c, d].iter().map(|i| of[i]).collect();
+                let whole: Vec<usize> = parts.iter().flat_map(|g| groups[*g].iter().copied()).collect();
+                if parts.len() < 2 || size(self.frame(&whole)) > PLAIN_SIZE {
+                    continue;
+                }
+                for g in &parts {
+                    groups[*g].clear();
+                }
+                let own = of[&a];
+                of.extend(whole.iter().map(|i| (*i, own)));
+                groups[own] = whole;
+            }
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
+    }
+
+    /// The contact of a plug and its socket are drawn one after the other, but they do not touch.
+    fn with_sockets(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let order = self.by_order(&groups);
+        for g in 0..groups.len() {
+            let Some(at) = groups[g].iter().find(|i| terminals::is_socket(&self.page.paths[**i])).map(|i| self.z(*i)) else { continue };
+            let near: BTreeSet<usize> = order.range(at.saturating_sub(BOX_ORDER)..=at + BOX_ORDER).flat_map(|o| o.1).map(|o| o.0).filter(|n| *n != g).collect();
+            let plugs: Vec<usize> = near.into_iter().filter(|n| !groups[*n].is_empty() && terminals::is_mated(self.page, &[&groups[g][..], &groups[*n][..]].concat())).collect();
+            // A contact that is whole already only finds loose lines.
+            if let ([n], false) = (&plugs[..], terminals::is_mated(self.page, &groups[g])) {
+                let plug = std::mem::take(&mut groups[*n]);
+                groups[g].extend(plug);
             }
         }
         groups.retain(|g| !g.is_empty());
@@ -1501,7 +1598,7 @@ pub fn recognise(page: &Page) -> Drawing {
         let mut pins: Vec<Pin> = ends
             .iter()
             .filter(|e| holds(frame, e.at, 1.0) && !(s.outline && from_inside(e)))
-            .filter(|e| meets(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i])) || middles.iter().any(|m| dist(e.at, *m) <= MIDDLE))
+            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i])) || middles.iter().any(|m| dist(e.at, *m) <= MIDDLE))
             .map(|e| Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) })
             .collect();
         for m in middles {
@@ -1596,6 +1693,14 @@ fn along(a: Point, b: Point) -> impl Iterator<Item = (i64, i64)> {
     })
 }
 
+/// Part of the sheet its frame takes at least, both ways.
+const SHEET_FRAME: f64 = 0.9;
+
+/// The frame of the sheet: what ends there is a line of the form.
+fn is_sheet_frame(page: &Page, p: &Path) -> bool {
+    wires::rectangle(p).is_some_and(|r| r[2] - r[0] >= SHEET_FRAME * page.width && r[3] - r[1] >= SHEET_FRAME * page.height)
+}
+
 /// Decides which nets are taken over: those with at least one end where something else is, a symbol
 /// or an arrow with a reference, and that are no part of a symbol. The others stay graphics.
 fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
@@ -1603,7 +1708,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>) {
     let used: HashSet<usize> = w.wires.iter().flat_map(|l| l.paths.iter().copied()).collect();
     let mut marks: Vec<Mark> = Vec::new();
     let (mut arrows, mut triangles, mut leads) = (Vec::new(), Vec::new(), Vec::new());
-    for (i, p) in page.paths.iter().enumerate().filter(|(i, _)| !used.contains(i)) {
+    for (i, p) in page.paths.iter().enumerate().filter(|(i, p)| !used.contains(i) && !is_sheet_frame(page, p)) {
         let head = arrow(p);
         let small = terminal_circle(p).is_some();
         for s in &p.segments {

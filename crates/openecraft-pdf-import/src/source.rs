@@ -217,8 +217,9 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         }).collect();
         held.extend(group.pins.iter().map(|p| point(place(p.at))));
         let terminal = terminals::is_terminal(page, group, &t.tag);
-        let bridges = if terminal { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
-        let function = if terminal && !t.tag.is_empty() { Function::Terminal } else { symbols.devices.function(page, group, t) };
+        let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names);
+        let bridges = if terminal || joined { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
+        let function = if terminal && !t.tag.is_empty() || joined && tags::is_strip(&t.tag) { Function::Terminal } else { symbols.devices.function(page, group, t) };
         let contact = matches!(function, Function::Contact(_));
         let label = if t.tag.is_empty() { String::new() } else { t.number.clone() };
         unnumbered += usize::from(t.labelled || !bridges.is_empty() && label.is_empty());

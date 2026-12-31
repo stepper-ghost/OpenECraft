@@ -303,3 +303,117 @@ fn a_dashed_outline_has_connections_only_where_conductors_end() {
     at.sort_by(|a, b| a[0].total_cmp(&b[0]));
     assert_eq!(at, [[30.0, 20.0], [40.0, 51.8]]);
 }
+
+/// The contact of a plug, 0.2 before its socket, or another way off, a conductor on each side and others that tell their width.
+fn plugged(gap: f64, order: usize) -> Page {
+    let r = [50.2 - gap, 29.5, 52.0 - gap, 30.5];
+    let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+    let sides: Vec<Segment> = (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect();
+    let arc = Segment::Arc { c: [52.0, 30.0], a: [52.0, 29.0], b: [52.0, 31.0], r: 1.0, start: -90.0, end: 90.0 };
+    let mut paths = vec![
+        Path { stroke: None, fill: Some(Default::default()), segments: sides.clone(), ..line(300, c[0], c[0]) },
+        Path { segments: sides, ..line(301, c[0], c[0]) },
+        line(302, [r[0] - 1.0, 30.0], [r[0], 30.0]),
+        Path { segments: vec![arc], ..line(302 + order, c[0], c[0]) },
+        line(303 + order, [53.0, 30.0], [54.0, 30.0]),
+    ];
+    paths.extend([line(0, [10.0, 30.0], [r[0] - 1.0, 30.0]), line(30, [54.0, 30.0], [90.0, 30.0])]);
+    paths.extend((0..4).flat_map(|k| [line(60 + 60 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0]), line(90 + 60 * k, [100.0, 5.0 + 10.0 * k as f64], [130.0, 5.0 + 10.0 * k as f64])]));
+    Page { width: 200.0, height: 100.0, paths, ..Page::default() }
+}
+
+#[test]
+fn a_plug_and_its_socket_are_one_symbol() {
+    let pins = |page: Page| {
+        let mut n: Vec<usize> = recognise(&page).groups.iter().filter(|g| holds([48.0, 28.0, 55.0, 32.0], [g.frame[0], g.frame[1]], 0.0)).map(|g| g.pins.len()).collect();
+        n.sort();
+        n
+    };
+    assert_eq!(pins(plugged(0.2, 3)), [2]);
+    // Farther apart than a contact in its socket, and drawn far from it.
+    assert_eq!(pins(plugged(0.8, 3)).len(), 2);
+    assert_eq!(pins(plugged(0.2, 200)).len(), 2);
+}
+
+#[test]
+fn a_conductor_drawn_over_the_leg_of_a_symbol_ends_at_it() {
+    // The leg goes up from the edge of a box.
+    let body = [([25.0, 30.0], [35.0, 30.0]), ([35.0, 30.0], [35.0, 35.0]), ([35.0, 35.0], [25.0, 35.0]), ([25.0, 35.0], [25.0, 30.0])];
+    let with = |leg: Stretch| [&body[..], &[leg]].concat();
+    let leg = with(([30.0, 30.0], [30.0, 27.0]));
+    for y in [28.0, 29.0] {
+        assert!(over_leg([30.0, y], Dir::Up, &leg), "{y}");
+        assert!(!over_leg([30.0, y], Dir::Down, &leg), "{y}");
+    }
+    // A line beside it, one longer than a leg, one across.
+    assert!(!over_leg([30.3, 28.5], Dir::Up, &leg));
+    assert!(!over_leg([30.0, 28.5], Dir::Up, &with(([30.0, 30.0], [30.0, 22.0]))));
+    assert!(!over_leg([30.0, 28.5], Dir::Up, &with(([29.0, 28.0], [31.0, 28.0]))));
+}
+
+#[test]
+fn a_conductor_drawn_through_a_contact_does_not_end_at_its_far_leg() {
+    let contact = [([30.0, 20.0], [30.0, 22.0]), ([30.0, 26.0], [30.0, 28.0]), ([30.0, 26.0], [27.6, 21.8])];
+    // From below to its middle it is over the lower leg; from above it comes through the gap.
+    assert!(over_leg([30.0, 27.0], Dir::Down, &contact));
+    assert!(!over_leg([30.0, 27.0], Dir::Up, &contact));
+}
+
+#[test]
+fn a_terminal_with_a_conductor_over_its_line_is_connected() {
+    let circle = Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r: 1.0 }], ..line(200, [0.0; 2], [0.0; 2]) };
+    let mut paths = vec![circle, line(201, [30.0, 29.0], [30.0, 28.0]), line(202, [30.0, 31.0], [30.0, 32.0])];
+    paths.extend([line(0, [30.0, 5.0], [30.0, 28.6]), line(30, [30.0, 32.0], [30.0, 60.0])]);
+    paths.extend((0..4).map(|k| line(60 + 30 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(180, [60.0, 5.0], [90.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let mut at: Vec<f64> = d.groups.iter().find(|g| holds(g.frame, [30.0, 30.0], 0.0)).unwrap().pins.iter().map(|p| p.at[1]).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at, [28.6, 32.0]);
+}
+
+#[test]
+fn two_bars_with_leads_are_a_contact() {
+    // Between two conductors: the bars, the second of another length, and their leads.
+    let pins = |second: f64| {
+        let mut paths = vec![line(300, [50.0, 28.0], [50.0, 32.0]), line(301, [52.0, 30.0 - second], [52.0, 30.0 + second]), line(302, [52.0, 30.0], [55.0, 30.0]), line(303, [47.0, 30.0], [50.0, 30.0])];
+        paths.extend([line(0, [10.0, 30.0], [47.0, 30.0]), line(30, [55.0, 30.0], [90.0, 30.0])]);
+        paths.extend((0..4).map(|k| line(60 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(200, [100.0, 5.0], [130.0, 5.0]));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        let nets = |g: &Group| g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect::<BTreeSet<_>>().len();
+        d.groups.iter().filter(|g| holds(g.frame, [51.0, 30.0], 0.0)).map(nets).collect::<Vec<_>>()
+    };
+    assert_eq!(pins(2.0), [2]);
+    // The plates of a battery have a symbol of their own.
+    assert!(pins(1.0).is_empty());
+}
+
+#[test]
+fn bars_that_are_held_elsewhere_are_no_contact() {
+    let bars = (([50.0, 28.0], [50.0, 32.0]), ([52.0, 28.0], [52.0, 32.0]));
+    let (left, right) = ((3, ([47.0, 30.0], [50.0, 30.0])), (4, ([52.0, 30.0], [55.0, 30.0])));
+    assert_eq!(plates(bars.0, bars.1), Some(1));
+    assert_eq!(leads(bars.0, bars.1, 1, &[left, right]), Some([3, 4]));
+    // A line at their ends, one lead alone, one off the middle, one into the gap, one longer than a leg.
+    let top = (5, ([50.0, 28.0], [52.0, 28.0]));
+    for near in [vec![left, right, top], vec![left], vec![left, (4, ([52.0, 31.0], [55.0, 31.0]))], vec![left, (4, ([52.0, 30.0], [51.0, 30.0]))], vec![left, (4, ([52.0, 30.0], [60.0, 30.0]))]] {
+        assert_eq!(leads(bars.0, bars.1, 1, &near), None);
+    }
+    // Too close, too far apart, moved along each other.
+    for other in [([50.4, 28.0], [50.4, 32.0]), ([54.5, 28.0], [54.5, 32.0]), ([52.0, 29.0], [52.0, 33.0])] {
+        assert_eq!(plates(bars.0, other), None);
+    }
+}
+
+#[test]
+fn a_line_of_the_form_ends_at_the_frame_of_the_sheet() {
+    let boxed = |z: usize, [x0, y0, x1, y1]: Rect| {
+        let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(z, c[0], c[1]) }
+    };
+    let paths = vec![boxed(0, [0.0, 0.0, 200.0, 100.0]), line(50, [150.0, 80.0], [200.0, 80.0]), boxed(100, [40.0, 40.0, 50.0, 45.0]), line(150, [50.0, 42.0], [80.0, 42.0])];
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let real = |y: f64| d.wiring.wires.iter().position(|l| l.a[1] == y && l.b[1] == y).map(|k| d.wiring.nets[d.wiring.net_of[k]].real);
+    assert_eq!((real(80.0), real(42.0)), (Some(false), Some(true)));
+}

@@ -196,3 +196,45 @@ fn a_dot_drawn_in_pieces_is_no_crossing() {
         assert_eq!(of([10.0, 20.0]) == of([30.0, 5.0]), joined);
     }
 }
+
+#[test]
+fn a_dashed_line_across_a_device_makes_no_table_of_it() {
+    // Conductors that go round at the left of a box, which a line parts.
+    let c = [[30.0, 10.0], [60.0, 10.0], [60.0, 40.0], [30.0, 40.0]];
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let found = |dash: Vec<f64>| {
+        let mut divider = line([45.0, 10.0], [45.0, 40.0]);
+        divider.stroke.as_mut().unwrap().dash = dash;
+        let mut all = vec![path((0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), [0; 3]), divider];
+        all.extend([15.0, 25.0, 35.0].map(|y| line([10.0, y], [30.0, y])));
+        all.push(line([10.0, 15.0], [10.0, 35.0]));
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let w = recognise(&paths, &[], &BTreeSet::from([250]), &HashSet::from([0]));
+        (w.findings.iter().filter(|f| f.doubt == Doubt::Table).count(), w.ends.iter().filter(|e| e.at[0] == 30.0).count(), w.wires.iter().any(|w| w.a[0] == 45.0))
+    };
+    assert_eq!(found(vec![2.0, 1.0]), (0, 3, false));
+    assert_eq!(found(Vec::new()), (1, 0, false));
+}
+
+#[test]
+fn thick_lines_from_terminal_to_terminal_are_conductors() {
+    let line = |a: Point, b: Point, width: f64| {
+        let mut p = path(vec![Segment::Line(a, b)], [0; 3]);
+        p.stroke.as_mut().unwrap().width = width;
+        p
+    };
+    // Three thick lines, each between two circles `beside` them, and thin conductors.
+    let found = |beside: f64, filled: bool| {
+        let mut all = row(&[(100.0, 160.0)]);
+        for y in [50.0, 60.0, 70.0] {
+            all.push(line([21.0, y], [59.0, y], 0.7));
+            for x in [20.0, 60.0] {
+                all.push(Path { fill: filled.then_some([0; 3]), ..path(vec![Segment::Circle { c: [x, y + beside], r: 1.0 }], [0; 3]) });
+            }
+        }
+        widths(&all.iter().enumerate().collect::<Vec<_>>(), &[])
+    };
+    assert_eq!(found(0.0, false), BTreeSet::from([250, 700]));
+    assert_eq!(found(0.5, false), BTreeSet::from([250]));
+    assert_eq!(found(0.0, true), BTreeSet::from([250]));
+}

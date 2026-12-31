@@ -16,6 +16,8 @@ mod tests;
 const SAME: f64 = 0.6;
 /// Longest line between the connections of a symbol in both.
 const STUB: f64 = 5.0;
+/// Farthest the point of an interruption is from the end of the line, within its arrow.
+const ARROW: f64 = 1.5;
 /// Points of one project at one place.
 const PLACE: f64 = 0.05;
 /// How much of the wires of a page has to lie on lines of the PDF.
@@ -95,6 +97,17 @@ fn digits(s: &str) -> bool {
 /// `-1L/2.2`: where a conductor goes on, which the solution has as a device.
 fn is_reference(tag: &str) -> bool {
     tag.rsplit_once('/').and_then(|t| t.1.split_once('.')).is_some_and(|(page, column)| digits(page) && digits(column))
+}
+
+/// `?7`: the solution has no name and its reader gave it one, so that it joins nothing.
+fn is_nameless(name: &str) -> bool {
+    name.strip_prefix('?').is_some_and(|n| n.split('.').all(digits))
+}
+
+/// The label of an interruption without the `#2` the import adds to a name that several nets have. Whether they should
+/// be joined is told by the connections.
+fn as_printed<'a>(label: &'a str, expected: &str) -> &'a str {
+    label.rsplit_once('#').filter(|(_, n)| bare(label) != bare(expected) && digits(n)).map_or(label, |l| l.0)
 }
 
 /// `-7` and `-PE`: the number of a terminal alone.
@@ -485,6 +498,31 @@ fn along_wires(fit: Fit, src: &Source, solution: &[Spot], got: &[Spot], wires: &
     }
 }
 
+/// The end of a conductor in an arrow: the solution may have the point in the arrow and the import where the line ends.
+/// Only for two interruptions that have no other one as near, with the point where the wire of the import would go on.
+fn at_arrows(fit: Fit, solution: (&Source, &[Spot]), got: (&Source, &[Spot]), wires: &[Wire], pairs: &mut [Option<usize>]) {
+    let ends = |(src, spots): (&Source, &[Spot])| -> Vec<usize> {
+        let is_end = |s: &Spot| s.points.iter().all(|(n, _)| src.definitions[&src.pages[s.page].placements[*n].definition].function == Function::Interruption);
+        (0..spots.len()).filter(|i| is_end(&spots[*i])).collect()
+    };
+    let (ours, theirs) = (ends(solution), ends(got));
+    let place = |i: usize| (solution.1[i].page, fit.at(solution.1[i].at));
+    let near = |i: usize, j: usize| place(i).0 == got.1[j].page && dist(place(i).1, got.1[j].at) <= ARROW;
+    let goes_on = |i: usize, g: &Spot| {
+        let at = place(i).1;
+        let on = |from: Point| dist(from, at) > dist(from, g.at) && from_line(g.at, (from, at)) <= SAME / 2.0;
+        wires.iter().filter(|w| w.page == g.page).any(|w| [(w.line.0, w.line.1), (w.line.1, w.line.0)].iter().any(|(end, from)| dist(*end, g.at) <= PLACE && dist(*from, g.at) > ARROW && on(*from)))
+    };
+    let taken: HashSet<usize> = pairs.iter().flatten().copied().collect();
+    for &i in ours.iter().filter(|i| pairs[**i].is_none()).collect::<Vec<_>>() {
+        let mut found = theirs.iter().copied().filter(|j| near(i, *j));
+        let (Some(j), None) = (found.next(), found.next()) else { continue };
+        if !taken.contains(&j) && ours.iter().filter(|o| near(**o, j)).count() == 1 && goes_on(i, &got.1[j]) {
+            pairs[i] = Some(j);
+        }
+    }
+}
+
 /// The nets whose wires in `among` lie under the whole of `line`. A wire crossing it is under one place only.
 fn under(page: usize, line: Line, among: &[Wire]) -> BTreeSet<usize> {
     let at = |t: f64| (line.0 .0 + (line.1 .0 - line.0 .0) * t, line.0 .1 + (line.1 .1 - line.0 .1) * t);
@@ -644,11 +682,13 @@ fn names(solution: &Source, got: &Source, compared: &[bool], a: &[Spot], b: &[Sp
             }
         };
         match d.function {
-            Function::Interruption => told("interruption", &q.label, of.map(|o| o.label.as_str()), &mut t.interruptions),
+            Function::Interruption if is_nameless(&q.label) => {}
+            Function::Interruption => told("interruption", &q.label, of.map(|o| as_printed(&o.label, &q.label)), &mut t.interruptions),
             Function::Terminal => {
-                // A strip the reader of the solution made up is on no sheet.
-                if !q.tag.ends_with("-X?") {
-                    told("terminal", without_structure(&q.tag, solution), of.map(|o| o.tag.as_str()), &mut t.strips);
+                // A strip the reader of the solution made up is on no sheet, and none in both is no difference.
+                let found = of.map(|o| o.tag.as_str());
+                if !q.tag.ends_with("-X?") && !(q.tag.is_empty() && found.is_none_or(str::is_empty)) {
+                    told("terminal", without_structure(&q.tag, solution), found, &mut t.strips);
                 }
                 told("terminal number", &q.label, of.map(|o| o.label.as_str()), &mut t.numbers);
             }
@@ -665,7 +705,7 @@ fn names(solution: &Source, got: &Source, compared: &[bool], a: &[Spot], b: &[Sp
                     told("device", tag, found, &mut t.tags);
                 }
                 for (k, here) in points {
-                    let expected = q.pin_names.get(k).filter(|p| !p.is_empty() && !q.replaced_pin_names.contains(&k));
+                    let expected = q.pin_names.get(k).filter(|p| !p.is_empty() && !is_nameless(p.rsplit(':').next().unwrap_or(p)) && !q.replaced_pin_names.contains(&k));
                     let Some(expected) = expected else { continue };
                     let pin = here.iter().find(|p| Some(p.0) == symbol).map(|p| there[p.0].pin_names.get(p.1).map_or("", String::as_str));
                     told("point", &format!("{}:{expected}", q.tag), pin.map(|p| format!("{}:{p}", q.tag)).as_deref().filter(|p| !p.ends_with(':')), &mut t.pins);
@@ -771,6 +811,7 @@ pub fn compare(solution: &Source, got: &Source) -> std::result::Result<Result, S
     t.list.extend(none.iter().map(|i| &own.sheet[*i]).map(|w| format!("no wire page {} ({:.1}, {:.1}) to ({:.1}, {:.1})", w.page + 1, w.line.0 .0, w.line.0 .1, w.line.1 .0, w.line.1 .1)));
     let mut pairs = matched(fit, &a, &b);
     along_wires(fit, solution, &a, &b, &own.sheet, &mut pairs);
+    at_arrows(fit, (solution, &a), (got, &b), &own.sheet, &mut pairs);
     (t.points, t.found) = (a.len(), pairs.iter().flatten().count());
     t.wire_only = a.iter().zip(&pairs).filter(|(s, j)| j.is_none() && got.pages[s.page].wires.iter().any(|w| [w.points[0], w.points[w.points.len() - 1]].iter().any(|e| dist(*e, fit.at(s.at)) <= SAME))).count();
 

@@ -1,0 +1,109 @@
+use super::*;
+use crate::page::Stroke;
+use crate::wires::Dir;
+
+fn path(z: usize, segments: Vec<Segment>) -> Path {
+    Path { segments, stroke: Some(Stroke { color: [0; 3], width: 0.25, dash: Vec::new() }), z, ..Path::default() }
+}
+
+fn line(z: usize, a: Point, b: Point) -> Path {
+    path(z, vec![Segment::Line(a, b)])
+}
+
+fn sides(z: usize, [x0, y0, x1, y1]: Rect) -> Path {
+    let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    path(z, (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect())
+}
+
+fn group(paths: usize, pins: &[(Point, usize, Dir)]) -> Group {
+    Group { paths: (0..paths).collect(), pins: pins.iter().map(|p| Pin { at: p.0, wire: Some(p.1), dir: Some(p.2) }).collect(), ..Group::default() }
+}
+
+/// A half circle at (52, y) that is open to the left or to the right, with its line to the right.
+fn half(z: usize, y: f64, open_left: bool) -> [Path; 2] {
+    let (start, end) = if open_left { (-90.0, 90.0) } else { (90.0, 270.0) };
+    let (up, down) = ([52.0, y - 1.0], [52.0, y + 1.0]);
+    let (a, b) = if open_left { (up, down) } else { (down, up) };
+    let from = if open_left { 53.0 } else { 52.0 };
+    [path(z, vec![Segment::Arc { c: [52.0, y], a, b, r: 1.0, start, end }]), line(z + 1, [from, y], [54.0, y])]
+}
+
+/// A bar 1.8 long whose tip ends at `tip`, drawn as an area and its outline, with its line to the left.
+fn bar(z: usize, tip: f64, y: f64) -> [Path; 3] {
+    let r = [tip - 1.8, y - 0.5, tip, y + 0.5];
+    [Path { stroke: None, fill: Some([0; 3]), ..sides(z, r) }, sides(z + 1, r), line(z + 2, [tip - 2.8, y], [tip - 1.8, y])]
+}
+
+fn contact(tip: f64, y: f64, open_left: bool) -> Page {
+    Page { width: 200.0, height: 100.0, paths: bar(0, tip, y).into_iter().chain(half(3, 30.0, open_left)).collect(), ..Page::default() }
+}
+
+#[test]
+fn the_contact_of_a_plug_in_its_socket_is_told_by_its_shape() {
+    let mated = |p: &Page| is_mated(p, &(0..p.paths.len()).collect::<Vec<_>>());
+    for tip in [51.8, 52.0, 52.7] {
+        assert!(mated(&contact(tip, 30.0, true)), "{tip}");
+    }
+    // Too far off, beyond the bottom, beside the axis, and a socket turned away.
+    for page in [contact(51.2, 30.0, true), contact(53.4, 30.0, true), contact(51.8, 30.4, true), contact(51.8, 30.0, false)] {
+        assert!(!mated(&page));
+    }
+    // Something else with it, as a part of a device.
+    let mut more = contact(51.8, 30.0, true);
+    more.paths.push(line(9, [53.0, 28.0], [53.0, 32.0]));
+    assert!(!mated(&more));
+    // The bar alone and the socket alone.
+    let page = contact(51.8, 30.0, true);
+    assert!(!is_mated(&page, &[0, 1, 2]) && !is_mated(&page, &[3, 4]));
+}
+
+#[test]
+fn a_plug_joins_only_what_comes_from_both_sides() {
+    let page = contact(51.8, 30.0, true);
+    let (left, right) = (([49.0, 30.0], 0, Dir::Left), ([54.0, 30.0], 1, Dir::Right));
+    assert!(joins_plug(&page, &group(5, &[left, right])));
+    assert!(!joins_plug(&page, &group(5, &[left])));
+    assert!(!joins_plug(&page, &group(5, &[left, ([54.0, 30.0], 1, Dir::Up)])));
+    assert!(!joins_plug(&page, &group(5, &[left, right, right])));
+}
+
+/// A terminal of one circle with a line of 1 mm on both sides.
+fn terminal(r: f64) -> Page {
+    let circle = path(0, vec![Segment::Circle { c: [30.0, 30.0], r }]);
+    Page { width: 200.0, height: 100.0, paths: vec![circle, line(1, [30.0, 30.0 - r], [30.0, 29.0 - r]), line(2, [30.0, 30.0 + r], [30.0, 31.0 + r])], ..Page::default() }
+}
+
+const ABOVE: (Point, usize, Dir) = ([30.0, 28.0], 0, Dir::Up);
+const BELOW: (Point, usize, Dir) = ([30.0, 32.0], 1, Dir::Down);
+
+#[test]
+fn a_conductor_through_one_circle_is_one_potential() {
+    for r in [0.9999, 1.0001] {
+        assert!(leads_through(&terminal(r), &group(3, &[ABOVE, BELOW]), &[]), "{r}");
+        assert!(is_terminal(&terminal(r), &group(3, &[ABOVE, BELOW]), "-X1"), "{r}");
+    }
+    // One name for both sides is the number of the terminal.
+    assert!(leads_through(&terminal(1.0), &group(3, &[BELOW, ABOVE]), &["4".into(), "4".into()]));
+    assert!(!leads_through(&terminal(1.2), &group(3, &[ABOVE, BELOW]), &[]));
+}
+
+#[test]
+fn what_may_be_a_device_is_not_led_through() {
+    let both = || group(3, &[ABOVE, BELOW]);
+    // Two names, a letter in the circle, a corner, one side alone, one conductor on both sides.
+    assert!(!leads_through(&terminal(1.0), &both(), &["A1".into(), "A2".into()]));
+    let mut lettered = terminal(1.0);
+    lettered.texts.push(crate::page::Text { text: "M".into(), at: [29.4, 30.6], size: 1.6, width: 1.2, ..Default::default() });
+    assert!(!leads_through(&lettered, &both(), &[]));
+    assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE, ([31.0, 30.0], 1, Dir::Right)]), &[]));
+    assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE]), &[]));
+    assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE, ([30.0, 32.0], 0, Dir::Down)]), &[]));
+    // The two circles of a contact, and a square.
+    let mut contact = terminal(1.0);
+    contact.paths.push(path(3, vec![Segment::Circle { c: [30.0, 36.0], r: 1.0 }]));
+    contact.paths.push(line(4, [30.0, 32.0], [30.0, 35.0]));
+    assert!(!leads_through(&contact, &group(5, &[ABOVE, ([30.0, 37.0], 1, Dir::Down)]), &[]));
+    let mut boxed = terminal(1.0);
+    boxed.paths[0] = sides(0, [29.0, 29.0, 31.0, 31.0]);
+    assert!(!leads_through(&boxed, &both(), &[]));
+}

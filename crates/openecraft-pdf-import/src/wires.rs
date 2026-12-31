@@ -80,7 +80,7 @@ impl Dir {
         }
     }
 
-    fn back(self) -> Dir {
+    pub fn back(self) -> Dir {
         match self {
             Dir::Right => Dir::Left,
             Dir::Left => Dir::Right,
@@ -383,6 +383,31 @@ impl Grid {
     }
 }
 
+/// Wider lines that never meet each other are conductors when they lead from terminal to terminal: how many of their ends
+/// stand at circles at least, and what share of all.
+const AT_CIRCLES: usize = 4;
+const AT_CIRCLES_SHARE: f64 = 1.0 / 3.0;
+/// Largest circle of a terminal, and how exactly a conductor ends at it.
+const CIRCLE: f64 = 1.25;
+const RIM: f64 = 0.1;
+
+/// The widths above `most` whose long lines end at small open circles, on the way to their middle.
+fn widths_at_circles(paths: &Paths, pieces: &[Piece], most: Width) -> BTreeSet<Width> {
+    let circles: Vec<(Point, f64)> = paths.iter().filter(|p| p.1.fill.is_none()).filter_map(|p| match p.1.segments[..] {
+        [Segment::Circle { c, r }] if r <= CIRCLE => Some((c, r)),
+        _ => None,
+    }).collect();
+    let mut count: BTreeMap<Width, (usize, usize)> = BTreeMap::new();
+    for p in pieces.iter().filter(|p| p.width > most && p.length() >= LONG) {
+        let k = usize::from(!p.level);
+        let at_rim = |end: f64, out: f64| circles.iter().any(|(c, r)| (c[1 - k] - p.at).abs() <= RIM && ((end - c[k]) * out - r).abs() <= RIM);
+        let n = count.entry(p.width).or_default();
+        n.0 += 2;
+        n.1 += usize::from(at_rim(p.from, 1.0)) + usize::from(at_rim(p.to, -1.0));
+    }
+    count.into_iter().filter(|(_, n)| n.1 >= AT_CIRCLES && n.1 as f64 >= AT_CIRCLES_SHARE * n.0 as f64).map(|c| c.0).collect()
+}
+
 /// The line widths conductors are drawn with: the one whose lines meet most often, and wider ones
 /// that meet as well.
 fn conductor_widths(pieces: &[Piece]) -> BTreeSet<Width> {
@@ -403,7 +428,11 @@ fn conductor_widths(pieces: &[Piece]) -> BTreeSet<Width> {
 pub fn widths(paths: &Paths, symbols: &[Width]) -> BTreeSet<Width> {
     let mut pieces = merged(candidates(paths).0);
     pieces.retain(|p| !symbols.contains(&p.width));
-    conductor_widths(&pieces)
+    let mut out = conductor_widths(&pieces);
+    if let Some(most) = out.last().copied() {
+        out.extend(widths_at_circles(paths, &pieces, most));
+    }
+    out
 }
 
 /// Where the long lines of a width end.
@@ -704,7 +733,7 @@ fn tables(pieces: &[Piece], all: &[Piece]) -> Vec<Vec<usize>> {
 }
 
 /// The closed rectangle a path draws with four lines.
-fn rectangle(p: &Path) -> Option<Rect> {
+pub fn rectangle(p: &Path) -> Option<Rect> {
     let r = p.bounds()?;
     let [Segment::Line(a, _), Segment::Line(..), Segment::Line(..), Segment::Line(_, b)] = p.segments[..] else { return None };
     let corner = |p: Point| (0..2).all(|k| (p[k] - r[k]).abs().min((p[k] - r[k + 2]).abs()) <= SKEW);
@@ -918,14 +947,16 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
     let grids = if without.is_empty() {
         tables(&st, &lines)
     } else {
-        // Conductors between devices enclose areas together with their outlines, a table is divided within its frame.
+        // Conductors between devices enclose areas together with their outlines, a table is divided within its frame by
+        // solid lines. A dashed one across a device parts what is in it.
         let whole = merged(every.clone());
         let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
-        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| divides(p, *r))).collect();
+        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r))).collect();
         // Cells of a table have a whole side in common.
         let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
         let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
+        st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
         let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole)

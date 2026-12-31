@@ -185,3 +185,54 @@ fn wires_drawn_another_way_are_compared_by_their_points() {
     let r = compare(&plan(&DEVICES, &rail, 1.0, (0.0, 0.0)), &plan(&DEVICES, &wires(&[BELOW, open[0], open[1]]), 1.0, (0.0, 0.0))).unwrap();
     assert_eq!((r.sheets, r.found), (Count { right: 3, missing: 0, wrong: 0 }, 8));
 }
+
+/// K1 with a wire up to `y` and an interruption at `end`.
+fn with_end(y: f64, end: Point, label: &str) -> Source {
+    let up: &[Point] = &[(20.0, 40.0), (20.0, y)];
+    let mut out = plan(&DEVICES, &[&wires(&[BELOW])[..], &[up]].concat(), 1.0, (0.0, 0.0));
+    out.definitions.insert("end".into(), Definition { key: "end".into(), function: Function::Interruption, pins: vec![Pin::default()], ..Definition::default() });
+    out.pages[0].placements.push(Placement { id: "end".into(), definition: "end".into(), at: end, label: label.into(), ..Placement::default() });
+    out
+}
+
+#[test]
+fn a_name_with_the_number_of_its_net_is_the_printed_one() {
+    let of = |expected: &str, found: &str| compare(&with_end(10.0, (20.0, 10.0), expected), &with_end(10.0, (20.0, 10.0), found)).unwrap().interruptions;
+    assert_eq!(of("-24V", "24V#2"), Count { right: 1, missing: 0, wrong: 0 });
+    assert_eq!(of("L#2", "L#2"), Count { right: 1, missing: 0, wrong: 0 });
+    for found in ["0V#2", "24V#a", "24V2"] {
+        assert_eq!(of("24V", found), Count { right: 0, missing: 0, wrong: 1 }, "{found}");
+    }
+    // Without a name in the solution there is nothing to compare.
+    assert_eq!(of("?421", "24V"), Count::default());
+}
+
+#[test]
+fn an_interruption_may_stand_in_its_arrow() {
+    let of = |end: Point| compare(&with_end(9.0, (20.0, 9.0), "24V"), &with_end(10.0, end, "24V")).unwrap().interruptions;
+    assert_eq!(of((20.0, 10.0)).right, 1);
+    // Beside the conductor, and too far away.
+    assert_eq!(compare(&with_end(10.0, (21.0, 10.0), "24V"), &with_end(10.0, (20.0, 10.0), "24V")).unwrap().interruptions.right, 0);
+    assert_eq!(compare(&with_end(8.0, (20.0, 8.0), "24V"), &with_end(10.0, (20.0, 10.0), "24V")).unwrap().interruptions.right, 0);
+}
+
+#[test]
+fn names_the_solution_does_not_have_are_not_missing() {
+    let mut solution = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+    solution.pages[0].placements[0].pin_names = vec!["?1".into(), "XA:?2".into()];
+    solution.pages[0].placements[1].pin_names = vec!["?A".into(), "2".into()];
+    let got = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+    let r = compare(&solution, &got).unwrap();
+    assert_eq!(r.pins, Count { right: 5, missing: 0, wrong: 1 });
+    // A terminal without a strip in both; one the import invents is wrong.
+    let strips = |found: &str| {
+        let (mut solution, mut got) = (solution.clone(), got.clone());
+        for (src, tag) in [(&mut solution, ""), (&mut got, found)] {
+            src.definitions.insert("terminal".into(), Definition { key: "terminal".into(), function: Function::Terminal, ..src.definitions["device"].clone() });
+            let q = &mut src.pages[0].placements[0];
+            (q.definition, q.tag, q.label) = ("terminal".into(), tag.into(), "1".into());
+        }
+        compare(&solution, &got).unwrap().strips
+    };
+    assert_eq!([strips(""), strips("-X1")], [Count::default(), Count { right: 0, missing: 0, wrong: 1 }]);
+}

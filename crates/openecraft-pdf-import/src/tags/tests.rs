@@ -174,3 +174,119 @@ fn a_rating_is_no_connection() {
         assert!(connection_name(s), "{s}");
     }
 }
+
+/// A page with these lines and tags, the tags as large as those of devices.
+fn drawn_page(lines: &[(Point, Point)], tags: &[(&str, Point)]) -> Page {
+    let paths = lines.iter().map(|(a, b)| crate::page::Path { segments: vec![Segment::Line(*a, *b)], ..Default::default() }).collect();
+    let texts = tags.iter().map(|(s, at)| Text { text: s.to_string(), at: *at, width: 12.0, size: 4.0, ..Text::default() }).collect();
+    Page { width: 420.0, height: 297.0, paths, texts, ..Page::default() }
+}
+
+fn sides(r: Rect) -> Vec<(Point, Point)> {
+    vec![([r[0], r[1]], [r[2], r[1]]), ([r[2], r[1]], [r[2], r[3]]), ([r[2], r[3]], [r[0], r[3]]), ([r[0], r[3]], [r[0], r[1]])]
+}
+
+fn boxes(lines: &[(Point, Point)], tags: &[(&str, Point)]) -> Vec<Rect> {
+    let page = drawn_page(lines, tags);
+    device_boxes(&page, &blocks(&page, Style::Signed)).into_iter().map(|b| b.frame).collect()
+}
+
+#[test]
+fn a_tag_above_the_corner_of_a_box_is_that_of_the_box() {
+    let one = [60.0, 50.0, 120.0, 140.0];
+    assert_eq!(boxes(&sides(one), &[("-K1", [61.0, 48.0])]), [one]);
+    // Too high, above the middle, another device in it.
+    assert!(boxes(&sides(one), &[("-K1", [61.0, 43.0])]).is_empty());
+    assert!(boxes(&sides(one), &[("-K1", [85.0, 48.0])]).is_empty());
+    assert!(boxes(&sides(one), &[("-K1", [61.0, 48.0]), ("-K2", [80.0, 90.0])]).is_empty());
+    // Cards side by side with one upper line.
+    assert!(boxes(&sides(one), &[("-K1", [61.0, 48.0]), ("-K2", [95.0, 46.0])]).is_empty());
+    // Right below another box it may be the tag of that one.
+    assert!(boxes(&[sides(one), sides([60.0, 10.0, 120.0, 43.0])].concat(), &[("-K1", [61.0, 48.0])]).is_empty());
+}
+
+#[test]
+fn the_pins_in_a_box_have_the_tag_above_it() {
+    let page = drawn_page(&sides([60.0, 50.0, 120.0, 140.0]), &[("-K1", [61.0, 48.0])]);
+    let group = |frame: Rect, at: Point| Group { frame, pins: vec![Pin { at, wire: None, dir: None }], ..Group::default() };
+    let groups = vec![group([62.0, 100.0, 67.0, 102.0], [62.0, 101.0]), group([113.0, 130.0, 118.0, 132.0], [118.0, 131.0])];
+    let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed);
+    assert_eq!((0..2).map(|g| found.get(&g).map_or("", |t| t.tag.as_str())).collect::<Vec<_>>(), ["-K1", "-K1"]);
+}
+
+#[test]
+fn boxes_on_each_other_have_a_tag_each() {
+    // One line at the left of both, and a level one between them.
+    let (whole, between) = (sides([60.0, 50.0, 120.0, 140.0]), [([60.0, 100.0], [120.0, 100.0])]);
+    let two = [("-A1", [47.0, 54.0]), ("-A2", [47.0, 104.0])];
+    let lines = [&whole[..], &between[..]].concat();
+    assert_eq!(boxes(&lines, &two), [[60.0, 50.0, 120.0, 100.0], [60.0, 100.0, 120.0, 140.0]]);
+    // A line in the box of one device ends nothing.
+    assert_eq!(boxes(&lines, &two[..1]), [[60.0, 50.0, 120.0, 140.0]]);
+    assert!(boxes(&lines, &two[1..]).is_empty());
+    // Two tags and no line between them.
+    assert!(boxes(&whole, &two).is_empty());
+}
+
+/// Terminals 1 mm wide with a conductor on both sides, their middles at `at`.
+fn terminal_row(at: &[Point], texts: &[(&str, Point)]) -> (Page, Vec<Group>) {
+    let paths = at.iter().map(|c| crate::page::Path { segments: vec![Segment::Circle { c: *c, r: 0.5 }], ..Default::default() }).collect();
+    let texts = texts.iter().map(|(s, at)| Text { text: s.to_string(), at: *at, width: 4.0, size: 3.0, ..Text::default() }).collect();
+    let pin = |x: f64, y: f64| Pin { at: [x, y], wire: None, dir: None };
+    let groups = at.iter().enumerate().map(|(k, c)| Group { frame: [c[0] - 0.5, c[1] - 0.5, c[0] + 0.5, c[1] + 0.5], paths: vec![k], pins: vec![pin(c[0] - 0.5, c[1]), pin(c[0] + 0.5, c[1])], ..Group::default() }).collect();
+    (Page { width: 420.0, height: 297.0, paths, texts, ..Page::default() }, groups)
+}
+
+#[test]
+fn a_terminal_block_of_class_tb_is_a_strip() {
+    for s in ["-TB1", "=A1+S1-TB24V", "TB3", "-X1"] {
+        assert!(is_strip(s), "{s}");
+    }
+    for s in ["-TB", "-T1", "-B1", "-ATB1", "-K1"] {
+        assert!(!is_strip(s), "{s}");
+    }
+    let (page, groups) = terminal_row(&[[50.0, 50.0]], &[]);
+    assert_eq!(["-TB1", "-X1", "-T1", ""].map(|tag| terminals::is_terminal(&page, &groups[0], tag)), [true, true, false, false]);
+}
+
+#[test]
+fn the_letter_behind_the_number_of_a_terminal_names_its_connection() {
+    let of = |tag: &str, number: &str| {
+        let (page, groups) = terminal_row(&[[50.0, 50.0], [80.0, 50.0]], &[(number, [51.5, 54.0]), ("8", [81.5, 54.0])]);
+        let tagged = BTreeMap::from([(0, Tagged { tag: tag.into(), ..Tagged::default() })]);
+        terminal_numbers(&page, &Drawing { groups, ..Drawing::default() }, &[0, 1], &tagged)
+    };
+    assert_eq!(of("-TB1", "7 a"), [(0, "7".to_string())]);
+    assert_eq!(of("-X1", "7"), [(0, "7".to_string())]);
+    for (tag, number) in [("-K1", "7 a"), ("-TB1", "7 A"), ("-TB1", "7 ab"), ("-TB1", "a b"), ("-TB1", "1000 a")] {
+        assert!(of(tag, number).is_empty(), "{tag} {number}");
+    }
+}
+
+#[test]
+fn a_ground_strip_without_a_sign_is_not_the_strip_above_it() {
+    let of = |texts: &[(&str, Point)]| {
+        let (page, groups) = terminal_row(&[[50.0, 50.0], [50.0, 66.0]], texts);
+        let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed);
+        (0..2).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(of(&[("-TB1", [47.0, 48.0]), ("GND2", [47.0, 64.0])]), ["-TB1", ""]);
+    assert_eq!(of(&[("-TB1", [47.0, 48.0]), ("Spare", [47.0, 64.0])]), ["-TB1", "-TB1"]);
+    assert_eq!(of(&[("-TB1", [47.0, 48.0]), ("GND", [47.0, 64.0])]), ["-TB1", "-TB1"]);
+}
+
+#[test]
+fn a_cable_may_have_a_reference_between_its_tag_and_its_line() {
+    // The line begins 4 mm below the tag and crosses a level conductor.
+    let of = |below: &str, conductor: (Point, Point)| {
+        let mut page = drawn_page(&[([70.0, 55.0], [70.0, 80.0])], &[("-W1", [60.0, 50.0])]);
+        page.texts.push(Text { text: below.into(), at: [62.0, 52.8], width: 9.0, size: 2.4, ..Text::default() });
+        let wire = crate::wires::Wire { a: conductor.0, b: conductor.1, width: Default::default(), color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+        let w = Wiring { wires: vec![wire], nets: vec![crate::wires::Net { wires: vec![0], ends: Vec::new(), real: true }], net_of: vec![0], ..Wiring::default() };
+        cable_tags(&page, &w, &blocks(&page, Style::Signed)).len()
+    };
+    let across = ([40.0, 70.0], [100.0, 70.0]);
+    assert_eq!([of("/12.4", across), of("3x1.5", across)], [1, 1]);
+    // Any other text, and a line that crosses nothing.
+    assert_eq!([of("Pump", across), of("/12.4", ([80.0, 70.0], [100.0, 70.0]))], [0, 0]);
+}
