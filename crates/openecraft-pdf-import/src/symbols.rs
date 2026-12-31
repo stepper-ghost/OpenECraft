@@ -126,6 +126,8 @@ pub struct Drawing {
     pub findings: Vec<Finding>,
     /// Recognised wires that are not taken over, as the page shows no circuit.
     pub dropped: usize,
+    /// Nets that would be conductors but are lines of a form or of an outline.
+    pub ruled: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1891,7 +1893,7 @@ pub fn recognise(page: &Page) -> Drawing {
     plugs.extend(crate::tags::device_boxes(page, &crate::tags::blocks(page, crate::tags::Style::Signed)).into_iter().map(|b| b.frame));
     inner_first(&mut groups, &plugs);
     not_at_the_edge(&mut groups, &plugs, &w);
-    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0 };
+    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, ruled: Vec::new() };
     take_over(&mut out, page, &dashes, &contacts);
     out
 }
@@ -2140,6 +2142,9 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     }).collect();
     let elsewhere: Vec<Point> = others.iter().flat_map(|n| &by[*n]).map(|k| w.ends[*k].at).collect();
     for n in ruled::lines(page, &used, &runs, &elsewhere).into_iter().chain(ruled::outlines(page, &runs)) {
+        if real[n] {
+            d.ruled.push(n);
+        }
         real[n] = false;
     }
     let paths_of = |n: usize| -> Vec<usize> { w.nets[n].wires.iter().flat_map(|k| w.wires[*k].paths.iter().copied()).collect::<BTreeSet<usize>>().into_iter().collect() };

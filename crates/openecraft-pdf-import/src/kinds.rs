@@ -143,10 +143,10 @@ fn places(w: &Wiring, net: usize) -> Vec<Place> {
     w.nets[net].wires.iter().map(place).collect()
 }
 
-/// The nets of each page that are lines of the form only.
-fn form_nets(drawings: &[Option<Drawing>]) -> Vec<HashSet<usize>> {
-    let pages = drawings.iter().flatten().count();
-    let nets: Vec<Vec<(usize, Vec<Place>)>> = drawings.iter().map(|d| d.iter().flat_map(|d| (0..d.wiring.nets.len()).filter(|n| d.wiring.nets[*n].real).map(|n| (n, places(&d.wiring, n)))).collect()).collect();
+/// The nets of each page that are lines of the form only, of those that `counts`.
+fn form_nets(drawings: &[Option<Drawing>], counts: impl Fn(&Drawing, usize) -> bool) -> Vec<HashSet<usize>> {
+    let (pages, counts) = (drawings.iter().flatten().count(), &counts);
+    let nets: Vec<Vec<(usize, Vec<Place>)>> = drawings.iter().map(|d| d.iter().flat_map(|d| (0..d.wiring.nets.len()).filter(move |n| counts(d, *n)).map(|n| (n, places(&d.wiring, n)))).collect()).collect();
     if pages < FORM_LEAST {
         return vec![HashSet::new(); drawings.len()];
     }
@@ -181,6 +181,8 @@ struct Signs {
     potentials: usize,
     /// It names a voltage or another potential.
     potential: bool,
+    /// Lines of its own look like conductors but are those of a form.
+    ruled: bool,
 }
 
 /// `-K1`, `Q101`, `24VDC`.
@@ -410,6 +412,7 @@ impl Signs {
             dots: w.nodes.iter().filter(|n| n.kind == NodeKind::Dot).count(),
             tables: w.findings.iter().filter(|f| f.doubt == Doubt::Table).count(),
             references: d.interruptions.iter().filter(|i| !i.target.trim_matches([' ', '/']).is_empty()).count(),
+            ruled: false,
         }
     }
 
@@ -435,8 +438,11 @@ fn named(all: &[Signs]) -> bool {
 
 /// Decides for each page and takes the wires away from those without a circuit, and those of the form.
 pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
-    let form = form_nets(drawings);
-    let signs: Vec<Option<Signs>> = doc.pages.iter().zip(drawings.iter().zip(&form)).map(|(p, (d, f))| d.as_ref().map(|d| Signs::of(p, d, f))).collect();
+    let form = form_nets(drawings, |d, n| d.wiring.nets[n].real);
+    // Lists with lines like conductors tell as much about the other pages as before their lines were known to be ruled.
+    let of_all = form_nets(drawings, |d, n| d.wiring.nets[n].real || d.ruled.contains(&n));
+    let ruled: Vec<bool> = drawings.iter().zip(&of_all).map(|(d, f)| d.as_ref().is_some_and(|d| d.ruled.iter().any(|n| !f.contains(n)))).collect();
+    let signs: Vec<Option<Signs>> = doc.pages.iter().zip(drawings.iter().zip(&form)).zip(&ruled).map(|((p, (d, f)), ruled)| d.as_ref().map(|d| Signs { ruled: *ruled, ..Signs::of(p, d, f) })).collect();
     let mut sections = sections(doc);
     let members = |sections: &HashMap<usize, usize>| {
         let mut out: BTreeMap<Option<usize>, Vec<Signs>> = BTreeMap::new();
@@ -459,11 +465,12 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
     let counts = |section: Option<usize>, s: &Signs| section != Some(SMALL) || s.potential;
     let circuits: BTreeSet<Option<usize>> = members.iter().filter(|(section, all)| {
         let wired = all.iter().filter(|s| s.wires > 0).count();
+        let lists = all.iter().filter(|s| s.wires == 0 && s.ruled).count();
         let named = named(all);
         let sure = all.iter().filter(|s| s.circuit(named) && counts(**section, s)).count();
         // Without sections one page with wires is enough when it is the only one.
         let least = if section.is_none() { SECTION.min(wired) } else { SECTION };
-        sure >= least && sure as f64 >= SECTION_SHARE * wired as f64
+        sure >= least && sure as f64 >= SECTION_SHARE * (wired + lists) as f64
     }).map(|s| *s.0).collect();
     let mut kinds: Vec<Kind> = signs.iter().enumerate().map(|(p, s)| {
         let Some(s) = s else { return Kind::Other };

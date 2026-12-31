@@ -143,6 +143,28 @@ fn a_circuit_alone_says_nothing_about_other_pages() {
 }
 
 #[test]
+fn many_ruled_lists_beside_few_circuits_do_not_make_the_rest_circuits() {
+    let ruled = |k: usize| {
+        let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        s.path(Segment::Rect([30.0, 50.0], [230.0, 150.0]), false);
+        // Elsewhere on each page, or it would be the form of all.
+        let x = 60.0 + 4.0 * k as f64;
+        s.line([x, 50.0], [x, 150.0]);
+        for y in [65.0, 85.0, 105.0] {
+            s.line([x, y], [230.0, y]);
+        }
+        s.0
+    };
+    let first = |lists: usize| {
+        let wired = || sheet(&["-F1", "-K1", "-F2", "-K2", "", "", "", ""], "24VDC", BOX, NEAR, true);
+        let pages = [vec![wired(), wired(), sheet(&[""; 6], "24VDC", BOX, NEAR, false)], (0..lists).map(ruled).collect()].concat();
+        kinds(pages, Vec::new())[..3].to_vec()
+    };
+    assert_eq!(first(2), [Kind::Circuit; 3]);
+    assert_eq!(first(12), [Kind::Unclear, Kind::Unclear, Kind::Other]);
+}
+
+#[test]
 fn sections_with_one_wired_page_are_decided_together() {
     let decided = |first: &str, second: &str| {
         let wired = |potential: &str| sheet(&["-F1", "-K1", "-F2", "-K2", "", "", "", ""], potential, BOX, NEAR, true);
