@@ -38,8 +38,6 @@ const IN_LINE_SHARE: f64 = 0.2;
 /// Motors whose three phases come from a terminal each, and how far apart the names of these are, in heights of letters.
 const MOTORS: usize = 2;
 const PHASES: f64 = 8.0;
-/// Ends of conductors at one place.
-const SAME_END: f64 = 0.05;
 /// So many named devices do together with so many different potentials that stand at conductors.
 const FEW_NAMED: usize = 5;
 const POTENTIALS_AT: usize = 2;
@@ -436,7 +434,8 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
 }
 
 /// Shapes with the name of a device beside them, to which three conductors lead that are named U, V and W there and each
-/// come from a terminal. In the diagram of a cable they come from one line.
+/// come from a terminal. The conductor may be drawn in pieces, the last one shorter than its name is high. In the diagram of
+/// a cable they come from one line.
 fn motors(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     let w = &d.wiring;
     let phases = |name: &str| -> Vec<(Point, usize, f64)> {
@@ -461,7 +460,7 @@ fn motors(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
         if a.1 == b.1 || ![a.1, b.1, net].iter().all(|n| terminals.contains(n)) {
             continue;
         }
-        let touched: Vec<usize> = d.groups.iter().enumerate().filter(|(_, g)| g.pins.iter().any(|p| p.wire.is_some() && [a.0, b.0, at].iter().any(|e| distance(p.at, *e) < SAME_END))).map(|g| g.0).collect();
+        let touched: Vec<usize> = d.groups.iter().enumerate().filter(|(_, g)| g.pins.iter().any(|p| p.wire.is_some_and(|k| [(a.0, a.1), (b.0, b.1), (at, net)].iter().any(|e| w.net_of[k] == e.1 && distance(p.at, e.0) <= AT_PIN * size)))).map(|g| g.0).collect();
         shapes.extend(touched.iter().map(|k| (*k, d.groups[*k].frame)));
         fed.push(touched);
     }

@@ -207,7 +207,7 @@ fn few_or_plain_shapes_in_line_make_no_circuit() {
 
 #[test]
 fn motors_fed_from_terminals_make_a_circuit_alone() {
-    let motors = |names: [&str; 3], terminals: bool| {
+    let motors_in = |names: [&str; 3], terminals: bool, last: f64| {
         let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
         for (k, tag) in ["-M1", "-M2"].iter().enumerate() {
             let x = 60.0 + 60.0 * k as f64;
@@ -217,7 +217,10 @@ fn motors_fed_from_terminals_make_a_circuit_alone() {
                     s.path(Segment::Circle { c: [x, 40.0], r: 0.7 }, false);
                     s.line([x, 37.0], [x, 39.3]);
                     s.line([x, 40.7], [x, 43.0]);
-                    s.line([x, 43.0], [x, 90.0]);
+                    s.line([x, 43.0], [x, 90.0 - last]);
+                    if last > 0.0 {
+                        s.line([x, 90.0 - last], [x, 90.0]);
+                    }
                 } else {
                     s.line([x, 40.0], [x, 90.0]);
                 }
@@ -231,7 +234,10 @@ fn motors_fed_from_terminals_make_a_circuit_alone() {
         }
         kind(s.0)
     };
+    let motors = |names, terminals| motors_in(names, terminals, 0.0);
     assert_eq!(motors(["U", "V", "W"], true), Kind::Circuit);
+    // The last bit of each conductor is a line of its own, and the names stand at its beginning.
+    assert_eq!(motors_in(["U", "V", "W"], true, 0.8), Kind::Circuit);
     assert_eq!(motors(["1", "2", "3"], true), Kind::Other);
     // The cores of a cable come from one line.
     assert_eq!(motors(["U", "V", "W"], false), Kind::Other);
