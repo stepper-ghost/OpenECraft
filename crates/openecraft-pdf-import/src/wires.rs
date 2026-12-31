@@ -827,8 +827,13 @@ fn boxes(pieces: &[Piece]) -> HashSet<usize> {
 
 fn rings(pieces: &[Piece]) -> Vec<[usize; 4]> {
     let level: Vec<usize> = (0..pieces.len()).filter(|k| pieces[*k].level).collect();
-    let steep: Vec<usize> = (0..pieces.len()).filter(|k| !pieces[*k].level).collect();
     let near = |a: f64, b: f64| (a - b).abs() <= TOUCH;
+    // The upright ones by their place: a page of hatches has thousands of pairs of level lines.
+    let place = |v: f64| (v / TOUCH).round() as i64;
+    let mut steep: HashMap<i64, Vec<usize>> = HashMap::new();
+    for k in (0..pieces.len()).filter(|k| !pieces[*k].level) {
+        steep.entry(place(pieces[k].at)).or_default().push(k);
+    }
     let mut out = Vec::new();
     for (n, &i) in level.iter().enumerate() {
         for &j in &level[n + 1..] {
@@ -837,7 +842,7 @@ fn rings(pieces: &[Piece]) -> Vec<[usize; 4]> {
                 continue;
             }
             let (top, bottom) = (p.at.min(q.at), p.at.max(q.at));
-            let side = |x: f64| steep.iter().copied().find(|k| near(pieces[*k].at, x) && near(pieces[*k].from, top) && near(pieces[*k].to, bottom));
+            let side = |x: f64| (-1..=1).filter_map(|d| steep.get(&(place(x) + d))).flatten().copied().filter(|k| near(pieces[*k].at, x) && near(pieces[*k].from, top) && near(pieces[*k].to, bottom)).min();
             if let (Some(l), Some(r)) = (side(p.from), side(p.to)) {
                 out.push([i, j, l, r]);
             }
