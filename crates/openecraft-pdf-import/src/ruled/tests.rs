@@ -88,3 +88,30 @@ fn the_outline_between_the_circles_of_a_device_is_no_conductor() {
     assert!(found(2, 80.0).is_empty());
     assert!(found(4, 55.0).is_empty());
 }
+
+/// A net along these points.
+fn way(points: &[Point]) -> Run {
+    let ends = [points[0], points[points.len() - 1]].map(|p| (p, Vec::new())).to_vec();
+    Run { net: 0, lines: points.windows(2).map(|w| (w[0], w[1])).collect(), ends }
+}
+
+#[test]
+fn an_outline_from_one_connection_of_a_device_to_the_other_is_told_from_a_bridge() {
+    // A box open at a terminal in its lower side, one with two terminals there, and drawn in more pieces.
+    let around = |a: f64, b: f64| way(&[[a, 43.0], [10.0, 43.0], [10.0, 26.0], [30.0, 26.0], [30.0, 43.0], [b, 43.0]]);
+    assert!(goes_around(&around(19.0, 20.5)) && goes_around(&around(16.0, 23.5)));
+    assert!(goes_around(&way(&[[19.0, 43.0], [10.0, 43.0], [10.0, 30.0], [10.0, 26.0], [30.0, 26.0], [30.0, 43.0], [20.5, 43.0]])));
+    // The body of a fuse holder with shoulders.
+    let body = [[12.0, 14.0], [12.0, 10.0], [16.0, 10.0], [16.0, 11.0], [24.0, 11.0], [24.0, 21.0], [16.0, 21.0], [16.0, 22.0], [12.0, 22.0], [12.0, 18.0]];
+    assert!(goes_around(&way(&body)));
+    // A bridge beside a device, one around a wide device, and one back over it from the same side.
+    assert!(!goes_around(&way(&[[20.0, 10.0], [30.0, 10.0], [30.0, 30.0], [20.0, 30.0]])));
+    assert!(!goes_around(&around(12.0, 28.0)));
+    assert!(!goes_around(&way(&[[20.0, 10.0], [30.0, 10.0], [30.0, 5.0], [5.0, 5.0], [5.0, 20.0], [20.0, 20.0]])));
+    // A branch on the way, and a third end.
+    let mut branched = around(19.0, 20.5);
+    branched.lines.push(([30.0, 26.0], [50.0, 26.0]));
+    assert!(!goes_around(&branched));
+    branched.ends.push(([50.0, 26.0], Vec::new()));
+    assert!(!goes_around(&branched));
+}

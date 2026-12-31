@@ -26,6 +26,12 @@ const BOX_SHORT: f64 = 5.0;
 const BOX_SLACK: f64 = 0.1;
 /// An end of a conductor meets another one.
 const REACH: f64 = 0.35;
+/// A line that goes around a device from one of its connections to the other: how many corners no conductor makes there,
+/// those of a box open at the connections alone, and the widest opening, also as a part of the side it is in.
+const DETOUR: usize = 6;
+const BOX_CORNERS: usize = 4;
+const OPENING: f64 = 8.0;
+const OPENING_SHARE: f64 = 0.4;
 /// The outline of a device with circles on it: how many at least, its shortest side, how far its lines stop before a
 /// circle and before each other, and how far they are apart at its corners.
 const CIRCLES: usize = 3;
@@ -206,6 +212,36 @@ fn frames(page: &Page, drawn: &[(usize, Vec<Stretch>)]) -> HashSet<usize> {
         }
     }
     out
+}
+
+/// Whether a net is a single way that begins and ends as the outline of a body does: with more corners than a conductor
+/// has, or around a box that is open only between its two ends. A conductor that bridges a device leaves it to one side,
+/// or goes around what is wider than this opening.
+pub fn goes_around(run: &Run) -> bool {
+    let [(start, _), (end, _)] = &run.ends[..] else { return false };
+    let mut left: Vec<Stretch> = run.lines.clone();
+    let mut way = vec![*start];
+    while !left.is_empty() {
+        let at = way[way.len() - 1];
+        let mut next = (0..left.len()).filter(|k| dist(left[*k].0, at).min(dist(left[*k].1, at)) <= TOUCH);
+        let (Some(k), None) = (next.next(), next.next()) else { return false };
+        let (a, b) = left.swap_remove(k);
+        way.push(if dist(a, at) <= dist(b, at) { b } else { a });
+    }
+    if dist(way[way.len() - 1], *end) > TOUCH {
+        return false;
+    }
+    let upright = |a: Point, b: Point| (a[0] - b[0]).abs() < (a[1] - b[1]).abs();
+    let corners: Vec<Point> = way.windows(3).filter(|w| upright(w[0], w[1]) != upright(w[1], w[2])).map(|w| w[1]).collect();
+    if corners.len() != BOX_CORNERS {
+        return corners.len() >= DETOUR;
+    }
+    let (first, last) = (corners[0], corners[BOX_CORNERS - 1]);
+    (0..2).any(|k| {
+        let (gap, side) = (end[k] - start[k], (last[k] - first[k]).abs());
+        let in_line = [*end, first, last].iter().all(|p| (p[1 - k] - start[1 - k]).abs() <= TOUCH);
+        in_line && (first[k] - start[k]) * gap < 0.0 && (last[k] - end[k]) * gap > 0.0 && gap.abs() <= OPENING.min(OPENING_SHARE * side)
+    })
 }
 
 /// Lines and circles in a row without a gap: where the row is, from where to where, and its circles.

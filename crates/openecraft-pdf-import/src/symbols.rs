@@ -2299,6 +2299,14 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     for n in linkages::linkages(page, &used, &runs, paths_of) {
         real[n] = false;
     }
+    // From one connection of a symbol around to another one of it: the outline of the device, which would bridge it.
+    for r in &runs {
+        let at: Vec<Option<usize>> = by[r.net].iter().map(|k| symbol_at(&w.ends[*k])).collect();
+        if real[r.net] && at.iter().all(|g| g.is_some() && *g == at[0]) && ruled::goes_around(r) {
+            real[r.net] = false;
+            d.findings.push(Finding { doubt: Doubt::Connection, at: r.ends[0].0, text: "A line goes around a device from one of its connections to another one like an outline; it connects nothing".to_string() });
+        }
+    }
     let mut graphics = Vec::new();
     for (n, ends) in by.iter().enumerate() {
         w.nets[n].real = real[n];
