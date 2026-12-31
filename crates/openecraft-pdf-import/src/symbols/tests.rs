@@ -133,6 +133,24 @@ fn a_line_through_a_long_fuse_does_not_bridge_it() {
 }
 
 #[test]
+fn a_line_through_a_filled_fuse_drawn_a_little_earlier_does_not_bridge_it() {
+    // A body of 8.4 mm between two lines with corners, and other parts of the page drawn between it and its line.
+    let nets = |order: usize| {
+        let c = [[28.6, 25.8], [31.4, 25.8], [31.4, 34.2], [28.6, 34.2]];
+        let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), fill: Some([0, 190, 255]), ..line(100, c[0], c[1]) };
+        let side = |z: usize, y: f64, to: f64| Path { segments: vec![Segment::Line([26.0, to], [26.0, y]), Segment::Line([26.0, y], [34.0, y]), Segment::Line([34.0, y], [34.0, to])], ..line(z, c[0], c[1]) };
+        let mut paths = vec![body, line(100 + order, [30.0, 24.4], [30.0, 35.6]), side(140, 24.4, 5.0), side(180, 35.6, 60.0)];
+        paths.extend((0..4).map(|k| line(220 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        let net = |y: f64| d.wiring.wires.iter().position(|l| l.a[0] == 26.0 && l.b[0] == 26.0 && l.a[1].min(l.b[1]) <= y && y <= l.a[1].max(l.b[1])).map(|k| d.wiring.net_of[k]).unwrap();
+        net(10.0) != net(50.0)
+    };
+    assert!(nets(1) && nets(7));
+    // A line drawn elsewhere on the page may be a conductor that passes.
+    assert!(!nets(30));
+}
+
+#[test]
 fn a_fuse_right_at_a_terminal_is_connected_with_it() {
     // The terminal takes the place of the conductor below the fuse.
     let c = [[28.9, 27.3], [31.1, 27.3], [31.1, 32.7], [28.9, 32.7]];

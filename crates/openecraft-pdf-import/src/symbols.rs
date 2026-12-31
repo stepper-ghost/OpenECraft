@@ -42,9 +42,11 @@ const ARM_SKEW: f64 = 0.1;
 /// The sides of a box made of four paths are at most this many apart in the drawing order.
 const BOX_ORDER: usize = 5;
 /// The longest body of a fuse that a line runs through lengthwise in its middle.
-const BODY: f64 = 8.0;
+const BODY: f64 = 10.0;
 /// How much longer than wide it is at least: a line runs through the square knob of a drive too.
 const BODY_RATIO: f64 = 1.5;
+/// How far apart in the drawing order such a body and a line with a leg at both of its ends are at most.
+const BODY_ORDER: usize = 10;
 /// How many lines a body drawn in one stroke with the line through it has: one side may be begun in its middle.
 const BODY_LINES: std::ops::RangeInclusive<usize> = 5..=8;
 const TRIANGLE: f64 = 4.0;
@@ -678,7 +680,7 @@ pub fn part_fuses(page: &mut Page) {
         end[k] = r[k];
         let through = cells.at(end).map(|n| lines[n]).find(|&(i, (a, b))| {
             let (from, to) = (a[k].min(b[k]), a[k].max(b[k]));
-            i != body && only_line(&page.paths[i]).is_some() && page.paths[i].z.abs_diff(p.z) <= BOX_ORDER && [a, b].iter().all(|q| (q[1 - k] - middle).abs() <= SKEW) && [r[k] - from, to - r[k + 2]].iter().all(|d| LEG.contains(d))
+            i != body && only_line(&page.paths[i]).is_some() && page.paths[i].z.abs_diff(p.z) <= BODY_ORDER && [a, b].iter().all(|q| (q[1 - k] - middle).abs() <= SKEW) && [r[k] - from, to - r[k + 2]].iter().all(|d| LEG.contains(d))
         });
         let Some((id, (a, b))) = through else { continue };
         let mut kept = [a, b];
@@ -1205,13 +1207,20 @@ impl Sheet<'_> {
             let crossed = |at: f64| graphics.iter().any(|s| (s.0[k] - at).abs() <= SKEW && (s.1[k] - at).abs() <= SKEW && between(a, b, s.0, s.1) == 0.0);
             crossed(r[k]) && crossed(r[k + 2])
         };
+        // A long body with a leg at both ends is clear enough to be drawn a little earlier or later.
+        let long = |(a, b): Stretch, r: Rect| {
+            let k = usize::from((a[0] - b[0]).abs() <= SKEW);
+            r[k + 2] - r[k] >= BODY_RATIO * (r[3 - k] - r[1 - k]) && [r[k] - a[k].min(b[k]), a[k].max(b[k]) - r[k + 2]].iter().all(|d| LEG.contains(d))
+        };
         let mut order = self.by_order(&groups);
         for n in 0..groups.len() {
             let [id] = groups[n][..] else { continue };
             let path = &self.page.paths[id];
             let Some(line) = only_line(path).filter(|_| could_be_wire(path, self.widths)) else { continue };
-            let near: BTreeSet<usize> = order.range(self.z(id).saturating_sub(BOX_ORDER)..=self.z(id) + BOX_ORDER).flat_map(|o| o.1).map(|o| o.0).filter(|g| *g != n).collect();
-            if let Some(g) = near.into_iter().find(|g| through(line, &groups[*g], frames[*g])) {
+            let within = |far: usize| -> BTreeSet<usize> { order.range(self.z(id).saturating_sub(far)..=self.z(id) + far).flat_map(|o| o.1).map(|o| o.0).filter(|g| *g != n).collect() };
+            let found = within(BOX_ORDER).into_iter().find(|g| through(line, &groups[*g], frames[*g]));
+            let found = found.or_else(|| within(BODY_ORDER).into_iter().find(|g| long(line, frames[*g]) && through(line, &groups[*g], frames[*g])));
+            if let Some(g) = found {
                 order.entry(self.z(id)).or_default().iter_mut().filter(|o| o.1 == id).for_each(|o| o.0 = g);
                 groups[g].push(id);
                 frames[g] = self.frame(&groups[g]);

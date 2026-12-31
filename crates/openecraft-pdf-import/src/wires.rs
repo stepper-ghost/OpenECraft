@@ -80,6 +80,8 @@ const CORE_LETTERS: &str = "BMJVRNGO";
 const BROWN: char = 'M';
 const NO_POTENTIAL: &str = "BJVGO";
 const LETTER_BEYOND: f64 = 14.0;
+/// How far from the line its cores run into the line of a cable with its type may begin.
+const CABLE_GAP: f64 = 1.0;
 /// The heater of a relay or an oven drawn as one line: how far it goes along its row and beside it, and how many lines it
 /// has at most.
 const HEATER: std::ops::RangeInclusive<f64> = 1.0..=8.0;
@@ -1264,6 +1266,22 @@ fn strokes(paths: &Paths) -> HashMap<(i64, i64), Vec<Point>> {
     out
 }
 
+/// The middles of slanted strokes that cross a line alone: neither the cross of a lamp nor the stroke through the circle of
+/// a terminal.
+fn slashes(paths: &Paths) -> Vec<Point> {
+    let all = strokes(paths);
+    let mut circles: HashMap<(i64, i64), Vec<Point>> = HashMap::new();
+    for s in paths.iter().flat_map(|(_, p)| &p.segments) {
+        if let Segment::Circle { c, .. } = s {
+            circles.entry(cell(*c)).or_default().push(*c);
+        }
+    }
+    let close = |of: &HashMap<(i64, i64), Vec<Point>>, m: Point| {
+        around(cell(m)).filter_map(|c| of.get(&c)).flatten().filter(|o| dist(**o, m) <= TOUCH).count()
+    };
+    all.values().flatten().copied().filter(|m| close(&all, *m) == 1 && close(&circles, *m) == 0).collect()
+}
+
 /// The lines that pieces drawn in a row or over each other make, with these pieces.
 fn whole_lines(pieces: &[Piece]) -> Vec<(Piece, Vec<usize>)> {
     let mut rows: BTreeMap<(bool, i64), Vec<usize>> = BTreeMap::new();
@@ -1449,14 +1467,16 @@ fn bundles(pieces: &[Piece], every: &[Piece], texts: &[Text], dots: &[Point]) ->
     (out, at)
 }
 
-/// How many cores a cable of this type has: `4G1.5`, `19G1` or `7x0,75mm²`, also with the name of the cable before it.
+/// How many cores a cable of this type has: `4G1.5`, `19G1`, `12 G1` or `7x0,75mm²`, also with the name of the cable before it.
 /// A text that names a cable without any number does not tell how many: `Cable type`.
 fn cores_of_type(s: &str) -> Option<usize> {
     if !s.contains(|c: char| c.is_ascii_digit()) && s.split_whitespace().any(|w| ["cable", "câble", "kabel"].contains(&w.to_lowercase().as_str())) {
         return Some(usize::MAX);
     }
-    s.split_whitespace().find_map(|word| {
-        let (count, size) = word.split_once(['G', 'g', 'x', 'X'])?;
+    let words: Vec<&str> = s.split_whitespace().collect();
+    // The number of cores may stand as a word of its own before the letter of a protective conductor.
+    let split = words.windows(2).filter(|w| w[1].starts_with(['G', 'g'])).map(|w| (w[0], &w[1][1..]));
+    words.iter().filter_map(|w| w.split_once(['G', 'g', 'x', 'X'])).chain(split).find_map(|(count, size)| {
         let size = size.trim_end_matches("mm²").trim_end_matches("mm2");
         let number = size.starts_with(|c: char| c.is_ascii_digit()) && size.replace(',', ".").parse::<f64>().is_ok_and(|v| v > 0.0 && v < 100.0);
         (number && count.len() <= 2 && count.chars().all(|c| c.is_ascii_digit())).then(|| count.parse().ok()).flatten()
@@ -1481,11 +1501,29 @@ fn lettered(whole: &[Piece], cores: &[usize], bar: &Piece, forth: bool, letters:
     cores.len() >= CORES && named.len() == cores.len() && named.values().all(|n| n.len() == 1) && all.len() == cores.len() && all.contains(&BROWN) && all.iter().any(|c| NO_POTENTIAL.contains(*c))
 }
 
+/// Whether a slanted stroke crosses each of these cores, all in one row beside the line `bar` they run into.
+fn struck(whole: &[Piece], cores: &[usize], bar: &Piece, forth: bool, slashes: &[Point]) -> bool {
+    // How far from the line the strokes of each core are.
+    let rows: Vec<Vec<f64>> = cores.iter().map(|c| {
+        let c = &whole[*c];
+        slashes.iter().filter(|m| c.holds(**m)).map(|m| if forth { bar.at - c.along(*m).0 } else { c.along(*m).0 - bar.at }).filter(|d| (0.0..=LETTER_BEYOND).contains(d)).collect()
+    }).collect();
+    rows.len() >= FAN && rows[0].iter().any(|d| rows.iter().all(|r| r.iter().any(|o| (o - d).abs() <= TOUCH)))
+}
+
+/// The only line that begins a little beside the line `p`, away from its cores.
+fn begins_beside(whole: &[Piece], p: &Piece, forth: bool) -> Option<usize> {
+    let gap = |o: &Piece| if forth { o.from - p.at } else { p.at - o.to };
+    let mut all = (0..whole.len()).filter(|k| whole[*k].level != p.level && p.from < whole[*k].at && whole[*k].at < p.to && (TOUCH..=CABLE_GAP).contains(&gap(&whole[*k])));
+    all.next().filter(|_| all.next().is_none())
+}
+
 /// Cores that run from one side into a line from which a single one leads on, with the type of a cable along it that has as
 /// many cores: this one is the cable. Dots join nothing there: they stand where the program puts them at each branch. A
-/// joint the document draws on purpose does. The letters of their colours at all cores show a cable as well, but only
-/// where no dot is: both stand in `dots`. Where each of these is, and which pieces the line and the cable have.
-fn fans(pieces: &[Piece], texts: &[Text], joints: &[Point], dots: &[Point]) -> Vec<(Point, Vec<usize>)> {
+/// joint the document draws on purpose does. The letters of their colours at all cores or a row of slanted strokes across
+/// them show a cable as well, but only where no dot is: both stand in `dots`. Where each of these is, and which pieces the
+/// line and the cable have.
+fn fans(pieces: &[Piece], texts: &[Text], slashes: &[Point], joints: &[Point], dots: &[Point]) -> Vec<(Point, Vec<usize>)> {
     let types: Vec<(usize, bool, Rect)> = texts.iter().filter(|t| t.sure && t.role != Role::Apart).filter_map(|t| {
         let (count, r) = (cores_of_type(&t.text)?, t.bounds());
         (count >= FAN).then_some((count, r[2] - r[0] >= r[3] - r[1], r))
@@ -1496,7 +1534,7 @@ fn fans(pieces: &[Piece], texts: &[Text], joints: &[Point], dots: &[Point]) -> V
     };
     let letters: Vec<(char, Rect)> = texts.iter().filter(|t| t.sure && t.role != Role::Apart).filter_map(|t| Some((letter(&t.text)?, t.bounds()))).collect();
     let mut out = Vec::new();
-    if types.is_empty() && letters.len() < CORES {
+    if types.is_empty() && letters.len() < CORES && slashes.len() < FAN {
         return out;
     }
     let lines = whole_lines(pieces);
@@ -1507,10 +1545,17 @@ fn fans(pieces: &[Piece], texts: &[Text], joints: &[Point], dots: &[Point]) -> V
         let before: Vec<usize> = across.iter().copied().filter(|k| whole[*k].from < p.at - TOUCH).collect();
         let after: Vec<usize> = across.iter().copied().filter(|k| whole[*k].to > p.at + TOUCH).collect();
         for (cores, on, forth) in [(&before, &after, true), (&after, &before, false)] {
-            let &[cable] = on.as_slice() else { continue };
             if cores.len() < CORES || joints.iter().any(|j| p.holds(*j)) {
                 continue;
             }
+            let (cable, touches) = match on[..] {
+                [cable] => (cable, true),
+                [] if cores.len() >= FAN && !types.is_empty() => match begins_beside(&whole, p, forth) {
+                    Some(cable) => (cable, false),
+                    None => continue,
+                },
+                _ => continue,
+            };
             let c = &whole[cable];
             let (from, to) = if forth { (p.at, c.to) } else { (c.from, p.at) };
             let typed = cores.len() >= FAN && types.iter().any(|(count, level, r)| {
@@ -1520,8 +1565,8 @@ fn fans(pieces: &[Piece], texts: &[Text], joints: &[Point], dots: &[Point]) -> V
             });
             // Beside another line it may be one core of the cable, drawn like the others.
             let alone = || !whole.iter().enumerate().any(|(k, o)| k != cable && o.level == c.level && (o.at - c.at).abs() <= TYPE_BESIDE && o.to.min(to) - o.from.max(from) > TOUCH);
-            let by_letters = || !dots.iter().any(|d| p.holds(*d)) && lettered(&whole, cores, p, forth, &letters);
-            if !(typed || by_letters()) || !alone() {
+            let by_marks = || touches && !dots.iter().any(|d| p.holds(*d)) && (lettered(&whole, cores, p, forth, &letters) || struck(&whole, cores, p, forth, slashes));
+            if !(typed || by_marks()) || !alone() {
                 continue;
             }
             let part = |k: &usize| if forth { pieces[*k].to > p.at + TOUCH } else { pieces[*k].from < p.at - TOUCH };
@@ -1879,7 +1924,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }
     let on_purpose: Vec<Point> = dots.iter().map(|d| d.0).chain(joints.iter().copied()).collect();
     let (mut in_bundle, mut begin) = bundles(&st, &lines, texts, &on_purpose);
-    for (at, ids) in fans(&st, texts, joints, &on_purpose) {
+    for (at, ids) in fans(&st, texts, &slashes(all), joints, &on_purpose) {
         if ids.iter().any(|k| !in_bundle[*k]) {
             begin.push(at);
         }

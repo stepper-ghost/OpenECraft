@@ -630,7 +630,7 @@ fn fan(at: &[f64], on: &[f64], text: &str) -> (Vec<Path>, Vec<Text>) {
 #[test]
 fn cores_that_run_into_a_line_with_the_type_of_a_cable_stay_apart() {
     let four = [20.0, 25.0, 30.0, 35.0];
-    for text in ["4G1.5", "7x0,75mm²", "Cable 4G25 mm2", "Cable type"] {
+    for text in ["4G1.5", "7x0,75mm²", "Cable 4G25 mm2", "Cable type", "4 G1.5", "Cable 12 G1"] {
         assert_eq!(apart(&fan(&four, &[25.0], text)), (4, 4, 1), "{text}");
     }
     // The cable leads on below the first core.
@@ -643,7 +643,7 @@ fn cores_that_run_into_a_line_with_the_type_of_a_cable_stay_apart() {
 fn conductors_on_one_potential_beside_the_type_of_a_cable_are_joined() {
     let four = [20.0, 25.0, 30.0, 35.0];
     // More of them than the cable has cores, a text that is no type of a cable, and none at all.
-    for text in ["3G1.5", "4G", "24V", "120x40", "Cabled", ""] {
+    for text in ["3G1.5", "3 G1.5", "4G", "4 G", "24V", "24 V", "120x40", "120 G40", "Cabled", ""] {
         assert_eq!(apart(&fan(&four, &[25.0], text)), (1, 0, 0), "{text}");
     }
     // Two cores of it lead on, and the type is written across.
@@ -934,4 +934,50 @@ fn a_conductor_between_two_dots_drawn_with_a_ring_is_one() {
     let all: Vec<(usize, &Path)> = paths.iter().enumerate().collect();
     let w = recognise(&all, &[], &widths(&all, &[]), &HashSet::new());
     assert!(w.wires.iter().any(|w| w.paths == [0]));
+}
+
+#[test]
+fn a_cable_with_its_type_may_begin_a_little_beside_its_cores() {
+    let gap = |gap: f64, text: &str| {
+        let mut drawn = fan(&[20.0, 25.0, 30.0, 35.0], &[28.0], text);
+        drawn.0[5].segments = vec![Segment::Line([28.0, 40.0 + gap], [28.0, 75.0])];
+        apart(&drawn)
+    };
+    assert_eq!(gap(0.35, "12 G1"), (4, 4, 1));
+    // Too far away, and nothing that says it is a cable.
+    assert_eq!(gap(2.0, "12 G1"), (1, 0, 0));
+    assert_eq!(gap(0.35, ""), (1, 0, 0));
+}
+
+/// Cores down to a line at y = 40 without dots, lines on from there at `on`, and a slanted stroke across each core at the
+/// height given for it.
+fn struck_cores(on: &[f64], strokes: &[f64]) -> (Vec<Path>, Vec<Text>) {
+    let at = [20.0, 25.0, 30.0, 35.0];
+    let mut all = fan(&at, on, "").0;
+    all.truncate(at.len() + 1 + on.len());
+    all.extend(at.iter().zip(strokes).map(|(x, y)| path(vec![Segment::Line([x - 0.9, y + 0.9], [x + 0.9, y - 0.9])], [0; 3])));
+    (all, Vec::new())
+}
+
+#[test]
+fn cores_with_a_row_of_strokes_that_run_into_one_line_stay_apart() {
+    assert_eq!(apart(&struck_cores(&[28.0], &[34.0; 4])), (4, 4, 1));
+}
+
+#[test]
+fn conductors_without_a_row_of_strokes_are_joined() {
+    // One without a stroke, one with it elsewhere, two lines that lead on.
+    assert_eq!(apart(&struck_cores(&[28.0], &[34.0; 3])), (1, 0, 0));
+    assert_eq!(apart(&struck_cores(&[28.0], &[34.0, 34.0, 34.0, 32.0])), (1, 0, 0));
+    assert_eq!(apart(&struck_cores(&[27.0, 32.0], &[34.0; 4])), (1, 0, 0));
+    let with = |more: &dyn Fn(f64) -> Path, count: usize| {
+        let mut drawn = struck_cores(&[28.0], &[34.0; 4]);
+        drawn.0.extend([20.0, 25.0, 30.0, 35.0].iter().take(count).map(|x| more(*x)));
+        apart(&drawn)
+    };
+    // A dot at a branch.
+    assert_eq!(with(&|x| Path { segments: vec![Segment::Circle { c: [x + 5.0, 40.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), ..Path::default() }, 1), (1, 0, 0));
+    // The crosses of lamps, and terminals with a stroke.
+    assert_eq!(with(&|x| path(vec![Segment::Line([x - 0.9, 33.1], [x + 0.9, 34.9])], [0; 3]), 4).2, 0);
+    assert_eq!(with(&|x| path(vec![Segment::Circle { c: [x, 34.0], r: 0.8 }], [0; 3]), 4).2, 0);
 }
