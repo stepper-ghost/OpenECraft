@@ -81,3 +81,69 @@ fn what_only_looks_like_a_joint_stays() {
     // A conductor on the fourth side.
     left(branch(BLUE, &[]), vec![line(80, [5.0, 30.0], [30.0, 30.0])]);
 }
+
+/// A line down along x = 30 and a branch that leaves it at (30, 32) over a slant of 2 mm to the right.
+fn tapped() -> Vec<Path> {
+    vec![line(0, [30.0, 10.0], [30.0, 40.0]), line(1, [30.0, 40.0], [30.0, 60.0]), drawn(9, &[([30.0, 32.0], [32.0, 30.0]), ([32.0, 30.0], [70.0, 30.0])], [0; 3], &[])]
+}
+
+fn after(paths: Vec<Path>) -> Page {
+    let mut p = page(paths);
+    taps(&mut p);
+    p
+}
+
+#[test]
+fn a_branch_over_a_slant_in_its_own_path_is_a_conductor() {
+    let p = after(tapped());
+    assert_eq!(p.joints, [[30.0, 30.0]]);
+    assert_eq!(p.paths[2].segments, [Segment::Line([30.0, 30.0], [70.0, 30.0])]);
+    assert!(one(&nets(&p, &BRANCH)));
+    // Written the other way round, and as two paths.
+    let mut paths = tapped();
+    paths[2] = drawn(9, &[([70.0, 30.0], [32.0, 30.0]), ([32.0, 30.0], [30.0, 32.0])], [0; 3], &[]);
+    assert_eq!(after(paths).paths[2].segments, [Segment::Line([70.0, 30.0], [30.0, 30.0])]);
+    let mut paths = tapped();
+    paths.truncate(2);
+    paths.extend([line(9, [32.0, 30.0], [70.0, 30.0]), line(20, [30.0, 32.0], [32.0, 30.0])]);
+    assert!(one(&nets(&after(paths), &BRANCH)));
+    // Slants at both ends, to another line.
+    let mut paths = tapped();
+    paths[2].segments[1] = Segment::Line([32.0, 30.0], [68.0, 30.0]);
+    paths[2].segments.push(Segment::Line([68.0, 30.0], [70.0, 28.0]));
+    paths.push(line(30, [70.0, 5.0], [70.0, 60.0]));
+    assert_eq!(after(paths).paths[2].segments, [Segment::Line([30.0, 30.0], [70.0, 30.0])]);
+}
+
+#[test]
+fn branches_on_both_sides_of_one_place_are_not_joined_past_their_line() {
+    // Together they would look like a conductor that crosses the line.
+    let mut paths = tapped();
+    paths.push(drawn(12, &[([30.0, 32.0], [28.0, 30.0]), ([28.0, 30.0], [5.0, 30.0])], [0; 3], &[]));
+    assert!(after(paths).joints.is_empty());
+    // One of them drawn up to the line already.
+    let mut paths = tapped();
+    paths.push(line(12, [5.0, 30.0], [30.0, 30.0]));
+    assert!(after(paths).joints.is_empty());
+}
+
+#[test]
+fn a_slant_that_is_no_branch_stays() {
+    let stays = |paths: Vec<Path>| assert!(after(paths).joints.is_empty());
+    // A contact that opens: from the lower conductor to the bar at the end of the upper one, past it by a little or not.
+    for bar in [32.0, 32.4] {
+        stays(vec![line(0, [30.0, 5.0], [30.0, 28.0]), line(1, [30.0, 28.0], [bar, 28.0]), line(2, [32.0, 28.0], [30.0, 30.0]), line(3, [30.0, 30.0], [30.0, 60.0])]);
+    }
+    // A cut corner, no line goes on past it.
+    stays(vec![line(0, [30.0, 32.0], [30.0, 60.0]), drawn(9, &[([30.0, 32.0], [32.0, 30.0]), ([32.0, 30.0], [70.0, 30.0])], [0; 3], &[])]);
+    // The line ends at the foot, and nothing holds it there.
+    stays(vec![line(0, [30.0, 10.0], [30.0, 32.0]), tapped().remove(2)]);
+    // Another conductor ends between the corner and the slant.
+    let mut paths = tapped();
+    paths.push(line(20, [31.0, 5.0], [31.0, 30.0]));
+    stays(paths);
+    // The line is wider than the branch: the frame of a device.
+    let mut paths = tapped();
+    paths[..2].iter_mut().for_each(|p| p.stroke.iter_mut().for_each(|s| s.width = 0.5));
+    stays(paths);
+}

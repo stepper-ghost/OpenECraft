@@ -187,7 +187,7 @@ fn stretches(s: &Segment) -> Vec<Stretch> {
     }
 }
 
-fn all_stretches(p: &Path) -> Vec<Stretch> {
+pub fn all_stretches(p: &Path) -> Vec<Stretch> {
     p.segments.iter().flat_map(stretches).collect()
 }
 
