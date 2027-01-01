@@ -1576,3 +1576,50 @@ fn a_switch_with_a_fuse_has_the_conductor_at_its_bar() {
     // The tip of the blade is not beside the bar.
     assert!(knife_fuse([27.5, 22.5]) < 2);
 }
+
+#[test]
+fn a_conductor_at_the_other_throw_of_a_changeover_contact_is_connected() {
+    // The blade from (30, 30) rests on the hook at the left, which is drawn with its leg up; the conductor ends in the one
+    // at the right.
+    let tip = [27.9, 26.8];
+    let hook = [([27.2, 27.2], [28.6, 27.2]), ([27.2, 27.2], [27.2, 25.8])];
+    let with = |x: f64, y: f64, far: f64| [&hook[..], &[([x, y], [x + 1.4, y]), ([x + 1.4, y], [x + 1.4, far])]].concat();
+    assert_eq!(at_the_blade(tip, &with(31.4, 27.2, 5.0)), [[31.4, 27.2]]);
+    // Too far away, not at the same height, turned to the other side, and a hook that leads nowhere.
+    for (x, y, far) in [(33.4, 27.2, 5.0), (31.4, 26.2, 5.0), (31.4, 27.2, 60.0), (31.4, 27.2, 25.8)] {
+        assert!(at_the_blade(tip, &with(x, y, far)).is_empty(), "{x} {y} {far}");
+    }
+    // Without the hook at the left.
+    assert!(at_the_blade(tip, &with(31.4, 27.2, 5.0)[2..]).is_empty());
+}
+
+/// Whether a terminal at (50, 30) with a leg down to a conductor is connected with the one from (5, 30) to (`to`, 30).
+/// `along`: its own line on that one.
+fn on_a_bar(to: f64, r: f64, along: bool) -> bool {
+    let ring = Path { segments: vec![Segment::Circle { c: [50.0, 30.0], r }], ..line(200, [0.0; 2], [0.0; 2]) };
+    let mut paths = vec![ring, line(201, [50.0, 30.0 + r], [50.0, 33.0])];
+    if along {
+        paths.push(line(202, [49.0, 30.0], [51.0, 30.0]));
+    }
+    let n = paths.len();
+    paths.extend([line(0, [5.0, 30.0], [to, 30.0]), line(1, [50.0, 33.0], [50.0, 60.0])]);
+    let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let mut w = wires::recognise(&all, &[], &BTreeSet::from([250]), &(0..n).collect());
+    w.nets.iter_mut().for_each(|n| n.real = true);
+    let own = w.ends.iter().find(|e| dist(e.at, [50.0, 33.0]) <= TOUCH).map(|e| e.wire);
+    assert!(own.is_some());
+    let pins = vec![Pin { at: [50.0, 33.0], wire: own, dir: Some(Dir::Down) }];
+    let groups = vec![Group { frame: [49.0, 30.0 - r, 51.0, 33.0], paths: (0..n).collect(), pins, mark: false }];
+    let d = Drawing { groups, wiring: w, interruptions: Vec::new(), findings: Vec::new(), dropped: 0, ruled: Vec::new(), maybe: Vec::new() };
+    let found = on_bars(&page, &d);
+    assert!(found.iter().all(|(g, p)| *g == 0 && p.at == [50.0, 30.0] && p.wire.map(|k| d.wiring.net_of[k]) != own.map(|k| d.wiring.net_of[k])));
+    !found.is_empty()
+}
+
+#[test]
+fn a_terminal_on_a_busbar_is_connected_with_it() {
+    assert!(on_a_bar(95.0, 0.7, true));
+    // The conductor ends at the terminal, a larger circle as that of a transformer, and one without a line of its own.
+    assert!(!on_a_bar(50.0, 0.7, true) && !on_a_bar(95.0, 2.0, true) && !on_a_bar(95.0, 0.7, false));
+}

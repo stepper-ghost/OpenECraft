@@ -112,6 +112,13 @@ const FIXED_LEG: std::ops::RangeInclusive<f64> = 0.5..=3.0;
 const FIXED_ON: f64 = 2.0;
 const BLADE_NEAR: f64 = 0.7;
 const THROW: f64 = 4.0;
+/// The two throws of a changeover contact drawn as hooks that face each other: how long the hooks are and how far they are
+/// apart, and its longest blade.
+const THROW_HOOK: std::ops::RangeInclusive<f64> = 0.7..=2.7;
+const THROW_GAP: std::ops::RangeInclusive<f64> = 2.0..=4.0;
+const THROW_BLADE: f64 = 7.0;
+/// The largest circle of a terminal that stands on a busbar.
+const BAR_CIRCLE: f64 = 1.0;
 /// The last piece of a conductor that turns towards the tip of a blade; the bar across the end of one before it.
 const HOOK: f64 = 2.7;
 const END_BAR: f64 = 1.5;
@@ -2447,6 +2454,106 @@ fn feet_at_bars(w: &Wiring, ends: &[End], page: &Page, groups: &[Group]) -> Vec<
     out
 }
 
+/// The conductors at the throw of a changeover contact its blade does not rest at, where this throw is no part of the
+/// symbol. The blade meets a hook of the other throw; the conductor ends in one as long that faces it at the same height
+/// and turns off the same way, away from the root of the blade, which is between the corners of the two.
+fn other_throws(w: &Wiring, ends: &[End], page: &Page, groups: &[Group]) -> Vec<(usize, End)> {
+    let mut slants: Vec<(usize, Point, Point)> = Vec::new();
+    for (n, g) in groups.iter().enumerate().filter(|(_, g)| !g.pins.is_empty() && size(g.frame) <= SYMBOL_SIZE) {
+        let lines = g.paths.iter().map(|i| &page.paths[*i]).filter(|p| p.fill.is_none()).flat_map(|p| p.segments.iter().filter_map(is_line));
+        let long = lines.filter(|l| axis(*l).is_none() && (*BLADE_LONG.start()..=THROW_BLADE).contains(&dist(l.0, l.1)));
+        slants.extend(long.flat_map(|(a, b)| [(n, a, b), (n, b, a)]));
+    }
+    if slants.is_empty() {
+        return Vec::new();
+    }
+    let lines: Vec<Stretch> = page.paths.iter().filter(|p| p.fill.is_none()).flat_map(|p| p.segments.iter().filter_map(is_line)).collect();
+    let cells = Cells::new(lines.iter().copied());
+    let mut out = Vec::new();
+    for e in ends {
+        let (p, d, l) = (e.at, e.dir.vector(), &w.wires[e.wire]);
+        let corner = if dist(l.a, p) < dist(l.b, p) { l.b } else { l.a };
+        let hook = dist(corner, p);
+        if !THROW_HOOK.contains(&hook) || groups.iter().flat_map(|g| &g.pins).any(|q| dist(q.at, p) <= REACH) {
+            continue;
+        }
+        // Along the hook and across it, and which way the conductor turns off at its corner.
+        let m = usize::from(d[0] == 0.0);
+        let q = 1 - m;
+        let net: Vec<&wires::Wire> = w.wires.iter().zip(&w.net_of).filter(|(_, n)| **n == w.net_of[e.wire]).map(|o| o.0).collect();
+        let turns: Vec<f64> = net.iter().filter(|o| shape(o) != shape(l)).filter_map(|o| if dist(o.a, corner) <= TOUCH { Some(o.b) } else { (dist(o.b, corner) <= TOUCH).then_some(o.a) }).map(|far| if (far[m] - corner[m]).abs() <= SKEW { (far[q] - corner[q]).signum() } else { 0.0 }).collect();
+        let Some(turn) = turns.first().copied().filter(|t| *t != 0.0 && turns.iter().all(|o| o == t)) else { continue };
+        // The hook of a throw that leads nowhere is no conductor.
+        if !net.iter().any(|o| dist(o.a, o.b) > *LEG.end()) {
+            continue;
+        }
+        let ahead = |from: Point, to: Point| (to[m] - from[m]) * d[m];
+        let mut before = p;
+        before[m] -= d[m] * (THROW_GAP.start() + THROW_GAP.end()) / 2.0;
+        let mut hit: BTreeSet<usize> = BTreeSet::new();
+        for (a, b) in cells.at(before).map(|k| lines[k]) {
+            let (inner, outer) = if ahead(a, b) > 0.0 { (b, a) } else { (a, b) };
+            let level = [a, b].iter().all(|o| (o[q] - p[q]).abs() <= TOUCH);
+            if !level || (dist(a, b) - hook).abs() > TOUCH || !THROW_GAP.contains(&ahead(inner, p)) {
+                continue;
+            }
+            let turned = |(s, t): (Point, Point)| dist(s, outer) <= TOUCH && (t[m] - outer[m]).abs() <= SKEW && (t[q] - outer[q]) * turn > TOUCH;
+            if !cells.at(outer).map(|k| lines[k]).any(|(s, t)| turned((s, t)) || turned((t, s))) {
+                continue;
+            }
+            hit.extend(slants.iter().filter(|(_, root, tip)| {
+                let between_corners = ahead(outer, *root) >= -TOUCH && ahead(*root, corner) >= -TOUCH;
+                between_corners && (root[q] - p[q]) * turn < -BLADE_TIP && between(inner, outer, *root, *tip) <= REACH
+            }).map(|s| s.0));
+        }
+        let own = |g: usize| groups[g].pins.iter().any(|o| o.wire.is_some_and(|k| w.net_of[k] == w.net_of[e.wire]));
+        if let (Some(g), None) = (hit.pop_first(), hit.pop_first()) {
+            if !own(g) {
+                out.push((g, *e));
+            }
+        }
+    }
+    out
+}
+
+/// Terminals that stand on a busbar: a small circle with its middle on the conductor and a short line of its own along it,
+/// and a leg away from it to another conductor. The connection with the one it stands on, which goes on to both sides.
+fn on_bars(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
+    let w = &d.wiring;
+    d.groups.iter().enumerate().filter_map(|(n, g)| {
+        let [Pin { at, wire: Some(own), .. }] = g.pins[..] else { return None };
+        if g.mark || g.paths.iter().any(|i| page.paths[*i].fill.is_some()) {
+            return None;
+        }
+        let (round, rest): (Vec<usize>, Vec<usize>) = g.paths.iter().copied().partition(|i| circle(&page.paths[*i]).is_some());
+        let [round] = round[..] else { return None };
+        let (m, r) = circle(&page.paths[round]).filter(|c| (TERMINAL_RADIUS..=BAR_CIRCLE).contains(&c.1))?;
+        let rest: Vec<Stretch> = rest.iter().map(|i| only_line(&page.paths[*i])).collect::<Option<_>>()?;
+        // Along the leg, and how far a point is on its side of the conductor.
+        let k = usize::from((at[1] - m[1]).abs() > (at[0] - m[0]).abs());
+        let side = |p: Point| (p[k] - m[k]) * (at[k] - m[k]).signum();
+        let is_leg = |l: &Stretch| [l.0, l.1].iter().all(|p| (p[1 - k] - m[1 - k]).abs() <= MIDDLE && side(*p) >= r - TOUCH);
+        let is_along = |l: &Stretch| [l.0, l.1].iter().all(|p| (p[k] - m[k]).abs() <= MIDDLE) && from_line(m, l.0, l.1) <= MIDDLE;
+        let leg = rest.iter().filter(|l| is_leg(l)).any(|l| side(l.0).min(side(l.1)) <= r + TOUCH && from_line(at, l.0, l.1) <= TOUCH);
+        if !leg || !rest.iter().any(is_along) || !rest.iter().all(|l| is_leg(l) || is_along(l)) {
+            return None;
+        }
+        let over: Vec<usize> = (0..w.wires.len()).filter(|i| from_line(m, w.wires[*i].a, w.wires[*i].b) <= MIDDLE).collect();
+        let bar = w.net_of[*over.first()?];
+        if bar == w.net_of[own] || !w.nets[bar].real || over.iter().any(|i| w.net_of[*i] != bar || !is_along(&(w.wires[*i].a, w.wires[*i].b))) {
+            return None;
+        }
+        let on: Vec<f64> = over.iter().flat_map(|i| [w.wires[*i].a, w.wires[*i].b]).map(|p| p[1 - k] - m[1 - k]).collect();
+        if !(on.iter().any(|v| *v > r + REACH) && on.iter().any(|v| *v < -r - REACH)) {
+            return None;
+        }
+        let l = &w.wires[over[0]];
+        let mut at = m;
+        at[k] = (l.a[k] + l.b[k]) / 2.0;
+        Some((n, Pin { at: at.map(r3), wire: Some(over[0]), dir: None }))
+    }).collect()
+}
+
 /// Conductors that end at the open side of a contact, where a gap or the tip of its blade is and no line of the symbol:
 /// the blade leads away from the other side of the gap. The connection is added to the only symbol with such a blade. A
 /// blade alone is a contact when conductors of two nets end at it, one at each side. Gives the conductors at those.
@@ -2454,6 +2561,10 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) -> Has
     let mut alone = HashSet::new();
     for (g, e) in feet_at_bars(w, ends, page, groups) {
         alone.extend(groups[g].pins.iter().filter_map(|p| p.wire).chain([e.wire]));
+        groups[g].pins.push(Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) });
+    }
+    for (g, e) in other_throws(w, ends, page, groups) {
+        alone.insert(e.wire);
         groups[g].pins.push(Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) });
     }
     let blades = blades(w, page, groups, ends);
@@ -2631,7 +2742,7 @@ pub fn recognise(page: &Page) -> Drawing {
     for (g, pins) in led_over(page, &out) {
         out.groups[g].pins = pins;
     }
-    for (g, pin) in open_sides(page, &out) {
+    for (g, pin) in open_sides(page, &out).into_iter().chain(on_bars(page, &out)) {
         out.groups[g].pins.push(pin);
     }
     out
