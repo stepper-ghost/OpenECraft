@@ -1075,3 +1075,74 @@ fn rails_with_dots_stay_when_a_conductor_leads_from_one_to_the_other() {
         assert!(nets.contains(&["-F1:1", "-F2:1", "-F3:1", "-K1:A2", "-K2:A2", "-K3:A2"].map(String::from).to_vec()), "{nets:?}");
     }
 }
+
+/// Two lines over each other in a row, the upper one to y = 120 and the lower one from `from` on, and what else is drawn:
+/// whether they join the devices at their outer ends.
+fn in_a_row(from: f64, others: bool, draw: &dyn Fn(&mut Sheet)) -> bool {
+    let mut s = framed(true, (20.0, 230.0));
+    s.device(300.0, 70.0, "-F8", ["1", "2"]).device(300.0, 170.0, "-K8", ["A1", "A2"]);
+    // Alone, or each in one path with a line somewhere else.
+    for (k, (a, b)) in [(75.0, 120.0), (from, 165.0)].into_iter().enumerate() {
+        let more = if others { format!("{:.4} {:.4} m {:.4} {:.4} l ", 340.0 * MM, (HEIGHT - 90.0 - 30.0 * k as f64) * MM, 340.0 * MM, (HEIGHT - 110.0 - 30.0 * k as f64) * MM) } else { String::new() };
+        s.0 += &format!("{:.4} {:.4} m {:.4} {:.4} l {more}S\n", 300.0 * MM, (HEIGHT - a) * MM, 300.0 * MM, (HEIGHT - b) * MM);
+    }
+    draw(&mut s);
+    // A number right at a connection is read as its name.
+    nets(&read(&file(&[s], None), "").unwrap()).iter().any(|n| matches!(&n[..], [a, b] if a == "-F8:2" && b.starts_with("-K8:") && b != "-K8:A2"))
+}
+
+#[test]
+fn lines_over_each_other_that_end_at_something_of_their_own_stay_apart() {
+    let arrow = |s: &mut Sheet, y: f64, back: f64| {
+        s.line((300.0, y), (299.1, y + back)).line((300.0, y), (300.9, y + back));
+    };
+    for others in [false, true] {
+        for from in [119.0, 117.0, 115.1] {
+            assert!(in_a_row(from, others, &|_| {}));
+            assert!(!in_a_row(from, others, &|s| {
+                arrow(s, 120.0, -1.6);
+                arrow(s, from, 1.6);
+            }));
+            assert!(!in_a_row(from, others, &|s| {
+                s.circle((300.0, 120.6), 0.6, "S").circle((300.0, from - 0.6), 0.6, "S");
+            }));
+            // At one of them alone the other one goes on.
+            assert!(in_a_row(from, others, &|s| arrow(s, 120.0, -1.6)));
+        }
+    }
+}
+
+#[test]
+fn lines_over_each_other_with_different_numbers_stay_apart() {
+    // Along the line, as the numbers of conductors stand.
+    let along = |s: &mut Sheet, y: f64, text: &str| s.0 += &format!("BT /F 7 Tf 0 1 -1 0 {:.4} {:.4} Tm ({text}) Tj ET\n", 299.0 * MM, (HEIGHT - y) * MM);
+    let numbered = |upper: &str, lower: &str, y: f64| {
+        in_a_row(117.0, false, &|s| {
+            along(s, 100.0, upper);
+            along(s, y, lower);
+        })
+    };
+    assert!(!numbered("101", "102", 145.0) && !numbered("L1", "N", 145.0));
+    // The same one, a name of another kind, and one right at the end of the line, where the names of connections stand.
+    assert!(numbered("101", "101", 145.0) && numbered("101", "BK", 145.0) && numbered("101", "102", 167.0));
+}
+
+#[test]
+fn cores_of_two_cables_in_a_row_stay_apart() {
+    let cable = |s: &mut Sheet, y: f64, tag: &str| {
+        s.line((280.0, y), (320.0, y)).line((299.0, y + 1.0), (301.0, y - 1.0)).text((270.0, y + 1.0), tag);
+    };
+    for from in [114.0, 110.0, 106.0] {
+        assert!(in_a_row(from, false, &|s| cable(s, 120.0, "-W1")) && in_a_row(from, false, &|s| cable(s, from, "-W1")));
+        assert!(!in_a_row(from, false, &|s| {
+            cable(s, 120.0, "-W1");
+            cable(s, from, "-W2");
+        }));
+        assert!(!in_a_row(from, false, &|_| {}));
+    }
+    // One cable at the end, another one across both lines.
+    assert!(!in_a_row(106.0, false, &|s| {
+        cable(s, 120.0, "-W1");
+        cable(s, 113.0, "-W2");
+    }));
+}

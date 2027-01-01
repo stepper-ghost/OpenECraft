@@ -1326,11 +1326,60 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
     if !((both_single || alone(s) && alone(t)) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > CORE_OVERLAP {
         return false;
     }
-    if to - from > OVERLAP && !(both_single && s.color == t.color && marks.iter().any(|m| dist(*m, s.b()) <= TOUCH || dist(*m, t.a()) <= TOUCH)) {
+    // Each of them ends at something of its own: the tip of an arrow, a terminal or the box of a symbol.
+    let own = |e: Point| by_id.values().flat_map(|q| &q.segments).any(|q| match q {
+        Segment::Line(a, b) => (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW && (dist(*a, e) <= TOUCH || dist(*b, e) <= TOUCH),
+        Segment::Circle { c, r, .. } => (dist(*c, e) - r).abs() <= TOUCH,
+        Segment::Rect(a, b) => {
+            let k = usize::from(!s.level);
+            (a[k] - e[k]).abs().min((b[k] - e[k]).abs()) <= TOUCH && a[1 - k].min(b[1 - k]) < e[1 - k] && e[1 - k] < a[1 - k].max(b[1 - k])
+        }
+        _ => false,
+    });
+    if own(s.b()) && own(t.a()) {
+        return false;
+    }
+    // With a mark at both ends, or another one between them, they are the cores of two cables.
+    let marked = |e: Point| marks.iter().any(|m| dist(*m, e) <= TOUCH);
+    if to - from > OVERLAP && !(both_single && s.color == t.color && marked(s.b()) != marked(t.a()) && marks.iter().filter(|m| over(**m)).count() == 1) {
         return false;
     }
     let there = |p: &Piece| [p.a(), p.b()].into_iter().any(over);
     pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p)) && (s.color == t.color || both_single && (leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id)))
+}
+
+/// Pairs of paths that overlap in a row and have a different number or name each, beside the part that is theirs alone.
+fn named_apart(pieces: &[Piece], texts: &[Text]) -> HashSet<(usize, usize)> {
+    // The names of connections stand at the outer ends.
+    let beside = |p: &Piece, from: f64, to: f64| -> Vec<&Text> {
+        let along = |t: &Text| {
+            let (sin, cos) = t.angle.to_radians().sin_cos();
+            let m = [t.at[0] + cos * t.width / 2.0 + sin * t.size * 0.35, t.at[1] + sin * t.width / 2.0 - cos * t.size * 0.35];
+            let (at, across) = p.along(m);
+            (if p.level { sin } else { cos }).abs() < 0.02 && from < at && at < to && (across - p.at).abs() <= NUMBER_DISTANCE
+        };
+        let name = |t: &Text| t.sure && t.role != Role::Apart && (1..=NUMBER_LENGTH).contains(&t.text.trim().chars().count()) && t.text.trim().chars().all(char::is_alphanumeric);
+        texts.iter().filter(|t| name(t) && along(t)).collect()
+    };
+    let mut rows: HashMap<(bool, i64), Vec<&Piece>> = HashMap::new();
+    for p in pieces {
+        rows.entry((p.level, p.row())).or_default().push(p);
+    }
+    let mut out = HashSet::new();
+    for s in pieces {
+        for t in [-1, 0, 1].into_iter().filter_map(|d| rows.get(&(s.level, s.row() + d))).flatten() {
+            if (s.at - t.at).abs() > SKEW || t.from - s.from <= TOUCH || t.to - s.to <= TOUCH || s.to - t.from <= TOUCH || s.paths.iter().any(|p| t.paths.contains(p)) {
+                continue;
+            }
+            let (one, other) = (beside(s, s.from + OVERLAP, t.from), beside(t, s.to, t.to - OVERLAP));
+            let digit = |t: &Text| t.text.trim().starts_with(|c: char| c.is_ascii_digit());
+            let differ = |a: &Text, b: &Text| a.text.trim() != b.text.trim() && digit(a) == digit(b) && (a.size - b.size).abs() <= SKEW;
+            if !one.is_empty() && !other.is_empty() && one.iter().all(|a| other.iter().all(|b| differ(a, b))) {
+                out.extend(s.paths.iter().flat_map(|a| t.paths.iter().map(move |b| (*a.min(b), *a.max(b)))));
+            }
+        }
+    }
+    out
 }
 
 /// Pairs of paths running on top of each other for a while: the drawing does not show which goes where.
@@ -2161,7 +2210,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     });
     let by_id: HashMap<usize, &Path> = all.iter().copied().collect();
     let marks = slashes(all);
-    let shared = overlaid(&st, &by_id, &marks);
+    let mut shared = overlaid(&st, &by_id, &marks);
+    shared.extend(named_apart(&st, texts));
     let (marks_cable, begin) = cables(&st, all, &dots);
     for at in begin {
         out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: UNCLEAR.to_string() });

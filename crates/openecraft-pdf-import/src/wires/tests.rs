@@ -1678,3 +1678,17 @@ fn a_corner_drawn_as_a_joint_stays_one_before_the_legs_of_symbols() {
     };
     assert!(joined(&[[30.0, 20.0]]) && !joined(&[]) && !joined(&[[10.0, 20.0]]));
 }
+
+#[test]
+fn lines_over_each_other_that_end_at_boxes_of_their_own_stay_apart() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let apart = |boxes: &[[f64; 2]]| {
+        let mut all = vec![line([30.0, 10.0], [30.0, 40.0]), line([30.0, 37.0], [30.0, 70.0])];
+        all.extend(boxes.iter().map(|y| path(vec![Segment::Rect([28.0, y[0]], [32.0, y[1]])], [0; 3])));
+        let by_id = all.iter().enumerate().collect::<HashMap<usize, &Path>>();
+        let pieces = candidates(&all[..2].iter().enumerate().collect::<Vec<_>>()).0;
+        !overlaid(&pieces, &by_id, &[]).is_empty()
+    };
+    assert!(apart(&[[40.0, 43.0], [34.0, 37.0]]));
+    assert!(!apart(&[]) && !apart(&[[40.0, 43.0]]) && !apart(&[[41.0, 43.0], [34.0, 37.0]]));
+}
