@@ -53,6 +53,7 @@ const LEG_OF_OTHER: f64 = 0.5;
 const ON_LEG: f64 = 0.4;
 /// How far such a leg may turn aside, as a part of its length: less than the blade of a switch does.
 const ASLANT: f64 = 0.2;
+const BESIDE: &str = "A wire turns close beside another one; they are not connected";
 const ON_TOP: &str = "Wires lie on top of each other; they are not connected here";
 const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
 /// The stroke across a core in the line of its cable: its extent both ways and how much they differ. How many cores such a
@@ -1398,6 +1399,12 @@ fn turn(path: &Path, at: Point) -> Option<[Dir; 2]> {
     found.next().filter(|_| found.next().is_none())
 }
 
+/// Where a conductor drawn as one path turns near a place.
+fn corner(path: &Path, at: Point) -> Option<Point> {
+    turn(path, at)?;
+    path.segments.iter().filter_map(Segment::ends).map(|e| e.1).find(|e| dist(*e, at) <= TOUCH)
+}
+
 /// Somewhere on its way a conductor drawn as one path turns.
 fn turns(path: &Path) -> bool {
     path.segments.iter().filter_map(Segment::ends).any(|e| turn(path, e.1).is_some())
@@ -2194,6 +2201,18 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         if st[i].dash.is_empty() != st[j].dash.is_empty() && !(near(c, &style_ends[0]) && near(c, &style_ends[1])) {
             // A conductor ending on a dashed line: the edge of a location box, not a branch.
             doubt((true, i.min(j), i.max(j)), "A solid and a dashed line meet without a dot; they are not connected");
+            return false;
+        }
+        // Conductors drawn close beside each other: one that turns next to another one does not touch it,
+        // unless one of them ends on the other.
+        let beside = |i: usize, j: usize| {
+            let turns_off = |q: &usize| by_id.get(q).and_then(|q| corner(q, p)).is_some_and(|c| (st[j].along(c).1 - st[j].at).abs() > SKEW);
+            !st[i].paths.is_empty() && st[i].paths.iter().all(turns_off) && st[j].paths.iter().all(|b| !ends(*b, p) && st[i].paths.iter().all(|a| a != b && by_id.get(a).zip(by_id.get(b)).is_some_and(|(a, b)| !meet(a, b, None))))
+        };
+        if beside(i, j) || beside(j, i) {
+            if let (Some(a), Some(b)) = (st[i].paths.first(), st[j].paths.first()) {
+                doubt((false, *a.min(b), *a.max(b)), BESIDE);
+            }
             return false;
         }
         let pairs: Vec<(usize, usize)> = st[i].paths.iter().flat_map(|a| st[j].paths.iter().map(move |b| (*a.min(b), *a.max(b)))).filter(|p| shared.contains(p)).collect();

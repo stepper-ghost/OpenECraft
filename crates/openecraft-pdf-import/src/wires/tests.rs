@@ -1501,6 +1501,22 @@ fn a_leg_leads_to_what_is_drawn_open_at_its_end() {
 }
 
 #[test]
+fn a_conductor_that_turns_close_beside_another_one_is_not_joined_with_it() {
+    let way = |points: &[Point]| path(points.windows(2).map(|p| Segment::Line(p[0], p[1])).collect(), [0; 3]);
+    let joined = |other: Path| {
+        let w = wiring(&[way(&[[10.0, 40.0], [60.0, 40.0], [60.0, 70.0]]), other]);
+        let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+        of(0) == of(1)
+    };
+    // Down to the other one, a little way beside it and on across it.
+    assert!(!joined(way(&[[30.0, 10.0], [30.0, 39.9], [33.0, 39.9], [33.0, 70.0]])));
+    // One that runs beside it and ends on it.
+    assert!(joined(way(&[[30.0, 10.0], [30.0, 39.9], [20.0, 39.9], [20.0, 40.5]])));
+    // It ends there, at its corner or without one.
+    assert!(joined(way(&[[30.0, 10.0], [30.0, 39.9], [30.1, 39.95]])) && joined(way(&[[30.0, 10.0], [30.0, 39.9]])));
+}
+
+#[test]
 fn lines_that_overlap_go_on_in_each_other_only_when_both_are_single_and_solid() {
     let bar = || path(vec![Segment::Line([29.0, 42.0], [31.0, 42.0])], [0, 0, 255]);
     let goes_on = |s: [f64; 2], t: [f64; 2], change: fn(&mut Path, &mut Path)| {
