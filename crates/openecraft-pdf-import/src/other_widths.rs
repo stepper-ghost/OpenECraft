@@ -23,6 +23,12 @@ const LINES: usize = 400;
 const MANY: usize = 5000;
 /// So many nets whose ends tell make their width one of conductors, where only boxes have more corners.
 const PROVEN: usize = 5;
+/// So many lines that lead from symbol to symbol or to another line do as well, if they are more than this share of all in their width.
+const LEADING: usize = 5;
+const LEADING_SHARE: f64 = 0.5;
+/// The least length of a rail, and how many of them come from it.
+const RAIL: f64 = 40.0;
+const BRANCHES: usize = 3;
 /// The leg of a symbol between a conductor and what it leads to, and how many follow each other.
 const LEG: f64 = 6.5;
 const LEGS: usize = 2;
@@ -370,12 +376,17 @@ impl Sheet<'_> {
 
     /// What is at the end of a line, a few legs of a symbol farther at most.
     fn led_to(&self, line: usize, last: bool) -> Option<Mark> {
+        self.led_over(line, last, |l| l.width != self.lines[line].width)
+    }
+
+    /// The same over legs that fit.
+    fn led_over(&self, line: usize, last: bool, fits: impl Fn(&Line) -> bool) -> Option<Mark> {
         let mut e = End::of(&self.lines[line], last);
         for _ in 0..LEGS {
             if let Some(m) = self.mark(e) {
                 return Some(m);
             }
-            let next = self.near.at(e.at).filter(|i| *i != line).map(|i| &self.lines[i]).filter(|l| l.axis == e.k && l.length() <= LEG && l.width != self.lines[line].width).find_map(|l| {
+            let next = self.near.at(e.at).filter(|i| *i != line).map(|i| &self.lines[i]).filter(|l| l.axis == e.k && l.length() <= LEG && fits(l)).find_map(|l| {
                 let (near, far) = if e.way > 0.0 { (l.a, l.b) } else { (l.b, l.a) };
                 (dist(near, e.at) <= TOUCH).then_some(far)
             });
@@ -426,6 +437,26 @@ impl Sheet<'_> {
         !self.hoses.is_empty()
             && (of.iter().any(|i| self.is_told(&self.lines[*i], ALONG))
                 || (0..self.lines.len()).filter(|n| !of.contains(n) && self.is_told(&self.lines[*n], AT_MARK)).any(|n| of.iter().any(|i| crossing(&self.lines[*i], &self.lines[n])) && ends_at_nothing(n)))
+    }
+
+    /// The paths in these widths that are wholly within the outline of a device, with terminals at its edge: a picture of what
+    /// is in it, and two of its terminals joined there are no conductor. An outline around such devices is that of a place.
+    fn inside_devices(&self, widths: &BTreeSet<Width>) -> Vec<usize> {
+        if widths.is_empty() {
+            return Vec::new();
+        }
+        let at_edge = |r: &Rect, c: Point, half: f64| {
+            let to = [c[0] - r[0], r[2] - c[0], c[1] - r[1], r[3] - c[1]];
+            to.iter().all(|d| *d >= -half - TOUCH) && to.iter().any(|d| d.abs() <= half + TOUCH)
+        };
+        let terminals: Vec<(Point, f64)> = self.squares.iter().map(|r| ([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], (r[2] - r[0]) / 2.0)).chain(self.rings.iter().copied()).collect();
+        let within = |r: &Rect, q: &Rect| r[0] < q[0] && r[1] < q[1] && q[2] < r[2] && q[3] < r[3];
+        let large = |r: &Rect| r[2] - r[0] > LEG && r[3] - r[1] > LEG;
+        let solid = |p: &&Path| p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+        let outlines: Vec<Rect> = self.page.paths.iter().filter(solid).filter_map(rectangle).filter(large).filter(|r| terminals.iter().filter(|t| at_edge(r, t.0, t.1)).count() >= 2).collect();
+        let devices: Vec<&Rect> = outlines.iter().filter(|r| !outlines.iter().any(|q| within(r, q))).collect();
+        let drawn = |p: &Path| may_be_wire(p) && width_of(p).is_some_and(|w| widths.contains(&w)) && p.bounds().is_some_and(|b| devices.iter().any(|r| within(r, &b)));
+        (0..self.page.paths.len()).filter(|i| drawn(&self.page.paths[*i])).collect()
     }
 
     /// Another line runs close beside at least half of it.
@@ -488,10 +519,60 @@ pub fn mark(page: &mut Page) {
     let proven = |w: &Width| found.iter().filter(|n| n.iter().any(|i| width_of(&page.paths[*i]) == Some(*w))).count() >= PROVEN;
     own.extend(beside.into_iter().filter(|w| !known.contains(w) && proven(w)));
     own.extend(wires::widths_in_line(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths, &known));
+    let leading = leading_widths(&sheet, &others(&known));
+    let pictures = sheet.inside_devices(&leading);
+    own.extend(leading);
     page.wire_widths = own.into_iter().collect();
     for i in found.into_iter().flatten() {
         page.paths[i].role = Role::Conductor;
     }
+    for i in pictures {
+        page.paths[i].role = Role::Apart;
+    }
+}
+
+/// The widths whose long lines lead to symbols, and those of the rails they come from. A rail with its name at the end leads
+/// to nothing there, and no net with one is sure; but lines that do so one after the other are no outlines and no cells.
+fn leading_widths(sheet: &Sheet, open: &HashSet<usize>) -> BTreeSet<Width> {
+    let lines = &sheet.lines;
+    let long: Vec<usize> = (0..lines.len()).filter(|i| open.contains(&lines[*i].path) && !sheet.sides.contains(i) && lines[*i].length() >= LEAST).collect();
+    if long.len() > MANY {
+        return BTreeSet::new();
+    }
+    let crossed = |i: usize, p: Point| sheet.near.at(p).filter(move |j| *j != i && lines[*j].axis != lines[i].axis && lines[*j].holds(p));
+    let leads = |i: usize| {
+        let marks = [false, true].map(|last| {
+            let e = End::of(&lines[i], last);
+            sheet.led_over(i, last, |_| true).filter(|m| match m {
+                Mark::Ring(c, r) => !sheet.is_inside(e, *c) && !sheet.is_left_aside(e, *c, *r) && !sheet.is_crossing(*c),
+                Mark::Square(c) => !sheet.is_inside(e, *c),
+                Mark::Contact | Mark::Other => true,
+            })
+        });
+        let known = |(p, m): (Point, &Option<Mark>)| m.is_some() || crossed(i, p).next().is_some();
+        marks.iter().any(Option::is_some) && lines[i].ends().into_iter().zip(&marks).all(known) && !sheet.is_doubled(&lines[i]) && !sheet.are_hoses(&[i])
+    };
+    let leading: HashSet<usize> = long.iter().copied().filter(|i| leads(*i)).collect();
+    // How many lines there are in each width, and how many of them do.
+    let widths = |does: &dyn Fn(usize) -> bool, least: usize| -> BTreeSet<Width> {
+        let mut count: BTreeMap<Width, [usize; 2]> = BTreeMap::new();
+        for i in &long {
+            let n = count.entry(lines[*i].width).or_default();
+            *n = [n[0] + 1, n[1] + usize::from(does(*i))];
+        }
+        count.into_iter().filter(|(_, [all, n])| *n >= least && *n as f64 > LEADING_SHARE * *all as f64).map(|c| c.0).collect()
+    };
+    let mut found = widths(&|i| leading.contains(&i), LEADING);
+    let mut branches: BTreeMap<usize, usize> = BTreeMap::new();
+    for i in leading.iter().filter(|i| found.contains(&lines[**i].width)) {
+        for j in lines[*i].ends().into_iter().flat_map(|p| crossed(*i, p).collect::<BTreeSet<_>>()) {
+            *branches.entry(j).or_default() += 1;
+        }
+    }
+    if !found.is_empty() {
+        found.extend(widths(&|i| lines[i].length() >= RAIL && branches.get(&i).is_some_and(|n| *n >= BRANCHES), 1));
+    }
+    found
 }
 
 /// The paths among `open` that are conductors, by their nets.

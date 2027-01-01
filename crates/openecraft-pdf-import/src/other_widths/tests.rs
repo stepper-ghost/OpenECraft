@@ -283,3 +283,60 @@ fn the_mark_of_a_bundle_has_the_name_and_leads_to_nothing() {
     // The name stands farther away, and the line across goes on.
     assert!(!hoses(50.0, None) && !hoses(42.5, Some(line([10.0, 30.0], [10.0, 50.0]))));
 }
+
+/// Conductors from a rail in a width of its own with a name at its end, each to a terminal; `more` is drawn in their width.
+fn from_a_rail(conductors: usize, more: Vec<Path>) -> Vec<Width> {
+    let most = (1..=17).map(|k| drawn(MOST, &[[10.0 * k as f64 + 5.0, 80.0], [10.0 * k as f64 + 5.0, 95.0]]));
+    let mut paths: Vec<Path> = std::iter::once(drawn(MOST, &[[10.0, 80.0], [190.0, 80.0]])).chain(most).collect();
+    paths.push(drawn(0.5, &[[20.0, 10.0], [180.0, 10.0]]));
+    for x in (0..conductors).map(|k| 30.0 + 15.0 * k as f64) {
+        paths.extend([line([x, 10.0], [x, 39.0]), ring(x, 40.0)]);
+    }
+    paths.extend(more);
+    let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    mark(&mut page);
+    page.wire_widths
+}
+
+#[test]
+fn lines_that_lead_from_a_rail_to_symbols_show_their_width_and_that_of_the_rail() {
+    assert_eq!(from_a_rail(LEADING, vec![]), [130, 500]);
+    assert!(from_a_rail(LEADING - 1, vec![]).is_empty());
+    // As many lines that lead to nothing, as in a drawing of something.
+    let nothing = |n: usize| (0..n).map(|k| line([30.0 + 10.0 * k as f64, 50.0], [30.0 + 10.0 * k as f64, 70.0])).collect();
+    assert_eq!(from_a_rail(LEADING, nothing(LEADING - 1)), [130, 500]);
+    assert!(from_a_rail(LEADING, nothing(LEADING)).is_empty());
+    // Other lines as thick as the rail that nothing comes from.
+    let thick = |y: f64| drawn(0.5, &[[20.0, y], [180.0, y]]);
+    assert_eq!(from_a_rail(LEADING, vec![thick(60.0)]), [130]);
+}
+
+/// The same conductors, and a device with terminals at its edge in whose outline lines of their width join two of these.
+fn beside_a_device(around: bool) -> Vec<Role> {
+    let rect = |x: f64, y: f64, w: f64, h: f64| drawn(0.6, &[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
+    let most = (1..=17).map(|k| drawn(MOST, &[[10.0 * k as f64 + 5.0, 80.0], [10.0 * k as f64 + 5.0, 95.0]]));
+    let mut paths: Vec<Path> = std::iter::once(drawn(MOST, &[[10.0, 80.0], [190.0, 80.0]])).chain(most).collect();
+    for x in (0..LEADING).map(|k| 30.0 + 15.0 * k as f64) {
+        paths.extend([line([x, 10.0], [x, 39.0]), ring(x, 40.0)]);
+    }
+    paths.extend([rect(120.0, 41.0, 40.0, 20.0), ring(130.0, 41.0), ring(145.0, 41.0)]);
+    if around {
+        paths.extend([rect(110.0, 30.0, 60.0, 40.0), ring(125.0, 30.0), ring(155.0, 30.0)]);
+    }
+    let at = paths.len();
+    // In the device, and from its edge to that of the place around it.
+    paths.extend([line([130.0, 42.0], [130.0, 46.0]), line([130.0, 46.0], [145.0, 46.0]), line([145.0, 46.0], [145.0, 42.0]), line([130.0, 31.5], [130.0, 40.0])]);
+    paths.push(drawn(0.5, &[[20.0, 10.0], [180.0, 10.0]]));
+    let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    mark(&mut page);
+    assert!(page.wire_widths.contains(&130), "{:?}", page.wire_widths);
+    page.paths[at..at + 4].iter().map(|p| p.role).collect()
+}
+
+#[test]
+fn what_is_drawn_in_a_device_joins_none_of_its_terminals() {
+    for around in [false, true] {
+        let roles = beside_a_device(around);
+        assert!(roles[..3].iter().all(|r| *r == Role::Apart) && roles[3] != Role::Apart, "{around} {roles:?}");
+    }
+}

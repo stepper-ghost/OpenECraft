@@ -453,3 +453,29 @@ fn only_the_dashes_of_a_row_with_beads_become_one_line() {
     assert!(stays(vec![line(40, [36.5, 20.0], [60.0, 20.0])]));
     assert!(stays(vec![line(40, [45.0, 20.0], [47.5, 20.0]), line(41, [47.5, 20.0], [50.0, 20.0])]));
 }
+
+/// So many conductors down from a rail, each through the blade of a contact, all drawn with one pen.
+fn contacts_of_one_pen(count: usize) -> Path {
+    let drop = |x: f64| [Segment::Line([x, 20.0], [x, 50.0]), Segment::Line([x, 55.0], [x - 3.0, 49.0]), Segment::Line([x, 55.0], [x, 80.0])];
+    let rail = Segment::Line([20.0, 20.0], [180.0, 20.0]);
+    Path { segments: std::iter::once(rail).chain((0..count).flat_map(|k| drop(30.0 + 15.0 * k as f64))).collect(), ..path(&[]) }
+}
+
+#[test]
+fn a_pen_that_draws_conductors_and_symbols_in_one_path_is_lifted_between_them() {
+    let all = tidied(vec![contacts_of_one_pen(6)]);
+    assert!(all.len() > 6 && all.iter().filter(|p| crate::wires::upright(&p.segments)).map(|p| p.segments.len()).sum::<usize>() == 13);
+    // Few long lines, or a filled shape.
+    assert_eq!(tidied(vec![contacts_of_one_pen(5)]).len(), 1);
+    assert_eq!(tidied(vec![Path { fill: Some([0; 3]), ..contacts_of_one_pen(6) }]).len(), 1);
+    // Among many short lines, as in the picture of a housing.
+    let mut housing = contacts_of_one_pen(6);
+    housing.segments.extend((0..30).map(|k| Segment::Line([20.0 + 5.0 * f64::from(k), 85.0], [20.0 + 5.0 * f64::from(k), 88.0])));
+    assert_eq!(tidied(vec![housing]).len(), 1);
+    // A drawing no larger than a symbol.
+    let mut flat = contacts_of_one_pen(6);
+    flat.segments.retain(|s| s.ends().is_some_and(|e| e.0[1] < 50.0 && e.1[1] < 50.5));
+    flat.segments.push(Segment::Line([30.0, 30.0], [33.0, 35.0]));
+    flat.segments.extend((0..6).map(|k| Segment::Line([40.0 + 15.0 * f64::from(k), 30.0], [40.0 + 15.0 * f64::from(k), 38.0])));
+    assert_eq!(tidied(vec![flat]).len(), 1);
+}

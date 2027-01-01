@@ -73,6 +73,12 @@ const PEN_LINES: std::ops::RangeInclusive<usize> = 3..=400;
 const PEN_LONG: f64 = 6.0;
 const PEN_CONDUCTORS: usize = 2;
 const SHAFT: f64 = 0.5;
+/// The same with the symbols among them: how many long lines stand in parts of their own, their least share of all it has
+/// (the picture of a housing has more short ones), the least sides of the whole, and the most parts.
+const PEN_APART: usize = 12;
+const PEN_SHARE: f64 = 1.0 / 3.0;
+const PEN_SIDE: f64 = 40.0;
+const PEN_PARTS: usize = 2000;
 
 pub fn tidy(page: &mut Page) {
     open_circles(page);
@@ -86,6 +92,7 @@ pub fn tidy(page: &mut Page) {
     over_others(page);
     branches(page);
     arrows_apart(page);
+    pens_apart(page);
     apart(page);
     elements(page);
     crate::contacts::join(page);
@@ -585,6 +592,42 @@ fn arrow_point(lines: &[Stretch], i: usize, j: usize) -> Option<Vec<usize>> {
     let before = on.iter().map(|n| r[k] - span(*n, k).0).reduce(f64::max)?;
     let after = on.iter().map(|n| span(*n, k).1 - r[k + 2]).reduce(f64::max)?;
     (before.min(after) <= SHAFT).then(|| [i, j].into_iter().chain(base).chain(shaft).collect())
+}
+
+/// Some programs write all a pen draws on the sheet as one path, the conductors with the blades of contacts and the circles of
+/// lamps. Where the pen is lifted between them each part becomes a path of its own. What is no larger than a symbol, or has
+/// hardly a long line in a part of its own, is one symbol and stays.
+fn pens_apart(page: &mut Page) {
+    for p in std::mem::take(&mut page.paths) {
+        let Some(parts) = pen_parts(&p) else {
+            page.paths.push(p);
+            continue;
+        };
+        page.paths.extend(parts.into_iter().map(|segments| Path { segments, ..p.clone() }));
+    }
+}
+
+/// What the pen draws without being lifted, where it draws conductors and symbols.
+fn pen_parts(p: &Path) -> Option<Vec<Vec<Segment>>> {
+    let solid = p.fill.is_none() && p.role != Role::Apart && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    if !solid || p.segments.len() <= PEN_APART || crate::wires::upright(&p.segments) {
+        return None;
+    }
+    p.bounds().filter(|r| (0..2).all(|k| r[k + 2] - r[k] >= PEN_SIDE))?;
+    let mut parts: Vec<Vec<Segment>> = Vec::new();
+    let mut at: Option<Point> = None;
+    for s in &p.segments {
+        let ends = s.ends();
+        match parts.last_mut().filter(|_| at.zip(ends).is_some_and(|(a, e)| dist(a, e.0) <= SKEW)) {
+            Some(last) => last.push(s.clone()),
+            None => parts.push(vec![s.clone()]),
+        }
+        at = ends.map(|e| e.1);
+    }
+    let long = |part: &&Vec<Segment>| crate::wires::upright(part) && part.iter().filter_map(is_line).any(|l| dist(l.0, l.1) >= PEN_LONG);
+    let lines = parts.iter().filter(long).flatten().filter_map(is_line).filter(|l| dist(l.0, l.1) >= PEN_LONG).count();
+    let drawn = parts.iter().filter(long).count() >= PEN_APART && lines as f64 >= PEN_SHARE * p.segments.len() as f64;
+    (drawn && parts.len() <= PEN_PARTS).then_some(parts)
 }
 
 /// Upright lines that enclose something: two places on them are joined in two ways.
