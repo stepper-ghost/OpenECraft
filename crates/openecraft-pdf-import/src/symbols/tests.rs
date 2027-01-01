@@ -1468,3 +1468,33 @@ fn a_line_of_a_ladder_may_stand_farther_from_a_wave() {
     assert_eq!(targets(vec![half(101, 29.2, false), half(102, 30.8, true)]), ["to 1201"]);
     assert!(targets(Vec::new()).is_empty());
 }
+
+/// A device and a linkage of single lines left of it, as wide as conductors: `piece` ends at (21, 24), and the next dash,
+/// which belongs to the device, begins `gap` further right. Conductors above and below.
+/// Whether the piece is one too.
+fn beside_a_body(piece: &[Stretch], gap: f64) -> bool {
+    let mut paths: Vec<Path> = piece.iter().enumerate().map(|(k, l)| line(200 + k, l.0, l.1)).collect();
+    let c = [[24.0, 21.0], [30.0, 21.0], [30.0, 27.0], [24.0, 27.0]];
+    paths.push(Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(310, c[0], c[1]) });
+    paths.push(line(311, [21.0 + gap, 24.0], [24.0, 24.0]));
+    paths.extend([line(0, [27.0, 5.0], [27.0, 21.0]), line(20, [27.0, 27.0], [27.0, 60.0])]);
+    paths.extend((0..4).map(|k| line(600 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(800, [100.0, 5.0], [130.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let real = |p: Point| d.wiring.wires.iter().enumerate().any(|(k, l)| from_line(p, l.a, l.b) <= TOUCH && d.wiring.nets[d.wiring.net_of[k]].real);
+    // The conductors of the body stay in any case.
+    assert!(real([27.0, 10.0]) && real([27.0, 50.0]));
+    real([20.5, 24.0])
+}
+
+#[test]
+fn a_bent_piece_of_a_linkage_is_no_conductor() {
+    let hook: [Stretch; 2] = [([20.0, 21.0], [20.0, 24.0]), ([20.0, 24.0], [21.0, 24.0])];
+    assert!(!beside_a_body(&hook, 0.7));
+    // The dash goes on below.
+    assert!(!beside_a_body(&[([20.0, 22.0], [20.0, 26.0]), hook[1]], 0.7));
+    // Right at the leg of the body it is a conductor, whatever is at its other end.
+    assert!(beside_a_body(&hook, 0.0));
+    // So is one longer than a dash.
+    assert!(beside_a_body(&[([20.0, 5.0], [20.0, 24.0]), hook[1]], 0.7));
+}

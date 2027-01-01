@@ -575,6 +575,8 @@ const SIDE_GAP_EQUAL: f64 = 0.3;
 const SIDE_GAP_LEAST: f64 = 0.15;
 /// The least gap between the dashes of a coupling: conductors may end a trace before the next one.
 const COUPLING_GAP: f64 = 0.5;
+/// How long all lines of a loose piece of such a row are together at most.
+const LOOSE: f64 = 10.0;
 
 /// A dash along its row, the place of the row and its path.
 struct Dash {
@@ -2772,7 +2774,33 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         };
         another(&|_, end| from - end) && another(&|start, _| start - to)
     };
-    let couplings: HashSet<usize> = (0..w.nets.len()).filter(|n| coupling(*n) || !goes_on.contains(n) && one_dash(*n)).collect();
+    // Or a short piece of one, often a hook or a T: beyond its ends are gaps, and where it seems to reach something that is
+    // the next dash in its row. A conductor ends right at what it is connected with.
+    let pens: Vec<(usize, Stretch, Width)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none()).filter_map(|(i, p)| Some((i, p, wires::width_of(p)?))).flat_map(|(i, p, width)| p.segments.iter().filter_map(is_line).map(move |l| (i, l, width))).collect();
+    let loose_piece = |n: usize| {
+        let of: Vec<&wires::Wire> = w.nets[n].wires.iter().map(|k| &w.wires[*k]).collect();
+        let own: BTreeSet<usize> = of.iter().flat_map(|l| l.paths.iter().copied()).collect();
+        let short = own.iter().flat_map(|i| &page.paths[*i].segments).all(|s| is_line(s).is_some_and(|(a, b)| dist(a, b) <= SIDE_DASH));
+        let bent = of.iter().any(|l| (l.a[0] - l.b[0]).abs() <= SKEW) && of.iter().any(|l| (l.a[1] - l.b[1]).abs() <= SKEW);
+        // Several dashes in a row may be a dashed conductor.
+        if !short || !bent && own.len() > 1 || of.iter().map(|l| dist(l.a, l.b)).sum::<f64>() > LOOSE || w.nets[n].wires.iter().any(|k| contacts.contains(k)) {
+            return false;
+        }
+        let apart = |e: &End| near(e.at).all(|m| m.net == Some(n) || from_line(e.at, m.a, m.b) >= COUPLING_GAP);
+        let before_next = |e: &End| {
+            let (p, v) = (e.at, e.dir.vector());
+            let k = usize::from(v[0] == 0.0);
+            pens.iter().any(|(i, (a, b), width)| {
+                let gap = ((p[k] - a[k]) * v[k]).min((p[k] - b[k]) * v[k]);
+                *width == w.wires[e.wire].width && !own.contains(i) && [a, b].iter().all(|q| (q[1 - k] - p[1 - k]).abs() <= SKEW) && (COUPLING_GAP..=SIDE_GAP).contains(&gap)
+            })
+        };
+        let ends = || by[n].iter().map(|k| (*k, &w.ends[*k]));
+        // A straight one with something at both of its ends may be a short conductor.
+        let free = ends().any(|e| !held.contains(&e.0)) || bent && ends().all(|e| before_next(e.1));
+        free && ends().all(|e| apart(e.1)) && ends().any(|e| before_next(e.1))
+    };
+    let couplings: HashSet<usize> = (0..w.nets.len()).filter(|n| coupling(*n) || !goes_on.contains(n) && (one_dash(*n) || loose_piece(*n))).collect();
     // What the layers show to be conductors is one whatever is at its ends, unless lines of another kind alone join them.
     let on_layer: Vec<bool> = w.wires.iter().map(|l| l.paths.iter().any(|i| page.paths[*i].role == Role::Conductor)).collect();
     let mut joined = Union::new(w.wires.len());
