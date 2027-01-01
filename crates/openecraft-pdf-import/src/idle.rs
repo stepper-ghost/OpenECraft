@@ -5,7 +5,7 @@ use crate::layers::Role;
 use crate::page::{dist, Page, Path, Point, Rect, Segment, Text};
 use crate::plan::Plan;
 use crate::strokes::axis;
-use crate::symbols::{is_line, meet, Drawing, Group, Pin, Stretch};
+use crate::symbols::{all_stretches, is_line, meet, only_line, Drawing, Group, Pin, Stretch};
 use crate::tags::{self, Tagged};
 use crate::wires::{self, Wire, Wiring, SKEW, TOUCH};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -18,6 +18,13 @@ const DRIVE: std::ops::RangeInclusive<f64> = 1.0..=6.0;
 const COUPLING: f64 = 2.5;
 /// The longest line from such a drive down to the trips of its breaker, with what leads from it to them.
 const TRIPS: f64 = 20.0;
+/// The contact that hands the supply on through a module: how long its line is, its socket and its knife, how near to the
+/// line these are drawn, and how far the body of the module goes on beside the line on both sides.
+const THROUGH: std::ops::RangeInclusive<f64> = 4.0..=15.0;
+const SOCKET: f64 = 1.0;
+const KNIFE: [f64; 2] = [1.5, 0.6];
+const AT_ONCE: usize = 8;
+const BESIDE: f64 = 3.0;
 /// The form around a drawing: the longer side of a sheet at least, the part of its width or height a frame takes that all
 /// of the drawing is in, and the least side of that one.
 const SHEET: f64 = 200.0;
@@ -35,6 +42,34 @@ const FORM_LINES: usize = 20;
 pub fn leave_sheet_frame(page: &Page, d: &mut Drawing) {
     for g in d.groups.iter_mut().filter(|g| g.paths.len() == 1 && tags::frames_sheet(page, g.frame)) {
         g.pins.clear();
+    }
+}
+
+/// A module hands the supply on to the next one over a contact of its own: a line from a knife to a socket that runs across
+/// its body, all drawn at once. It is no conductor of the plan, and what crosses it or ends at it is not connected to it.
+pub fn leave_supply_contacts(page: &mut Page) {
+    let all: Vec<Vec<Stretch>> = page.paths.iter().map(all_stretches).collect();
+    let middle = |a: f64, b: f64| (a + b) / 2.0;
+    let found: Vec<usize> = (0..page.paths.len()).filter(|i| {
+        let p = &page.paths[*i];
+        let Some((a, b)) = only_line(p).filter(|l| p.fill.is_none() && THROUGH.contains(&dist(l.0, l.1))) else { return false };
+        let Some(k) = axis((a, b)) else { return false };
+        let near = || (i.saturating_sub(AT_ONCE)..page.paths.len().min(i + AT_ONCE + 1)).filter(|j| j != i).map(|j| &page.paths[j]);
+        let socket = |e: Point| near().any(|q| matches!(q.segments[..], [Segment::Arc { c, r, .. }] if r <= SOCKET && (c[1 - k] - e[1 - k]).abs() <= ON_AXIS && (dist(c, e) - r).abs() <= TOUCH));
+        let knife = |e: Point| near().filter(|q| q.segments.len() == 4 || matches!(q.segments[..], [Segment::Rect(..)])).filter_map(Path::bounds).any(|r| {
+            let size = [r[k + 2] - r[k], r[3 - k] - r[1 - k]];
+            size[0] <= KNIFE[0] && size[1] <= KNIFE[1] && size[0] > size[1] && (middle(r[1 - k], r[3 - k]) - e[1 - k]).abs() <= ON_AXIS && (r[k] - e[k]).abs().min((r[k + 2] - e[k]).abs()) <= TOUCH
+        });
+        if !(socket(a) && knife(b) || socket(b) && knife(a)) {
+            return false;
+        }
+        // Two sides of one outline that the line crosses.
+        let (from, to) = (a[k].min(b[k]) + TOUCH, a[k].max(b[k]) - TOUCH);
+        let crossed = |l: &&Stretch| (l.0[k] - l.1[k]).abs() <= SKEW && from < l.0[k] && l.0[k] < to && l.0[1 - k].min(l.1[1 - k]) < a[1 - k] - BESIDE && l.0[1 - k].max(l.1[1 - k]) > a[1 - k] + BESIDE;
+        all.iter().any(|q| q.len() >= 4 && q.iter().filter(crossed).count() >= 2)
+    }).collect();
+    for i in found {
+        page.paths[i].role = Role::Apart;
     }
 }
 

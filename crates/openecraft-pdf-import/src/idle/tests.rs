@@ -328,3 +328,25 @@ fn conductors_that_never_meet_keep_the_width_they_share_with_the_form() {
     let real: Vec<(Point, Point)> = w.wires.iter().enumerate().filter(|(k, _)| w.nets[w.net_of[*k]].real).map(|(_, l)| (l.a, l.b)).collect();
     assert_eq!(real, [([50.0, 30.0], [90.0, 30.0])]);
 }
+
+#[test]
+fn the_supply_contact_through_a_module_is_no_conductor() {
+    // The body of a module from x = 22 to 28, the line of its contact from a knife at 20 to a socket at 30.
+    let sheet = |body: bool, socket: bool| {
+        let stroke = Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: Vec::new() });
+        let mut all = vec![vec![Segment::Line([20.0, 20.0], [30.0, 20.0])], vec![Segment::Rect([19.0, 19.85], [20.0, 20.15])]];
+        if socket {
+            all.push(vec![Segment::Arc { c: [30.4, 20.0], a: [30.4, 20.4], b: [30.4, 19.6], r: 0.4, start: 90.0, end: 270.0 }]);
+        }
+        if body {
+            all.push(vec![Segment::Rect([22.0, 10.0], [28.0, 30.0])]);
+        }
+        let paths = all.into_iter().enumerate().map(|(z, segments)| Path { segments, stroke: stroke.clone(), z, ..Path::default() }).collect();
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        leave_supply_contacts(&mut page);
+        page.paths[0].role == Role::Apart
+    };
+    assert!(sheet(true, true));
+    // A conductor between two parts of plugs, and a line through a body that ends open.
+    assert!(!sheet(false, true) && !sheet(true, false));
+}
