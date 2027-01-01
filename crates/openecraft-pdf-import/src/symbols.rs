@@ -2374,7 +2374,8 @@ impl Sheet<'_> {
     /// two terminals that are far apart in the drawing order.
     fn without_jumpers(&self, ids: Vec<usize>, marks: &BTreeMap<usize, (Point, f64)>) -> Vec<Vec<usize>> {
         let own: Vec<(Point, f64)> = ids.iter().filter_map(|i| marks.get(i)).copied().collect();
-        if own.is_empty() {
+        // A row of several joined ones keeps what it is drawn with.
+        if own.len() != 1 {
             return vec![ids];
         }
         let jumper = |i: &usize| could_be_wire(&self.page.paths[*i], self.widths) && only_line(&self.page.paths[*i]).is_some_and(|l| own.iter().any(|m| marks.iter().any(|(k, o)| terminals::joins_marks(l, *m, *o) && !ids.contains(k))));
@@ -3545,10 +3546,12 @@ fn end_bars(page: &Page) -> BTreeMap<usize, Point> {
 /// Recognises the symbols of a page and the conductors between them.
 pub fn recognise(page: &Page) -> Drawing {
     let bars = end_bars(page);
-    let paths: Vec<(usize, &Path)> = page.paths.iter().enumerate().filter(|p| !bars.contains_key(&p.0)).collect();
+    let over = terminals::dashed_over(page);
+    let left_out = |i: &usize| bars.contains_key(i) || over.contains(i);
+    let paths: Vec<(usize, &Path)> = page.paths.iter().enumerate().filter(|p| !left_out(&p.0)).collect();
     let mut widths = if page.counted_widths.is_empty() { wires::widths(&paths, &page.symbol_widths) } else { page.counted_widths.iter().copied().collect() };
     widths.extend(&page.wire_widths);
-    let sheet = Sheet { page, frames: page.paths.iter().enumerate().map(|(i, p)| p.bounds().filter(|_| !bars.contains_key(&i))).collect(), paths, widths: &widths };
+    let sheet = Sheet { page, frames: page.paths.iter().enumerate().map(|(i, p)| p.bounds().filter(|_| !left_out(&i))).collect(), paths, widths: &widths };
     let (mut symbols, dashes) = sheet.symbols();
     let mut w = sheet.wires(&excluded(&symbols));
     let mut doubtful = sheet.inner_nets(&mut symbols, &mut w);
@@ -3622,6 +3625,9 @@ pub fn recognise(page: &Page) -> Drawing {
         out.groups[g].pins.push(pin);
     }
     for (g, pin) in lead_to_lead(page, &out) {
+        out.groups[g].pins.push(pin);
+    }
+    for (g, pin) in terminals::rows_in_pieces(page, &out) {
         out.groups[g].pins.push(pin);
     }
     out

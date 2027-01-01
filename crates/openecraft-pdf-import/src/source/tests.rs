@@ -2023,3 +2023,122 @@ fn a_circuit_with_coils_stays_one_whatever_its_title_says_and_beside_the_arcs_of
     }
     assert!(!circuit(s));
 }
+
+#[test]
+fn a_rail_of_rings_drawn_in_pieces_is_one_potential_only_where_lines_join_them() {
+    let (r, step, y) = (0.53, 2.84, 100.0);
+    let x = |k: usize| 271.0 + step * k as f64;
+    // The potentials of the six devices at the rail: a line missing in the middle, all of them, lines over whole pieces too.
+    let rail = |n: usize, piece: usize, joined: &dyn Fn(usize) -> bool, whole: bool| {
+        let mut s = framed(true, (20.0, 230.0));
+        s.text((245.0, 102.3), "-X7");
+        for from in (0..n).step_by(piece) {
+            // As a printer writes it: the rings of a piece, what leads down from them, the lines to the next ring.
+            let to = (from + piece).min(n);
+            for k in from..to {
+                s.circle((x(k), y), r, "S");
+            }
+            for k in from..to {
+                s.line((x(k), y + r), (x(k), y + 1.44)).line((x(k), y + 1.44), (x(k), y + 15.0));
+            }
+            for k in (from..to).filter(|k| k + 1 < n && joined(*k)) {
+                s.line((x(k) + r, y), (x(k + 1) - r, y));
+            }
+            if whole {
+                s.line((x(from) + r, y), (x(to - 1) - r, y));
+            }
+        }
+        for (j, k) in [0, 5, 11, n / 2 + 2, n - 4, n - 1].into_iter().enumerate() {
+            let (level, out) = (118.0 + 3.0 * j as f64, 262.0 + 24.0 * j as f64);
+            s.line((x(k), y + 15.0), (x(k), level)).line((x(k), level), (out, level)).line((out, level), (out, 165.0)).device(out, 170.0, &format!("-R{}", j + 1), ["1", "2"]);
+        }
+        let prj = openecraft_import::output::project(&read(&file(&[s], None), "").unwrap()).unwrap().0;
+        let pins = |n: &openecraft_core::netlist::Net| n.pins.iter().map(|p| (&prj.pages[p.page].symbols[p.sym], p.pin)).filter(|p| p.0.tag.starts_with("-R") && p.1 == 0).map(|p| p.0.tag[2..].to_string()).collect::<String>();
+        let mut all: Vec<String> = Netlist::build(&prj, true).nets.iter().map(pins).filter(|p| !p.is_empty()).collect();
+        all.sort();
+        all
+    };
+    for (n, piece) in [(24, 8), (32, 4), (32, 8)] {
+        for whole in [false, true] {
+            assert_eq!(rail(n, piece, &|_| true, whole), ["123456"], "{n} {piece} {whole}");
+        }
+        assert_eq!(rail(n, piece, &|k| k != n / 2 - 1, false), ["123", "456"], "{n} {piece}");
+        assert_eq!(rail(n, piece, &|_| false, false).len(), 6, "{n} {piece}");
+    }
+}
+
+#[test]
+fn a_dashed_line_over_a_strip_joins_nothing_but_one_with_terminals_on_it_is_a_conductor() {
+    let (r, y) = (0.53, 100.0);
+    let x = |k: usize| 271.0 + 12.0 * k as f64;
+    let joined = |s: Sheet| {
+        let all = nets(&read(&file(&[s], None), "").unwrap());
+        all.iter().filter(|n| n.iter().filter(|p| p.starts_with("-R") || p.starts_with("-Q")).count() > 1).count()
+    };
+    // From the rim of the first to that of the last, and on past it.
+    for to in [x(5) - r, x(5) + 4.0] {
+        for both in [false, true] {
+            for late in [false, true] {
+                let mut s = framed(true, (20.0, 230.0));
+                s.text((245.0, 102.3), "-X7");
+                let over = |s: &mut Sheet| {
+                    s.0 += "[4 2] 0 d\n";
+                    s.line((x(0) + r, y), (to, y));
+                    s.0 += "[] 0 d\n";
+                };
+                // A spare one that nothing leads to.
+                s.circle((x(2) + 6.0, y), r, "S");
+                if !late {
+                    over(&mut s);
+                }
+                for k in 0..6 {
+                    s.circle((x(k), y), r, "S").line((x(k), y + r), (x(k), 125.0)).device(x(k), 130.0, &format!("-R{k}"), ["1", "2"]);
+                    if both {
+                        s.line((x(k), y - r), (x(k), 80.0));
+                    }
+                }
+                if late {
+                    over(&mut s);
+                }
+                assert_eq!(joined(s), 0, "{to} {both} {late}");
+            }
+        }
+    }
+    let dashed = |s: &mut Sheet, lines: &[[(f64, f64); 2]]| {
+        s.0 += "[4 2] 0 d\n";
+        for [a, b] in lines {
+            s.line(*a, *b);
+        }
+        s.0 += "[] 0 d\n";
+    };
+    // A dashed conductor between two devices with two terminals on it.
+    let mut s = framed(true, (20.0, 230.0));
+    s.device(300.0, 60.0, "-Q1", ["1", "2"]).device(300.0, 150.0, "-R1", ["1", "2"]).circle((300.0, 90.0), r, "S").circle((300.0, 110.0), r, "S");
+    dashed(&mut s, &[[(300.0, 65.0), (300.0, 145.0)]]);
+    assert_eq!(joined(s), 1);
+    // Dashed conductors from terminal to terminal, two of them in one line.
+    let mut s = framed(true, (20.0, 230.0));
+    for k in 0..3 {
+        let x = 290.0 + 30.0 * k as f64;
+        s.circle((x, y), r, "S").line((x, y + r), (x, 125.0)).text((x - 9.0, y - 2.0), &format!("-X1:{}", k + 1)).device(x, 130.0, &format!("-R{k}"), ["1", "2"]);
+    }
+    dashed(&mut s, &[[(290.0 + r, y), (320.0 - r, y)], [(320.0 + r, y), (350.0 - r, y)]]);
+    let all = nets(&read(&file(&[s], None), "").unwrap());
+    assert!(all.iter().any(|n| (0..3).all(|k| n.contains(&format!("-R{k}:1")))), "{all:?}");
+    // One across the leads of terminals, and a screen around two conductors.
+    let mut s = framed(true, (20.0, 230.0));
+    for k in 0..3 {
+        let x = 290.0 + 30.0 * k as f64;
+        s.circle((x, y), r, "S").line((x, y + r), (x, 125.0)).device(x, 130.0, &format!("-R{k}"), ["1", "2"]);
+    }
+    s.device(265.0, 130.0, "-Q1", ["1", "2"]).device(375.0, 130.0, "-Q2", ["1", "2"]).line((265.0, 110.0), (265.0, 125.0)).line((375.0, 110.0), (375.0, 125.0));
+    dashed(&mut s, &[[(265.0, 110.0), (375.0, 110.0)]]);
+    let all = nets(&read(&file(&[s], None), "").unwrap());
+    assert!(all.contains(&vec!["-Q1:1".to_string(), "-Q2:1".to_string()]), "{all:?}");
+    let mut s = framed(true, (20.0, 230.0));
+    for (k, x) in [300.0, 320.0].into_iter().enumerate() {
+        s.device(x, 60.0, &format!("-Q{k}"), ["1", "2"]).device(x, 150.0, &format!("-R{k}"), ["1", "2"]).line((x, 65.0), (x, 145.0));
+    }
+    dashed(&mut s, &[[(294.0, 80.0), (326.0, 80.0)], [(326.0, 80.0), (326.0, 130.0)], [(326.0, 130.0), (294.0, 130.0)], [(294.0, 130.0), (294.0, 80.0)]]);
+    assert_eq!(joined(s), 2);
+}

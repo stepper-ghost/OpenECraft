@@ -93,6 +93,47 @@ pub fn joins_marks((a, b): Line, from: Circle, to: Circle) -> bool {
     (from.1 - to.1).abs() <= RING && (at(a, from, to) && at(b, to, from) || at(b, from, to) && at(a, to, from))
 }
 
+/// A row of terminals joined by lines may be drawn in pieces, each a symbol of its own. Where the line of one leads on to the
+/// first terminal of the next one both have a connection.
+pub fn rows_in_pieces(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
+    let all: Vec<(usize, Circle)> = d.groups.iter().enumerate().flat_map(|(g, o)| o.paths.iter().filter_map(move |i| Some((g, mark(&page.paths[*i])?)))).collect();
+    let mut row: Vec<usize> = vec![0; d.groups.len()];
+    all.iter().for_each(|m| row[m.0] += 1);
+    let mut out = Vec::new();
+    for g in (0..d.groups.len()).filter(|g| row[*g] > 1 && is_circle(page, &d.groups[*g])) {
+        let own: Vec<Circle> = all.iter().filter(|m| m.0 == g).map(|m| m.1).collect();
+        for l in d.groups[g].paths.iter().map(|i| &page.paths[*i]).filter(|p| p.stroke.as_ref().is_some_and(|s| s.dash.is_empty())).filter_map(only_line) {
+            let next = |m: &&(usize, Circle)| m.0 != g && own.iter().any(|o| joins_marks(l, *o, m.1)) && is_circle(page, &d.groups[m.0]);
+            // What leads past others on its way may only show what belongs together.
+            if all.iter().any(|m| from_line(m.1.0, l.0, l.1) <= EDGE) {
+                continue;
+            }
+            for (o, c) in all.iter().filter(next) {
+                let at = if (dist(l.0, c.0) - c.1).abs() <= EDGE { l.0 } else { l.1 };
+                out.extend([g, *o].map(|g| (g, Pin { at, wire: None, dir: None })));
+            }
+        }
+    }
+    out
+}
+
+/// Dashed lines through the middles of terminals whose conductors lead across them: they show what belongs together and
+/// are no conductors. One through terminals that nothing else leads to is a conductor with these on it.
+pub fn dashed_over(page: &Page) -> BTreeSet<usize> {
+    let dashed = |p: &Path| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty());
+    let long: Vec<(usize, Line)> = page.paths.iter().enumerate().filter(|p| dashed(p.1)).filter_map(|(i, p)| Some((i, only_line(p).filter(|l| axis(l).is_some())?))).collect();
+    if long.is_empty() {
+        return BTreeSet::new();
+    }
+    let marks: Vec<Circle> = page.paths.iter().filter_map(mark).collect();
+    let solid: Vec<Line> = page.paths.iter().filter(|p| p.stroke.is_some() && !dashed(p)).filter_map(only_line).collect();
+    let across = |l: &Line, c: &Circle| solid.iter().any(|s| axis(s).is_some() && axis(s) != axis(l) && [s.0, s.1].iter().any(|p| (dist(*p, c.0) - c.1).abs() <= EDGE));
+    long.into_iter()
+        .filter(|(_, l)| marks.iter().any(|c| from_line(c.0, l.0, l.1) <= EDGE && [l.0, l.1].iter().all(|p| dist(*p, c.0) > c.1 + EDGE) && across(l, c)))
+        .map(|l| l.0)
+        .collect()
+}
+
 /// The symbols drawn as the terminals `strips` to which a jumper leads from one of these, one after the other. Without a
 /// tag of their own they are terminals all the same, and what ends at them is one potential.
 pub fn jumpered(page: &Page, d: &Drawing, strips: Vec<usize>, free: &[usize]) -> BTreeSet<usize> {
@@ -321,16 +362,20 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
     if extent.1 - extent.0 > RING {
         return None;
     }
-    let lines: Vec<Line> = lines.iter().filter(|l| !lines.iter().any(|m| covered(l, m))).copied().collect();
+    let longest: Vec<Line> = lines.iter().filter(|l| !lines.iter().any(|m| covered(l, m))).copied().collect();
     // Some programs end the lines at the outside of the stroke of the circle.
     let pen = g.paths.iter().filter_map(|i| page.paths[*i].stroke.as_ref()).map(|s| s.width).fold(0.0, f64::max);
     let reach = EDGE.max((pen / 2.0 + RING).min(first / 2.0));
     let edge = |p: Point| circles.iter().position(|(c, r)| (dist(p, *c) - r).abs() <= reach);
     let mut same = Union::new(circles.len());
     let mut free = Vec::new();
-    for &(a, b) in &lines {
+    // A line from one to the next joins them also where a longer one lies over it.
+    for (i, j) in lines.iter().filter_map(|l| Some((edge(l.0)?, edge(l.1)?))) {
+        same.join(i, j);
+    }
+    for &(a, b) in &longest {
         match (edge(a), edge(b)) {
-            (Some(i), Some(j)) => same.join(i, j),
+            (Some(_), Some(_)) => {}
             (Some(_), None) => free.push((b, a)),
             (None, Some(_)) => free.push((a, b)),
             (None, None) => return None,
