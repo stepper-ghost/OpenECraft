@@ -21,6 +21,7 @@ pub mod labels;
 pub mod layers;
 mod linkages;
 mod listed;
+mod modules;
 mod notes;
 pub mod objects;
 mod other_widths;

@@ -229,14 +229,14 @@ fn devices(page: &Page, d: &Drawing) -> usize {
 }
 
 /// `-K1`, `Q101`: letters and a number, nothing else.
-fn is_device(s: &str) -> bool {
+pub(crate) fn is_device(s: &str) -> bool {
     let s = s.trim().trim_start_matches(['-', '=', '+']);
     let letters = s.bytes().take_while(u8::is_ascii_uppercase).count();
     (1..=3).contains(&letters) && (letters + 1..=8).contains(&s.len()) && s.bytes().skip(letters).all(|c| c.is_ascii_digit())
 }
 
 /// `24VDC`, `+5 V`, `132 kV`, `0V`, `L1`, `PE`.
-fn is_potential(s: &str) -> bool {
+pub(crate) fn is_potential(s: &str) -> bool {
     let s = s.trim();
     let volts = s.trim_start_matches(['-', '+']);
     let unit = volts.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
@@ -399,7 +399,34 @@ fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usiz
         return 0;
     }
     let shapes: Vec<(usize, Rect)> = d.groups.iter().enumerate().filter(|(_, g)| in_line(g, &d.wiring, &real).iter().any(|l| is_thick(g, l))).map(|(k, g)| (k, g.frame)).collect();
-    beside(&names, &shapes).len()
+    let count = beside(&names, &shapes).len();
+    if count < NAMED_DEVICES && cables(page, d, real) { NAMED_DEVICES } else { count }
+}
+
+/// A cable drawing can consist entirely of separate leads, without a junction or crossing.
+/// Count independent nets between two single connections, each with a different connector name.
+fn cables(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> bool {
+    let names = names_of(page, |s| is_device(s) && crate::tags::is_connector(s.trim()));
+    if names.len() < NAMED_DEVICES {
+        return false;
+    }
+    let w = &d.wiring;
+    let mut ends: BTreeMap<usize, Vec<&Group>> = BTreeMap::new();
+    for g in &d.groups {
+        for k in g.pins.iter().filter_map(|p| p.wire) {
+            let n = w.net_of[k];
+            if real(n) {
+                ends.entry(n).or_default().push(g);
+            }
+        }
+    }
+    let mut shapes = Vec::new();
+    for (n, pair) in ends {
+        if pair.len() == 2 && pair.iter().all(|g| g.pins.len() == 1) {
+            shapes.extend(pair.iter().map(|g| (n, g.frame)));
+        }
+    }
+    beside(&names, &shapes).len() >= NAMED_DEVICES
 }
 
 /// Devices in line with their conductors that show by themselves what they are, and whether enough of all shapes with a

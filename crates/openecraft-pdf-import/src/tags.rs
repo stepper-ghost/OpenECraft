@@ -908,7 +908,7 @@ fn closest(groups: &[usize], distance: impl Fn(usize) -> f64, reach: f64) -> Opt
 /// Some blocks have a separate one-pin symbol for each contact, named in full (e.g. TB2:7).
 /// A long name can end on the next contact. Use the middle of its leading edge, which stays
 /// at the same offset from the pin even for upright text.
-fn contact_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+fn contact_positions<'a>(page: &'a Page, d: &Drawing, groups: &[usize]) -> Vec<(usize, &'a Text)> {
     let labels: Vec<&Text> = page.texts.iter().filter(|t| {
         let Some((block, number)) = t.text.trim().split_once(':') else { return false };
         let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
@@ -916,8 +916,9 @@ fn contact_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: 
         // X1:7 already has a strip and a terminal number of its own.
         squarely(t) && t.at[1] < page.height - TITLE_BLOCK && is_strip(block) && !is_connector(block) && digits(index) && digits(number)
     }).collect();
+    let mut found = Vec::new();
     if labels.len() < PLACE_PINS {
-        return;
+        return found;
     }
     let small: Vec<usize> = groups.iter().copied().filter(|g| size(d.groups[*g].frame) <= STRIP_SIZE).collect();
     let mut near = Vec::new();
@@ -927,8 +928,12 @@ fn contact_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: 
         start[axis] = t.at[axis];
         let distance = |g: usize| from_frame(start, d.groups[g].frame);
         let Some(g) = closest(&small, distance, STRIP_TEXT) else { continue };
-        let [pin] = d.groups[g].pins.as_slice() else { continue };
-        let p = pin.at;
+        let group = &d.groups[g];
+        let p = match group.pins.as_slice() {
+            [pin] => pin.at,
+            [] | [Pin { wire: None, .. }, Pin { wire: None, .. }] if terminals::spare(page, group).is_some() => middle(group.frame),
+            _ => continue,
+        };
         near.push((g, t, [start[0] - p[0], start[1] - p[1]]));
     }
     let unique: Vec<_> = near.iter().copied().filter(|(g, t, _)| {
@@ -939,7 +944,71 @@ fn contact_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: 
         let same = unique.iter().filter(|(o, u, delta)| {
             crate::places::alike(frame, d.groups[*o].frame) && t.angle.round() == u.angle.round() && dist(offset, *delta) <= STRIP_PLACE
         });
-        if same.count() < PLACE_PINS || out.get(&g).is_some_and(|t| !t.names.is_empty()) {
+        if same.count() >= PLACE_PINS {
+            found.push((g, t));
+        }
+    }
+    found
+}
+
+/// Adding a free pin must neither cut a conductor nor connect it to another symbol.
+fn clear(d: &Drawing, at: Point) -> bool {
+    d.groups.iter().flat_map(|g| &g.pins).all(|p| dist(p.at, at) > STRIP_CLEAR)
+        && d.wiring.wires.iter().all(|w| crate::labels::from_line(at, w.a, w.b) > STRIP_CLEAR)
+}
+
+/// Keep the unconnected members of a row only when their printed names confirm the pattern.
+pub fn spare_contacts(page: &Page, d: &mut Drawing) {
+    spare_sockets(page, d);
+    let groups: Vec<_> = (0..d.groups.len()).collect();
+    for (g, _) in contact_positions(page, d, &groups) {
+        if !d.groups[g].pins.is_empty() {
+            continue;
+        }
+        if let Some(ends) = terminals::spare(page, &d.groups[g]).filter(|ends| ends.iter().all(|p| clear(d, *p))) {
+            d.groups[g].pins.extend(ends.map(|at| Pin { at, wire: None, dir: None }));
+        }
+    }
+}
+
+/// Look for named sockets drawn beside their wired plugs. The printed stub on the
+/// free side leaves the same gap to the pin as the lead on the wired side.
+fn spare_sockets(page: &Page, d: &mut Drawing) {
+    let labels: Vec<_> = page.texts.iter().filter(|t| level(t) && is_connector(t.text.trim())).collect();
+    if labels.len() < PLACE_PINS {
+        return;
+    }
+    let mut pairs = Vec::new();
+    for (i, g) in d.groups.iter().enumerate().filter(|(_, g)| g.pins.is_empty()) {
+        let r = g.frame;
+        let mut above = labels.iter().filter(|t| {
+            let b = t.bounds();
+            let x = middle(b)[0];
+            (r[0]..=r[2]).contains(&x) && (-STRIP_CLEAR..=t.size).contains(&(r[1] - b[3]))
+        });
+        let Some(t) = above.next() else { continue };
+        if above.next().is_some() || labels.iter().filter(|u| t.text.trim() == u.text.trim()).count() > 1 {
+            continue;
+        }
+        if let Some((at, gap)) = terminals::mate(page, d, g) {
+            let name = t.text.trim();
+            if !pairs.iter().any(|&(_, label, p, _)| label == name && p == at) {
+                pairs.push((i, name, at, gap));
+            }
+        }
+    }
+    for &(i, name, at, gap) in &pairs {
+        let similar = pairs.iter().filter(|p| (gap - p.3).abs() <= STRIP_PLACE && crate::places::alike(d.groups[i].frame, d.groups[p.0].frame));
+        if similar.count() >= PLACE_PINS && pairs.iter().filter(|p| p.1 == name).count() == 1 && clear(d, at) {
+            d.groups[i].pins.push(Pin { at, wire: None, dir: None });
+        }
+    }
+}
+
+fn contact_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    for (g, t) in contact_positions(page, d, groups) {
+        let frame = d.groups[g].frame;
+        if d.groups[g].pins.len() == 1 && out.get(&g).is_some_and(|t| !t.names.is_empty()) {
             continue;
         }
         let tag = format!("-{}", t.text.trim());
@@ -1585,6 +1654,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     }
     if style == Style::Bare {
         bare_headings(page, d, &groups, &sheet, &mut out);
+        dotted_rows(page, d, &groups, &sheet, &mut out);
     }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
@@ -1666,6 +1736,71 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     out
 }
 
+/// A PDF writer may concatenate a whole row of equally spaced labels. Only
+/// split equal-length runs of one series. The bodies must confirm the pitch below.
+fn dotted(t: &Text) -> Vec<(&str, Rect)> {
+    let s = t.text.trim();
+    let Some((head, _)) = s.split_once('.') else { return Vec::new() };
+    if !level(t) || !s.is_ascii() || !crate::kinds::is_device(head) || is_strip(head) || crate::kinds::is_potential(head) {
+        return Vec::new();
+    }
+    let count = s.matches('.').count();
+    let length = s.len() / count;
+    if length <= head.len() + 1 || length * count != s.len() {
+        return Vec::new();
+    }
+    let [x, y, right, bottom] = t.bounds();
+    let step = (right - x) / count as f64;
+    let mut labels = Vec::new();
+    for i in 0..count {
+        let name = &s[i * length..(i + 1) * length];
+        if !name.starts_with(head) || name.as_bytes()[head.len()] != b'.' || !name[head.len() + 1..].bytes().all(|c| c.is_ascii_digit()) {
+            return Vec::new();
+        }
+        let left = x + step * i as f64;
+        labels.push((name, [left, y, left + step, bottom]));
+    }
+    labels
+}
+
+/// Match the starts of labels to the right edges of like bodies. Keep only
+/// one-to-one pairs supported by a common translation along the row.
+fn dotted_rows(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    let labels: Vec<_> = page.texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK).flat_map(dotted).collect();
+    if labels.len() < PLACE_PINS {
+        return;
+    }
+    let mut pairs = Vec::new();
+    for &(name, b) in &labels {
+        let y = middle(b)[1];
+        for &g in groups {
+            let r = d.groups[g].frame;
+            let gap = b[0] - r[2];
+            if (0.0..=RIGHT).contains(&gap) && (y - middle(r)[1]).abs() <= (b[3] - b[1]) / 2.0 && r[3] - r[1] > 2.0 * (b[3] - b[1]) {
+                pairs.push((g, name, b, [gap, y - middle(r)[1]]));
+            }
+        }
+    }
+    let unique: Vec<_> = pairs.iter().copied().filter(|(g, name, _, _)| {
+        pairs.iter().filter(|p| p.0 == *g || p.1 == *name).count() == 1
+    }).collect();
+    for &(g, name, b, delta) in &unique {
+        let r = d.groups[g].frame;
+        let same = unique.iter().filter(|(o, text, _, offset)| {
+            let other = d.groups[*o].frame;
+            name.split('.').next() == text.split('.').next() && crate::places::alike(r, other)
+                && (r[1] - other[1]).abs() <= PLACE_EVEN && dist(delta, *offset) <= PLACE_EVEN
+        });
+        if same.count() >= PLACE_PINS {
+            let t = out.entry(g).or_default();
+            if t.tag.is_empty() && t.number.is_empty() {
+                t.tag = sheet.whole(&format!("-{name}"));
+                t.block = Some((b, Side::Own));
+            }
+        }
+    }
+}
+
 /// In block diagrams a short name such as U1 can be a device or a pin. Accept it only
 /// where several named boxes of the sheet show the same heading, away from any pin.
 fn bare_headings(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
@@ -1678,9 +1813,6 @@ fn bare_headings(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out:
         let (b, _) = t.block?;
         Some((corner(d.groups[*g].frame, b)?, t.tag.clone()))
     }).collect();
-    if known.len() < PLACE_PINS {
-        return;
-    }
     let short = |s: &str| s.strip_prefix(['A', 'E', 'R', 'U', 'Y']).is_some_and(|n| (1..=3).contains(&n.len()) && n.bytes().all(|c| c.is_ascii_digit()));
     let labels: Vec<_> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK && short(t.text.trim())).collect();
     for &g in groups {
@@ -1691,10 +1823,23 @@ fn bare_headings(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out:
         if sheet.blocks.iter().any(|b| corner(r, b.frame).is_some()) {
             continue;
         }
-        let mut candidates = labels.iter().filter_map(|t| Some((t.text.trim(), t.bounds(), corner(r, t.bounds())?)));
-        let (Some((name, b, offset)), None) = (candidates.next(), candidates.next()) else { continue };
-        let same = |p: &[f64; 3]| p.iter().zip(offset).all(|(a, b)| (a - b).abs() <= PLACE_EVEN);
-        if known.iter().filter(|(p, _)| same(p)).map(|(_, tag)| tag).collect::<BTreeSet<_>>().len() < PLACE_PINS {
+        let mut candidates = labels.iter().filter(|t| {
+            let b = t.bounds();
+            (0.0..=3.0 * t.size).contains(&(b[0] - r[0])) && (b[1] - r[1]).abs() <= CORNER && b[2] <= r[2]
+        });
+        let (Some(t), None) = (candidates.next(), candidates.next()) else { continue };
+        let (name, b) = (t.text.trim(), t.bounds());
+        let repeated = corner(r, b).is_some_and(|offset| {
+            let same = |p: &[f64; 3]| p.iter().zip(offset).all(|(a, b)| (a - b).abs() <= PLACE_EVEN);
+            known.iter().filter(|(p, _)| same(p)).map(|(_, tag)| tag).collect::<BTreeSet<_>>().len() >= PLACE_PINS
+        });
+        // The caption inside the box can repeat the designation above it.
+        let caption = || page.texts.iter().any(|u| {
+            let mut words = u.text.split_whitespace();
+            level(u) && words.next() == Some(name) && words.next().is_some() && within(u.bounds(), r, 0.0)
+                && u.bounds()[1] > b[3] && between(b, u.bounds()) <= 3.0 * t.size
+        });
+        if !repeated && !caption() {
             continue;
         }
         let rival = |o: usize| o != g && between(d.groups[o].frame, b) <= between(r, b) + CLEARLY;
