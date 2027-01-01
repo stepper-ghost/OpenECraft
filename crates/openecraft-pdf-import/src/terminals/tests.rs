@@ -204,3 +204,18 @@ fn the_lines_of_a_terminal_may_end_at_the_outside_of_its_stroke() {
     // Farther off than the stroke is wide, and a stroke as wide as the circle.
     assert!(!is_circle(&apart(0.133, 0.05), &both) && !is_circle(&apart(0.3, 0.266), &both) && !is_circle(&apart(0.3, 2.0), &both));
 }
+
+#[test]
+fn a_terminal_with_one_line_has_its_free_side_there() {
+    let paths = vec![path(0, vec![Segment::Circle { c: [30.0, 30.0], r: 0.5 }]), line(1, [30.0, 29.5], [30.0, 28.0])];
+    let free = |pin: Point, more: Vec<Path>| {
+        let page = Page { width: 200.0, height: 100.0, paths: [paths.clone(), more].concat(), ..Page::default() };
+        let one = group(2, &[(pin, 0, Dir::Down)]);
+        free_side(&page, &Drawing { groups: vec![one.clone()], ..Drawing::default() }, &one)
+    };
+    assert_eq!(free([30.0, 30.5], Vec::new()), Some([30.0, 28.0]));
+    // Something drawn at the line, a conductor at the line, which may be that of a device, and one at the side.
+    assert_eq!(free([30.0, 30.5], vec![line(2, [20.0, 28.0], [40.0, 28.0])]), None);
+    assert_eq!(free([30.0, 28.0], Vec::new()), None);
+    assert_eq!(free([30.5, 30.0], Vec::new()), None);
+}

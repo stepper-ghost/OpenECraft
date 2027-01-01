@@ -92,10 +92,23 @@ pub fn ends_at(page: &Page, g: &Group, tag: &str, number: &str) -> bool {
 pub fn free_side(page: &Page, d: &Drawing, g: &Group) -> Option<Point> {
     let [pin] = &g.pins[..] else { return None };
     let (circles, free) = parts(page, g)?;
-    let [one, other] = free[..] else { return None };
-    let (own, (end, start)) = match [one, other].map(|(e, o)| from_line(pin.at, e, o) <= BEFORE) {
-        [true, false] => (one, other),
-        [false, true] => (other, one),
+    let (own, (end, start)) = match free[..] {
+        [one, other] => match [one, other].map(|(e, o)| from_line(pin.at, e, o) <= BEFORE) {
+            [true, false] => (one, other),
+            [false, true] => (other, one),
+            _ => return None,
+        },
+        // Its conductor ends at the circle, opposite to the only line. The connection of a device, drawn alike, has its
+        // conductor at the line.
+        [line] => {
+            let ([(c, r)], Some(k)) = (&circles[..], axis(&line)) else { return None };
+            let mut rim = *c;
+            rim[k] -= r * (line.0[k] - c[k]).signum();
+            if dist(pin.at, rim) > MIDDLE {
+                return None;
+            }
+            ((rim, *c), line)
+        }
         _ => return None,
     };
     let k = axis(&(end, start)).filter(|k| axis(&own) == Some(*k))?;
