@@ -295,6 +295,11 @@ fn a_page_whose_title_names_a_report_is_no_circuit() {
     assert_eq!(kind(with([120.0, 190.0], 2.5, "Terminal diagram -X1")), Kind::Unclear);
     assert_eq!(kind(with([10.0, 12.0], 5.0, "Klemmenplan")), Kind::Unclear);
     assert_eq!(kind(with([120.0, 190.0], 2.5, "Terminal voltage")), Kind::Circuit);
+    // Views of the devices in the cabinet.
+    for title in ["SUBPANEL LAYOUT", "PLC RACK LAYOUT", "Panel door layout"] {
+        assert_eq!(kind(with([120.0, 190.0], 2.5, title)), Kind::Unclear, "{title}");
+    }
+    assert_eq!(kind(with([120.0, 190.0], 2.5, "PLC rack 1 inputs")), Kind::Circuit);
     // The page before or after this one, named at the edge.
     assert_eq!(kind(with([5.0, 190.0], 2.5, "Terminal diagram -X1")), Kind::Circuit);
     // A text of the drawing.
