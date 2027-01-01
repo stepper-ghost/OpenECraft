@@ -189,3 +189,44 @@ fn a_line_lies_along_another_with_its_greater_part() {
     assert!(!lies_along(&([400.0, 10.0], [440.0, 10.0]), &side));
     assert!(!lies_along(&([5.0, 12.0], [174.0, 12.0]), &side) && !lies_along(&([60.0, 5.0], [60.0, 15.0]), &side));
 }
+
+#[test]
+fn the_sides_of_a_frame_that_go_on_beyond_its_corners_cross_at_the_edge_of_the_sheet() {
+    // Top, left, right and the line above the title block, one of them drawn elsewhere.
+    let sides = [([0.0, 2.0], [420.0, 2.0]), ([1.0, 0.0], [1.0, 290.0]), ([419.0, 0.0], [419.0, 290.0]), ([0.0, 270.0], [420.0, 270.0])];
+    let page = Page { width: 420.0, height: 297.0, ..Page::default() };
+    let count = |k: usize, a: Point, b: Point| {
+        let mut lines = sides;
+        lines[k] = (a, b);
+        frames(&page, &lines.iter().enumerate().map(|(i, l)| (i, vec![*l])).collect::<Vec<_>>()).len()
+    };
+    assert_eq!(count(0, sides[0].0, sides[0].1), 4);
+    // Away from the edge.
+    assert_eq!(count(0, [0.0, 8.0], [420.0, 8.0]) + count(1, [8.0, 0.0], [8.0, 290.0]) + count(2, [410.0, 0.0], [410.0, 290.0]), 0);
+    // One ends before another one.
+    assert_eq!(count(0, [10.0, 2.0], [420.0, 2.0]) + count(0, [0.0, 2.0], [410.0, 2.0]), 0);
+    assert_eq!(count(1, [1.0, 10.0], [1.0, 290.0]) + count(2, [419.0, 10.0], [419.0, 290.0]), 0);
+    assert_eq!(count(1, [1.0, 0.0], [1.0, 200.0]) + count(2, [419.0, 0.0], [419.0, 200.0]), 0);
+    assert_eq!(count(3, [10.0, 270.0], [420.0, 270.0]) + count(3, [0.0, 270.0], [410.0, 270.0]), 0);
+}
+
+#[test]
+fn a_line_that_leaves_another_one_does_not_lie_along_it() {
+    let side = ([10.0, 10.0], [410.0, 10.0]);
+    for l in [([5.0, 10.0], [174.0, 12.0]), ([5.0, 12.0], [174.0, 10.0])] {
+        assert!(!lies_along(&l, &side), "{l:?}");
+    }
+}
+
+#[test]
+fn the_head_of_a_table_is_long_solid_and_open() {
+    let with = |right: f64, change: fn(&mut Path)| {
+        let mut head = path(&[([24.0, 12.0], [right, 12.3])]);
+        change(&mut head);
+        found(vec![path(&boxed([24.0, 18.0, right, 38.0])), head], &[([24.0, 12.0], [24.0, 18.0]), ([right, 12.3], [right, 18.0])])
+    };
+    assert_eq!(with(129.0, |_| {}), [0, 1]);
+    assert!(with(129.0, |p| p.fill = Some([0; 3])).is_empty() && with(129.0, |p| p.stroke.as_mut().unwrap().dash = vec![2.0, 1.0]).is_empty());
+    // As short as a symbol.
+    assert!(with(54.0, |_| {}).is_empty());
+}

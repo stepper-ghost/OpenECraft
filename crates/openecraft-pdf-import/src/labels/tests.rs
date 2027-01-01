@@ -217,3 +217,74 @@ fn only_a_column_and_a_row_in_brackets_are_a_field() {
         assert_eq!(with_field(s), None, "{s}");
     }
 }
+
+/// Which of the arrows lose or change the reference they were given: each arrow with its net and that reference, and the
+/// texts with their angles.
+fn changed(arrows: &[(Point, usize, usize)], texts: &[(&str, Point, f64)]) -> Vec<(usize, Option<String>)> {
+    let texts: Vec<Text> = texts.iter().map(|(s, at, angle)| Text { text: s.to_string(), at: *at, width: 1.2 * s.len() as f64, size: 2.4, angle: *angle, ..Text::default() }).collect();
+    let lines = lines(&texts);
+    let ends: Vec<Labelled> = arrows.iter().map(|(at, net, t)| {
+        let given = lines.iter().find(|l| l.ids == [*t]).unwrap();
+        Labelled { at: *at, target: &given.text, ids: &given.ids, net: *net }
+    }).collect();
+    own_references(&ends, &lines).into_iter().map(|(k, _, new)| (k, new.map(|t| t.text.clone()))).collect()
+}
+
+#[test]
+fn only_arrows_of_several_nets_in_one_row_share_out_their_references() {
+    let (a, b) = ([60.0, 33.0], [60.0, 37.0]);
+    let first = ("=K1/1.1", [64.0, 34.2], 0.0);
+    assert_eq!(changed(&[(a, 0, 0), (b, 1, 0)], &[first]), [(1, None)]);
+    // Two ends of one net, and one that stands in another row.
+    assert!(changed(&[(a, 0, 0), (b, 0, 0)], &[first]).is_empty());
+    assert!(changed(&[(a, 0, 0), ([65.0, 37.0], 1, 0)], &[first]).is_empty());
+    // Two references of the same wording are two.
+    assert!(changed(&[(a, 0, 0), ([60.0, 41.0], 1, 1)], &[first, ("=K1/1.1", [64.0, 42.2], 0.0)]).is_empty());
+}
+
+#[test]
+fn an_arrow_gets_no_text_that_is_not_for_it() {
+    let arrows = [([60.0, 33.0], 0, 0), ([60.0, 37.0], 1, 0)];
+    let first = ("=K1/1.1", [64.0, 34.2], 0.0);
+    assert_eq!(changed(&arrows, &[first, ("=K3/3.1", [64.0, 38.2], 0.0)]), [(1, Some("=K3/3.1".to_string()))]);
+    // A name, an upright reference, and that of an arrow elsewhere.
+    assert_eq!(changed(&arrows, &[first, ("MOTOR", [64.0, 38.2], 0.0)]), [(1, None)]);
+    assert_eq!(changed(&arrows, &[first, ("=K3/3.1", [64.0, 38.2], 90.0)]), [(1, None)]);
+    let elsewhere = [&arrows[..], &[([80.0, 37.0], 2, 1)]].concat();
+    assert_eq!(changed(&elsewhere, &[first, ("=K3/3.1", [70.0, 38.2], 0.0)]), [(1, None)]);
+}
+
+#[test]
+fn references_below_their_arrows_are_shared_out_only_when_all_stand_off_alike() {
+    let arrows = [([60.0, 33.0], 0, 0), ([60.0, 38.3], 1, 0)];
+    let with = |y: f64| changed(&arrows, &[("A1/=C1/1.7", [50.0, 36.2], 0.0), ("A2/=C1/1.7", [50.0, y], 0.0)]);
+    assert_eq!(with(41.5), [(1, Some("A2/=C1/1.7".to_string()))]);
+    assert!(with(45.8).is_empty());
+}
+
+#[test]
+fn a_field_in_brackets_beside_the_row_of_a_conductor_is_near_its_end() {
+    let says = |x: f64, y: f64, angle: f64| {
+        let text = Text { text: "START / (2C)".into(), at: [x, y], width: 18.0, size: 2.6, angle, ..Text::default() };
+        at_end([100.0, 50.0], &lines(&[text]), [98.0, 50.0]).is_some()
+    };
+    assert!(says(106.0, 51.0, 0.0) && says(101.0, 53.5, 0.0));
+    assert!(!says(103.0, 56.0, 0.0) && !says(106.0, 51.0, 90.0));
+}
+
+#[test]
+fn a_label_may_have_its_reference_first_or_none() {
+    let says = |s: &str| {
+        let text = Text { text: s.into(), at: [103.0, 51.0], width: 14.0, size: 2.6, ..Text::default() };
+        at_end([100.0, 50.0], &lines(&[text]), [98.0, 50.0]).map(|l| (l.target, l.name.unwrap_or_default()))
+    };
+    assert_eq!(says("2.1 / -L0:2B"), Some(("2.1".to_string(), "-L0:2B".to_string())));
+    assert_eq!(says("-N1 /"), Some((String::new(), "-N1".to_string())));
+}
+
+#[test]
+fn a_bracket_without_a_column_and_a_name_with_more_parts_are_no_field() {
+    for s in ["X1 / (AC)", "A/B / (2C)", "X(1) / (2C)"] {
+        assert_eq!(with_field(s), None, "{s}");
+    }
+}

@@ -959,3 +959,41 @@ fn the_power_of_a_lamp_is_no_connection() {
     assert!(["36W", "100W"].iter().all(|s| !connection_name(s)));
     assert!(["1W", "2W", "W1", "24V"].iter().all(|s| connection_name(s)));
 }
+
+#[test]
+fn only_a_number_with_its_unit_behind_it_is_a_value() {
+    let text = |s: &str, at: Point, size: f64| Text { text: s.to_string(), at, width: 1.2 * s.len() as f64, size, ..Text::default() };
+    let value = |s: &str, unit: Text| is_value(&Page { width: 420.0, height: 297.0, texts: vec![unit], ..Page::default() }, &text(s, [50.0, 50.0], 2.0));
+    let amps = |x: f64, size: f64| text("A", [x, 50.0], size);
+    assert!(value("0.40", amps(55.3, 2.0)));
+    // The unit before it, too far behind it, in another size and upright.
+    assert!(!value("0.40", amps(48.0, 2.0)) && !value("0.40", amps(57.5, 2.0)) && !value("0.40", amps(55.3, 3.5)));
+    assert!(!value("0.40", Text { angle: 90.0, ..amps(55.3, 2.0) }));
+    // Names with a point in them.
+    assert!(!value("A1.2", amps(55.3, 2.0)) && !value("12.A", amps(55.3, 2.0)));
+    // An upright one.
+    let page = Page { width: 420.0, height: 297.0, texts: vec![amps(55.3, 2.0)], ..Page::default() };
+    assert!(!is_value(&page, &Text { angle: 90.0, ..text("0.40", [50.0, 50.0], 2.0) }));
+}
+
+#[test]
+fn a_wave_is_made_of_curves_right_behind_its_number() {
+    let arc = |x: f64| Segment::Arc { c: [x, 49.3], a: [x - 0.4, 49.3], b: [x + 0.4, 49.3], r: 0.4, start: 180.0, end: 360.0 };
+    let phases = |s: &str, segments: Vec<Segment>| {
+        let t = Text { text: s.into(), at: [50.0, 50.0], width: 1.2, size: 2.0, ..Text::default() };
+        let paths = segments.into_iter().map(|s| crate::page::Path { segments: vec![s], ..Default::default() }).collect();
+        is_value(&Page { width: 420.0, height: 297.0, paths, ..Page::default() }, &t)
+    };
+    assert!(phases("3", vec![arc(51.9), arc(52.7)]) && phases("1", vec![arc(51.9), arc(52.7)]));
+    // Another number, lines instead of curves, farther behind, and below the number.
+    assert!(!phases("5", vec![arc(51.9), arc(52.7)]));
+    assert!(!phases("3", vec![Segment::Line([51.5, 49.3], [52.3, 49.0]), Segment::Line([52.3, 49.0], [53.1, 49.3])]));
+    assert!(!phases("3", vec![arc(53.5), arc(54.3)]));
+    assert!(!phases("3", vec![Segment::Arc { c: [51.9, 60.0], a: [51.5, 60.0], b: [53.1, 60.0], r: 0.4, start: 180.0, end: 360.0 }]));
+}
+
+#[test]
+fn a_rating_is_digits_before_its_unit() {
+    assert!(["1A", "2.5A", "220V"].iter().all(|s| is_rating(s)));
+    assert!(["0V", "1E3A", "A", "X1A", "12", "1W"].iter().all(|s| !is_rating(s)));
+}

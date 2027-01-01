@@ -229,3 +229,34 @@ fn a_circle_drawn_in_pieces_is_a_terminal() {
     assert!(!to(ring_in_pieces(30.0, 60.0, false)));
     assert!(!to(Path { fill: Some([0; 3]), ..ring_in_pieces(30.0, 60.0, true) }));
 }
+
+#[test]
+fn numbers_that_are_no_diameters_make_no_hose() {
+    for s in ["PUN 20x1.25", "PA 8/7.5", "PA 3/1", "PU 6.5x4", "PU 6x4.5", "PUN 8x0", "PUN 8x2.5", "PA Øx", "PU 8/6 mm²", "PU 8/6 mm2", "AxPA12 8/6", "xPA12 8/6"] {
+        assert!(!names_hose(s), "{s}");
+    }
+}
+
+#[test]
+fn the_name_of_a_hose_stands_along_its_own_line() {
+    let text = |x: f64, y: f64, angle: f64| Text { text: "PU 8/6".into(), at: [x, y], size: 2.0, width: 10.0, sure: true, angle, ..Text::default() };
+    let stays = |t: Text| taken_with(vec![line([31.0, 20.0], [59.0, 20.0]), ring(30.0, 20.0), ring(60.0, 20.0)], vec![t])[0];
+    assert!(!stays(text(40.0, 19.0, 0.0)));
+    // Across it, and mostly beyond its end.
+    assert!(stays(text(45.0, 15.0, 90.0)) && stays(text(56.0, 19.0, 0.0)));
+}
+
+#[test]
+fn the_mark_of_a_bundle_has_the_name_and_leads_to_nothing() {
+    let hoses = |y: f64, more: Option<Path>| {
+        let mut paths = vec![line([40.0, 21.0], [40.0, 59.0]), line([50.0, 21.0], [50.0, 59.0])];
+        paths.extend([40.0, 50.0].into_iter().flat_map(|x| [ring(x, 20.0), ring(x, 60.0)]));
+        paths.push(line([10.0, 40.0], [55.0, 40.0]));
+        paths.extend(more);
+        let name = Text { text: "2xPA12 2x8/6".into(), at: [12.0, y], size: 2.0, width: 10.0, sure: true, ..Text::default() };
+        taken_with(paths, vec![name])[..2] == [false, false]
+    };
+    assert!(hoses(42.5, None));
+    // The name stands farther away, and the line across goes on.
+    assert!(!hoses(50.0, None) && !hoses(42.5, Some(line([10.0, 30.0], [10.0, 50.0]))));
+}
