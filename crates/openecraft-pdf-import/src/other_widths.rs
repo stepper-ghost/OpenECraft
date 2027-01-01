@@ -21,6 +21,8 @@ const IN_LINE: f64 = 0.1;
 const LEAST: f64 = 6.0;
 const LINES: usize = 400;
 const MANY: usize = 5000;
+/// So many nets whose ends tell make their width one of conductors, where only boxes have more corners.
+const PROVEN: usize = 5;
 /// The leg of a symbol between a conductor and what it leads to, and how many follow each other.
 const LEG: f64 = 6.5;
 const LEGS: usize = 2;
@@ -476,20 +478,23 @@ pub fn mark(page: &mut Page) {
     let mut found = nets(&sheet, &open);
     let mut own: BTreeSet<Width> = BTreeSet::new();
     if !known.is_empty() && known.iter().all(|w| page.form_widths.contains(w)) {
-        own.extend(found.iter().filter_map(|i| width_of(&page.paths[*i])));
+        own.extend(found.iter().flatten().filter_map(|i| width_of(&page.paths[*i])));
     }
     if !own.is_empty() {
         known.extend(&own);
         found = nets(&sheet, &others(&known));
     }
+    let beside = wires::widths_beside_boxes(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths);
+    let proven = |w: &Width| found.iter().filter(|n| n.iter().any(|i| width_of(&page.paths[*i]) == Some(*w))).count() >= PROVEN;
+    own.extend(beside.into_iter().filter(|w| !known.contains(w) && proven(w)));
     page.wire_widths = own.into_iter().collect();
-    for i in found {
+    for i in found.into_iter().flatten() {
         page.paths[i].role = Role::Conductor;
     }
 }
 
-/// The paths among `open` that are conductors.
-fn nets(sheet: &Sheet, open: &HashSet<usize>) -> Vec<usize> {
+/// The paths among `open` that are conductors, by their nets.
+fn nets(sheet: &Sheet, open: &HashSet<usize>) -> Vec<BTreeSet<usize>> {
     let lines = &sheet.lines;
     let ours: Vec<usize> = (0..lines.len()).filter(|i| open.contains(&lines[*i].path) && !sheet.sides.contains(i)).collect();
     if ours.len() > MANY {
@@ -533,10 +538,11 @@ fn nets(sheet: &Sheet, open: &HashSet<usize>) -> Vec<usize> {
             && !sheet.are_hoses(of)
             && !goes_round(&of.iter().map(|i| &lines[*i]).collect::<Vec<_>>())
     };
-    let taken: HashSet<usize> = nets.into_iter().filter(|(n, of)| !loose.contains(n) && sure(of)).flat_map(|n| n.1).collect();
+    let sure: Vec<Vec<usize>> = nets.into_iter().filter(|(n, of)| !loose.contains(n) && sure(of)).map(|n| n.1).collect();
+    let taken: HashSet<usize> = sure.iter().flatten().copied().collect();
     // A path belongs to a net with all of its lines.
     let part: HashSet<usize> = is_ours.iter().filter(|i| !taken.contains(i)).map(|i| lines[*i].path).collect();
-    taken.iter().map(|i| lines[*i].path).filter(|p| !part.contains(p)).collect::<BTreeSet<usize>>().into_iter().collect()
+    sure.iter().map(|of| of.iter().map(|i| lines[*i].path).filter(|p| !part.contains(p)).collect()).collect()
 }
 
 #[cfg(test)]

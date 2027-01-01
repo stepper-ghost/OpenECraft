@@ -545,8 +545,8 @@ fn widths_at_circles(paths: &Paths, pieces: &[Piece], most: Width) -> BTreeSet<W
 }
 
 /// The line widths conductors are drawn with: the one whose lines meet most often, and wider ones
-/// that meet as well.
-fn conductor_widths(pieces: &[Piece]) -> BTreeSet<Width> {
+/// that meet as well. The corners of the paths `closed` do not count.
+fn conductor_widths(pieces: &[Piece], closed: &HashSet<usize>) -> BTreeSet<Width> {
     let mut by: BTreeMap<Width, Vec<Piece>> = BTreeMap::new();
     for p in pieces {
         by.entry(p.width).or_default().push(p.clone());
@@ -554,7 +554,7 @@ fn conductor_widths(pieces: &[Piece]) -> BTreeSet<Width> {
     let mut score: Vec<(usize, f64, Width)> = Vec::new();
     for (w, list) in by {
         let grid = Grid::new(&list);
-        let meet = list.iter().enumerate().flat_map(|(k, p)| [(k, p.a()), (k, p.b())]).filter(|(k, e)| grid.at(*e).iter().any(|j| j != k && list[*j].holds(*e))).count();
+        let meet = list.iter().enumerate().filter(|(_, p)| !p.paths.iter().any(|i| closed.contains(i))).flat_map(|(k, p)| [(k, p.a()), (k, p.b())]).filter(|(k, e)| grid.at(*e).iter().any(|j| j != k && list[*j].holds(*e))).count();
         score.push((meet, list.iter().map(Piece::length).sum(), w));
     }
     let Some(best) = score.iter().filter(|s| s.0 > 0).max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))) else { return BTreeSet::new() };
@@ -564,11 +564,23 @@ fn conductor_widths(pieces: &[Piece]) -> BTreeSet<Width> {
 pub fn widths(paths: &Paths, symbols: &[Width]) -> BTreeSet<Width> {
     let mut pieces = merged(candidates(paths).0);
     pieces.retain(|p| !symbols.contains(&p.width));
-    let mut out = conductor_widths(&pieces);
+    let mut out = conductor_widths(&pieces, &HashSet::new());
     if let Some(most) = out.last().copied() {
         out.extend(widths_at_circles(paths, &pieces, most));
     }
     out
+}
+
+/// The widths whose lines meet most often where the corners of boxes do not count. Boxes drawn thicker than the
+/// conductors have more of them than these have joints.
+pub fn widths_beside_boxes(paths: &Paths, symbols: &[Width]) -> BTreeSet<Width> {
+    let closed: HashSet<usize> = paths.iter().filter(|p| rectangle(p.1).is_some()).map(|p| p.0).collect();
+    if closed.is_empty() {
+        return BTreeSet::new();
+    }
+    let mut pieces = merged(candidates(paths).0);
+    pieces.retain(|p| !symbols.contains(&p.width));
+    conductor_widths(&pieces, &closed)
 }
 
 /// Where the long lines of a width end.

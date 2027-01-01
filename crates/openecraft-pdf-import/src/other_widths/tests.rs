@@ -184,6 +184,29 @@ fn conductors_are_found_where_only_the_form_has_lines_that_meet() {
 }
 
 #[test]
+fn boxes_with_more_corners_do_not_hide_the_width_of_the_conductors() {
+    // Thick boxes, conductors between two terminals each, and lines that meet and lead to something unknown.
+    let page = |conductors: usize| {
+        let body = |x: f64| drawn(MOST, &[[x, 70.0], [x + 8.0, 70.0], [x + 8.0, 90.0], [x, 90.0], [x, 70.0]]);
+        let mut paths: Vec<Path> = (0..12).map(|k| body(10.0 + 15.0 * k as f64)).collect();
+        paths.extend([line([10.0, 10.0], [10.0, 50.0]), line([10.0, 30.0], [20.0, 30.0]), line([10.0, 40.0], [20.0, 40.0])]);
+        for x in (0..conductors).map(|k| 40.0 + 15.0 * k as f64) {
+            paths.extend([ring(x, 20.0), line([x, 21.0], [x, 49.0]), ring(x, 50.0)]);
+        }
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        mark(&mut page);
+        page
+    };
+    let found = |page: &Page| crate::symbols::recognise(page).wiring.wires.iter().any(|w| w.paths.contains(&12));
+    let many = page(PROVEN);
+    assert_eq!(many.wire_widths, [130]);
+    assert!(found(&many) && many.paths[12].role == Role::Open && many.paths[16].role == Role::Conductor);
+    // Fewer count each for itself.
+    let few = page(PROVEN - 1);
+    assert!(few.wire_widths.is_empty() && !found(&few) && few.paths[16].role == Role::Conductor);
+}
+
+#[test]
 fn an_open_arrow_with_a_name_is_a_reference() {
     let head = |x: f64| [line([x, 20.0], [x - 3.0, 21.0]), line([x, 20.0], [x - 3.0, 19.0])];
     let paths = |both: bool| [vec![line([31.0, 20.0], [60.0, 20.0]), ring(30.0, 20.0)], head(60.0)[..if both { 2 } else { 1 }].to_vec()].concat();

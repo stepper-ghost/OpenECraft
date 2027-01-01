@@ -201,7 +201,7 @@ pub struct Page {
     pub symbol_widths: Vec<i64>,
     /// Line widths whose long lines on this page are all those of the form, which other pages have at the same places.
     pub form_widths: Vec<i64>,
-    /// Line widths of conductors whose ends show what they are, on a page where only the form seemed to have any.
+    /// Line widths of conductors whose ends show what they are, on a page where only the form or boxes seemed to have any.
     pub wire_widths: Vec<i64>,
     /// Line widths of conductors as counted before the lines of the form were left out; empty when none were.
     pub counted_widths: Vec<i64>,
