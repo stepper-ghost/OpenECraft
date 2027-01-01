@@ -3693,19 +3693,20 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
                 (ahead.abs() > SKEW).then_some((*tip, *i, ahead > 0.0))
             }),
         };
-        let label = |h: (Point, usize, bool)| labels::at_end(p, &lines, h.0).map(|l| (l, h));
-        let at_arrow = |h: (Point, usize, bool)| labels::at_arrow(p, &lines, &page.texts, h.0, dir).map(|l| (l, h));
+        type Head = (Point, usize, bool);
+        let label = |h: Head| labels::at_end(p, &lines, h.0).map(|l| (l, h));
+        let at_arrow = |h: Head| labels::at_arrow(p, &lines, &page.texts, h.0, dir).map(|l| (l, h));
         // A symbol with a leg may be anything, only the reference makes it an arrow.
         let on_leg = || leads.iter().find(|(_, root, tip, _)| dist(*root, p) <= REACH && along(*tip) < 0.0 && ((tip[0] - p[0]) * dir[1] - (tip[1] - p[1]) * dir[0]).abs() <= REACH).map(|(i, _, tip, leaves)| (*tip, *i, *leaves));
         // An arrow into a symbol shows the way of the supply, a name without a page is that of the connection there.
         let into = |path: usize| symbol_at(e).is_some_and(|g| behind(e, g) && !d.groups[g].paths.contains(&path));
         // The reference of a long arrow stands beyond it, farther from the conductor than that of a short one.
-        let beyond = |h: (Point, usize, bool)| {
+        let beyond = |h: Head| {
             let out = page.paths[h.1].segments.iter().filter_map(is_line).map(|l| along(l.0)).fold(0.0, f64::min);
             let far = [p[0] + dir[0] * out, p[1] + dir[1] * out];
             labels::at_end(far, &lines, far).map(|l| (l, h))
         };
-        let to = |f: &dyn Fn((Point, usize, bool)) -> Option<(labels::Label, (Point, usize, bool))>| on_leg().and_then(f).filter(|l| !l.0.target.is_empty());
+        let to = |f: &dyn Fn(Head) -> Option<(labels::Label, Head)>| on_leg().and_then(f).filter(|l| !l.0.target.is_empty());
         if let Some((label, (_, path, leaves))) = head.and_then(at_arrow).filter(|(l, h)| !l.target.is_empty() || !into(h.1)).or_else(|| to(&label)).or_else(|| to(&beyond)) {
             held.insert(k);
             goes_on.insert(net);

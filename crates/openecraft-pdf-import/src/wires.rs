@@ -1954,6 +1954,57 @@ fn beside(p: &Piece, r: Rect) -> Option<f64> {
     (r[k] <= p.to && p.from <= r[k + 2] && gap <= NUMBER_DISTANCE).then_some(gap)
 }
 
+/// The pieces, but the only one that crosses a line where others end from one side alone is cut there: a cable and the core right in
+/// line with it may be one line. With each the piece it is of.
+fn cut_at_bars(pieces: &[Piece]) -> (Vec<Piece>, Vec<usize>) {
+    let whole: Vec<Piece> = whole_lines(pieces).into_iter().map(|l| l.0).collect();
+    let grid = Grid::new(&whole);
+    let one_sided = |b: &Piece| {
+        let ends: Vec<bool> = grid.near(b).into_iter().map(|j| &whole[j]).filter(|o| o.level != b.level && b.holds(b.point(o.at))).filter_map(|o| {
+            if (o.from - b.at).abs() <= TOUCH { Some(true) } else { ((o.to - b.at).abs() <= TOUCH).then_some(false) }
+        }).collect();
+        let through = grid.near(b).into_iter().map(|j| &whole[j]).filter(|o| o.level != b.level && b.holds(b.point(o.at)) && o.inside(b.point(o.at))).count();
+        through == 1 && ends.len() >= CORES && ends.iter().all(|e| *e == ends[0])
+    };
+    let (mut out, mut of) = (Vec::new(), Vec::new());
+    for (k, p) in pieces.iter().enumerate() {
+        let mut at: Vec<f64> = grid.near(p).into_iter().map(|j| &whole[j]).filter(|b| b.level != p.level && p.inside(p.point(b.at)) && b.holds(b.point(p.at)) && one_sided(b)).map(|b| b.at).collect();
+        at.sort_by(f64::total_cmp);
+        at.insert(0, p.from);
+        at.push(p.to);
+        out.extend(at.windows(2).map(|w| Piece { from: w[0], to: w[1], ..p.clone() }));
+        of.resize(out.len(), k);
+    }
+    (out, of)
+}
+
+/// The same lines, but one that goes on through a line where others end is two when it is drawn as two that meet there: a
+/// core right in line with the cable it belongs to.
+fn parted_at_bars(lines: Vec<(Piece, Vec<usize>)>, pieces: &[Piece]) -> Vec<(Piece, Vec<usize>)> {
+    let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
+    let grid = Grid::new(&whole);
+    let mut out = Vec::new();
+    for (k, (line, mut own)) in lines.into_iter().enumerate() {
+        let bar = |b: &Piece| {
+            let ends = |o: &Piece| o.level != b.level && b.holds(b.point(o.at)) && [o.from, o.to].iter().any(|e| (e - b.at).abs() <= TOUCH);
+            grid.near(b).into_iter().filter(|j| *j != k && ends(&whole[*j])).count() >= CORES
+        };
+        let drawn_in_two = |v: f64| own.iter().any(|i| (pieces[*i].from - v).abs() <= TOUCH || (pieces[*i].to - v).abs() <= TOUCH) && !own.iter().any(|i| pieces[*i].from < v - TOUCH - ASIDE && pieces[*i].to > v + TOUCH + ASIDE);
+        let mut at: Vec<f64> = grid.near(&line).into_iter().map(|j| &whole[j]).filter(|b| b.level != line.level && line.inside(line.point(b.at)) && b.holds(b.point(line.at)) && drawn_in_two(b.at) && bar(b)).map(|b| b.at).collect();
+        at.sort_by(f64::total_cmp);
+        at.dedup_by(|a, b| (*a - *b).abs() <= TOUCH);
+        let mut from = line.from;
+        for to in at.into_iter().chain([line.to]) {
+            let (part, rest): (Vec<usize>, Vec<usize>) = own.into_iter().partition(|i| (pieces[*i].from + pieces[*i].to) / 2.0 < to || to == line.to);
+            if let Some(first) = part.first() {
+                out.push((Piece { from, to, ..pieces[*first].clone() }, part));
+            }
+            (own, from) = (rest, to);
+        }
+    }
+    out
+}
+
 /// Lines that stand for a whole cable: cores with names of their own run into one line. It joins none of them when it is
 /// wider than they are, when the line with the tag of a cable crosses what leads on from it, or when they are of so many
 /// colours that no potential has them. A dot joins, and so does a joint drawn on purpose: both stand in `dots`. Which pieces
@@ -1966,7 +2017,7 @@ fn bundles(pieces: &[Piece], every: &[Piece], texts: &[Text], dots: &[Point]) ->
         return (out, at);
     }
     let tags: Vec<Rect> = known().filter(|t| cable_tag(&t.text)).map(Text::bounds).collect();
-    let lines = whole_lines(pieces);
+    let lines = parted_at_bars(whole_lines(pieces), pieces);
     let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
     let grid = Grid::new(&whole);
     // A name is that of the nearest line of each direction.
@@ -2600,8 +2651,9 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: UNCLEAR.to_string() });
     }
     let on_purpose: Vec<Point> = dots.iter().map(|d| d.0).chain(joints.iter().copied()).collect();
-    let (mut in_bundle, mut begin) = bundles(&st, &lines, texts, &on_purpose);
-    for (at, ids) in fans(&st, texts, &marks, joints, &on_purpose) {
+    let (halves, of_line) = cut_at_bars(&st);
+    let (mut in_bundle, mut begin) = bundles(&halves, &lines, texts, &on_purpose);
+    for (at, ids) in fans(&halves, texts, &marks, joints, &on_purpose) {
         if ids.iter().any(|k| !in_bundle[*k]) {
             begin.push(at);
         }
@@ -2621,7 +2673,10 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         }
     }
     // Cut at the dots and branches: then wires are joined at their ends only.
-    let cuts: Vec<Point> = dots.iter().map(|d| d.0).chain(st.iter().flat_map(|p| [p.a(), p.b()])).collect();
+    let mut cuts: Vec<Point> = dots.iter().map(|d| d.0).chain(st.iter().flat_map(|p| [p.a(), p.b()])).collect();
+    // A cable and its core in one line part where the others begin.
+    let bundled: Vec<&Piece> = halves.iter().zip(&in_bundle).filter(|h| *h.1).map(|h| h.0).collect();
+    cuts.extend((1..halves.len()).filter(|k| of_line[*k] == of_line[k - 1]).map(|k| halves[k].a()).filter(|p| bundled.iter().any(|b| b.holds(*p))));
     let mut by_cell: HashMap<(i64, i64), Vec<Point>> = HashMap::new();
     for c in &cuts {
         by_cell.entry(((c[0] / CELL).floor() as i64, (c[1] / CELL).floor() as i64)).or_default().push(*c);
@@ -2636,9 +2691,13 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let row = (-1..=1).filter_map(|d| rows.get(&(s.level, &s.paths[..], s.row() + d))).flatten().copied();
         split.extend(row.filter(|j| (s.at - st[*j].at).abs() <= SKEW && ends_of_their_own(s, &st[*j], &drawings)).flat_map(|j| [(i, j), (j, i)]));
     }
+    let mut by_line: Vec<Vec<usize>> = vec![Vec::new(); st.len()];
+    for k in (0..halves.len()).filter(|k| in_bundle[*k]) {
+        by_line[of_line[k]].push(k);
+    }
     let mut of: Vec<usize> = Vec::new();
     let (mut parts, mut cable, mut bundle) = (Vec::new(), Vec::new(), Vec::new());
-    for (n, ((p, marks), bundled)) in st.iter().zip(&marks_cable).zip(&in_bundle).enumerate() {
+    for (n, ((p, marks), bundled)) in st.iter().zip(&marks_cable).zip(&by_line).enumerate() {
         let mut at: Vec<f64> = Grid::cells(p).filter_map(|c| by_cell.get(&c)).flatten().filter(|c| p.inside(**c)).map(|c| p.along(*c).0).collect();
         at.extend([p.from, p.to]);
         at.sort_by(f64::total_cmp);
@@ -2646,7 +2705,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         parts.extend(at.windows(2).filter(|w| w[1] - w[0] >= TOUCH).map(|w| Piece { from: w[0], to: w[1], ..p.clone() }));
         of.resize(parts.len(), n);
         cable.resize(parts.len(), *marks);
-        bundle.resize(parts.len(), *bundled);
+        bundle.extend(parts[bundle.len()..].iter().map(|q| bundled.iter().any(|k| halves[*k].from <= (q.from + q.to) / 2.0 && (q.from + q.to) / 2.0 <= halves[*k].to)));
     }
     let st = parts;
     out.wires = st.iter().map(|p| Wire { a: p.a().map(r3), b: p.b().map(r3), width: p.width, color: p.color, dashed: !p.dash.is_empty(), paths: p.paths.clone(), number: None, texts: Vec::new(), graphic: false }).collect();

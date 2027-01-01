@@ -665,11 +665,11 @@ pub fn steady_references<'a>(ends: &[Labelled], lines: &'a [Line]) -> Vec<(usize
             if own.len() < STEADY || texts.len() < own.len() {
                 continue;
             }
-            for k in 0..ends.len() {
+            for (k, has) in now.iter_mut().enumerate() {
                 if let Some(o) = own.iter().find(|o| o.0 == k) {
-                    now[k] = Some(o.1);
-                } else if now[k].is_some_and(|t| texts.contains(&t)) {
-                    now[k] = None;
+                    *has = Some(o.1);
+                } else if has.is_some_and(|t| texts.contains(&t)) {
+                    *has = None;
                 }
             }
         }

@@ -1954,3 +1954,43 @@ fn a_branch_from_a_dashed_rail_is_joined_where_the_document_draws_a_joint() {
     assert_eq!(nets(&[]), 2);
     assert_eq!(nets(&[[30.0, 10.0]]), 1);
 }
+
+/// Four cores from y = 40 to 58 at a line, the cable right in line with the second one from y = 15, drawn with it as one line or
+/// not. How many nets the cores are in, how often a bundle is told of, and whether the second core ends at the cable.
+fn in_line(names: [&str; 4], tag: bool, one: bool, width: f64) -> (usize, usize, bool) {
+    let line = |a: Point, b: Point, width: f64| Path { stroke: Some(Stroke { color: [0; 3], width, dash: Vec::new() }), ..path(vec![Segment::Line(a, b)], [0; 3]) };
+    let text = |s: &str, at: Point| Text { text: s.to_string(), at, width: 2.0, size: 1.5, sure: true, ..Text::default() };
+    let at = |k: usize| 20.0 + 10.0 * k as f64;
+    let mut all: Vec<Path> = [0, 2, 3].map(|k| line([at(k), 40.0], [at(k), 58.0], 0.25)).to_vec();
+    all.push(line([20.0, 40.0], [50.0, 40.0], 0.25));
+    if one {
+        all.push(line([30.0, 15.0], [30.0, 58.0], 0.25));
+    } else {
+        all.extend([line([30.0, 15.0], [30.0, 40.0], width), line([30.0, 40.0], [30.0, 58.0], 0.25)]);
+    }
+    let mut texts: Vec<Text> = names.iter().enumerate().map(|(k, n)| text(n, [at(k) + 0.7, 50.0])).collect();
+    if tag {
+        all.push(line([28.0, 28.0], [32.0, 28.0], 0.25));
+        texts.push(text("-W5", [32.5, 28.0]));
+    }
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let w = with_joints(&paths, &texts, &BTreeSet::from([250, 700]), &HashSet::new(), &[]);
+    let net = |p: Point| w.wires.iter().position(|l| crate::labels::from_line(p, l.a, l.b) < 0.1).map(|k| w.net_of[k]).unwrap();
+    let cores = [0, 1, 2, 3].map(|k| net([at(k), 49.0]));
+    let told = w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).count();
+    (cores.iter().collect::<HashSet<_>>().len(), told, cores[1] != net([30.0, 20.0]))
+}
+
+#[test]
+fn a_core_in_line_with_its_cable_is_no_part_of_it() {
+    let (colours, lamps) = (["BN", "BK", "GY", "BU"], ["RD", "BU", "WH", "GN"]);
+    for one in [false, true] {
+        for width in [0.25, 0.7] {
+            assert_eq!(in_line(colours, false, one, width), (4, 1, true), "{one} {width}");
+            assert_eq!(in_line(lamps, true, one, width), (4, 1, true), "{one} {width}");
+        }
+        // Nothing shows a cable: two lines that cross without a dot.
+        assert_eq!(in_line(lamps, false, one, 0.25), (2, 0, false));
+        assert_eq!(in_line(["L1", "L2", "L3", "N"], true, one, 0.25), (2, 0, false));
+    }
+}
