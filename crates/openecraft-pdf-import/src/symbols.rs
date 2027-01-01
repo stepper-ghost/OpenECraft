@@ -162,6 +162,12 @@ const BOX_AREA: f64 = 0.1;
 const INNER_SIZE: f64 = 5.0;
 const CORNER: f64 = 5.0;
 const BOX_SIDE: f64 = 2.0;
+/// The sides of a box that do not quite meet: how far one may stop before the corner, about the width of a line, and how
+/// long they are at least.
+const OPEN_CORNER: f64 = 0.35;
+const OPEN_BOX: f64 = 5.0;
+/// How many lines the outline of a device with broken edges has at most.
+const RING: usize = 12;
 /// How long a box with a broken edge is at least.
 const BROKEN_BOX: f64 = 10.0;
 const BOX_EDGE: f64 = 1.0;
@@ -607,6 +613,103 @@ pub fn join_boxes(page: &mut Page) {
         }
         gone.extend(ring[1..].iter().map(|r| lines[r.0].0));
         page.paths[k].segments = ring.into_iter().map(|(_, (a, b))| Segment::Line(a, b)).collect();
+    }
+    let mut k = 0;
+    page.paths.retain(|_| {
+        k += 1;
+        !gone.contains(&(k - 1))
+    });
+}
+
+/// The same with sides that stop within the ink of the line before their corner. As paths of their own they would be
+/// conductors that join all that ends at the device.
+pub fn join_open_boxes(page: &mut Page) {
+    let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some() && wires::upright(&p.segments)).filter_map(|(k, p)| Some((k, only_line(p)?))).filter(|l| dist(l.1 .0, l.1 .1) >= OPEN_BOX).collect();
+    let cells = Cells::new(lines.iter().map(|l| l.1));
+    let dots: Vec<Point> = page.paths.iter().filter(|p| wires::is_dot(p)).filter_map(Path::bounds).map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]).collect();
+    let level = |l: Stretch| (l.0[1] - l.1[1]).abs() <= SKEW;
+    let mut gone = HashSet::new();
+    for &(k, side) in &lines {
+        if gone.contains(&k) {
+            continue;
+        }
+        let p = &page.paths[k];
+        let near = |j: usize| j > k && page.paths[j].z.abs_diff(p.z) <= BOX_ORDER && !gone.contains(&j) && page.paths[j].stroke == p.stroke && page.paths[j].group == p.group;
+        let mut ring = vec![(k, side)];
+        while ring.len() < 4 {
+            let last = ring[ring.len() - 1].1;
+            let turned = cells.at(last.1).map(|i| lines[i]).map(|(j, (a, b))| (j, if dist(a, last.1) <= dist(b, last.1) { (a, b) } else { (b, a) }));
+            let next = turned.filter(|&(j, l)| dist(l.0, last.1) <= OPEN_CORNER && level(l) != level(last) && near(j) && ring.iter().all(|r| r.0 != j)).min_by(|a, b| dist(a.1 .0, last.1).total_cmp(&dist(b.1 .0, last.1)));
+            let Some(next) = next else { break };
+            ring.push(next);
+        }
+        // Conductors around in a ring have a dot somewhere.
+        if ring.len() != 4 || dist(ring[3].1 .1, side.0) > OPEN_CORNER || dots.iter().any(|d| ring.iter().any(|r| from_line(*d, r.1 .0, r.1 .1) <= TOUCH)) {
+            continue;
+        }
+        let corner = |n: usize| {
+            let (one, other) = (ring[n].1, ring[(n + 1) % 4].1);
+            if level(one) { [other.0[0], one.0[1]] } else { [one.0[0], other.0[1]] }
+        };
+        let c = [corner(3), corner(0), corner(1), corner(2)];
+        gone.extend(ring[1..].iter().map(|r| r.0));
+        page.paths[k].segments = (0..4).map(|n| Segment::Line(c[n], c[(n + 1) % 4])).collect();
+    }
+    let mut k = 0;
+    page.paths.retain(|_| {
+        k += 1;
+        !gone.contains(&(k - 1))
+    });
+}
+
+/// Makes one path of the outline of a device that goes on beyond what is drawn of it, when each of its lines is a path of its
+/// own: a ring from corner to corner with two slants in a row, which may be dashed, and nothing else at its corners.
+pub fn join_broken_rings(page: &mut Page) {
+    let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()).filter_map(|(k, p)| Some((k, only_line(p)?))).filter(|l| dist(l.1 .0, l.1 .1) >= BOX_EDGE).collect();
+    if lines.iter().all(|l| axis(l.1).is_some()) {
+        return;
+    }
+    let key = |p: Point| ((p[0] * 10.0).round() as i64, (p[1] * 10.0).round() as i64);
+    let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (n, (_, (a, b))) in lines.iter().enumerate() {
+        at.entry(key(*a)).or_default().push(n);
+        at.entry(key(*b)).or_default().push(n);
+    }
+    let pen = |n: usize| page.paths[lines[n].0].stroke.as_ref().map(|s| s.width);
+    let dots: Vec<Point> = page.paths.iter().filter(|p| wires::is_dot(p)).filter_map(Path::bounds).map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]).collect();
+    let mut rings: Vec<Vec<(usize, Stretch)>> = Vec::new();
+    let mut seen: HashSet<usize> = HashSet::new();
+    for (n, &(_, side)) in lines.iter().enumerate() {
+        if seen.contains(&n) || axis(side).is_none() || dist(side.0, side.1) < BROKEN_BOX {
+            continue;
+        }
+        let mut ring = vec![(n, side)];
+        let closed = loop {
+            let (last, (_, tip)) = ring[ring.len() - 1];
+            let [i, j] = at[&key(tip)][..] else { break false };
+            let next = if i == last { j } else { i };
+            if next == n && ring.len() > 2 {
+                break true;
+            }
+            if ring.len() == RING || ring.iter().any(|r| r.0 == next) || pen(next) != pen(n) {
+                break false;
+            }
+            let (a, b) = lines[next].1;
+            ring.push((next, if key(a) == key(tip) { (a, b) } else { (b, a) }));
+        };
+        let slanted = |k: usize| axis(ring[k % ring.len()].1).is_none();
+        // A slant alone is the blade of a contact; the sides run along each other.
+        let broken = (0..ring.len()).any(|k| slanted(k) && slanted(k + 1)) && (0..ring.len()).all(|k| !slanted(k) || slanted(k + 1) || slanted(k + ring.len() - 1));
+        let beside = ring[1..].iter().any(|r| axis(r.1) == axis(side) && dist(r.1 .0, r.1 .1) >= BROKEN_BOX);
+        if closed && broken && beside && !dots.iter().any(|d| ring.iter().any(|r| from_line(*d, r.1 .0, r.1 .1) <= TOUCH)) {
+            seen.extend(ring.iter().map(|r| r.0));
+            rings.push(ring);
+        }
+    }
+    let mut gone: HashSet<usize> = HashSet::new();
+    for ring in rings {
+        gone.extend(ring[1..].iter().map(|r| lines[r.0].0));
+        page.paths[lines[ring[0].0].0].segments = ring.into_iter().map(|(_, (a, b))| Segment::Line(a, b)).collect();
     }
     let mut k = 0;
     page.paths.retain(|_| {

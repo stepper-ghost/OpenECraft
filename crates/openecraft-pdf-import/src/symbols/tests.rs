@@ -28,6 +28,61 @@ fn a_ring_of_conductors_is_no_box() {
 }
 
 #[test]
+fn a_box_open_at_a_corner_by_the_width_of_its_line_does_not_join_the_conductors_at_it() {
+    // The side on the left begins below the corner; two conductors end at the upper side.
+    let sheet = |open: f64, dot: bool| {
+        let (a, b, c, d) = ([40.0, 40.0], [150.0, 40.0], [150.0, 60.0], [40.0, 60.0]);
+        let mut paths = vec![line(1, [40.0, 40.0 + open], d), line(2, d, c), line(3, a, b), line(4, b, c), line(100, [60.0, 20.0], [60.0, 40.0]), line(150, [80.0, 20.0], [80.0, 40.0])];
+        // Conductors have corners.
+        paths.extend((0..4).map(|k| line(200 + 20 * k, [200.0 + 10.0 * k as f64, 5.0], [200.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(320, [200.0, 5.0], [230.0, 5.0]));
+        if dot {
+            paths.push(Path { segments: vec![Segment::Circle { c: [60.0, 40.0], r: 0.5 }], fill: Some(Default::default()), z: 400, ..Path::default() });
+        }
+        let mut page = Page { width: 297.0, height: 210.0, paths, ..Page::default() };
+        join_open_boxes(&mut page);
+        page
+    };
+    let page = sheet(0.27, false);
+    let corners: Vec<Point> = page.paths[0].segments.iter().filter_map(is_line).map(|l| l.0).collect();
+    assert_eq!((page.paths.len(), corners), (8, vec![[40.0, 40.0], [40.0, 60.0], [150.0, 60.0], [150.0, 40.0]]));
+    let w = recognise(&page).wiring;
+    let net = |x: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x).map(|k| w.net_of[k]).unwrap();
+    assert_ne!(net(60.0), net(80.0));
+    // A gap anyone sees, and a ring with a dot on it.
+    assert_eq!((sheet(0.6, false).paths.len(), sheet(0.27, true).paths.len()), (11, 12));
+}
+
+#[test]
+fn the_edge_of_a_device_between_broken_sides_in_lines_of_their_own_joins_nothing() {
+    // Long sides at 40 and 90, at both ends three dashed slants in a row; two conductors end at the upper side.
+    let sheet = |dot: bool| {
+        let way = |x: f64| [[x, 40.0], [x + 4.0, 52.0], [x - 4.0, 76.0], [x, 90.0]];
+        let mut paths: Vec<Path> = [way(20.0), way(150.0)].iter().flat_map(|w| [0, 1, 2].map(|k| line(k, w[k], w[k + 1]))).collect();
+        for p in &mut paths {
+            p.stroke.as_mut().unwrap().dash = vec![2.0, 2.0];
+        }
+        paths.extend([line(10, [20.0, 40.0], [150.0, 40.0]), line(11, [20.0, 90.0], [150.0, 90.0]), line(100, [60.0, 20.0], [60.0, 40.0]), line(150, [80.0, 20.0], [80.0, 40.0])]);
+        // Conductors have corners.
+        paths.extend((0..4).map(|k| line(200 + 20 * k, [200.0 + 10.0 * k as f64, 5.0], [200.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(320, [200.0, 5.0], [230.0, 5.0]));
+        if dot {
+            paths.push(Path { segments: vec![Segment::Circle { c: [60.0, 40.0], r: 0.5 }], fill: Some(Default::default()), z: 400, ..Path::default() });
+        }
+        let mut page = Page { width: 297.0, height: 210.0, paths, ..Page::default() };
+        join_broken_rings(&mut page);
+        page
+    };
+    let page = sheet(false);
+    assert_eq!(page.paths.iter().map(|p| p.segments.len()).max(), Some(8));
+    let w = recognise(&page).wiring;
+    let net = |x: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x).map(|k| w.net_of[k]).unwrap();
+    assert_ne!(net(60.0), net(80.0));
+    // With a dot it is a ring of conductors.
+    assert_eq!(sheet(true).paths.len(), 16);
+}
+
+#[test]
 fn a_device_with_a_broken_edge_does_not_join_the_conductors_at_it() {
     let path = |z: usize, c: &[Point]| Path { segments: c.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, c[0], c[1]) };
     // Three sides, `edge` between their ends, and a conductor above and below.
