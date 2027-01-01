@@ -514,3 +514,38 @@ fn two_devices_joined_by_several_conductors_are_an_assembly() {
     assert!(drives(&[("-U1", 3)], false).is_empty());
     assert!(drives(&[("-U1", 3), ("-U2", 2)], false).is_empty());
 }
+
+#[test]
+fn a_minus_before_a_word_in_a_box_is_no_tag_of_another_device() {
+    let two = [((15.0, 0.0), "1"), ((15.0, 20.0), "2")];
+    for texts in [&[((6.0, 11.0), "-V")][..], &[((6.0, 11.0), "-Vin")], &[((6.0, 11.0), "-S")], &[((6.0, 8.0), "+V1"), ((6.0, 14.0), "-V1")]] {
+        assert_eq!(with_texts(&two, texts), 1, "{texts:?}");
+    }
+    assert_eq!(with_texts(&two, &[((6.0, 14.0), "-V1")]), 0);
+}
+
+#[test]
+fn names_right_on_the_edge_of_a_box_stand_in_it() {
+    // Their baseline is the lower edge.
+    let above = [((4.0, 0.0), "U2"), ((10.0, 0.0), "V2"), ((16.0, 0.0), "W2")];
+    assert_eq!(with_texts(&above, &[((3.0, 20.0), "3"), ((12.0, 20.0), "4")]), 0);
+    assert_eq!(with_texts(&above, &[((3.0, 22.5), "3"), ((12.0, 22.5), "4")]), 1);
+}
+
+#[test]
+fn a_device_with_single_connections_elsewhere_on_the_page_is_no_macro() {
+    let kept = |tag: &str, wired: bool| {
+        let (_, mut src) = plan(&[(60.0, 120.0)]);
+        src.definitions.insert("a.stub".into(), Definition { key: "a.stub".into(), name: "a.stub".into(), pins: vec![Pin { at: (0.0, 0.0), ..Pin::default() }], graphics: vec![Graphic::Circle { center: (0.0, -2.0), radius: 2.0, filled: false, color: None }], ..Definition::default() });
+        src.definitions.get_mut("a.breaker").unwrap().pins.push(Pin { name: "3".into(), at: (5.0, 0.0), ..Pin::default() });
+        src.pages[0].placements.push(Placement { id: "s".into(), definition: "a.stub".into(), at: (200.0, 60.0), tag: tag.into(), ..Placement::default() });
+        src.pages[0].wires.push(Wire { id: "t".into(), points: vec![(65.0, 40.0), (65.0, 60.0)], ..Wire::default() });
+        if wired {
+            src.pages[0].wires.push(Wire { id: "s".into(), points: vec![(200.0, 60.0), (200.0, 90.0)], ..Wire::default() });
+        }
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        prj.component_classes.iter().filter(|m| m.description.starts_with('Q')).count()
+    };
+    assert_eq!((kept("-Q9", true), kept("-Q1", false), kept("-Q1", true)), (1, 1, 0));
+}

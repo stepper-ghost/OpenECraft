@@ -953,3 +953,9 @@ fn in_the_box_of_a_drive_only_its_control_unit_has_another_tag() {
         assert_eq!(tags(inner)[2], "");
     }
 }
+
+#[test]
+fn the_power_of_a_lamp_is_no_connection() {
+    assert!(["36W", "100W"].iter().all(|s| !connection_name(s)));
+    assert!(["1W", "2W", "W1", "24V"].iter().all(|s| connection_name(s)));
+}

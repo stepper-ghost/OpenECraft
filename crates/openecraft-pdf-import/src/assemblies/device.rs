@@ -193,10 +193,14 @@ impl<'a> Sheet<'a> {
             let (at, size) = (spot(t.pos), f64::from(t.size));
             let along = 0.6 * size * (before as f64 + 0.5 * count as f64);
             let upright = (f64::from(t.angle).rem_euclid(180.0) - 90.0).abs() < 1.0;
-            if upright { [at[0] + size / 2.0, at[1] - along] } else { [at[0] + along, at[1] + size / 2.0] }
+            // The place of a text is half a letter above its baseline.
+            if upright { [at[0], at[1] - along] } else { [at[0] + along, at[1]] }
         };
         let names = page.texts.iter().flat_map(|t| words(t.text.trim()).into_iter().map(move |w| (t, w))).filter(|(_, w)| names_connection(w.1)).map(|(t, (before, w))| (middle(t, before, w.len()), w)).collect();
-        let tags = page.texts.iter().map(|t| (t, t.text.trim())).filter(|(_, s)| s.starts_with('-') && tags::whole_tag(s)).map(|(t, s)| (middle(t, 0, s.chars().count()), s)).collect();
+        // `-V` stands beside `+V`, `-S` is a part without a number.
+        let numbered = |s: &str| s.strip_prefix('-').is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.contains(|c: char| c.is_ascii_digit()));
+        let pole = |s: &str| page.texts.iter().any(|o| o.text.trim().strip_prefix('+') == s.strip_prefix('-'));
+        let tags = page.texts.iter().map(|t| (t, t.text.trim())).filter(|(_, s)| numbered(s) && tags::whole_tag(s) && !pole(s)).map(|(t, s)| (middle(t, 0, s.chars().count()), s)).collect();
         Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect(), names, tags }
     }
 
@@ -311,7 +315,7 @@ impl<'a> Sheet<'a> {
             };
             s.drawn != Func::Interruption && overlap(s.frame, inner)
                 || s.is_device() && s.tag.is_empty() && !s.pins.is_empty() && own.iter().any(pole)
-                || s.tag == own[0].tag && s.pins.len() > 1 && s.wired.contains(&true) && matches!(s.drawn, Func::Main { mirror: false } | Func::Aux(ContactKind::MainNo)) && own.iter().any(|o| !o.is_coil())
+                || s.tag == own[0].tag && s.wired.contains(&true) && matches!(s.drawn, Func::Main { mirror: false } | Func::Aux(ContactKind::MainNo)) && own.iter().any(|o| !o.is_coil())
         })
     }
 

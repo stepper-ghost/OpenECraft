@@ -402,6 +402,10 @@ fn connection_name(s: &str) -> bool {
     if n == 0 && matches!(rest.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()), "mA" | "kA" | "AT" | "VA" | "kV" | "kW" | "Hz") {
         return false;
     }
+    // `1W` is a connection of a motor, `36W` rates a lamp.
+    if n == 0 && d > 1 && rest == "W" {
+        return false;
+    }
     if let Some(r) = rest.strip_prefix('.') {
         if n == 0 && r.ends_with(['A', 'V', 'W']) {
             return false;
