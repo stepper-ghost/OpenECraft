@@ -27,6 +27,39 @@ fn a_ring_of_conductors_is_no_box() {
     assert_eq!(page.paths.len(), 5);
 }
 
+#[test]
+fn a_device_with_a_broken_edge_does_not_join_the_conductors_at_it() {
+    let path = |z: usize, c: &[Point]| Path { segments: c.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, c[0], c[1]) };
+    // Three sides, `edge` between their ends, and a conductor above and below.
+    let sheet = |edge: &[Point]| {
+        let mut paths = vec![path(0, &[[150.0, 40.0], [40.0, 40.0], [40.0, 60.0], [152.0, 60.0]]), path(50, edge), line(100, [60.0, 20.0], [60.0, 40.0]), line(150, [80.0, 60.0], [80.0, 85.0])];
+        // Conductors have corners.
+        paths.extend((0..4).map(|k| line(200 + 20 * k, [200.0 + 10.0 * k as f64, 5.0], [200.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(320, [200.0, 5.0], [230.0, 5.0]));
+        Page { width: 297.0, height: 210.0, paths, ..Page::default() }
+    };
+    let broken = [[152.0, 60.0], [150.0, 48.0], [148.0, 45.0], [150.0, 40.0]];
+    let back: Vec<Point> = broken.iter().rev().copied().collect();
+    for edge in [&broken[..], &back[..]] {
+        let mut page = sheet(edge);
+        join_broken_boxes(&mut page);
+        assert!(page.paths.len() == 8 && closed(&page.paths[0]));
+        let w = recognise(&page).wiring;
+        let net = |x: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x).map(|k| w.net_of[k]).unwrap();
+        assert_ne!(net(60.0), net(80.0));
+    }
+    // A dot on it, a conductor with a bevelled corner, and an edge that ends somewhere else.
+    let mut with_dot = sheet(&broken);
+    with_dot.paths.push(Path { segments: vec![Segment::Circle { c: [60.0, 40.0], r: 0.5 }], fill: Some(Default::default()), z: 400, ..Path::default() });
+    let bevelled = sheet(&[[152.0, 60.0], [154.0, 58.0], [154.0, 42.0], [150.0, 40.0]]);
+    let apart = sheet(&[[152.0, 60.0], [150.0, 48.0], [148.0, 45.0], [150.0, 42.0]]);
+    for mut page in [with_dot, bevelled, apart] {
+        let before = page.paths.len();
+        join_broken_boxes(&mut page);
+        assert_eq!(page.paths.len(), before);
+    }
+}
+
 /// Three sides of a box in a heavier stroke, open below, and the line from (30, 30) to `end`, with two conductors that go
 /// down from it: whether these are connected.
 fn below_an_open_box(end: Point) -> bool {

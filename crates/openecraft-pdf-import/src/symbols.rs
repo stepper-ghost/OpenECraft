@@ -130,6 +130,8 @@ const BOX_AREA: f64 = 0.1;
 const INNER_SIZE: f64 = 5.0;
 const CORNER: f64 = 5.0;
 const BOX_SIDE: f64 = 2.0;
+/// How long a box with a broken edge is at least.
+const BROKEN_BOX: f64 = 10.0;
 const BOX_EDGE: f64 = 1.0;
 
 pub type Stretch = (Point, Point);
@@ -561,6 +563,56 @@ pub fn join_boxes(page: &mut Page) {
         }
         gone.extend(ring[1..].iter().map(|r| lines[r.0].0));
         page.paths[k].segments = ring.into_iter().map(|(_, (a, b))| Segment::Line(a, b)).collect();
+    }
+    let mut k = 0;
+    page.paths.retain(|_| {
+        k += 1;
+        !gone.contains(&(k - 1))
+    });
+}
+
+/// Makes one path of the outline of a device that goes on beyond what is drawn of it: its sides, and the broken edge with
+/// two slants in a row at least. As a path of their own the sides would be conductors that join all that ends there.
+pub fn join_broken_boxes(page: &mut Page) {
+    let run = |p: &Path| {
+        let lines = p.segments.iter().map(is_line).collect::<Option<Vec<Stretch>>>()?;
+        let open = lines.len() >= 3 && lines.windows(2).all(|w| dist(w[0].1, w[1].0) <= SKEW) && dist(lines[0].0, lines[lines.len() - 1].1) > BOX_SIDE;
+        (open && p.fill.is_none() && p.stroke.is_some()).then_some(lines)
+    };
+    let place = |p: Point| (p[0].round() as i64, p[1].round() as i64);
+    let (mut sides, mut edges) = (Vec::new(), HashMap::<(i64, i64), Vec<(usize, Vec<Stretch>)>>::new());
+    for (k, p) in page.paths.iter().enumerate() {
+        let Some(lines) = run(p) else { continue };
+        if wires::upright(&p.segments) {
+            if p.bounds().is_some_and(|r| size(r) >= BROKEN_BOX) {
+                sides.push((k, lines));
+            }
+        } else if lines.windows(2).any(|w| w.iter().all(|l| axis(*l).is_none())) {
+            // From both of its ends.
+            let back: Vec<Stretch> = lines.iter().rev().map(|l| (l.1, l.0)).collect();
+            for way in [lines, back] {
+                edges.entry(place(way[0].0)).or_default().push((k, way));
+            }
+        }
+    }
+    if edges.is_empty() {
+        return;
+    }
+    let dots: Vec<Point> = page.paths.iter().filter(|p| wires::is_dot(p)).filter_map(Path::bounds).map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]).collect();
+    let mut gone: HashSet<usize> = HashSet::new();
+    for (k, lines) in sides {
+        let (start, end) = (lines[0].0, lines[lines.len() - 1].1);
+        let (x, y) = place(end);
+        let around = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (x + i, y + j)));
+        let fits = |(id, way): &&(usize, Vec<Stretch>)| !gone.contains(id) && page.paths[*id].stroke == page.paths[k].stroke && dist(way[0].0, end) <= TOUCH && dist(way[way.len() - 1].1, start) <= TOUCH;
+        let hits: Vec<&(usize, Vec<Stretch>)> = around.filter_map(|c| edges.get(&c)).flatten().filter(fits).collect();
+        let [(id, way)] = hits[..] else { continue };
+        // A dot makes it a ring of conductors.
+        if dots.iter().any(|d| lines.iter().any(|l| from_line(*d, l.0, l.1) <= TOUCH)) {
+            continue;
+        }
+        gone.insert(*id);
+        page.paths[k].segments.extend(way.iter().map(|l| Segment::Line(l.0, l.1)));
     }
     let mut k = 0;
     page.paths.retain(|_| {
