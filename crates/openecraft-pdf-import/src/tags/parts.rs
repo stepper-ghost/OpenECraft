@@ -112,6 +112,7 @@ pub(super) fn assign(page: &Page, d: &Drawing, groups: &[usize], style: Style, s
         windings(page, d, groups, sheet, out);
     } else if style == Style::Signed {
         boxed(page, d, groups, out);
+        ports(page, d, groups, sheet, out);
     }
 }
 
@@ -233,6 +234,57 @@ fn boxed(page: &Page, d: &Drawing, groups: &[usize], out: &mut BTreeMap<usize, T
             let t = out.entry(g).or_default();
             t.tag = tag;
             t.block = Some((frame, Side::Own));
+        }
+    }
+}
+
+/// A label beside a broken outline may name a group of devices. Require
+/// its full designation again as the prefix of a connector at the edge.
+/// The half circles straddle that exact edge and precede the label in print.
+fn ports(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    for p in &page.paths {
+        if p.stroke.as_ref().is_none_or(|s| s.dash.is_empty()) {
+            continue;
+        }
+        let Some(r) = crate::wires::rectangle(p).or_else(|| if matches!(p.segments.as_slice(), [Segment::Rect(..)]) { p.bounds() } else { None }) else { continue };
+        let mut heads = sheet.blocks.iter().filter(|b| {
+            let y = super::middle(b.frame)[1];
+            b.text.starts_with('=') && (r[1]..=r[3]).contains(&y) && (b.frame[2] <= r[0] || b.frame[0] >= r[2])
+                && between(b.frame, r) <= super::DEVICE_SIDE
+        });
+        let (Some(b), None) = (heads.next(), heads.next()) else { continue };
+        let Some((function, device)) = b.text.split_once('-') else { continue };
+        let Some(title) = page.texts.iter().find(|t| t.text.trim().strip_prefix('-') == Some(device) && super::within(t.bounds(), b.frame, 0.0)) else { continue };
+        let mut members = Vec::new();
+        for &g in groups {
+            let part = &d.groups[g];
+            if part.pins.len() != 1 || !super::within(part.frame, r, super::THROUGH_SIZE) {
+                continue;
+            }
+            let on_edge = |c: super::Point| (0..2).any(|i| (c[i] - r[i]).abs().min((c[i] - r[i+2]).abs()) < super::BOX_TOUCH);
+            let paths = || part.paths.iter().map(|k| &page.paths[*k]);
+            if paths().all(|q| q.z > p.z && q.z < title.z)
+                && paths().flat_map(|q| &q.segments).any(|s| matches!(s, Segment::Arc { c, .. } if on_edge(*c))) {
+                members.push(g);
+            }
+        }
+        if members.is_empty() || members.iter().any(|g| out.get(g).is_some_and(|t| !t.tag.is_empty() || !t.number.is_empty())) {
+            continue;
+        }
+        let mut plugs = page.texts.iter().filter(|t| {
+            level(t) && t.z > title.z && t.text.trim().starts_with('-') && t.text.trim()[1..].contains("-X")
+                && members.iter().any(|g| between(t.bounds(), d.groups[*g].frame) <= super::DEVICE_SIDE)
+        });
+        let (Some(plug), None) = (plugs.next(), plugs.next()) else { continue };
+        let Some(suffix) = plug.text.trim().strip_prefix(&format!("-{device}-")) else { continue };
+        if !super::is_connector(suffix) || !page.texts.iter().any(|h| h.z + 1 == plug.z && h.text.trim() == function
+            && level(h) && (h.at[0] - plug.at[0]).abs() <= super::REFERENCE_EVEN && (0.8..=super::LINE_GAP).contains(&((plug.at[1]-h.at[1]) / h.size))) {
+            continue;
+        }
+        for g in members {
+            let t = out.entry(g).or_default();
+            t.tag = sheet.whole(&b.text);
+            t.block = Some((b.frame, Side::Own));
         }
     }
 }

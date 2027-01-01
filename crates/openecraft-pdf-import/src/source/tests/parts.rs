@@ -143,3 +143,40 @@ fn the_repeated_designation_is_still_inside_the_box_at_the_foot_of_the_page() {
 fn a_label_outside_the_bottom_box_is_not_its_name() {
     assert_eq!(boxed_tag(false, false), [""]);
 }
+
+fn ports(right: bool, matching: bool) -> Vec<String> {
+    let mut s = circuit();
+    s.0 += "[3 2] 0 d\n";
+    s.rect((225.0, 40.0), (120.0, 70.0));
+    s.0 += "[] 0 d\n";
+    s.text((292.0, 85.0), "-X4");
+    for i in 0..3 {
+        let x = 265.0 + f64::from(i) * 24.0;
+        s.line((x, 108.0), (x, 111.0));
+        half(&mut s, (x, 110.0), 1.25, false);
+        s.line((x, 111.25), (x, 113.0)).text((x + 1.0, 114.0), &(i + 1).to_string());
+    }
+    let at = if right { 348.0 } else { 216.0 };
+    s.text((at, 73.0), "=B5").text((at, 76.0), "-A8");
+    s.text((251.0, 115.0), "=B5").text((251.0, 118.0), if matching { "-A8-X2" } else { "-A9-X2" });
+    for i in 0..3 {
+        let x = 265.0 + f64::from(i) * 24.0;
+        s.line((x, 113.0), (x, 160.0));
+    }
+    let src = read(&file(&[s], None), "").unwrap();
+    src.pages[0].placements.iter().filter(|p| p.at.0 > 240.0).map(|p| p.tag.clone()).collect()
+}
+
+#[test]
+fn the_connector_designation_confirms_the_device_at_the_outline() {
+    for right in [true, false] {
+        assert_eq!(ports(right, true), ["=B5-A8", "=B5-A8", "=B5-A8"]);
+    }
+}
+
+#[test]
+fn a_different_connector_prefix_does_not_confirm_the_enclosure() {
+    for right in [true, false] {
+        assert_eq!(ports(right, false), ["", "", ""]);
+    }
+}
