@@ -2441,3 +2441,286 @@ fn a_bridge_drawn_from_terminal_to_terminal_joins_a_long_row_and_ends_where_the_
         assert_eq!(joined(shape, 6, 3), [2, 1], "{shape}");
     }
 }
+
+/// A device in line with conductors between two rails.
+fn part(s: &mut Sheet, x: f64, width: f64) {
+    s.line((x, 40.0), (x, 80.0)).rect((x - width / 2.0, 80.0), (width, 10.0)).line((x, 90.0), (x, 140.0));
+}
+
+/// An outline with rings in its lower edge.
+fn outline(s: &mut Sheet, rings: usize) {
+    s.line((230.0, 60.0), (320.0, 60.0)).line((230.0, 60.0), (230.0, 100.0)).line((320.0, 60.0), (320.0, 100.0));
+    let mut last = 230.0;
+    for i in 0..rings {
+        let x = 245.0 + 25.0 * i as f64;
+        s.line((last, 100.0), (x - 0.7, 100.0)).circle((x, 100.0), 0.7, "S");
+        last = x + 0.7;
+    }
+    s.line((last, 100.0), (320.0, 100.0));
+}
+
+#[test]
+fn a_list_of_plugs_is_no_circuit() {
+    for name in ["X", "XA"] {
+        // A legend: which plug belongs to which, and somewhere a voltage.
+        let mut s = Sheet::default();
+        s.line((10.0, 4.0), (410.0, 4.0));
+        for k in 0..COLUMNS {
+            let x = 10.0 + 9.0 * f64::from(k);
+            s.line((x, 0.0), (x, 4.0));
+        }
+        for k in 0..6 {
+            let y = 40.0 + 15.0 * f64::from(k);
+            s.circle((57.0, y), 1.5, "S").circle((122.0, y), 1.5, "S").line((58.5, y), (120.5, y)).text((120.0, y - 3.0), &format!("{name}{}", k + 1));
+        }
+        s.text((60.0, 25.0), "24V");
+        let p = &read(&file(&[s], None), "").unwrap().pages[0];
+        assert_eq!((p.wires.len(), p.placements.len()), (0, 0), "{name}");
+    }
+}
+
+#[test]
+fn contacts_with_their_names_at_the_left_keep_them() {
+    let mut s = circuit();
+    for i in 0..4 {
+        let x = 240.0 + 12.0 * f64::from(i);
+        s.line((x, 30.0), (x, 57.5)).circle((x, 60.0), 0.7, "S").line((x, 57.5), (x, 59.3)).line((x, 60.7), (x, 62.5)).text((x - 9.0, 60.8), &format!("TB8:{}", i + 1));
+    }
+    let got = tags_behind(s, 225.0);
+    // Without a tag is no fault, with that of the next one is.
+    assert!(got.iter().zip(1..).all(|(t, k)| t.is_empty() || *t == format!("-TB8:{k}")), "{got:?}");
+}
+
+#[test]
+fn a_note_about_another_device_is_no_tag() {
+    let mut s = circuit();
+    s.device(240.0, 90.0, "", ["1", "2"]).line((240.0, 40.0), (240.0, 85.0)).line((240.0, 95.0), (240.0, 160.0)).line((200.0, 40.0), (240.0, 40.0)).line((200.0, 160.0), (240.0, 160.0));
+    s.text((247.0, 88.0), "see").text((247.0, 91.0), "+R2 -Q7");
+    assert_eq!(tags_behind(s, 225.0), [""]);
+}
+
+#[test]
+fn the_name_of_a_connection_with_its_meaning_is_no_tag() {
+    let mut s = bare();
+    s.rect((230.0, 80.0), (50.0, 30.0)).text((233.0, 79.0), "E1").text((233.0, 86.0), "E1 Input 24V");
+    s.line((250.0, 40.0), (250.0, 80.0)).line((250.0, 110.0), (250.0, 140.0)).line((200.0, 40.0), (250.0, 40.0)).line((170.0, 140.0), (250.0, 140.0));
+    assert_eq!(tags_behind(s, 225.0), [""]);
+}
+
+#[test]
+fn a_plate_with_holes_is_no_module() {
+    for name in ["M8", "IP65", "DN15", "RAL7035", "A4"] {
+        let mut s = circuit();
+        outline(&mut s, 3);
+        s.text((232.0, 66.0), name);
+        let got = tags_behind(s, 225.0);
+        assert!(got.iter().all(String::is_empty), "{name}: {got:?}");
+    }
+}
+
+#[test]
+fn tags_at_the_left_of_their_devices_stay_with_them() {
+    let mut s = bare();
+    for (i, x) in [240.0, 260.0, 280.0].into_iter().enumerate() {
+        part(&mut s, x, 10.0);
+        s.text((x - 10.7, 86.0), &format!("KB{}", i + 5));
+    }
+    s.line((200.0, 40.0), (280.0, 40.0)).line((240.0, 140.0), (280.0, 140.0));
+    assert_eq!(tags_behind(s, 225.0), ["-KB5", "-KB6", "-KB7"]);
+}
+
+#[test]
+fn addresses_beside_devices_are_no_tags() {
+    for name in ["I0", "E1", "Q4"] {
+        let mut s = bare();
+        for i in 0..3 {
+            let x = 240.0 + 8.0 * f64::from(i);
+            part(&mut s, x, 2.0);
+            s.text((x + 2.0, 86.0), &format!("{name}.{i}"));
+        }
+        s.line((200.0, 40.0), (256.0, 40.0)).line((240.0, 140.0), (256.0, 140.0));
+        let got = tags_behind(s, 225.0);
+        assert!(got.iter().all(String::is_empty), "{name}: {got:?}");
+    }
+}
+
+#[test]
+fn dotted_tags_at_the_left_of_their_devices_are_not_those_of_the_ones_before() {
+    let mut s = bare();
+    for i in 0..4 {
+        let x = 240.0 + 8.0 * f64::from(i);
+        part(&mut s, x, 2.0);
+        s.text((x - 6.5, 86.0), &format!("R2.{}", i + 1));
+    }
+    s.line((200.0, 40.0), (264.0, 40.0)).line((240.0, 140.0), (264.0, 140.0));
+    let got = tags_behind(s, 225.0);
+    assert!(got.iter().zip(1..).all(|(t, k)| t.is_empty() || *t == format!("-R2.{k}")), "{got:?}");
+}
+
+#[test]
+fn signs_in_a_ruled_list_are_no_contacts() {
+    let mut s = circuit();
+    for i in 0..3 {
+        let y = 65.0 + f64::from(i) * 8.0;
+        s.line((230.0, y + 3.0), (330.0, y + 3.0)).line((242.5, y), (244.3, y)).line((245.7, y), (247.5, y)).circle((245.0, y), 0.7, "S").text((248.8, y + 1.0), &format!("TB2:{}", i + 1)).text((270.0, y + 1.0), "2.5 mm2");
+    }
+    for x in [230.0, 265.0, 330.0] {
+        s.line((x, 60.0), (x, 84.0));
+    }
+    assert!(tags_behind(s, 225.0).iter().all(String::is_empty));
+}
+
+#[test]
+fn names_below_plugs_in_close_rows_stay_with_them() {
+    let mut s = circuit();
+    for i in 0..4 {
+        let y = 52.0 + 8.0 * f64::from(i);
+        s.rect((165.0, y - 2.5), (5.0, 5.0)).line((170.0, y), (209.0, y)).line((210.0, y), (212.0, y)).rect((212.0, y - 2.5), (5.0, 5.0)).rect((220.0, y - 2.5), (5.0, 5.0)).line((225.0, y), (227.0, y));
+        s.text((221.0, y + 4.9), &format!("-X{}", i + 1));
+    }
+    let got = tags_behind(s, 205.0);
+    assert!(got.iter().all(|t| t.is_empty() || t.starts_with("-X")), "{got:?}");
+    assert!((1..5).all(|k| got.contains(&format!("-X{k}"))), "{got:?}");
+}
+
+/// Rings of free contacts, each with a stub at both sides, and with an outline around them.
+fn rings(s: &mut Sheet, at: &[(f64, f64)], level: bool, outline: bool) {
+    for &(x, y) in at {
+        let p = |by: f64| if level { (x + by, y) } else { (x, y + by) };
+        s.line(p(-2.5), p(-0.7)).line(p(0.7), p(2.5)).circle((x, y), 0.7, "S");
+    }
+    if outline {
+        let of = |k: fn(&(f64, f64)) -> f64| at.iter().map(k).fold((f64::INFINITY, f64::NEG_INFINITY), |m, v| (m.0.min(v), m.1.max(v)));
+        let (x, y) = (of(|p| p.0), of(|p| p.1));
+        s.rect((x.0 - 15.0, y.0 - 15.0), (x.1 - x.0 + 30.0, y.1 - y.0 + 30.0));
+    }
+}
+
+/// The names at the rings of a sheet, each of which has to be the one drawn at it.
+fn at_rings(s: Sheet, names: &[(&str, (f64, f64))]) -> usize {
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut right = 0;
+    for p in src.pages[0].placements.iter().filter(|p| p.tag.starts_with("-TB")) {
+        let own = names.iter().find(|n| p.tag == format!("-{}", n.0)).unwrap();
+        assert!((p.at.0 - own.1 .0).abs() < 3.0 && (p.at.1 - own.1 .1).abs() < 3.0, "{} {:?}", p.tag, p.at);
+        right += 1;
+    }
+    right
+}
+
+#[test]
+fn the_other_rows_of_a_sheet_tell_the_side_of_the_names() {
+    // Names between two rings of a row, and behind them others that can only be those of the ring before.
+    let names = ["TB2:6", "TB6:19", "TB2:5", "TB2:4", "TB2:3", "TB2:2", "TB2:1", "TB6:13", "TB6:1", "TB6:2"];
+    let x = [56.09, 71.97, 82.55, 93.13, 103.72, 114.30, 124.88, 159.28, 188.38, 225.43].map(|x| x + 150.0);
+    for (outline, free, count) in [(false, false, 10), (true, false, 10), (true, true, 10), (false, true, 10)] {
+        let mut s = circuit();
+        let mut at: Vec<(f64, f64)> = x.iter().map(|x| (*x, 110.0)).collect();
+        for (name, p) in names.iter().zip(&at) {
+            s.text((p.0 + 3.18, p.1 + 2.68), name);
+        }
+        let named: Vec<_> = names.iter().copied().zip(at.iter().copied()).collect();
+        if free {
+            // One without a name behind the last of the row: both readings are complete there.
+            at.push((x[6] + 10.58, 110.0));
+        }
+        rings(&mut s, &at, false, outline);
+        assert_eq!(at_rings(s, &named), count, "{outline} {free}");
+    }
+}
+
+#[test]
+fn names_below_and_beside_their_contacts_keep_them() {
+    for outline in [false, true] {
+        // Eight names below seven rings.
+        let mut s = circuit();
+        let at: Vec<(f64, f64)> = [153.99, 161.93, 169.86, 177.80, 193.68, 201.61, 209.55].iter().map(|x| (x + 80.0, 70.11)).collect();
+        let named: Vec<(String, (f64, f64))> = (0..8).map(|k| (format!("TB1:{}", 8 - k), (232.66 + 7.94 * k as f64 + 1.33, 70.11))).collect();
+        named.iter().for_each(|n| _ = s.text((n.1 .0 - 1.33, 79.15), &n.0));
+        rings(&mut s, &at, false, outline);
+        let named: Vec<_> = named.iter().map(|n| (n.0.as_str(), n.1)).collect();
+        assert_eq!(at_rings(s, &named), 7, "below, {outline}");
+        // A column with the names beside it.
+        let mut s = circuit();
+        let at: Vec<(f64, f64)> = (0..6).map(|k| (234.16, 74.61 + 5.292 * k as f64)).collect();
+        let names: Vec<String> = (15..21).map(|k| format!("TB3:{k}")).collect();
+        for (p, name) in at.iter().zip(&names) {
+            s.text((241.04, p.1 + 2.16), name);
+        }
+        rings(&mut s, &at, true, outline);
+        let named: Vec<_> = names.iter().map(String::as_str).zip(at.iter().copied()).collect();
+        assert_eq!(at_rings(s, &named), 6, "beside, {outline}");
+    }
+}
+
+#[test]
+fn sockets_drawn_twice_or_named_at_another_height_keep_their_names() {
+    for twice in [false, true] {
+        let mut s = circuit();
+        for (i, (y, up)) in [(32.5, 0.5), (53.8, 2.0), (75.1, 2.0), (155.0, 2.0)].into_iter().enumerate() {
+            s.rect((212.0, y - 2.5), (5.0, 5.0)).line((210.0, y), (212.0, y)).line((170.0, y), (209.0, y)).rect((165.0, y - 2.5), (5.0, 5.0));
+            for _ in 0..1 + usize::from(twice) {
+                s.rect((220.0, y - 2.5), (5.0, 5.0)).line((225.0, y), (227.0, y));
+            }
+            s.text((221.0, y - 2.5 - up), &format!("-X{}", i + 1));
+        }
+        assert_eq!(tags_behind(s, 219.0).len(), 4, "{twice}");
+    }
+}
+
+#[test]
+fn a_potential_in_a_sentence_says_nothing_about_a_caption() {
+    for (caption, named) in [("E1 Input 24V", false), ("E1  Board V5.88 Ultra - outputs < 5V external Step/Dir", true)] {
+        let mut s = circuit();
+        s.0 = s.0.replace("(-", "(");
+        s.rect((230.0, 80.0), (100.0, 30.0)).text((233.0, 79.0), "E1").text((233.0, 86.0), caption);
+        for x in [250.0, 290.0] {
+            s.line((x, 110.0), (x, 125.0)).circle((x, 110.0), 0.7, "S");
+        }
+        assert_eq!(tags_behind(s, 229.0).contains(&"-E1".to_string()), named, "{caption}");
+    }
+}
+
+#[test]
+fn heaters_with_the_letter_of_inputs_keep_their_tags() {
+    // Three heaters with their tags at the right and once more below, and what shows that such names are addresses.
+    let with = |more: &[(&str, (f64, f64))], card: bool| {
+        let mut s = bare();
+        for (i, x) in [240.0, 251.0, 262.0].into_iter().enumerate() {
+            part(&mut s, x, 3.0);
+            s.text((x + 2.3, 86.0), &format!("E0.{}", i + 1)).text((x - 2.0, 160.0), &format!("E0.{}", i + 1));
+        }
+        s.line((200.0, 40.0), (262.0, 40.0)).line((240.0, 140.0), (262.0, 140.0));
+        more.iter().for_each(|(t, at)| _ = s.text(*at, t));
+        if card {
+            s.rect((280.0, 190.0), (60.0, 20.0));
+            for k in 0..5 {
+                let x = 290.0 + 10.0 * k as f64;
+                s.line((x, 210.0), (x, 230.0)).text((x + 0.7, 213.0), &format!("E0.{}", k + 1));
+            }
+        }
+        tags_behind(s, 225.0).into_iter().take(3).collect::<Vec<_>>()
+    };
+    assert_eq!(with(&[], false), ["-E0.1", "-E0.2", "-E0.3"]);
+    assert_eq!(with(&[("F0.1", (300.0, 100.0)), ("F0.2", (320.0, 100.0))], false), ["-E0.1", "-E0.2", "-E0.3"]);
+    assert_eq!(with(&[("E0.0", (300.0, 100.0))], false), ["", "", ""]);
+    assert_eq!(with(&[("A0.3", (300.0, 100.0))], false), ["", "", ""]);
+    assert_eq!(with(&[], true), ["", "", ""]);
+}
+
+#[test]
+fn a_spare_card_with_names_at_its_rings_is_a_module() {
+    let with = |names: &[&str], up: f64| {
+        let mut s = circuit();
+        outline(&mut s, 3);
+        s.text((232.0, 66.0), "IO1").text((262.0, 80.0), "DIGITAL INPUTS");
+        names.iter().enumerate().for_each(|(i, n)| _ = s.text((243.7 + 25.0 * i as f64, 100.0 - up), n));
+        tags_behind(s, 225.0)
+    };
+    assert_eq!((with(&["08", "09", "10"], 2.0), with(&["08", "09", "10"], 5.0)), (vec!["-IO1".to_string()], vec!["-IO1".to_string()]));
+    assert_eq!(with(&["06", "07"], 2.0), ["-IO1"]);
+    // None, the same at all, sizes, only one, and far away.
+    for (names, up) in [(&[][..], 2.0), (&["M8", "M8", "M8"], 2.0), (&["M4", "M5", "M6"], 2.0), (&["08"], 2.0), (&["08", "09", "10"], 15.0)] {
+        assert!(!with(names, up).contains(&"-IO1".to_string()), "{names:?} {up}");
+    }
+}

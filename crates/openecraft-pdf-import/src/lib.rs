@@ -34,6 +34,7 @@ mod places;
 pub mod plan;
 mod plants;
 pub mod questions;
+mod readings;
 pub mod references;
 mod rows;
 mod ruled;

@@ -453,10 +453,11 @@ fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usiz
 }
 
 /// A cable drawing can consist entirely of separate leads, without a junction or crossing.
-/// Count independent nets between two single connections, each with a different connector name.
+/// Count independent nets between two single connections, each with a different connector name. A legend of plugs has lines
+/// between two signs as well, but no potential at them.
 fn cables(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> bool {
     let names = names_of(page, |s| is_device(s) && crate::tags::is_connector(s.trim()));
-    if names.len() < NAMED_DEVICES {
+    if names.len() < NAMED_DEVICES || potentials_at(page, &d.wiring, &real) == 0 {
         return false;
     }
     let w = &d.wiring;
