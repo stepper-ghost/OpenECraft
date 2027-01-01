@@ -43,7 +43,7 @@ fn driven(change: impl Fn(&mut Page, &mut Drawing)) -> bool {
     let mut page = Page { width: 420.0, height: 297.0, paths: vec![contact, square], ..Page::default() };
     let mut d = Drawing { groups: vec![group([16.4, 15.0, 20.0, 25.0], vec![pin([20.0, 15.0], 0), pin([20.0, 25.0], 1)])], wiring, ..Drawing::default() };
     change(&mut page, &mut d);
-    leave_drives(&page, &mut d);
+    leave_drives(&page, &mut d, tags::Style::Signed);
     assert!(d.wiring.nets[0].real && d.wiring.nets[1].real);
     assert_eq!(d.wiring.wires[2].graphic, !d.wiring.nets[2].real);
     d.wiring.nets[2].real
@@ -198,7 +198,7 @@ fn tripped(change: impl Fn(&mut Page, &mut Drawing)) -> (bool, usize) {
     let pins = vec![pin([25.0, 20.0], 0), pin([20.0, 26.0], 4), pin([20.0, 28.0], 5), pin([25.0, 35.0], 1)];
     let mut d = Drawing { groups: vec![group([20.0, 20.0, 30.0, 35.0], pins)], wiring, ..Drawing::default() };
     change(&mut page, &mut d);
-    leave_drives(&page, &mut d);
+    leave_drives(&page, &mut d, tags::Style::Signed);
     assert!(d.wiring.nets[0].real && d.wiring.nets[1].real);
     assert!(d.wiring.nets[2].wires.iter().all(|k| d.wiring.wires[*k].graphic != d.wiring.nets[2].real));
     (d.wiring.nets[2].real, d.groups[0].pins.len())
@@ -361,7 +361,7 @@ fn between(a: Point, b: Point, dashed: bool, symbols: [(Rect, Vec<usize>, Vec<Po
         Group { frame, paths, pins, ..Group::default() }
     });
     let mut d = Drawing { groups: groups.to_vec(), wiring, ..Drawing::default() };
-    leave_drives(&page, &mut d);
+    leave_drives(&page, &mut d, tags::Style::Signed);
     let left = [0, 1].map(|g| d.groups[g].pins.len());
     assert_eq!(d.wiring.nets[0].real, d.groups.iter().any(|g| g.pins.iter().any(|p| p.wire.is_some())));
     left
@@ -421,7 +421,7 @@ fn dashed(change: impl Fn(&mut Page, &mut Drawing)) -> (usize, usize) {
     let mut page = Page { width: 420.0, height: 297.0, paths, ..Page::default() };
     let mut d = Drawing { groups, wiring, ..Drawing::default() };
     change(&mut page, &mut d);
-    leave_drives(&page, &mut d);
+    leave_drives(&page, &mut d, tags::Style::Signed);
     (d.groups[3].pins.len(), d.groups[..3].iter().filter(|g| g.pins.is_empty()).count())
 }
 
@@ -435,6 +435,8 @@ fn a_breaker_with_a_drive_of_dashes_is_one_symbol() {
     // A number at a line to them, and a device at it.
     assert_eq!(dashed(|_, d| d.wiring.wires[1].number = Some("7".into())), (7, 3));
     assert_eq!(dashed(|_, d| d.wiring.wires[1].a = [10.0, 40.0]), (7, 3));
+    // Numbers at them, as at the connections of a card.
+    assert_eq!(dashed(|page, _| page.texts.push(Text { text: "2".into(), at: [20.5, 31.8], width: 1.0, size: 2.0, ..Text::default() })), (8, 3));
 }
 
 #[test]

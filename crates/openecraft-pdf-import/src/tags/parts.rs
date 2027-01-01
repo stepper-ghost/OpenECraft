@@ -24,15 +24,32 @@ fn contacts(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut
             continue;
         }
         let Some(b) = sheet.blocks.iter().find(|b| b.frame == t.bounds() && b.text.strip_prefix('-') == Some(t.text.trim())) else { continue };
-        if let Some(parts) = poles(page, d, &paths, &texts, t) {
-            found.push((parts, b));
+        if let Some((parts, start)) = poles(page, d, &paths, &texts, t) {
+            found.push((parts, b, t.z, start));
         }
     }
+    // Some programs write the tag before the contacts. Then each set of contacts seems to have the tag of the next device,
+    // but the first of them follows a tag as well, and that one is nearer.
+    let before = |start: usize| {
+        texts.get(&start.checked_sub(1)?).filter(|t| t.text.trim().starts_with('('))?;
+        texts.get(&start.checked_sub(2)?).filter(|t| level(t) && crate::kinds::is_device(t.text.trim()))
+    };
+    let tag_first: BTreeSet<usize> = found.iter().map(|f| f.2).filter(|z| {
+        let mut set = found.iter().find(|f| f.2 == *z);
+        while let Some((parts, b, _, start)) = set {
+            let Some(t) = before(*start) else { return false };
+            set = found.iter().find(|f| f.2 == t.z);
+            let Some(frame) = parts.iter().map(|g| d.groups[*g].frame).reduce(crate::page::union).filter(|_| set.is_none()) else { continue };
+            return between(frame, t.bounds()) <= between(frame, b.frame) + super::CLEARLY;
+        }
+        false
+    }).collect();
+    found.retain(|f| !tag_first.contains(&f.2));
     // A provisional tag on a neighbour may be displaced only if that exact
     // text has a proved owner of its own.
-    for (parts, b) in &found {
+    for (parts, b, ..) in &found {
         let conflict = |t: &Tagged| !t.tag.is_empty() && t.tag != sheet.whole(&b.text)
-            && !found.iter().any(|(_, other)| t.block.is_some_and(|p| p.0 == other.frame));
+            && !found.iter().any(|(_, other, ..)| t.block.is_some_and(|p| p.0 == other.frame));
         if parts.iter().any(|g| out.get(g).is_some_and(conflict)) {
             continue;
         }
@@ -44,7 +61,8 @@ fn contacts(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut
     }
 }
 
-fn poles(page: &Page, d: &Drawing, paths: &BTreeMap<usize, usize>, texts: &BTreeMap<usize, &Text>, tag: &Text) -> Option<BTreeSet<usize>> {
+/// The symbols of a full set of poles printed right before the tag, and where in the order of drawing they begin.
+fn poles(page: &Page, d: &Drawing, paths: &BTreeMap<usize, usize>, texts: &BTreeMap<usize, &Text>, tag: &Text) -> Option<(BTreeSet<usize>, usize)> {
     let mut z = tag.z;
     let mut pins = BTreeMap::new();
     let mut parts = BTreeSet::new();
@@ -103,7 +121,7 @@ fn poles(page: &Page, d: &Drawing, paths: &BTreeMap<usize, usize>, texts: &BTree
             return None;
         }
     }
-    Some(parts)
+    Some((parts, z))
 }
 
 pub(super) fn assign(page: &Page, d: &Drawing, groups: &[usize], style: Style, sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {

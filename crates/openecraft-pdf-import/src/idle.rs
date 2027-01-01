@@ -19,6 +19,8 @@ const DRIVE: std::ops::RangeInclusive<f64> = 1.0..=6.0;
 const COUPLING: f64 = 2.5;
 /// The longest line from such a drive down to the trips of its breaker, with what leads from it to them.
 const TRIPS: f64 = 20.0;
+/// How far from its connection a number stands.
+const NUMBER: f64 = 1.5;
 /// The contact that hands the supply on through a module: how long its line is, its socket and its knife, how near to the
 /// line these are drawn, and how far the body of the module goes on beside the line on both sides.
 const THROUGH: std::ops::RangeInclusive<f64> = 4.0..=15.0;
@@ -203,7 +205,7 @@ fn form(page: &Page) -> Option<(Vec<Rect>, Rect)> {
 /// drive, has nothing but a handle at its outer end and is in line with a dash of a contact it leads to. Whatever else is
 /// at it, a connection, a further conductor, a number or an arrow, it stays a conductor, as one that ends open beside a
 /// device does.
-pub fn leave_drives(page: &Page, d: &mut Drawing) {
+pub fn leave_drives(page: &Page, d: &mut Drawing, style: tags::Style) {
     let w = &d.wiring;
     let held: HashSet<usize> = d.groups.iter().flat_map(|g| &g.pins).filter_map(|p| p.wire).map(|k| w.net_of[k]).chain(d.interruptions.iter().map(|i| i.net)).collect();
     let squares: Vec<Rect> = page.paths.iter().filter_map(square).collect();
@@ -238,7 +240,7 @@ pub fn leave_drives(page: &Page, d: &mut Drawing) {
         leave(&mut d.wiring, n);
     }
     leave_couplings(page, d, &squares);
-    join_poles(page, d);
+    join_poles(page, d, style);
 }
 
 /// A dashed line from the square of a drive to the trips of its breaker falls into nets of a dash or two, some of them no
@@ -253,6 +255,8 @@ fn leave_couplings(page: &Page, d: &mut Drawing, squares: &[Rect]) {
         on.sort_by(|a, b| a.0.total_cmp(&b.0));
         on.into_iter().fold(0.0_f64, |to, l| if l.0 <= to + COUPLING + TOUCH { to.max(l.1) } else { to })
     };
+    // The connection of a card that a square terminal leads to has a number, a trip has none.
+    let numbered = |p: Point| page.texts.iter().any(|t| (1..=3).contains(&t.text.trim().len()) && t.text.trim().bytes().all(|b| b.is_ascii_digit()) && tags::from_frame(p, t.bounds()) <= NUMBER);
     let mut left: HashSet<usize> = HashSet::new();
     for r in squares {
         let c = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
@@ -280,7 +284,7 @@ fn leave_couplings(page: &Page, d: &mut Drawing, squares: &[Rect]) {
                 }).collect();
                 let Some(side) = trips.first().map(|t| t.0[1 - k]) else { continue };
                 let real = group.pins.iter().filter(|p| conducts(w, p) && p.wire.is_some_and(|n| trips.iter().all(|t| t.1 != w.net_of[n]))).count();
-                if real < 2 || trips.iter().any(|t| (t.0[1 - k] - side).abs() > ON_AXIS) {
+                if real < 2 || trips.iter().any(|t| numbered(t.0)) || trips.iter().any(|t| (t.0[1 - k] - side).abs() > ON_AXIS) {
                     continue;
                 }
                 let on = |p: Point| {
@@ -306,8 +310,9 @@ fn leave_couplings(page: &Page, d: &mut Drawing, squares: &[Rect]) {
 }
 
 /// The contacts of a breaker stand on its trips, each above the connection below them, without a conductor between: they
-/// are one symbol with the trips. Two at least stand there side by side.
-fn join_poles(page: &Page, d: &mut Drawing) {
+/// are one symbol with the trips. Two at least stand there side by side. With tags of their own they are other devices: the
+/// contactor right above its overload relay, relays above a card.
+fn join_poles(page: &Page, d: &mut Drawing, style: tags::Style) {
     // Where the slanted line of a contact with one connection ends in line with it, and along what.
     let foot = |g: &Group| -> Option<(Point, Point, usize)> {
         let [pin] = &g.pins[..] else { return None };
@@ -336,6 +341,12 @@ fn join_poles(page: &Page, d: &mut Drawing) {
             joined.push((b, on.iter().map(|p| p.0).collect()));
         }
     }
+    if joined.is_empty() {
+        return;
+    }
+    let tagged = tags::read(page, d, style);
+    let near = |g: &usize| tagged.get(g).filter(|t| !t.tag.is_empty() && t.block.is_some_and(|b| tags::between(b.0, d.groups[*g].frame) <= TRIPS)).map(|t| t.tag.as_str());
+    joined.retain(|(b, poles)| poles.iter().chain([b]).filter_map(near).collect::<HashSet<_>>().len() <= 1);
     for (b, poles) in joined {
         for h in poles {
             let Group { frame, paths, pins, .. } = d.groups[h].clone();

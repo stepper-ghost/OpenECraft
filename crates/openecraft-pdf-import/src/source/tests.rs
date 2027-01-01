@@ -2283,3 +2283,71 @@ fn the_repeated_designation_is_still_inside_the_box_at_the_foot_of_the_page() {
 fn a_label_outside_the_bottom_box_is_not_its_name() {
     assert_eq!(boxed_tag(false, false), [""]);
 }
+
+fn bare() -> Sheet {
+    let mut s = circuit();
+    s.0 = s.0.replace("(-", "(");
+    s
+}
+
+/// The tags right of `x`, from left to right and from above.
+fn tags_behind(s: Sheet, x: f64) -> Vec<String> {
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut all: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > x).collect();
+    all.sort_by(|a, b| a.at.0.total_cmp(&b.at.0).then(a.at.1.total_cmp(&b.at.1)));
+    all.iter().map(|p| p.tag.clone()).collect()
+}
+
+/// Three contacts that stand right above a box with a stroke up at its left, without a conductor between.
+fn above_a_box(at: [f64; 3], tags: &[(f64, f64, &str)]) -> Vec<String> {
+    let (mut s, mut lines) = (circuit(), Sheet::default());
+    for x in at {
+        lines.line((x, 40.0), (x, 74.0)).line((x, 87.0), (x, 140.0));
+        let y = |y: f64| (HEIGHT - y) * MM;
+        s.0 += &format!("{:.4} {:.4} m {:.4} {:.4} l {:.4} {:.4} m {:.4} {:.4} l S\n", x * MM, y(74.0), x * MM, y(75.0), (x - 2.4) * MM, y(75.0), x * MM, y(79.0));
+    }
+    s.rect((235.0, 80.0), (at[2] - 231.0, 7.0)).line((235.0, 80.0), (235.0, 78.0));
+    tags.iter().for_each(|t| _ = s.text((t.0, t.1), t.2));
+    lines.line((200.0, 40.0), (at[2], 40.0)).line((220.0, 140.0), (at[2], 140.0));
+    s.0 += &lines.0;
+    tags_behind(s, 225.0)
+}
+
+#[test]
+fn contacts_with_another_tag_than_the_box_below_them_are_other_devices() {
+    assert_eq!(above_a_box([240.0, 247.0, 254.0], &[(224.0, 77.0, "-Q21")]), ["-Q21"]);
+    // A contactor above its overload relay, and relays above a card.
+    assert_eq!(above_a_box([240.0, 247.0, 254.0], &[(222.0, 76.0, "-K21"), (222.0, 87.0, "-F21")]), ["-F21", "-K21", "-K21", "-K21"]);
+    let relays = above_a_box([240.0, 251.0, 262.0], &[(230.5, 77.0, "-K21"), (241.5, 77.0, "-K22"), (252.5, 77.0, "-K23")]);
+    assert_eq!(relays[1..], ["-K21", "-K22", "-K23"]);
+}
+
+#[test]
+fn a_tag_printed_before_its_contacts_is_not_that_of_the_ones_before() {
+    for first in [true, false] {
+        let mut s = bare();
+        for a in [220.0, 226.0, 244.0, 250.0, 268.0, 274.0] {
+            s.line((a, 30.0), (a, 80.0)).line((a, 92.0), (a, 145.0));
+        }
+        for (x, name) in [(220.0, "KM4"), (244.0, "KM5"), (268.0, "KM6")] {
+            let tag = |s: &mut Sheet| _ = s.text((x - 12.0, 87.0), name).text((x - 12.0, 83.0), "(4-C7)");
+            if first {
+                tag(&mut s);
+            }
+            for a in [x, x + 6.0] {
+                s.0 += &format!("{:.4} {:.4} m {:.4} {:.4} l {:.4} {:.4} l S\n", (a - 1.5) * MM, (HEIGHT - 83.0) * MM, a * MM, (HEIGHT - 89.0) * MM, a * MM, (HEIGHT - 92.0) * MM);
+                s.line((a, 80.0), (a, 83.0));
+                half(&mut s, (a, 82.4), -0.75, true);
+            }
+            for (k, (pole, up)) in [("1", "L1"), ("3", "L2"), ("2", "T1"), ("4", "T2")].into_iter().enumerate() {
+                let at = (x + 1.0 + 6.0 * (k % 2) as f64, 80.0 + 12.0 * (k / 2) as f64);
+                s.text(at, pole).text((at.0, at.1 + 2.5), up);
+            }
+            if !first {
+                tag(&mut s);
+            }
+        }
+        let tags = tags_behind(s, 210.0);
+        assert!(tags.len() == 12 && tags.iter().enumerate().all(|(k, t)| *t == format!("-KM{}", 4 + k / 4)), "{first} {tags:?}");
+    }
+}

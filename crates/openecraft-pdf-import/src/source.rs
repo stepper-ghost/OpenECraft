@@ -446,7 +446,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             drawing.interruptions.clear();
         }
         idle::leave_sheet_frame(page, &mut drawing);
-        idle::leave_drives(page, &mut drawing);
+        idle::leave_drives(page, &mut drawing, style);
         let modules = if *kind == Kind::Circuit {
             tags::spare_contacts(page, &mut drawing);
             crate::modules::collect(page, &mut drawing)
