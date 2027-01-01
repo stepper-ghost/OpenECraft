@@ -13,7 +13,7 @@ use crate::tags::{self, Style, Tagged};
 use crate::titles::{self, Title};
 use crate::wires::{Doubt, NodeKind, SKEW};
 use crate::{changeover, forms, graphics, idle, terminals};
-use openecraft_core::symbols::ContactKind;
+use openecraft_core::symbols::{Anchor, ContactKind};
 use openecraft_import::model::{self, Definition, Frame, Function, Loss, LossKind, Pin, Placement, Source};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -21,6 +21,22 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub(crate) const INTERRUPTION: &str = "pdf.interruption";
 /// The place where a conductor goes on, and the end of its run.
 const END: f64 = 0.15;
+/// From a conductor to the middle of the texts above and below it.
+const BESIDE: f64 = 1.76;
+
+/// Where the name and the reference of an end at `from` stand whose conductor goes on to `to`: on the two sides of the
+/// conductor and back along it, as its arrow is drawn beyond the end.
+fn texts_beside(from: Place, to: Place) -> BTreeMap<String, (f64, f64, Option<Anchor>, f64)> {
+    let (x, y) = (to.0 - from.0, to.1 - from.1);
+    let (name, reference) = if x.abs() > y.abs() {
+        let back = Some(if x < 0 { Anchor::Right } else { Anchor::Left });
+        ((0.0, -BESIDE, back, 0.0), (0.0, BESIDE, back, 0.0))
+    } else {
+        let back = if y < 0 { -BESIDE } else { BESIDE };
+        ((-BESIDE, back, Some(Anchor::Right), 0.0), (BESIDE, back, Some(Anchor::Left), 0.0))
+    };
+    BTreeMap::from([("label".into(), name), ("xref".into(), reference)])
+}
 /// A line of a path lies on a wire.
 const ON_WIRE: f64 = 0.05;
 /// Copies of a symbol differ by this in each coordinate.
@@ -284,9 +300,13 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
     }
     let (mut open, mut lost) = (0, 0);
     let out_name = out.name.clone();
+    let beside = |q: Point| {
+        let ends = s.plan.runs.iter().flat_map(|r| [[r.points[0], r.points[1]], [r.points[r.points.len() - 1], r.points[r.points.len() - 2]]]);
+        ends.into_iter().find(|e| e[0] == place(q)).map_or_else(BTreeMap::new, |[from, to]| texts_beside(from, to))
+    };
     let mut end = |k: usize, q: Point, label: String, values: model::Values| {
         symbols.definitions.entry(INTERRUPTION.into()).or_insert_with(|| Definition { key: INTERRUPTION.into(), name: "PDF interruption".into(), function: Function::Interruption, pins: vec![Pin { name: "1".into(), ..Pin::default() }], show_tag: Some(false), ..Definition::default() });
-        out.placements.push(Placement { id: format!("pdf-{number}-i{k}"), definition: INTERRUPTION.into(), at: (q[0], q[1]), label, values, ..Placement::default() });
+        out.placements.push(Placement { id: format!("pdf-{number}-i{k}"), definition: INTERRUPTION.into(), at: (q[0], q[1]), text_places: if label.is_empty() { BTreeMap::new() } else { beside(q) }, label, values, ..Placement::default() });
     };
     let mut named: BTreeMap<String, (usize, &String)> = BTreeMap::new();
     for (k, i) in s.drawing.interruptions.iter().enumerate() {
@@ -523,6 +543,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             Reference::SameName => "interruption without a reference, though just one other one has its name; not connected",
         }, 1, page);
     }
+    src.losses.extend(doc.lost.iter().map(|n| Loss { kind: LossKind::Missing, text: "page missing, as the file is damaged or incomplete".into(), count: 1, place: n.to_string() }));
     for n in &doc.notes {
         let kind = match n.kind {
             NoteKind::Missing => LossKind::Missing,
@@ -540,6 +561,8 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     if let Some(t) = doc.info.get("Title").map(|t| t.trim()).filter(|t| !t.is_empty()) {
         src.info.insert("project.description".into(), t.into());
     }
+    // The sizes of its texts are heights of the capitals.
+    src.info.insert(openecraft_core::model::ISO_TEXT_HEIGHTS.into(), "true".into());
     // The pages draw their title block themselves.
     src.forms = json!({ "title_blocks": [{ "name": NO_TITLE_BLOCK, "items": [] }], "default_title_block": NO_TITLE_BLOCK });
     forms::share(&mut src);

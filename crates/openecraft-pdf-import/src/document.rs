@@ -10,6 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 const MM: f64 = 25.4 / 72.0;
+/// The last bytes of a file in which its end is looked for.
+const END: usize = 2048;
 const MAX_NODES: usize = 200_000;
 /// How deep the tree of the pages may be.
 const MAX_DEPTH: usize = 200;
@@ -47,7 +49,8 @@ struct Reading<'a> {
     bases: Vec<Matrix>,
 }
 
-fn walk(file: &File, node: &Obj, inherit: &Node, depth: usize, seen: &mut HashSet<u32>, out: &mut Vec<Node>) {
+/// The pages below `node`. `lost`: the numbers of those it names that are not in the file.
+fn walk(file: &File, node: &Obj, inherit: &Node, depth: usize, seen: &mut HashSet<u32>, out: &mut Vec<Node>, lost: &mut Vec<usize>) {
     let mut here = inherit.clone();
     if let Obj::Ref(n) = node {
         if !seen.insert(*n) {
@@ -55,7 +58,10 @@ fn walk(file: &File, node: &Obj, inherit: &Node, depth: usize, seen: &mut HashSe
         }
         here.number = *n;
     }
-    let Some(d) = file.get(node).dict() else { return };
+    let Some(d) = file.get(node).dict() else {
+        lost.push(out.len() + lost.len() + 1);
+        return;
+    };
     if seen.len().max(out.len()) > MAX_NODES || depth > MAX_DEPTH {
         return;
     }
@@ -74,7 +80,7 @@ fn walk(file: &File, node: &Obj, inherit: &Node, depth: usize, seen: &mut HashSe
     here.rotate = file.num(d, "Rotate").map_or(here.rotate, |r| (r as i64).rem_euclid(360));
     if let Obj::Array(kids) = file.key(d, "Kids") {
         for k in kids {
-            walk(file, k, &here, depth + 1, seen, out);
+            walk(file, k, &here, depth + 1, seen, out, lost);
         }
     } else {
         here.dict = d.clone();
@@ -292,9 +298,9 @@ impl Reading<'_> {
 pub fn read(bytes: &[u8]) -> Result<Document, String> {
     let (file, trailer) = crate::objects::read(bytes)?;
     let root = file.key(&trailer, "Root").dict().cloned().unwrap_or_default();
-    let mut nodes = Vec::new();
+    let (mut nodes, mut lost) = (Vec::new(), Vec::new());
     if let Some(p) = root.get("Pages") {
-        walk(&file, p, &Node::default(), 0, &mut HashSet::new(), &mut nodes);
+        walk(&file, p, &Node::default(), 0, &mut HashSet::new(), &mut nodes, &mut lost);
     }
     if nodes.is_empty() {
         return Err(tr("The PDF file has no pages").to_string());
@@ -307,6 +313,11 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
     let mut doc = Document { bookmarks: r.bookmarks(&named), attachments: r.attachments(&nodes), ..Document::default() };
     if let Some(info) = file.key(&trailer, "Info").dict() {
         doc.info = info.iter().map(|(k, v)| (k.clone(), text(file.get(v)))).filter(|(_, v)| !v.is_empty()).collect();
+    }
+    doc.lost = lost;
+    // A file ends with the place of the table of its objects.
+    if !bytes[bytes.len().saturating_sub(END)..].windows(9).any(|w| w == b"startxref") {
+        doc.notes.push(Note { kind: NoteKind::Missing, text: "The end of the file is missing, pages may be drawn in part only".into(), page: None, count: 1 });
     }
     let mut shared = Shared::new(&file, hidden);
     for (k, ((n, (base, w, h)), label)) in nodes.iter().zip(&sheets).zip(r.labels(nodes.len())).enumerate() {

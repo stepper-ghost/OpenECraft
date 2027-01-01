@@ -43,9 +43,15 @@ const NEAR: f32 = 40.0;
 const TEXTS: usize = 24;
 const TEXT: usize = 60;
 
+/// Texts named beside another end a line may go on at.
+const BESIDE: usize = 4;
+
 /// Characters of the answer to a request, and bytes of its stream, at most: more is not read.
 pub const ANSWER_CHARS: usize = 6_000;
 pub const ANSWER_BYTES: usize = 2_000_000;
+
+/// Brackets of an answer at which its list may begin.
+const BRACKETS: usize = 50;
 
 /// Characters of the reason kept with a suggestion.
 const REASON: usize = 200;
@@ -148,7 +154,9 @@ fn facts(prj: &Project, q: &Question) -> Vec<String> {
         QuestionKind::Continuation => {
             let end = |id: &u64| {
                 let (page, s) = find_symbol(prj, *id)?;
-                Some(format!("End {id}: page {}, at {:.0} / {:.0} mm, name {}", clip(&page_full_name(&prj.pages[page]), TEXT), s.pos.x, s.pos.y, quoted(&[clip(&s.label, TEXT)])))
+                let mut beside = near(prj, page, s.pos);
+                beside.truncate(BESIDE);
+                Some(format!("End {id}: page {}, at {:.0} / {:.0} mm, texts near it, the nearest first: {}", clip(&page_full_name(&prj.pages[page]), TEXT), s.pos.x, s.pos.y, quoted(&beside)))
             };
             q.items.iter().skip(1).filter_map(end).collect()
         }
@@ -210,8 +218,9 @@ pub fn request(provider: &Provider, key: &str, batch: &[Asked], pictures: &[Opti
 /// `answer` and `reason`. Only an answer its question offers is taken; an entry with anything else, for a question
 /// that was not asked or named twice, and every other text is dropped.
 pub fn parse(batch: &[Asked], text: &str) -> Vec<Found> {
-    let Some((from, to)) = text.find('[').zip(text.rfind(']')).filter(|(from, to)| from < to) else { return Vec::new() };
-    let Ok(list) = serde_json::from_str::<Vec<Value>>(&text[from..=to]) else { return Vec::new() };
+    // Models write sentences around the list, which may hold brackets too.
+    let list = |(from, _): (usize, &str)| serde_json::Deserializer::from_str(&text[from..]).into_iter::<Vec<Value>>().next()?.ok().filter(|l| l.iter().any(Value::is_object));
+    let Some(list) = text.match_indices('[').take(BRACKETS).find_map(list) else { return Vec::new() };
     let named = |entry: &Value| entry.get("id").and_then(Value::as_u64).filter(|_| entry.is_object());
     let mut seen = BTreeSet::new();
     let twice: BTreeSet<u64> = list.iter().filter_map(named).filter(|id| !seen.insert(*id)).collect();

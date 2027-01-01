@@ -3385,6 +3385,7 @@ The edit would change the released pages {}: start the next revision to change t
 The embedded copy of the reference drawing is damaged	Viitepiirustuksen upotettu kopio on vioittunut
 The embedded document {} is damaged	Upotettu dokumentti {} on vahingoittunut
 The emergency stop ends the run, and its release does not start the motor again	Hätäpysäytys lopettaa ajon, eikä sen vapauttaminen käynnistä moottoria uudelleen
+The end of the file is missing, pages may be drawn in part only	Tiedoston loppu puuttuu, sivut on ehkä piirretty vain osittain
 The end {} goes on elsewhere already: {}	Pää {} jatkuu jo muualla: {}
 The end {} is named twice, but goes on at one other end only	Pää {} on annettu kahdesti, mutta se jatkuu vain yhdestä toisesta päästä
 The ends named {} are now named {}, as they belong together	Päiden nimi {} on nyt {}, koska ne kuuluvat yhteen
@@ -4268,6 +4269,7 @@ on the right	oikealla
 orange	oranssi
 over the door hinge, direct	oven saranan yli, suoraan
 over the door hinge, via cable ducts	oven saranan yli, johtokourujen kautta
+page missing, as the file is damaged or incomplete	sivu puuttuu, koska tiedosto on vioittunut tai vajaa
 page properties	sivun ominaisuudet
 perceptible	havaittava
 pigtail {} mm	punos {} mm

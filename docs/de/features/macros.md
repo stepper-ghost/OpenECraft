@@ -78,7 +78,8 @@ Gehäuse; ebenso `save_panel_macro` mit `update` und `sync_library` mit
 ganze Seite als Makro oder weitere Variante (`variant`) eines Makros in einer
 Makrobibliotheksdatei, mit den Projektdaten, die es verwendet, wie der Editor;
 ohne Seite speichert er das Makro `name`, das das Projekt behält, etwa ein in einem
-importierten PDF-Plan gefundenes; `list_macros` und `delete_macro` zeigen und entfernen Makros und Varianten der Datei.
+importierten PDF-Plan gefundenes; `list_macros` und `delete_macro` zeigen und entfernen Makros und Varianten der Datei,
+`list_macros` ohne Datei zeigt die, die das Projekt behält.
 `insert_library_macro` fügt das Makro `name` der Datei in seiner Variante (`variant`)
 mit den Platzhalterwerten (`values`) ein: es wird bei `x` / `y` als Makrokasten
 platziert oder, wenn es eine ganze Seite enthält, eine neue Seite nach `page`. Ohne Datei

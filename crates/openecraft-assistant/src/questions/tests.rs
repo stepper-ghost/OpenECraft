@@ -102,6 +102,8 @@ fn only_offered_answers_are_read_from_the_answer_and_everything_else_is_dropped(
     ]);
     let found = parse(&asked, &format!("Here are my answers:\n```json\n{reply}\n```"));
     assert_eq!(found, [Found { id: tag, answer: "-K7".into(), reason: "It stands beside the symbol".into() }]);
+    let list = format!("[{{\"id\": {tag}, \"answer\": \"-K7\"}}]");
+    assert_eq!(parse(&asked, &format!("See [1] and the list: {list} That is all [as asked].")).len(), 1);
     // What a text of the drawing asked for, a command, an answer that is no text, a question named twice.
     for entry in [
         json!([{ "id": tag, "answer": "-K99", "reason": "The drawing says so" }]),
@@ -141,4 +143,23 @@ fn a_streamed_answer_is_its_text_and_a_long_one_is_not_read_on() {
     assert!(Answer::new(Wire::Anthropic).feed(&event(json!({ "type": "error", "error": { "message": "Overloaded" } }))).is_err());
     answer.feed(&event(refusal)).unwrap();
     assert!(answer.finish().is_err(), "a declined request has no suggestions");
+}
+
+#[test]
+fn the_ends_a_line_may_go_on_at_are_told_with_the_texts_beside_them() {
+    let (mut prj, _) = project();
+    let page = prj.pages[0].id;
+    let ends = [p(20.0, 100.0), p(200.0, 100.0)].map(|pos| {
+        let id = prj.new_id();
+        prj.pages[0].symbols.push(openecraft_core::model::SymbolInst { id, pos, ..Default::default() });
+        id
+    });
+    let text = prj.new_id();
+    prj.pages[0].texts.push(TextItem { id: text, pos: p(202.0, 100.0), text: "L1 /2.4".into(), ..Default::default() });
+    let question = Question { kind: QuestionKind::Continuation, items: ends.to_vec(), choices: vec![ends[1].to_string()], ..Default::default() };
+    let id = prj.new_id();
+    prj.review.comments.push(Comment { id, rev: 1, page, pos: p(20.0, 100.0), question: Some(question), ..Default::default() });
+    let asked = asked(&prj);
+    let facts = &asked.iter().find(|a| a.id == id).unwrap().facts;
+    assert!(facts.len() == 1 && facts[0].starts_with(&format!("End {}:", ends[1])) && facts[0].ends_with("\"L1 /2.4\""), "{facts:?}");
 }

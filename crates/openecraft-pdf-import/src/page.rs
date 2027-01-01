@@ -248,4 +248,6 @@ pub struct Document {
     /// Title, author, creator, producer, …
     pub info: std::collections::BTreeMap<String, String>,
     pub notes: Vec<Note>,
+    /// The numbers of the pages the file names but does not hold.
+    pub lost: Vec<usize>,
 }

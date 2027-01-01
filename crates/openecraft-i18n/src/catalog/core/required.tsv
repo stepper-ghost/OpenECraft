@@ -3445,6 +3445,7 @@ The embedded copy of the reference drawing is damaged	Die eingebettete Kopie der
 The embedded document {} is damaged	Das eingebettete Dokument {} ist beschädigt	Le document intégré {} est endommagé	El documento incrustado {} está dañado
 The emergency stop ends the run, and its release does not start the motor again	Der Not-Halt beendet den Lauf, und sein Entriegeln startet den Motor nicht wieder	L'arrêt d'urgence met fin à la marche, et son déverrouillage ne redémarre pas le moteur	La parada de emergencia termina la marcha, y su desbloqueo no vuelve a arrancar el motor
 The end of a wire without anything there	Leitungsende, an dem nichts liegt	Extrémité d'un fil où il n'y a rien	Extremo de un hilo donde no hay nada
+The end of the file is missing, pages may be drawn in part only	Das Ende der Datei fehlt, Seiten sind vielleicht nur teilweise gezeichnet	La fin du fichier manque, des pages ne sont peut-être dessinées qu'en partie	Falta el final del archivo, es posible que haya páginas dibujadas solo en parte
 The end {} goes on elsewhere already: {}	Das Ende {} geht schon anderswo weiter: {}	L'extrémité {} continue déjà ailleurs : {}	El extremo {} ya continúa en otro sitio: {}
 The end {} is named twice, but goes on at one other end only	Das Ende {} ist zweimal genannt, geht aber nur an einem anderen Ende weiter	L'extrémité {} est indiquée deux fois, mais ne continue qu'à une seule autre extrémité	El extremo {} se indica dos veces, pero solo sigue en otro extremo
 The ends named {} are now named {}, as they belong together	Die Enden mit dem Namen {} heißen jetzt {}, da sie zusammengehören	Les extrémités nommées {} s'appellent maintenant {}, car elles vont ensemble	Los extremos llamados {} se llaman ahora {}, ya que van juntos
@@ -4616,6 +4617,7 @@ order of the wires set by hand (wire sequence): not read, it follows the drawing
 over the door hinge, direct	über das Türscharnier, direkt	par la charnière de porte, direct	por la bisagra de la puerta, directo
 over the door hinge, via cable ducts	über das Türscharnier, durch Kabelkanäle	par la charnière de porte, via les goulottes	por la bisagra de la puerta, por canaletas
 package	Paket	paquet	paquete
+page missing, as the file is damaged or incomplete	Seite fehlt, da die Datei beschädigt oder unvollständig ist	page manquante, car le fichier est endommagé ou incomplet	falta una página, porque el archivo está dañado o incompleto
 page not readable	Seite nicht lesbar	page illisible	página no legible
 page of an unknown kind	Seite unbekannter Art	page de type inconnu	página de tipo desconocido
 page properties	Seiteneigenschaften	propriétés de la page	propiedades de la página

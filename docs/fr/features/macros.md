@@ -75,7 +75,7 @@ ou la page entière comme macro ou autre variante (`variant`) d'une macro dans u
 fichier de bibliothèque de macros, avec les données de projet qu'elle utilise, comme
 l'éditeur ; sans page, il enregistre la macro `name` que garde le projet, par exemple une
 macro trouvée dans un plan PDF importé ; `list_macros` et `delete_macro` affichent et suppriment les macros et les
-variantes du fichier. `insert_library_macro` insère la macro `name` du fichier dans sa
+variantes du fichier, `list_macros` sans fichier affiche celles que garde le projet. `insert_library_macro` insère la macro `name` du fichier dans sa
 variante (`variant`) avec les valeurs des espaces réservés (`values`) : elle est
 placée en
 `x` / `y` comme boîte de macro, ou devient une nouvelle page après `page` si elle contient une page entière. Sans fichier, `make_macro` renvoie une macro en JSON et

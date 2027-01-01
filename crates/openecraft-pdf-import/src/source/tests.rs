@@ -640,6 +640,57 @@ fn sheets_are_joined_only_by_references_that_agree() {
 }
 
 #[test]
+fn name_and_reference_of_an_end_run_back_along_its_conductor() {
+    use openecraft_core::symbols::Anchor;
+    let src = read(&file(&printed(1), None), "").unwrap();
+    for (page, back) in src.pages.iter().zip([Anchor::Right, Anchor::Left]) {
+        let ends: Vec<_> = page.placements.iter().filter(|p| p.definition == "pdf.interruption").collect();
+        assert_eq!(ends.len(), 3);
+        for p in ends {
+            let (label, xref) = (p.text_places["label"], p.text_places["xref"]);
+            assert!(label.1 < 0.0 && xref.1 > 0.0 && label.2 == Some(back) && xref.2 == Some(back), "{label:?} {xref:?}");
+        }
+    }
+}
+
+#[test]
+fn the_texts_of_an_end_of_a_vertical_conductor_stand_on_the_two_sides_of_it() {
+    use openecraft_core::symbols::Anchor;
+    let (end, below, above) = ((50, 50), (50, 80), (50, 20));
+    for (to, down) in [(below, true), (above, false)] {
+        let texts = super::texts_beside(end, to);
+        let (name, reference) = (texts["label"], texts["xref"]);
+        assert!(name.0 < 0.0 && name.2 == Some(Anchor::Right) && reference.0 > 0.0 && reference.2 == Some(Anchor::Left));
+        assert!((name.1 > 0.0) == down && (reference.1 > 0.0) == down);
+    }
+}
+
+#[test]
+fn a_file_cut_off_says_which_pages_are_missing() {
+    let told = |bytes: &[u8]| {
+        let losses = read(bytes, "").unwrap().losses;
+        let missing = losses.iter().filter(|l| l.text.starts_with("page missing")).map(|l| l.place.clone()).collect::<Vec<_>>();
+        (missing, losses.iter().any(|l| l.text.starts_with("The end of the file is missing")))
+    };
+    let whole = file(&printed(1), None);
+    assert_eq!(told(&whole), (vec![], false));
+    assert_eq!(told(&whole[..whole.len() / 2]), (vec!["2".to_string()], true));
+    // Within the drawing of the last page.
+    assert_eq!(told(&whole[..whole.len() * 3 / 4]), (vec![], true));
+}
+
+/// A PDF text of 20 points in Helvetica has capitals of 0.718 × 20 points.
+#[test]
+fn the_sizes_of_the_texts_are_the_heights_of_their_capitals() {
+    let mut s = circuit();
+    s.0 += "BT /F 20 Tf 1 0 0 1 800 700 Tm (HEIGHT) Tj ET\n";
+    let (project, _) = asked(&[s]);
+    let size = project.pages[0].texts.iter().find(|t| t.text == "HEIGHT").unwrap().size;
+    assert!((f64::from(size) - 0.718 * 20.0 / MM).abs() < 0.01, "{size}");
+    assert!(openecraft_core::text_sizes::is_iso(&project));
+}
+
+#[test]
 fn letters_placed_one_by_one_are_one_text_in_spite_of_the_letter_spacing() {
     // Each place is the end of the letter before it: the spacing is not counted. The widths are those of Helvetica.
     let mut s = Sheet::default();

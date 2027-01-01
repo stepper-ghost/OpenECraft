@@ -91,8 +91,8 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_macros",
-        help: tr_const!("Lists the macros of a macro library file with their item number, kind, variants and placeholders"),
-        params: &[param("macros", Kind::Str, tr_const!("Macro library file (JSON, exported by the editor)"))],
+        help: tr_const!("Lists the macros of a macro library file with their item number, kind, variants and placeholders; without a file those the project keeps, such as the ones found in an imported plan"),
+        params: &[optional("macros", Kind::Str, tr_const!("Macro library file (JSON; default: the macros the project keeps)"))],
         needs_project: false,
         run: list_macros,
     },
@@ -286,10 +286,12 @@ fn save_macro(s: &mut Session, a: &Args) -> Result<Value, String> {
     Ok(json!({ "macro": name, "variant": variant, "kind": kind, "new_macro": !existed, "replaced": replaced, "placeholders": placeholders }))
 }
 
-fn list_macros(_: &mut Session, a: &Args) -> Result<Value, String> {
-    let lib = read_library(a.req("macros"))?;
-    let list: Vec<Value> = lib
-        .macros
+fn list_macros(s: &mut Session, a: &Args) -> Result<Value, String> {
+    let macros: Vec<Macro> = match a.str("macros") {
+        Some(path) => read_library(path)?.macros,
+        None => s.project()?.component_classes.iter().map(|m| (**m).clone()).collect(),
+    };
+    let list: Vec<Value> = macros
         .iter()
         .map(|m| {
             json!({

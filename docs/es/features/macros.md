@@ -76,7 +76,8 @@ página entera como macro u otra variante (`variant`) de una macro en un archivo
 biblioteca de macros, con los datos de proyecto que usa, como el editor; sin página
 guarda la macro `name` que tiene el proyecto, por ejemplo una hallada en un plano PDF
 importado; `list_macros`
-y `delete_macro` muestran y eliminan macros y variantes del archivo.
+y `delete_macro` muestran y eliminan macros y variantes del archivo; `list_macros` sin archivo muestra las que guarda el
+proyecto.
 `insert_library_macro` inserta la macro `name` del archivo en su variante (`variant`)
 con los valores de los marcadores de posición (`values`): se coloca en `x` / `y`
 como caja de macro, o

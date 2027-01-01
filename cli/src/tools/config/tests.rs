@@ -136,6 +136,9 @@ fn a_macro_the_project_keeps_is_saved_without_a_page() {
     run(&mut s, "open_project", json!({ "path": project, "discard": true })).unwrap();
     let file = dir.join("macros.json");
     let path = file.to_str().unwrap();
+    let listed = run(&mut s, "list_macros", json!({})).unwrap();
+    assert_eq!((listed["macros"].as_array().unwrap().len(), listed["macros"][0]["name"].as_str(), listed["macros"][0]["description"].as_str()), (1, Some("Starter"), Some("found")));
+    assert!(run(&mut session(), "list_macros", json!({})).is_err(), "neither a file nor a project");
     assert!(run(&mut s, "save_macro", json!({ "macros": path, "name": "Pump" })).unwrap_err().contains("Pump"));
     assert!(run(&mut s, "save_macro", json!({ "macros": path, "name": "Starter", "ids": [1] })).is_err());
     assert_eq!(run(&mut s, "save_macro", json!({ "macros": path, "name": "Starter" })).unwrap()["new_macro"], true);
