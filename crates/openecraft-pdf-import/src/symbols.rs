@@ -1203,13 +1203,18 @@ fn over_leg(p: Point, dir: Dir, graphics: &[Stretch]) -> bool {
     !graphics.iter().any(|(a, b)| between(from, to, *a, *b) <= TOUCH)
 }
 
+/// The most that half the line around a motor adds to its circle, millimetres.
+const PEN: f64 = 0.25;
+
 /// A conductor from outside ends right at the circle of a motor or another device, beside its middle: neither squarely nor
 /// in line with anything. One that only passes the side of the circle does not end there.
 fn meets_rim(p: Point, dir: Dir, path: &Path) -> bool {
-    let solid = path.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
-    let Some((c, r)) = circle(path).filter(|c| solid && 2.0 * c.1 > TERMINAL) else { return false };
+    let Some(stroke) = path.stroke.as_ref().filter(|s| s.dash.is_empty()) else { return false };
+    let Some((c, r)) = circle(path).filter(|c| 2.0 * c.1 > TERMINAL) else { return false };
     let (v, d) = ([p[0] - c[0], p[1] - c[1]], dir.vector());
-    (dist(p, c) - r).abs() <= TOUCH && v[0] * d[0] + v[1] * d[1] >= OUTWARD * r
+    // It may end at the outer edge of the line around it.
+    let pen = (stroke.width / 2.0).min(PEN);
+    (-TOUCH..=TOUCH + pen).contains(&(dist(p, c) - r)) && v[0] * d[0] + v[1] * d[1] >= OUTWARD * r
 }
 
 /// A conductor goes on as a slanted line to the circle of a motor, both one path.

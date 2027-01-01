@@ -2023,3 +2023,19 @@ fn edges_close_to_each_other_are_no_leads() {
     }).len();
     assert_eq!((twice(1.0), twice(5.0)), (0, 4));
 }
+
+#[test]
+fn a_conductor_ends_at_the_outer_edge_of_the_line_around_a_motor() {
+    let motor = |pen: f64| {
+        let mut p = Path { segments: vec![Segment::Circle { c: [50.0, 50.0], r: 7.5 }], ..line(500, [0.0; 2], [0.0; 2]) };
+        p.stroke.iter_mut().for_each(|s| s.width = pen);
+        p
+    };
+    // 0.23 mm outside the circle, and as far inside.
+    let y = 50.0 - (7.73f64 * 7.73 - 25.0).sqrt();
+    let inside = 50.0 - (7.27f64 * 7.27 - 25.0).sqrt();
+    assert!(meets_rim([45.0, y], Dir::Up, &motor(0.25)));
+    assert!(!meets_rim([45.0, y], Dir::Up, &motor(0.0)) && !meets_rim([45.0, inside], Dir::Up, &motor(0.25)));
+    // A thick line does not reach farther and farther.
+    assert!(!meets_rim([45.0, y - 0.5], Dir::Up, &motor(2.0)));
+}
