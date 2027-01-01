@@ -28,6 +28,8 @@ const SHEET: Spot = [250.0, 170.0];
 const EDGE: f64 = 5.0;
 const AT_PIN: f64 = 4.5;
 const UNREAD: usize = 2;
+/// A device that is drawn whole beside an overview has so many names of connections at least.
+const NAMED: usize = 2;
 /// A line that ends this close to another is on it, and one farther than that from a connection is not at it.
 const ON: f64 = 0.15;
 const FREE: f64 = 0.5;
@@ -63,6 +65,19 @@ impl Symbol<'_> {
     fn is_lead(&self) -> bool {
         matches!(self.function, Func::Main { .. } | Func::Aux(ContactKind::MainNo))
     }
+}
+
+/// What the whole plan shows of one tag.
+#[derive(Default)]
+pub struct Times<'a> {
+    /// Symbols with the tag, and its main contacts with a conductor.
+    pub symbols: usize,
+    pub poles: usize,
+    /// Symbols of more than two connections, and those with a function of their own such as a contact or a coil.
+    pub large: usize,
+    pub parts: usize,
+    /// The names of its connections.
+    pub names: BTreeSet<&'a str>,
 }
 
 struct Line {
@@ -128,6 +143,13 @@ fn of_relay(tag: &str) -> bool {
     word.starts_with('K') || word == "T"
 }
 
+/// The symbols are all of their device, although another sheet shows it first: what stands there has two connections at
+/// most, no function of its own and no name that is not here, as in an overview with one line for all conductors.
+fn is_whole(own: &[&Symbol], names: &[&str], times: &Times) -> bool {
+    let large = own.iter().filter(|s| s.pins.len() > 2).count();
+    large > 0 && times.large == large && times.parts == 0 && names.len() >= NAMED && times.names.iter().all(|n| names.contains(n))
+}
+
 impl<'a> Sheet<'a> {
     pub fn new(prj: &Project, page: &'a Page, src: &Source) -> Sheet<'a> {
         let table = prj.symbol_table();
@@ -182,9 +204,8 @@ impl<'a> Sheet<'a> {
         group.iter().filter_map(|k| self.symbols[*k].as_ref()).collect()
     }
 
-    /// The devices of the page. `times`: how often each tag stands in the plan, and at how many main contacts with a
-    /// conductor.
-    pub fn devices(&self, times: &HashMap<&str, [usize; 2]>) -> Vec<Group> {
+    /// The devices of the page. `times`: what the plan shows of each tag.
+    pub fn devices(&self, times: &HashMap<&str, Times>) -> Vec<Group> {
         let mut by: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (k, s) in self.symbols.iter().enumerate().filter_map(|(k, s)| Some((k, s.as_ref()?))) {
             // A contact image has no conductor.
@@ -217,18 +238,19 @@ impl<'a> Sheet<'a> {
         out
     }
 
-    fn kind(&self, group: &[usize], times: &HashMap<&str, [usize; 2]>) -> Kind {
+    fn kind(&self, group: &[usize], times: &HashMap<&str, Times>) -> Kind {
         let own = self.of(group);
         let room = around(own.iter().map(|s| s.frame));
         let (wide, high) = (room[2] - room[0], room[3] - room[1]);
         let names: Vec<&str> = own.iter().flat_map(|s| s.names.iter().copied()).filter(|n| !n.is_empty()).collect();
         let alone = own.len() == 1 && own[0].pins.len() == 2 && !own[0].is_coil();
-        let [often, poles] = times.get(own[0].tag).copied().unwrap_or_default();
+        let none = Times::default();
+        let times = times.get(own[0].tag).unwrap_or(&none);
         let here = own.iter().filter(|s| s.drawn == Func::Aux(ContactKind::MainNo)).count();
         if own.iter().any(|s| s.pins.len() < 2 || s.bridged)
-            || here > 0 && poles > here
-            || !own.iter().any(|s| s.is_lead())
-            || alone && often > 1
+            || here > 0 && times.poles > here
+            || !own.iter().any(|s| s.is_lead()) && !is_whole(&own, &names, times)
+            || alone && times.symbols > 1
             || own.len() > 1 && names.iter().collect::<HashSet<_>>().len() < names.len()
             || wide.max(high) < SMALL
             || wide >= SHEET[0] && high >= SHEET[1]

@@ -426,3 +426,34 @@ fn devices_that_touch_where_no_connection_is_are_no_macros() {
     assert_eq!(of(2.0, false), 2);
     assert_eq!(of(0.0, true), 2);
 }
+
+#[test]
+fn a_device_drawn_whole_beside_an_overview_is_a_macro() {
+    use openecraft_core::symbols::ContactKind;
+    use openecraft_import::model::Function;
+    // A symbol of an overview and the box with its connections on the next sheet.
+    let of = |function: Function, ends: usize, overview: &[&str], names: [&str; 3]| {
+        let path = |points: Vec<(f64, f64)>| Graphic::Path { points, closed: true, filled: false, dashed: false, width: 0.25, color: None };
+        let mut src = Source::default();
+        for (number, count, function, names) in [(0, ends, function, overview), (1, 3, Function::Main, &names[..])] {
+            let key = format!("a.{number}");
+            let pins = (0..count).map(|k| Pin { at: (10.0 * k as f64, 0.0), ..Pin::default() }).collect();
+            src.definitions.insert(key.clone(), Definition { key: key.clone(), name: key.clone(), function, pins, graphics: vec![path(vec![(-5.0, 0.0), (35.0, 0.0), (35.0, 20.0), (-5.0, 20.0)])], ..Definition::default() });
+            let placement = Placement { id: key.clone(), definition: key, at: (100.0, 60.0), tag: "-G1".into(), pin_names: names.iter().map(|n| n.to_string()).collect(), auxiliary: number == 1, ..Placement::default() };
+            let wires = (0..count).map(|k| 100.0 + 10.0 * k as f64).map(|x| Wire { id: format!("w{number}{x}"), points: vec![(x, 40.0), (x, 60.0)], ..Wire::default() }).collect();
+            src.pages.push(Sheet { name: format!("{}", number + 1), placements: vec![placement], wires, ..Sheet::default() });
+        }
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        prj.component_classes.iter().map(|m| (m.clip.symbols[0].pins.len(), m.clip.symbols[0].auxiliary)).collect::<Vec<_>>()
+    };
+    let names = ["L", "N", "PE"];
+    assert_eq!(of(Function::Main, 2, &[], names), [(3, false)]);
+    assert_eq!(of(Function::Main, 2, &["L", "N"], names), [(3, false)]);
+    // Another connection, another function, and a symbol as large on the other sheet; nothing known of this one.
+    assert!(of(Function::Main, 2, &["L", "+"], names).is_empty());
+    assert!(of(Function::Contact(ContactKind::No), 2, &[], names).is_empty());
+    assert!(of(Function::Main, 2, &[], ["", "", "PE"]).is_empty());
+    assert!(!of(Function::Main, 3, &["1", "2", "3"], names).iter().any(|m| m.1));
+    assert_eq!(of(Function::Main, 3, &["1", "2", "3"], names).len(), 1);
+}

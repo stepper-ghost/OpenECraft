@@ -10,7 +10,7 @@
 //! the same way are one assembly, however long the conductors are. One with a device without a tag is no macro.
 
 use crate::source::{form, near};
-use device::{Kind, Sheet};
+use device::{Kind, Sheet, Times};
 use drawing::Look;
 use openecraft_core::macros::{as_kept, capture};
 use openecraft_core::model::{Page, Project, SymbolInst, Wire};
@@ -243,6 +243,15 @@ fn clean(clip: Clip, terminals: &BTreeSet<u64>) -> Clip {
         let pins = s.pins.iter().map(|n| if n.contains(':') || n.chars().count() > NAME || is_tag(n.trim(), &s.tag) { String::new() } else { n.clone() }).collect();
         symbols.push(SymbolInst { id: s.id, sym: s.sym.clone(), pos: s.pos, rot: s.rot, mirror: s.mirror, tag, label, pins, auxiliary: s.auxiliary, tag_offset: s.tag_offset, ..SymbolInst::default() });
     }
+    // A device that leads on another sheet of its plan leads here itself.
+    for tag in tags.values() {
+        let own: Vec<usize> = (0..symbols.len()).filter(|k| symbols[*k].tag == *tag).collect();
+        if own.iter().all(|k| symbols[*k].auxiliary) {
+            if let Some(k) = own.into_iter().rev().max_by_key(|k| symbols[*k].pins.len()) {
+                symbols[k].auxiliary = false;
+            }
+        }
+    }
     let wires = clip.wires.iter().map(|w| Wire { id: w.id, a: w.a, b: w.b, ..Wire::default() }).collect();
     Clip { magic: clip.magic, symbols, symbol_defs: clip.symbol_defs, wires, shapes: clip.shapes, ..Clip::default() }
 }
@@ -250,15 +259,19 @@ fn clean(clip: Clip, terminals: &BTreeSet<u64>) -> Clip {
 /// The devices of the plan by their drawing, the one that says most about its connections first, and its assemblies.
 fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Assembly>) {
     let types = types(src);
-    let mut times: HashMap<&str, [usize; 2]> = HashMap::new();
+    let mut times: HashMap<&str, Times> = HashMap::new();
     let table = prj.symbol_table();
     for page in &prj.pages {
         let ends: BTreeSet<Place> = page.wires.iter().flat_map(|w| [place(w.a), place(w.b)]).collect();
         for s in page.symbols.iter().filter(|s| !s.tag.is_empty()) {
-            let pole = table.get(&s.sym).filter(|d| d.func == Func::Aux(ContactKind::MainNo)).is_some_and(|d| (0..d.pins.len()).any(|i| ends.contains(&place(d.pin_world(i, s.pos, s.rot, s.mirror)))));
+            let def = table.get(&s.sym);
+            let pole = def.as_ref().filter(|d| d.func == Func::Aux(ContactKind::MainNo)).is_some_and(|d| (0..d.pins.len()).any(|i| ends.contains(&place(d.pin_world(i, s.pos, s.rot, s.mirror)))));
             let of = times.entry(&s.tag).or_default();
-            of[0] += 1;
-            of[1] += usize::from(pole);
+            of.symbols += 1;
+            of.poles += usize::from(pole);
+            of.large += usize::from(def.as_ref().is_some_and(|d| d.pins.len() > 2));
+            of.parts += usize::from(def.as_ref().is_none_or(|d| d.func != Func::Main { mirror: false }));
+            of.names.extend(s.pins.iter().map(|n| n.trim()).filter(|n| !n.is_empty() && !is_tag(n, &s.tag)));
         }
     }
     let (mut all, mut assemblies) = (Vec::new(), Vec::new());
