@@ -396,3 +396,57 @@ fn the_dashed_line_between_the_coils_of_a_valve_is_no_conductor() {
     // A conductor, a line without the sign of a valve on it, and symbols with both connections on one side.
     assert_eq!((left(false, 35.0, 36.0), left(true, 60.0, 36.0), left(true, 35.0, 25.0)), ([3, 3], [3, 3], [3, 3]));
 }
+
+/// A breaker from x = 20 to 40 with three poles that stand on its trips, and the square of a drive at x = 15 with dashes down
+/// to y = 32 and from there to the trips. The connections of the breaker, and whether the poles are parts of it.
+fn dashed(change: impl Fn(&mut Page, &mut Drawing)) -> (usize, usize) {
+    let solid = |lines: &[(Point, Point)]| Path { segments: lines.iter().map(|l| Segment::Line(l.0, l.1)).collect(), stroke: Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: Vec::new() }), ..Path::default() };
+    let wire = |a: Point, b: Point, graphic: bool| Wire { a, b, width: Default::default(), color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic };
+    let mut paths = vec![solid(&[([13.5, 20.0], [16.5, 20.0]), ([16.5, 20.0], [16.5, 23.0]), ([16.5, 23.0], [13.5, 23.0]), ([13.5, 23.0], [13.5, 20.0])])];
+    // The line through the square, its dashes and those to the trips.
+    paths.extend([([15.0, 19.0], [15.0, 24.0]), ([15.0, 25.0], [15.0, 27.0]), ([15.0, 28.0], [15.0, 32.0]), ([15.0, 29.0], [16.0, 29.0]), ([17.0, 29.0], [20.0, 29.0]), ([15.0, 32.0], [16.0, 32.0]), ([17.0, 32.0], [20.0, 32.0])].map(|l| solid(&[l])));
+    let mut wires = vec![wire([17.0, 29.0], [20.0, 29.0], true), wire([17.0, 32.0], [20.0, 32.0], false)];
+    let (mut groups, mut pins) = (Vec::new(), vec![pin([20.0, 29.0], 0), pin([20.0, 32.0], 1)]);
+    for x in [25.0, 30.0, 35.0] {
+        pins.push(pin([x, 35.0], wires.len()));
+        wires.push(wire([x, 35.0], [x, 50.0], false));
+        groups.push(Group { frame: [x - 2.0, 20.0, x, 26.0], paths: vec![paths.len()], pins: vec![pin([x, 20.0], wires.len())], ..Group::default() });
+        wires.push(wire([x, 5.0], [x, 20.0], false));
+        paths.push(solid(&[([x, 20.0], [x, 21.0]), ([x - 2.0, 21.0], [x, 26.0])]));
+    }
+    groups.push(Group { frame: [20.0, 26.0, 40.0, 35.0], paths: vec![paths.len()], pins, ..Group::default() });
+    paths.push(solid(&[([20.0, 27.0], [40.0, 27.0]), ([20.0, 34.0], [40.0, 34.0])]));
+    let nets = wires.iter().enumerate().map(|(k, l)| Net { wires: vec![k], ends: Vec::new(), real: !l.graphic }).collect();
+    let wiring = Wiring { net_of: (0..wires.len()).collect(), wires, nets, ..Wiring::default() };
+    let mut page = Page { width: 420.0, height: 297.0, paths, ..Page::default() };
+    let mut d = Drawing { groups, wiring, ..Drawing::default() };
+    change(&mut page, &mut d);
+    leave_drives(&page, &mut d);
+    (d.groups[3].pins.len(), d.groups[..3].iter().filter(|g| g.pins.is_empty()).count())
+}
+
+#[test]
+fn a_breaker_with_a_drive_of_dashes_is_one_symbol() {
+    assert_eq!(dashed(|_, _| {}), (6, 3));
+    // No line through the square, one far longer than wide, and dashes that end before the trips.
+    assert_eq!(dashed(|page, _| page.paths[1].segments = vec![Segment::Line([15.0, 23.0], [15.0, 24.0])]), (8, 3));
+    assert_eq!(dashed(|page, _| page.paths[0].segments = vec![Segment::Rect([14.0, 19.0], [16.0, 23.0])]), (8, 3));
+    assert_eq!(dashed(|page, _| page.paths[7].segments.clear()), (7, 3));
+    // A number at a line to them, and a device at it.
+    assert_eq!(dashed(|_, d| d.wiring.wires[1].number = Some("7".into())), (7, 3));
+    assert_eq!(dashed(|_, d| d.wiring.wires[1].a = [10.0, 40.0]), (7, 3));
+}
+
+#[test]
+fn a_single_contact_or_one_on_a_conductor_is_no_part_of_the_device_below_it() {
+    // The others with a connection below, as contacts of their own.
+    let whole = |d: &mut Drawing, k: usize| {
+        let p = d.groups[k].pins[0].clone();
+        d.groups[k].pins.push(Pin { at: [p.at[0], 26.0], ..p });
+    };
+    assert_eq!(dashed(|_, d| { whole(d, 0); whole(d, 1); }).1, 0);
+    assert_eq!(dashed(|_, d| whole(d, 0)).1, 2);
+    // No connection of the device below the contacts, and a conductor at their feet.
+    assert_eq!(dashed(|_, d| d.groups[3].pins.iter_mut().skip(2).for_each(|p| p.at[0] += 1.0)).1, 0);
+    assert_eq!(dashed(|_, d| d.wiring.wires[2].a = [25.0, 26.0]).1, 2);
+}

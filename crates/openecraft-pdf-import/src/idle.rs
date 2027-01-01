@@ -28,6 +28,8 @@ const AT_ONCE: usize = 8;
 const BESIDE: f64 = 3.0;
 /// The ends of the core around the conductors of a breaker for residual current are half circles of this size.
 const CORE: std::ops::RangeInclusive<f64> = 0.8..=4.0;
+/// How much longer one side of such a square may be.
+const ALMOST: f64 = 0.25;
 /// The form around a drawing: the longer side of a sheet at least, the part of its width or height a frame takes that all
 /// of the drawing is in, and the least side of that one.
 const SHEET: f64 = 200.0;
@@ -234,6 +236,115 @@ pub fn leave_drives(page: &Page, d: &mut Drawing) {
         let net_of = &d.wiring.net_of;
         d.groups.iter_mut().for_each(|g| g.pins.retain(|p| p.wire.is_none_or(|k| net_of[k] != n)));
         leave(&mut d.wiring, n);
+    }
+    leave_couplings(page, d, &squares);
+    join_poles(page, d);
+}
+
+/// A dashed line from the square of a drive to the trips of its breaker falls into nets of a dash or two, some of them no
+/// conductors already. From the square, which a line goes through the middle of, dashes lead on in line with its middle and
+/// from there squarely to one side of the breaker. What ends there on them alone is no connection.
+fn leave_couplings(page: &Page, d: &mut Drawing, squares: &[Rect]) {
+    let solid = |p: &&Path| p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    let lines: Vec<(Stretch, usize)> = page.paths.iter().filter(solid).flat_map(|p| &p.segments).filter_map(is_line).filter(|l| dist(l.0, l.1) <= TRIPS).filter_map(|l| Some((l, axis(l)?))).collect();
+    // How far lines at `at` across `k` go on from `start`, each close behind the one before.
+    let reach = |k: usize, at: f64, start: f64, way: f64| {
+        let mut on: Vec<(f64, f64)> = lines.iter().filter(|(l, j)| *j == k && (l.0[1 - k] - at).abs() <= ON_AXIS).map(|(l, _)| ((l.0[k] - start) * way, (l.1[k] - start) * way)).map(|(a, b)| (a.min(b), a.max(b))).filter(|l| l.1 > TOUCH).collect();
+        on.sort_by(|a, b| a.0.total_cmp(&b.0));
+        on.into_iter().fold(0.0_f64, |to, l| if l.0 <= to + COUPLING + TOUCH { to.max(l.1) } else { to })
+    };
+    let mut left: HashSet<usize> = HashSet::new();
+    for r in squares {
+        let c = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        let through = |(l, k): &(Stretch, usize)| {
+            let (k, half) = (*k, 0.35 * (r[k + 2] - r[*k]));
+            (l.0[1 - k] - c[1 - k]).abs() <= TOUCH && l.0[k].min(l.1[k]) <= c[k] - half && l.0[k].max(l.1[k]) >= c[k] + half
+        };
+        // A drive is nearly square and no device: no conductor leads to a connection at it.
+        let sides = [r[2] - r[0], r[3] - r[1]];
+        let connected = || d.groups.iter().filter(|g| g.paths.iter().any(|i| square(&page.paths[*i]) == Some(*r))).flat_map(|g| &g.pins).filter(|p| conducts(&d.wiring, p)).count() > 1;
+        if (sides[0] - sides[1]).abs() > ALMOST * sides[0].max(sides[1]) || !lines.iter().any(through) || connected() {
+            continue;
+        }
+        for (k, way) in [(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)] {
+            let edge = if way > 0.0 { r[k + 2] } else { r[k] };
+            let far = reach(k, c[1 - k], edge, way);
+            if !(TOUCH..=TRIPS).contains(&far) {
+                continue;
+            }
+            for (g, group) in d.groups.iter().enumerate() {
+                let w = &d.wiring;
+                let trips: Vec<(Point, usize)> = group.pins.iter().filter_map(|p| Some((p.at, w.net_of[p.wire?]))).filter(|(p, _)| {
+                    let (along, across) = ((p[k] - edge) * way, p[1 - k] - c[1 - k]);
+                    (0.0..=far + TOUCH).contains(&along) && across.abs() > TOUCH && across.abs() <= TRIPS && reach(1 - k, p[k], c[1 - k], across.signum()) >= across.abs() - TOUCH
+                }).collect();
+                let Some(side) = trips.first().map(|t| t.0[1 - k]) else { continue };
+                let real = group.pins.iter().filter(|p| conducts(w, p) && p.wire.is_some_and(|n| trips.iter().all(|t| t.1 != w.net_of[n]))).count();
+                if real < 2 || trips.iter().any(|t| (t.0[1 - k] - side).abs() > ON_AXIS) {
+                    continue;
+                }
+                let on = |p: Point| {
+                    let at_axis = (p[1 - k] - c[1 - k]).abs() <= TOUCH;
+                    at_axis || trips.iter().any(|t| (p[k] - t.0[k]).abs() <= TOUCH && (p[1 - k] - c[1 - k]) * (p[1 - k] - side) <= TOUCH)
+                };
+                // Besides the breaker only the drive itself and its dashes may be at such a net.
+                let own = |h: usize| h == g || d.groups[h].paths.iter().any(|i| square(&page.paths[*i]) == Some(*r)) || d.groups[h].paths.iter().all(|i| page.paths[*i].segments.iter().filter_map(is_line).all(|l| on(l.0) && on(l.1)));
+                let bare = |n: &usize| {
+                    w.nets[*n].wires.iter().map(|i| &w.wires[*i]).all(|l| l.number.is_none() && on(l.a) && on(l.b))
+                        && !d.interruptions.iter().any(|i| i.net == *n)
+                        && d.groups.iter().enumerate().all(|(h, o)| own(h) || o.pins.iter().all(|p| p.wire.is_none_or(|i| w.net_of[i] != *n)))
+                };
+                left.extend(trips.iter().map(|t| t.1).filter(bare));
+            }
+        }
+    }
+    for n in left {
+        let net_of = &d.wiring.net_of;
+        d.groups.iter_mut().for_each(|g| g.pins.retain(|p| p.wire.is_none_or(|k| net_of[k] != n)));
+        leave(&mut d.wiring, n);
+    }
+}
+
+/// The contacts of a breaker stand on its trips, each above the connection below them, without a conductor between: they
+/// are one symbol with the trips. Two at least stand there side by side.
+fn join_poles(page: &Page, d: &mut Drawing) {
+    // Where the slanted line of a contact with one connection ends in line with it, and along what.
+    let foot = |g: &Group| -> Option<(Point, Point, usize)> {
+        let [pin] = &g.pins[..] else { return None };
+        let lines: Vec<Stretch> = g.paths.iter().flat_map(|i| &page.paths[*i].segments).map(is_line).collect::<Option<_>>()?;
+        let slanted: Vec<&Stretch> = lines.iter().filter(|l| axis(**l).is_none()).collect();
+        let [l] = slanted[..] else { return None };
+        conducts(&d.wiring, pin).then_some(())?;
+        (0..2).find_map(|k| [l.0, l.1].into_iter().find(|q| (q[1 - k] - pin.at[1 - k]).abs() <= ON_AXIS && (q[k] - pin.at[k]).abs() > TOUCH).map(|q| (pin.at, q, k)))
+    };
+    let feet: Vec<(usize, (Point, Point, usize))> = d.groups.iter().enumerate().filter(|g| !g.1.mark).filter_map(|(h, g)| Some((h, foot(g)?))).collect();
+    let mut joined: Vec<(usize, Vec<usize>)> = Vec::new();
+    for (b, group) in d.groups.iter().enumerate().filter(|g| !g.1.mark && g.1.pins.len() >= 2) {
+        let f = group.frame;
+        let stands = |(at, foot, k): &(Point, Point, usize)| {
+            let k = *k;
+            let way = (foot[k] - at[k]).signum();
+            let inside = (0..2).all(|j| (f[j] - TOUCH..=f[j + 2] + TOUCH).contains(&foot[j]));
+            let line: Vec<f64> = group.pins.iter().filter(|p| (p.at[1 - k] - at[1 - k]).abs() <= ON_AXIS && conducts(&d.wiring, p)).map(|p| (p.at[k] - foot[k]) * way).collect();
+            let free = d.wiring.wires.iter().enumerate().all(|(n, l)| !d.wiring.nets[d.wiring.net_of[n]].real || from_line(*foot, l.a, l.b) > TOUCH);
+            inside && free && !line.is_empty() && line.iter().all(|v| (TOUCH..=TRIPS).contains(v))
+        };
+        let on: Vec<&(usize, (Point, Point, usize))> = feet.iter().filter(|p| p.0 != b && stands(&p.1)).collect();
+        let Some((_, first)) = on.first() else { continue };
+        let level = |p: &(Point, Point, usize)| p.2 == first.2 && (p.1[p.2] - first.1[p.2]).abs() <= ON_AXIS && (p.0[p.2] - first.0[p.2]).abs() <= ON_AXIS;
+        if on.len() >= 2 && on.iter().all(|p| level(&p.1)) && joined.iter().all(|j| on.iter().all(|p| !j.1.contains(&p.0))) {
+            joined.push((b, on.iter().map(|p| p.0).collect()));
+        }
+    }
+    for (b, poles) in joined {
+        for h in poles {
+            let Group { frame, paths, pins, .. } = d.groups[h].clone();
+            (d.groups[h].paths, d.groups[h].pins) = (Vec::new(), Vec::new());
+            let to = &mut d.groups[b];
+            to.paths.extend(paths);
+            to.pins.extend(pins);
+            to.frame = [to.frame[0].min(frame[0]), to.frame[1].min(frame[1]), to.frame[2].max(frame[2]), to.frame[3].max(frame[3])];
+        }
     }
 }
 
