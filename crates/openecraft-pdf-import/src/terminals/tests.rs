@@ -236,3 +236,18 @@ fn the_connection_at_the_edge_of_a_device_leads_out_of_it() {
     assert!(!of([10.0, 40.0], [10.0, 35.0], [10.0, 35.0]) && !of([70.0, 40.0], [70.0, 35.0], [70.0, 35.0]));
     assert!(!of([30.0, 40.0], [30.0, 35.0], [29.5, 40.0]));
 }
+
+#[test]
+fn a_terminal_that_can_be_opened_has_a_slanted_line_across_its_circle() {
+    let leads = |more: Vec<Path>| {
+        let mut page = terminal(0.66);
+        page.paths.extend(more);
+        leads_through(&page, &group(page.paths.len(), &[ABOVE, BELOW]), &[])
+    };
+    let slant = |x: f64| line(3, [x - 1.0, 30.8], [x + 1.0, 29.2]);
+    let stub = line(4, [32.6, 30.0], [30.8, 30.0]);
+    assert!(leads(vec![slant(30.0)]) && leads(vec![slant(30.0), stub]));
+    // Beside the middle, only within the circle, and the cross of a lamp.
+    assert!(!leads(vec![slant(30.3)]) && !leads(vec![line(3, [29.5, 30.4], [30.5, 29.6])]));
+    assert!(!leads(vec![slant(30.0), line(4, [29.0, 29.2], [31.0, 30.8])]));
+}

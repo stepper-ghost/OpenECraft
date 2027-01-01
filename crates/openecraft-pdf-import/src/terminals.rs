@@ -218,9 +218,10 @@ pub fn circle(page: &Page, g: &Group) -> Option<Point> {
     g.pins.iter().all(|p| circles.iter().any(|(c, r)| (dist(p.at, *c) - r).abs() <= EDGE || dist(p.at, *c) <= MIDDLE) || at_line(p.at)).then_some(middle)
 }
 
-/// The circles of a terminal and its lines, their free ends first.
+/// The circles of a terminal and its lines, their free ends first. A slanted line through the middle of the only circle
+/// and beyond it on both sides is the sign of a terminal that can be opened.
 fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
-    let (mut circles, mut lines) = (Vec::new(), Vec::new());
+    let (mut circles, mut lines, mut slants) = (Vec::new(), Vec::new(), Vec::new());
     for p in g.paths.iter().map(|i| &page.paths[*i]) {
         if let Some(r) = ring(&p.segments).or_else(|| square(&p.segments)) {
             circles.push(r);
@@ -230,9 +231,17 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
             match s {
                 Segment::Circle { c, r } => circles.push((*c, *r)),
                 Segment::Line(a, b) if axis(&(*a, *b)).is_some() => lines.push((*a, *b)),
+                Segment::Line(a, b) => slants.push((*a, *b)),
                 _ => return None,
             }
         }
+    }
+    let across = |(a, b): Line| {
+        let round = g.paths.iter().all(|i| square(&page.paths[*i].segments).is_none());
+        round && circles.len() == 1 && dist([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], circles[0].0) <= EDGE && dist(a, b) > 2.0 * (circles[0].1 + EDGE)
+    };
+    if slants.len() > 1 || slants.iter().any(|l| !across(*l)) {
+        return None;
     }
     let first = circles.first().map(|c| c.1).filter(|r| *r <= SQUARE)?;
     if first > RADIUS + ROUNDED && g.paths.iter().all(|i| square(&page.paths[*i].segments).is_none()) {
