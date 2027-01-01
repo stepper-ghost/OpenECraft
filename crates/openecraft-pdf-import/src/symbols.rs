@@ -2884,6 +2884,29 @@ fn ends_with_doubles(w: &Wiring) -> Vec<End> {
     out
 }
 
+/// A dashed rectangle without a ground.
+pub fn is_dashed_outline(p: &Path) -> bool {
+    p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty()) && (wires::rectangle(p).is_some() || matches!(p.segments[..], [Segment::Rect(..)]))
+}
+
+/// The dots on the sides of a dashed outline at which a single conductor ends that comes straight from outside.
+pub fn at_dots(w: &Wiring, page: &Page, ids: &[usize], r: Rect) -> Vec<Pin> {
+    let [i] = ids[..] else { return Vec::new() };
+    if !is_dashed_outline(&page.paths[i]) {
+        return Vec::new();
+    }
+    w.nodes.iter().filter(|n| n.kind == NodeKind::Dot).filter_map(|n| {
+        let [wire] = n.wires[..] else { return None };
+        let l = &w.wires[wire];
+        let far = if dist(l.a, n.at) < dist(l.b, n.at) { l.b } else { l.a };
+        let sides = [(0, r[0], false, Dir::Left), (0, r[2], true, Dir::Right), (1, r[1], false, Dir::Up), (1, r[3], true, Dir::Down)];
+        let dir = sides.into_iter().find(|&(k, at, beyond, _)| {
+            (n.at[k] - at).abs() <= TOUCH && r[1 - k] + TOUCH < n.at[1 - k] && n.at[1 - k] < r[3 - k] - TOUCH && (far[1 - k] - n.at[1 - k]).abs() <= SKEW && (far[k] > at) == beyond
+        })?.3;
+        Some(Pin { at: n.at, wire: Some(wire), dir: Some(dir) })
+    }).collect()
+}
+
 /// Joints of conductors where a leg of the symbol ends at its edge, with nothing else of the symbol there. A dot joins
 /// all it lies on, and so does a slant by which a conductor leaves another one there. Without one the leg goes on as its
 /// conductor and another one branches off; a conductor that only passes the end of the leg may cross what goes on from it,
@@ -3564,6 +3587,7 @@ pub fn recognise(page: &Page) -> Drawing {
             }
         }
         pins.extend(at_joints(&w, page, &s.paths, frame, &pins));
+        pins.extend(at_dots(&w, page, &s.paths, frame));
         findings.extend(joined_inside(&sheet, s, &pins));
         reach.push(Reach { graphics, frame, body });
         groups.push(Group { frame: frame.map(r3), paths: s.paths.clone(), pins, mark: false });

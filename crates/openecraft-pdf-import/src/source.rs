@@ -458,6 +458,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         };
         if *kind == Kind::Circuit {
             idle::uncouple(&mut drawing, &mut plan, &mut tags);
+            idle::leave_rings(page, &drawing, &mut plan, &mut tags);
         }
         Some(Sheet { drawing, plan, tags })
     }).collect();

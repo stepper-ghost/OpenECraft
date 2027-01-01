@@ -5,8 +5,9 @@ use crate::layers::Role;
 use crate::page::{dist, Page, Path, Point, Rect, Segment, Text};
 use crate::plan::Plan;
 use crate::strokes::axis;
-use crate::symbols::{all_stretches, is_line, meet, only_line, Drawing, Group, Pin, Stretch};
+use crate::symbols::{all_stretches, at_dots, is_dashed_outline, is_line, meet, only_line, Drawing, Group, Pin, Stretch};
 use crate::tags::{self, Tagged};
+use crate::terminals;
 use crate::wires::{self, Wire, Wiring, SKEW, TOUCH};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -381,6 +382,27 @@ pub fn uncouple(d: &mut Drawing, plan: &mut Plan, tags: &mut BTreeMap<usize, Tag
             plan.symbols[g] = false;
             tags.remove(&g);
         }
+    }
+}
+
+/// The ring at which a conductor ends at the dashed outline of a device shows the connection of the device: it is no symbol
+/// of its own, unless it has a name or a tag of its own, as a terminal there. An outline without a tag at which conductors
+/// end in dots only is none: a place may be drawn so.
+pub fn leave_rings(page: &Page, d: &Drawing, plan: &mut Plan, tags: &mut BTreeMap<usize, Tagged>) {
+    let dashed = |g: &Group| matches!(g.paths[..], [i] if is_dashed_outline(&page.paths[i]));
+    let devices: Vec<(&str, &Group)> = d.groups.iter().enumerate().filter(|(g, o)| plan.symbols[*g] && !o.pins.is_empty() && dashed(o)).filter_map(|(g, o)| Some((tags.get(&g).map(|t| &t.tag[..]).filter(|t| !t.is_empty())?, o))).collect();
+    let bare = |t: &Tagged, tag: &str| (t.tag.is_empty() || t.tag == tag) && t.number.is_empty() && !t.labelled && t.names.iter().all(String::is_empty);
+    let rings: Vec<usize> = d.groups.iter().enumerate().filter(|(g, o)| plan.symbols[*g] && !o.mark && !dashed(o)).filter_map(|(g, o)| {
+        let [p] = &o.pins[..] else { return None };
+        let at = |q: &Pin| q.wire.is_some() && q.wire == p.wire && dist(q.at, p.at) <= ON_AXIS;
+        let same = devices.iter().any(|(tag, device)| device.pins.iter().any(at) && tags.get(&g).is_none_or(|t| bare(t, tag)));
+        (same && terminals::is_circle(page, o)).then_some(g)
+    }).collect();
+    let dots = |g: usize, o: &Group| dashed(o) && !o.pins.is_empty() && tags.get(&g).is_none_or(|t| t.tag.is_empty()) && at_dots(&d.wiring, page, &o.paths, o.frame).len() == o.pins.len();
+    let places: Vec<usize> = d.groups.iter().enumerate().filter(|(g, o)| plan.symbols[*g] && dots(*g, o)).map(|g| g.0).collect();
+    for g in rings.into_iter().chain(places) {
+        plan.symbols[g] = false;
+        tags.remove(&g);
     }
 }
 

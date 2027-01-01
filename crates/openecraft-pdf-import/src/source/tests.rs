@@ -399,19 +399,29 @@ fn what_is_drawn_in_the_box_of_a_device_is_a_part_of_it() {
 
 #[test]
 fn a_dashed_box_with_terminals_on_its_outline_is_a_device() {
-    for paint in ["S", "f"] {
+    // `paint`: rings or dots on the outline; `number`: a name of its own beside the lower one.
+    let with = |paint: &str, tag: &str, number: &str| {
         let mut s = circuit();
         s.line((200.0, 40.0), (235.0, 40.0)).line((200.0, 160.0), (235.0, 160.0));
         s.0 += "[4 2] 0 d\n";
         s.rect((220.0, 80.0), (30.0, 24.0));
         s.0 += "[] 0 d\n";
         s.line((235.0, 40.0), (235.0, 80.0)).line((235.0, 104.0), (235.0, 160.0)).circle((235.0, 80.0), 0.7, paint).circle((235.0, 104.0), 0.7, paint);
-        s.text((232.0, 93.0), "-B1").text((234.0, 84.5), "a").text((234.0, 101.5), "b");
-        let found = nets(&read(&file(&[s], None), "").unwrap());
-        for (name, other) in [("-B1:a", "-F1:1"), ("-B1:b", "-K1:A2")] {
-            assert!(found.iter().any(|n| n.iter().any(|p| p == name) && n.iter().any(|p| p == other)), "{paint} {name} {found:?}");
+        s.text((232.0, 93.0), tag).text((237.0, 107.0), number);
+        shown(s)
+    };
+    for paint in ["S", "f"] {
+        let (symbols, nets) = with(paint, "-B1", "");
+        // One symbol with two connections; the rings are none of their own.
+        assert_eq!(symbols.iter().filter(|s| s.0 == "-B1").collect::<Vec<_>>(), [&("-B1".to_string(), 2)], "{paint}");
+        assert!(symbols.iter().all(|s| !s.0.is_empty()), "{paint} {symbols:?}");
+        for other in ["-F1:1", "-K1:A2"] {
+            assert!(nets.iter().any(|n| n.iter().filter(|p| *p == "-B1:").count() == 1 && n.iter().any(|p| p == other)), "{paint} {other} {nets:?}");
         }
     }
+    assert!(with("S", "-B1", "-X1:4").0.iter().any(|s| s.0.starts_with("-X1")));
+    // Dots alone show no device: it may be the outline of a place.
+    assert_eq!(with("f", "", "").0.len(), shown(circuit()).0.len());
 }
 
 #[test]
