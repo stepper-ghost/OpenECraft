@@ -88,6 +88,9 @@ const FILLED_THICK: f64 = 0.8;
 const FILLED_LONG: f64 = 8.0;
 const FILLED_DASHES: usize = 4;
 const FILLED_GAP: f64 = 3.0;
+/// How far the last dash of such a side may stop before the corner, and more dashed lines than outlines are made of.
+const OUTLINE_CORNER: f64 = 2.2;
+const OUTLINE_SIDES: usize = 1000;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -2958,6 +2961,47 @@ fn is_sheet_frame(page: &Page, p: &Path) -> bool {
     wires::rectangle(p).is_some_and(|r| r[2] - r[0] >= SHEET_FRAME * page.width && r[3] - r[1] >= SHEET_FRAME * page.height)
 }
 
+/// The dashed outlines of devices: a dashed rectangle, or four dashed lines, each a stroke or a filled area for each dash.
+fn dashed_outlines(page: &Page) -> Vec<Rect> {
+    let dashed = |p: &Path| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty());
+    let mut out: Vec<Rect> = page.paths.iter().filter(|p| dashed(p)).filter_map(wires::rectangle).collect();
+    // The level and the upright ones: where they begin and end, and how far down or to the right they are.
+    let mut sides: [Vec<[f64; 3]>; 2] = [Vec::new(), Vec::new()];
+    for p in page.paths.iter().filter(|p| if p.fill.is_some() { is_filled_row(p) } else { dashed(p) && one_line(p).is_some() }) {
+        let Some(r) = p.bounds() else { continue };
+        let k = usize::from(r[3] - r[1] > r[2] - r[0]);
+        if r[k + 2] - r[k] >= FILLED_LONG && r[3 - k] - r[1 - k] <= FILLED_THICK {
+            sides[k].push([r[k], r[k + 2], (r[1 - k] + r[3 - k]) / 2.0]);
+        }
+    }
+    if sides.iter().any(|s| s.len() > OUTLINE_SIDES) {
+        return out;
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= OUTLINE_CORNER;
+    for top in &sides[0] {
+        for foot in sides[0].iter().filter(|f| f[2] - top[2] >= FILLED_LONG && near(f[0], top[0]) && near(f[1], top[1])) {
+            let side = |x: f64| sides[1].iter().find(|s| near(s[2], x) && near(s[0], top[2]) && near(s[1], foot[2]));
+            if let (Some(left), Some(right)) = (side(top[0]), side(top[1])) {
+                out.push([left[2], top[2], right[2], foot[2]]);
+            }
+        }
+    }
+    out
+}
+
+/// The net is a line of the drawing in a device: it lies within its outline and leads to nothing but the terminals of the
+/// device, circles with a line that ends at the outline, from the inside.
+fn is_inside_device(page: &Page, groups: &[Group], w: &Wiring, net: usize, outlines: &[Rect]) -> bool {
+    let at: Vec<&Group> = groups.iter().filter(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| w.net_of[k] == net))).collect();
+    let terminal = |g: &Group, r: &Rect| {
+        let mut round = g.paths.iter().filter_map(|i| circle(&page.paths[*i])).filter(|c| c.1 >= TERMINAL_RADIUS && 2.0 * c.1 <= TERMINAL);
+        let (Some((c, _)), None) = (round.next(), round.next()) else { return false };
+        let on_side = |p: Point| (0..2).any(|k| (p[1 - k] - c[1 - k]).abs() <= MIDDLE && r[1 - k] < p[1 - k] && p[1 - k] < r[3 - k] && (p[k] - r[k]).abs().min((p[k] - r[k + 2]).abs()) <= TOUCH);
+        g.paths.iter().flat_map(|i| page.paths[*i].segments.iter().filter_map(is_line)).any(|(a, b)| on_side(a) || on_side(b))
+    };
+    !at.is_empty() && outlines.iter().any(|r| w.nets[net].wires.iter().flat_map(|k| [w.wires[*k].a, w.wires[*k].b]).all(|p| holds(*r, p, -REACH)) && at.iter().all(|g| terminal(g, r)))
+}
+
 /// Decides which nets are taken over: those with at least one end where something else is, a symbol
 /// or an arrow with a reference, and that are no part of a symbol. The others stay graphics. `contacts`: conductors that
 /// end at a contact drawn as its blade alone.
@@ -3188,7 +3232,11 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let parts: BTreeSet<usize> = n.wires.iter().filter(|k| on_layer[**k]).map(|k| joined.find(*k)).collect();
         parts.len() == 1
     }).collect();
+    let devices = dashed_outlines(page);
     let mut real: Vec<bool> = by.iter().enumerate().map(|(n, ends)| {
+        if !sure[n] && !goes_on.contains(&n) && is_inside_device(page, &d.groups, w, n, &devices) {
+            return false;
+        }
         let long: f64 = w.nets[n].wires.iter().map(|k| dist(w.wires[*k].a, w.wires[*k].b)).sum();
         sure[n] || !couplings.contains(&n) && (!inner.contains(&n) || goes_on.contains(&n)) && long >= *LEG.start() && ends.iter().any(|k| held.contains(k))
     }).collect();

@@ -1926,3 +1926,59 @@ fn rings_are_windings_by_twos_and_with_legs() {
     assert_eq!(symbols(&[30.0, 35.3, 40.6], true), 3);
     assert_eq!(symbols(&[30.0, 35.3], false), 2);
 }
+
+/// A dashed side as a printer writes it: a filled area for each dash of 2 and a gap of 1, all in one path.
+fn filled_side(a: Point, b: Point) -> Path {
+    let k = usize::from((b[1] - a[1]).abs() > (b[0] - a[0]).abs());
+    let mut segments = Vec::new();
+    let mut from = a[k];
+    while from + 2.0 <= b[k] + 1e-9 {
+        let (mut p, mut q) = (a, a);
+        (p[k], p[1 - k], q[k], q[1 - k]) = (from, a[1 - k] - 0.1, from + 2.0, a[1 - k] + 0.1);
+        segments.push(Segment::Rect(p, q));
+        from += 3.0;
+    }
+    Path { segments, stroke: None, fill: Some([0; 3]), ..line(0, a, b) }
+}
+
+#[test]
+fn an_outline_is_found_in_strokes_and_in_filled_dashes() {
+    let (c, r) = ([[30.0, 20.0], [70.0, 20.0], [70.0, 50.0], [30.0, 50.0]], [30.0, 20.0, 70.0, 50.0]);
+    let sides = [(c[0], c[1]), (c[3], c[2]), (c[0], c[3]), (c[1], c[2])];
+    let found = |paths: Vec<Path>| dashed_outlines(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let stroke = |l: &Stretch| {
+        let mut p = line(0, l.0, l.1);
+        p.stroke.as_mut().unwrap().dash = vec![2.0, 1.0];
+        p
+    };
+    assert_eq!(found(sides.iter().map(stroke).collect()), [r]);
+    let filled = found(sides.iter().map(|l| filled_side(l.0, l.1)).collect());
+    assert!(filled.len() == 1 && (0..4).all(|k| (filled[0][k] - r[k]).abs() <= TOUCH), "{filled:?}");
+    // Three sides, and solid ones.
+    assert!(found(sides[..3].iter().map(stroke).collect()).is_empty());
+    assert!(found(sides.iter().map(|l| line(0, l.0, l.1)).collect()).is_empty());
+}
+
+#[test]
+fn a_line_between_the_terminals_of_a_device_within_its_outline_is_no_conductor() {
+    // Two terminals at (50, 24) and (50, 46) with lines to y = 20 and y = 50, and the line between them.
+    let ring = |y: f64| Path { segments: vec![Segment::Circle { c: [50.0, y], r: 0.7 }], ..line(200, [0.0; 2], [0.0; 2]) };
+    let paths = vec![ring(24.0), line(201, [50.0, 20.0], [50.0, 23.3]), ring(46.0), line(203, [50.0, 46.7], [50.0, 50.0]), line(0, [50.0, 24.7], [50.0, 45.3])];
+    let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &(0..4).collect());
+    let pin = |y: f64, dir: Dir| Pin { at: [50.0, y], wire: Some(0), dir: Some(dir) };
+    let mut groups = vec![
+        Group { frame: [49.3, 20.0, 50.7, 24.7], paths: vec![0, 1], pins: vec![pin(24.7, Dir::Down)], mark: false },
+        Group { frame: [49.3, 45.3, 50.7, 50.0], paths: vec![2, 3], pins: vec![pin(45.3, Dir::Up)], mark: false },
+    ];
+    let net = w.net_of[0];
+    assert!(is_inside_device(&page, &groups, &w, net, &[[30.0, 20.0, 70.0, 50.0]]));
+    // The outline of a cabinet, farther out than the terminals, and one that ends between them.
+    assert!(!is_inside_device(&page, &groups, &w, net, &[[30.0, 10.0, 70.0, 60.0]]));
+    assert!(!is_inside_device(&page, &groups, &w, net, &[[30.0, 20.0, 70.0, 40.0]]));
+    assert!(!is_inside_device(&page, &groups, &w, net, &[]));
+    // It leads to something else in the device as well.
+    groups[1].paths = vec![2];
+    assert!(!is_inside_device(&page, &groups, &w, net, &[[30.0, 20.0, 70.0, 50.0]]));
+}
