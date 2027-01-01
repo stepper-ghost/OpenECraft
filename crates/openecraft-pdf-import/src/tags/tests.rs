@@ -219,7 +219,7 @@ fn a_name_of_any_form_is_a_short_word() {
     for s in ["X1:3", "GND", "+24V", "IN+", "L+", "UART1_TX", "X53:1 k", "13"] {
         assert!(free_name(s), "{s}");
     }
-    for s in ["-K1", "=A1+S1-K1", "24V/3.4", "1/2.3", "Achsantrieb links", "K1:5 a", "Temperature", ""] {
+    for s in ["-K1", "=A1+S1-K1", "24V/3.4", "1/2.3", "Conveyor left", "K1:5 a", "Temperature", ""] {
         assert!(!free_name(s), "{s}");
     }
 }

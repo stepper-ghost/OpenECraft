@@ -182,7 +182,7 @@ fn a_dash_in_the_function_of_a_page_is_not_that_of_the_tag() {
         p.pages[0].placements.iter_mut().zip(tags).for_each(|(q, t)| q.tag = t.into());
         p
     };
-    let solution = named(["=House TN-C-F1", "=House TN-C-F2", "=House TN-C-F3", "=House TN-C-F4"], "House TN-C");
+    let solution = named(["=Supply A-B-F1", "=Supply A-B-F2", "=Supply A-B-F3", "=Supply A-B-F4"], "Supply A-B");
     let r = compare(&solution, &named(["-F1", "F2", "-F9", ""], "")).unwrap();
     assert_eq!(r.tags, Count { right: 2, missing: 1, wrong: 1 });
 }
