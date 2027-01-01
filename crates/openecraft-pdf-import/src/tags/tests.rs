@@ -997,3 +997,32 @@ fn a_rating_is_digits_before_its_unit() {
     assert!(["1A", "2.5A", "220V"].iter().all(|s| is_rating(s)));
     assert!(["0V", "1E3A", "A", "X1A", "12", "1W"].iter().all(|s| !is_rating(s)));
 }
+
+#[test]
+fn the_box_of_another_device_lies_within_that_of_the_first_and_is_no_sign() {
+    let whole = [40.0, 50.0, 300.0, 120.0];
+    let tag = |inner: Rect| {
+        let page = drawn_page(&sides(whole), &[("-U1", [41.0, 48.0]), ("-U2", [200.0, 80.0])]);
+        let at = Group { frame: [100.0, 116.5, 101.5, 120.0], pins: vec![Pin { at: [100.0, 116.5], wire: None, dir: None }], ..Group::default() };
+        let groups = vec![at, Group { frame: inner, ..Group::default() }];
+        read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed).get(&0).map_or(String::new(), |t| t.tag.clone())
+    };
+    assert_eq!(tag([150.0, 55.0, 290.0, 115.0]), "-U1");
+    // One that goes on beyond it, and a frame around the text alone.
+    assert_eq!(tag([150.0, 40.0, 290.0, 115.0]), "");
+    assert_eq!(tag([198.0, 75.0, 214.0, 81.5]), "");
+}
+
+#[test]
+fn what_would_be_a_rating_is_a_number_in_a_plug() {
+    let text = Text { text: "1A".into(), at: [111.0, 104.0], width: 2.4, size: 2.0, ..Text::default() };
+    let page = Page { width: 420.0, height: 297.0, texts: vec![text], ..Page::default() };
+    let pins = [[100.0, 105.0], [110.0, 105.0]].map(|at| Pin { at, wire: None, dir: None }).to_vec();
+    let d = Drawing { groups: vec![Group { frame: [100.0, 100.0, 110.0, 110.0], pins, ..Group::default() }], ..Drawing::default() };
+    let names = |plugs: &[(usize, String)]| {
+        let mut naming = Naming { page: &page, drawing: &d, unclear: Vec::new(), second: Vec::new() };
+        naming.names(&[0], &plugs.iter().cloned().collect()).into_values().collect::<Vec<_>>()
+    };
+    assert!(names(&[]).is_empty());
+    assert_eq!(names(&[(0, "X1".to_string())]), ["1A"]);
+}

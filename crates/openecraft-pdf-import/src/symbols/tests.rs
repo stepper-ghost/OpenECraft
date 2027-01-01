@@ -2223,3 +2223,63 @@ fn filled_dashes_make_an_outline_only_when_their_ends_meet() {
     assert_eq!(found(0, [40.0, 20.0], [81.0, 20.0]) + found(1, [40.0, 50.0], [81.0, 50.0]), 0);
     assert_eq!(found(2, [30.0, 29.0], [30.0, 49.0]) + found(2, [30.0, 20.0], [30.0, 40.0]) + found(2, [36.0, 20.0], [36.0, 49.0]), 0);
 }
+
+/// The device that goes on beyond dashes, changed, and what else is drawn: whether it becomes one outline, and how many of
+/// these further lines stay as they are.
+fn outline_beyond(change: impl Fn(&mut Vec<Path>), more: &[Stretch]) -> (bool, usize) {
+    let mut paths = goes_on_beyond_dashes();
+    change(&mut paths);
+    let n = paths.len();
+    paths.extend(more.iter().enumerate().map(|(k, l)| line(900 + 20 * k, l.0, l.1)));
+    let mut page = Page { width: 297.0, height: 210.0, paths, ..Page::default() };
+    join_boxes_that_go_on(&mut page);
+    let same = page.paths[n..].iter().zip(more).filter(|(p, l)| p.role == Role::Open && only_line(p) == Some(**l)).count();
+    (page.paths.iter().any(closed), same)
+}
+
+#[test]
+fn an_outline_beyond_dashes_has_both_sides_an_edge_and_fields_between_them() {
+    let none = |change: &dyn Fn(&mut Vec<Path>)| !outline_beyond(change, &[]).0;
+    assert_eq!(outline_beyond(|_| {}, &[]), (true, 0));
+    let set = |k: usize, a: Point, b: Point| move |p: &mut Vec<Path>| p[k] = line(p[k].z, a, b);
+    // A side ends before the edge, and the edge goes on above or below as a conductor does.
+    assert!(none(&set(3, [30.0, 80.0], [130.0, 80.0])));
+    assert!(none(&set(4, [150.0, 30.0], [150.0, 80.0])) && none(&set(4, [150.0, 40.0], [150.0, 95.0])));
+    // The edge is dashed by its pen, filled, or known as a conductor.
+    assert!(none(&|p| p[4].stroke.as_mut().unwrap().dash = vec![2.0, 1.0]));
+    assert!(none(&|p| p[4].fill = Some(Default::default())) && none(&|p| p[4].role = Role::Conductor));
+    // Fields that reach one side only, and those beyond the edge or before the dashes.
+    let fields = |f: fn(Stretch) -> Stretch| move |p: &mut Vec<Path>| for p in p.iter_mut().filter(|p| (50..300).contains(&p.z)) {
+        let (a, b) = f(only_line(p).unwrap());
+        p.segments = vec![Segment::Line(a, b)];
+    };
+    assert!(!none(&fields(|l| l)));
+    assert!(none(&fields(|(a, b)| (a, [b[0], b[1] - 1.0]))) && none(&fields(|(a, b)| ([a[0], a[1] + 1.0], b))));
+    assert!(none(&fields(|(a, b)| ([a[0] + 100.0, a[1]], [b[0] + 100.0, b[1]]))));
+    assert!(none(&fields(|(a, b)| ([a[0] - 110.0, a[1]], [b[0] - 110.0, b[1]]))));
+}
+
+#[test]
+fn conductors_in_line_with_an_outline_beyond_dashes_are_no_part_of_it() {
+    // Above and below its edge, right of its sides, and short lines within it that are no fields.
+    for l in [([150.0, 20.0], [150.0, 30.0]), ([150.0, 90.0], [150.0, 100.0]), ([160.0, 40.0], [200.0, 40.0]), ([160.0, 80.0], [200.0, 80.0]), ([80.0, 52.0], [80.0, 57.0]), ([80.0, 60.0], [85.0, 60.0])] {
+        assert_eq!(outline_beyond(|_| {}, &[l]), (true, 1), "{l:?}");
+    }
+}
+
+#[test]
+fn a_blade_changes_only_between_the_corners_of_two_throws() {
+    // The hooks from `left` and `right` on, both turned up or down, and what else is drawn.
+    let found = |tip: Point, left: f64, right: f64, turned: f64, more: &[Stretch]| {
+        let far = if turned < 0.0 { 5.0 } else { 60.0 };
+        let hooks = [([left, 27.2], [left + 1.4, 27.2]), ([left, 27.2], [left, 27.2 + 1.4 * turned]), ([right, 27.2], [right + 1.4, 27.2]), ([right + 1.4, 27.2], [right + 1.4, far])];
+        at_the_blade(tip, &[&hooks[..], more].concat()).len()
+    };
+    assert_eq!(found([27.9, 26.8], 27.2, 31.4, -1.0, &[]), 1);
+    // Both turn to the side of the root.
+    assert_eq!(found([27.9, 26.8], 27.2, 31.4, 1.0, &[]), 0);
+    // The root is beside both of them.
+    assert_eq!(found([31.2, 26.8], 30.5, 34.7, -1.0, &[]) + found([24.6, 26.8], 23.9, 28.1, -1.0, &[]), 0);
+    // The conductor goes on both ways.
+    assert_eq!(found([27.9, 26.8], 27.2, 31.4, -1.0, &[([32.8, 27.2], [32.8, 60.0])]), 0);
+}

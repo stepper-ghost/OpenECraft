@@ -288,3 +288,28 @@ fn a_bracket_without_a_column_and_a_name_with_more_parts_are_no_field() {
         assert_eq!(with_field(s), None, "{s}");
     }
 }
+
+#[test]
+fn a_reference_far_along_the_row_of_an_arrow_is_not_its_own() {
+    let with = |x: f64| changed(&[([60.0, 33.0], 0, 0), ([60.0, 37.0], 1, 0)], &[("=K1/1.1", [64.0, 34.2], 0.0), ("=K3/3.1", [x, 38.2], 0.0)]);
+    assert_eq!((with(74.0), with(77.0)), (vec![(1, Some("=K3/3.1".to_string()))], vec![(1, None)]));
+}
+
+#[test]
+fn only_the_references_written_as_those_of_a_row_are_shared_out_in_it() {
+    let arrows = [([60.0, 33.0], 0, 0), ([60.0, 38.3], 1, 0)];
+    let texts = [("A1/=C1/1.7", [50.0, 36.2], 0.0), ("A2/=C1/1.7", [50.0, 41.5], 0.0), ("=K3/3.1", [66.0, 42.0], 90.0)];
+    let second = [(1, Some("A2/=C1/1.7".to_string()))];
+    assert_eq!(changed(&arrows, &texts[..2]), second);
+    // An upright one beside them, with and without its arrow.
+    assert_eq!(changed(&arrows, &texts), second);
+    assert_eq!(changed(&[&arrows[..], &[([60.0, 43.6], 2, 2)]].concat(), &texts), second);
+    // An arrow in line with its own reference above them.
+    let above = [([60.0, 25.0], 2, 2), arrows[0], arrows[1]];
+    assert_eq!(changed(&above, &[texts[0], texts[1], ("=K3/3.1", [62.0, 26.2], 0.0)]), [(2, Some("A2/=C1/1.7".to_string()))]);
+}
+
+#[test]
+fn a_reference_given_to_an_arrow_of_another_row_as_well_stays_with_all() {
+    assert!(changed(&[([60.0, 33.0], 0, 0), ([60.0, 37.0], 1, 0), ([66.0, 37.0], 2, 0)], &[("=K1/1.1", [64.0, 34.2], 0.0)]).is_empty());
+}

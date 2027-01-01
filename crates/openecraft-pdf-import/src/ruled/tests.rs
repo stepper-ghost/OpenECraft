@@ -230,3 +230,19 @@ fn the_head_of_a_table_is_long_solid_and_open() {
     // As short as a symbol.
     assert!(with(54.0, |_| {}).is_empty());
 }
+
+#[test]
+fn a_line_between_conductors_is_no_head_of_a_table() {
+    let head = || path(&[([24.0, 12.0], [129.0, 12.3])]);
+    let ways = [([24.0, 12.0], [24.0, 18.0]), ([129.0, 12.3], [129.0, 18.0])];
+    // They lead to a conductor and not to a table.
+    assert!(found(vec![head()], &[ways[0], ways[1], ([24.0, 18.0], [129.0, 18.0])]).is_empty());
+    // One of them has a corner.
+    let page = Page { width: 420.0, height: 297.0, paths: vec![path(&boxed([24.0, 18.0, 129.0, 38.0])), head()], ..Page::default() };
+    let heads = |more: &[Stretch]| {
+        let mut all = runs(&page, &ways);
+        all[0].lines.extend(more);
+        heads(&page, &HashSet::new(), &all).len()
+    };
+    assert_eq!((heads(&[]), heads(&[([24.0, 15.0], [30.0, 15.0])])), (2, 0));
+}
