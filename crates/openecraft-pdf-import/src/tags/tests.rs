@@ -314,6 +314,52 @@ fn a_rating_is_no_connection() {
     }
 }
 
+/// The names at a box with these connections, 10 mm wide, with these texts and arcs beside them.
+fn names_at(pins: &[Point], texts: &[(&str, Point)], arcs: &[(Point, f64, f64, f64)]) -> Vec<String> {
+    let text = |(s, at): &(&str, Point)| Text { text: s.to_string(), at: *at, width: 1.2 * s.len() as f64, size: 2.0, ..Text::default() };
+    let at = |c: Point, r: f64, a: f64| [c[0] + r * a.to_radians().cos(), c[1] + r * a.to_radians().sin()];
+    let paths = arcs.iter().map(|&(c, r, start, end)| crate::page::Path { segments: vec![Segment::Arc { c, a: at(c, r, start), b: at(c, r, end), r, start, end }], ..Default::default() }).collect();
+    let texts = [("-B1", [80.0, 105.0])].iter().chain(texts).map(text).collect();
+    let page = Page { width: 420.0, height: 297.0, texts, paths, ..Page::default() };
+    let group = Group { frame: [100.0, 100.0, 110.0, 110.0], pins: pins.iter().map(|at| Pin { at: *at, wire: None, dir: None }).collect(), ..Group::default() };
+    read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed).remove(&0).map_or(Vec::new(), |t| t.names)
+}
+
+#[test]
+fn a_number_before_its_unit_names_no_connection() {
+    let pins = [[102.0, 100.0], [108.0, 100.0], [108.0, 110.0]];
+    let named = |more: &[(&str, Point)]| names_at(&pins, &[&[("1", [102.5, 99.5]), ("3", [108.5, 99.5]), ("0.40", [102.0, 109.0])], more].concat(), &[]);
+    assert_eq!(named(&[("A", [107.2, 109.0])]), ["1", "3", ""]);
+    // Nothing behind it, another line, and a letter that is no unit.
+    assert_eq!(named(&[]), ["1", "3", "0.40"]);
+    assert_eq!(named(&[("A", [107.2, 106.0])]), ["1", "3", "0.40"]);
+    assert_eq!(named(&[("X", [107.2, 109.0])]), ["1", "3", "0.40"]);
+}
+
+#[test]
+fn the_number_of_phases_names_no_connection() {
+    let pins = [[102.0, 100.0], [108.0, 100.0], [110.0, 105.0]];
+    let named = |arcs: &[(Point, f64, f64, f64)]| names_at(&pins, &[("U", [102.5, 99.5]), ("V", [108.5, 99.5]), ("3", [105.5, 106.0])], arcs);
+    // `3~` in the circle of a motor.
+    assert_eq!(named(&[([107.3, 105.2], 0.4, 180.0, 360.0), ([108.1, 105.2], 0.4, 0.0, 180.0)]), ["U", "V", ""]);
+    // No wave, or the half circle of a main contact.
+    assert_eq!(named(&[]), ["U", "V", "3"]);
+    assert_eq!(named(&[([107.3, 105.2], 0.6, 90.0, 270.0)]), ["U", "V", "3"]);
+}
+
+#[test]
+fn the_rating_of_a_symbol_with_two_connections_is_no_name() {
+    let pins = [[105.0, 100.0], [105.0, 110.0]];
+    let named = |texts: &[(&str, Point)]| names_at(&pins, texts, &[]);
+    for rating in ["1A", "220V"] {
+        assert!(named(&[(rating, [106.0, 111.5])]).iter().all(String::is_empty), "{rating}");
+    }
+    assert_eq!(named(&[("0V", [106.0, 111.5])]), ["", "0V"]);
+    // Both connections have such names, or there are more.
+    assert_eq!(named(&[("1A", [106.0, 99.0]), ("2A", [106.0, 111.5])]), ["1A", "2A"]);
+    assert_eq!(names_at(&[[105.0, 100.0], [105.0, 110.0], [110.0, 105.0]], &[("5V", [106.0, 111.5])], &[]), ["", "5V", ""]);
+}
+
 #[test]
 fn main_contacts_are_named_with_their_number_and_their_conductor() {
     let of = |texts: [&str; 2]| {

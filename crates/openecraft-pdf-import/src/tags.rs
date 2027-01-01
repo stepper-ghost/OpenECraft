@@ -104,6 +104,9 @@ const SHEET_FRAME: f64 = 0.85;
 /// The box of a place: its shortest side, and how far its text is from the corner.
 const PLACE_SIDE: f64 = 15.0;
 const PLACE_CORNER: f64 = 5.0;
+/// Units that some plans write as a text of their own, and how much wider than high the wave of `3~` is at least.
+const UNITS: [&str; 5] = ["A", "mA", "kA", "kW", "VA"];
+const WAVE: f64 = 1.8;
 /// The text of a group of connections: on the line of the name, and how far before it.
 const GROUP_ROW: f64 = 0.3;
 const GROUP_BEFORE: f64 = 40.0;
@@ -408,6 +411,31 @@ fn connection_name(s: &str) -> bool {
         rest = &r[d..];
     }
     rest.len() <= 2 && letters(rest) == rest.len()
+}
+
+/// The text is a value: `0.40` before a unit that is a text of its own, and the number of phases before the wave of `3~`.
+fn is_value(page: &Page, t: &Text) -> bool {
+    let (s, end) = (t.text.trim(), t.at[0] + t.width);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !level(t) {
+        return false;
+    }
+    if s.split_once('.').is_some_and(|(a, b)| digits(a) && digits(b)) {
+        let unit = |u: &Text| UNITS.contains(&u.text.trim()) && level(u) && (u.at[1] - t.at[1]).abs() <= GROUP_ROW && (u.size - t.size).abs() < 0.1;
+        return page.texts.iter().any(|u| unit(u) && (-0.3..=t.size).contains(&(u.at[0] - end)));
+    }
+    matches!(s, "1" | "3") && is_wave(page, [end - 0.2 * t.size, t.at[1] - t.size, end + 2.2 * t.size, t.at[1] + 0.3 * t.size], t.size)
+}
+
+/// The curves in this room behind a text of this size are a wave: lower than wide, unlike the half circle of a contact.
+fn is_wave(page: &Page, room: Rect, size: f64) -> bool {
+    let curves = page.paths.iter().flat_map(|p| &p.segments).filter(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_))).map(Segment::bounds).filter(|b| within(*b, room, 0.0));
+    curves.reduce(crate::page::union).is_some_and(|b| b[0] <= room[0] + size && b[2] - b[0] >= (0.5 * size).max(WAVE * (b[3] - b[1])))
+}
+
+/// `1A` and `220V`; `0V` is a potential.
+fn is_rating(s: &str) -> bool {
+    s.strip_suffix(['A', 'V']).is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit() || b == b'.') && n.parse::<f64>().is_ok_and(|n| n > 0.0))
 }
 
 /// `3x14AWG`, `3 G 1,5`
@@ -1063,7 +1091,7 @@ impl Naming<'_> {
         let axes: Vec<Point> = pins.iter().filter(|p| upright_pin(p.1)).map(|p| p.1.at).collect();
         // Within a device an upright text over the axis of a connection says what the column is for.
         let of_column = |t: &Text, r: Rect| axes.iter().any(|p| covers(t, p[0]) && r[1] - NAME_DISTANCE <= p[1] && p[1] <= r[3] + NAME_DISTANCE);
-        let texts: Vec<(&str, Rect, &Text)> = page.texts.iter().filter(|t| squarely(t) && connection_name(t.text.trim()) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds(), t)).filter(|(_, r, t)| level(t) || !of_column(t, *r)).collect();
+        let texts: Vec<(&str, Rect, &Text)> = page.texts.iter().filter(|t| squarely(t) && connection_name(t.text.trim()) && t.at[1] < page.height - TITLE_BLOCK && !is_value(page, t)).map(|t| (t.text.trim(), t.bounds(), t)).filter(|(_, r, t)| level(t) || !of_column(t, *r)).collect();
         if texts.is_empty() || pins.is_empty() {
             return Names::new();
         }
@@ -1107,6 +1135,10 @@ impl Naming<'_> {
             }
             out.insert(k, name.to_string());
         }
+        // The only text at a symbol with two connections, as `1A` at a fuse, rates it. In a plug it is a number.
+        let rates = |(g, i): (usize, usize), name: &str| is_rating(name) && all[g].pins.len() == 2 && !anywhere.contains_key(&g) && !out.contains_key(&(g, 1 - i));
+        let ratings: Vec<(usize, usize)> = out.iter().filter(|(k, name)| rates(**k, name)).map(|(k, _)| *k).collect();
+        out.retain(|k, _| !ratings.contains(k));
         out
     }
 
