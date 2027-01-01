@@ -583,7 +583,7 @@ pub fn mark_symbol_widths(pages: &mut [Page]) {
     }
     let form = |p: &Piece| same.get(&place(p)).is_some_and(|n| *n >= FORM_LEAST && *n as f64 >= FORM_SHARE * sheets.len() as f64);
     for (page, pieces) in pages.iter_mut().filter(|p| !p.scan).zip(&sheets) {
-        let (ours, others): (Vec<&Piece>, Vec<&Piece>) = pieces.iter().filter(|p| p.length() >= LONG).partition(|p| form(*p));
+        let (ours, others): (Vec<&Piece>, Vec<&Piece>) = pieces.iter().filter(|p| p.length() >= LONG).partition(|p| form(p));
         let used: BTreeSet<Width> = others.into_iter().map(|p| p.width).collect();
         page.form_widths = ours.into_iter().map(|p| p.width).collect::<BTreeSet<Width>>().difference(&used).copied().collect();
     }

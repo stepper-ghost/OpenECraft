@@ -1152,7 +1152,7 @@ fn a_conductor_drawn_back_and_forth_on_one_line_has_two_ends() {
 fn a_conductor_drawn_back_and_forth_joins_the_one_it_ends_on() {
     let way = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
     // At the first terminal it goes on to the right, where it ends on all of the others.
-    let all = turning_in_a_row(|x| if x == 10.0 { way(&[[10.0, 25.0], [10.0, 20.0], [30.0, 20.0], [10.0, 20.0]]) } else { way(&[[x, 25.0], [x, 20.0], [x, 25.0], [x, 20.0]]) });
+    let all = turning_in_a_row(|x| if x == 10.0 { way(&[[10.0, 25.0], [10.0, 20.0], [10.0, 25.0], [10.0, 20.0], [30.0, 20.0]]) } else { way(&[[x, 25.0], [x, 20.0], [x, 25.0], [x, 20.0]]) });
     assert_eq!(in_a_row(&all), (1, true));
 }
 
