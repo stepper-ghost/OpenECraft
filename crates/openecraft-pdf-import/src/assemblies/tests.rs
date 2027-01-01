@@ -354,3 +354,75 @@ fn an_assembly_has_three_devices_at_least() {
 fn words_at_the_edge_of_a_box_are_no_connections_of_it() {
     assert_eq!(boxed(&["Drive", "PLC"]), 1);
 }
+
+/// The macros of a box of 20 x 20 mm with the tag `-U1`, wired connections at these places and texts.
+fn with_texts(pins: &[((f64, f64), &str)], texts: &[((f64, f64), &str)]) -> usize {
+    let graphics = vec![Graphic::Path { points: vec![(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)], closed: true, filled: false, dashed: false, width: 0.25, color: None }];
+    let mut src = Source::default();
+    let mut page = Sheet::default();
+    src.definitions.insert("a.box".into(), Definition { key: "a.box".into(), name: "a.box".into(), pins: pins.iter().map(|p| Pin { at: p.0, ..Pin::default() }).collect(), graphics, ..Definition::default() });
+    page.placements.push(Placement { id: "u".into(), definition: "a.box".into(), at: (100.0, 60.0), tag: "-U1".into(), pin_names: pins.iter().map(|p| p.1.to_string()).collect(), ..Placement::default() });
+    page.wires = pins.iter().enumerate().map(|(k, &((x, y), _))| Wire { id: format!("w{k}"), points: vec![(100.0 + x, 60.0 + y), (100.0 + x, if y > 0.0 { 100.0 } else { 40.0 })], ..Wire::default() }).collect();
+    page.texts = texts.iter().map(|((x, y), s)| openecraft_import::model::Text { at: (100.0 + x, 60.0 + y), text: s.to_string(), size: 2.0, ..Default::default() }).collect();
+    src.pages.push(page);
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src)
+}
+
+#[test]
+fn a_box_with_connections_not_read_is_no_macro() {
+    let two = [((15.0, 0.0), "21"), ((15.0, 20.0), "22")];
+    assert_eq!(with_texts(&two, &[]), 1);
+    // A second contact in the box, no conductor leads to it.
+    assert_eq!(with_texts(&two, &[((3.0, 3.0), "13"), ((3.0, 18.0), "14")]), 0);
+    // The positions of a switch beside its named connection.
+    assert_eq!(with_texts(&two, &[((12.5, 3.0), "1"), ((16.5, 3.0), "2")]), 1);
+    // Three names in one text at the upper edge; words with one space are a text.
+    let below = [((4.0, 20.0), "U2"), ((10.0, 20.0), "V2"), ((16.0, 20.0), "W2")];
+    assert_eq!(with_texts(&below, &[((1.0, 3.0), "L1    L2    L3")]), 0);
+    assert_eq!(with_texts(&below, &[((1.0, 3.0), "L1 L2 L3")]), 1);
+    // Names beside connections that have others.
+    assert_eq!(with_texts(&below, &[((5.0, 18.0), "3"), ((11.0, 18.0), "4")]), 0);
+    assert_eq!(with_texts(&[below[0], below[1], ((16.0, 20.0), "X1:4")], &[((5.0, 18.0), "3"), ((17.0, 18.0), "4")]), 1);
+}
+
+#[test]
+fn a_symbol_with_the_tag_of_another_device_in_it_is_no_macro() {
+    let two = [((15.0, 0.0), "1"), ((15.0, 20.0), "2")];
+    for (text, count) in [("-G1", 0), ("-U1", 1), ("G1 24V", 1)] {
+        assert_eq!(with_texts(&two, &[((6.0, 11.0), text)]), count, "{text}");
+    }
+    // Beside it is the place of any tag.
+    assert_eq!(with_texts(&two, &[((25.0, 11.0), "-G1")]), 1);
+}
+
+#[test]
+fn devices_that_touch_where_no_connection_is_are_no_macros() {
+    // Two boxes one above the other with conductors at their sides, `gap` between them.
+    let of = |gap: f64, joined: bool| {
+        let mut src = Source::default();
+        let mut page = Sheet::default();
+        for (k, y, tag) in [(0, 60.0, "-Q1"), (1, 80.0 + gap, "-U1")] {
+            let line = |points: Vec<(f64, f64)>, closed| Graphic::Path { points, closed, filled: false, dashed: false, width: 0.25, color: None };
+            let mut pins: Vec<Pin> = [-5.0, 25.0].iter().map(|x| Pin { at: (*x, 10.0), ..Pin::default() }).collect();
+            let middle = (10.0, if k == 0 { 20.0 } else { 0.0 });
+            if joined {
+                pins.push(Pin { at: middle, ..Pin::default() });
+            }
+            // A line leads from the upper box down to the lower one.
+            let graphics = vec![line(vec![(0.0, 0.0), (20.0, 0.0), (20.0, 15.0), (0.0, 15.0)], true), line(vec![(-5.0, 10.0), (0.0, 10.0)], false), line(vec![(20.0, 10.0), (25.0, 10.0)], false), if k == 0 { line(vec![(10.0, 15.0), middle], false) } else { line(vec![(5.0, 5.0), (15.0, 5.0)], false) }];
+            let key = format!("a.{k}");
+            page.wires.extend([(95.0, 75.0), (125.0, 145.0)].map(|(a, b)| Wire { id: format!("w{k}{a}"), points: vec![(a, y + 10.0), (b, y + 10.0)], ..Wire::default() }));
+            src.definitions.insert(key.clone(), Definition { key: key.clone(), name: key.clone(), pins, graphics, ..Definition::default() });
+            page.placements.push(Placement { id: key.clone(), definition: key, at: (100.0, y), tag: tag.into(), ..Placement::default() });
+        }
+        src.pages.push(page);
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        kept(&prj).1.len()
+    };
+    assert_eq!(of(0.0, false), 0);
+    // Apart, and with a connection of both at the place.
+    assert_eq!(of(2.0, false), 2);
+    assert_eq!(of(0.0, true), 2);
+}

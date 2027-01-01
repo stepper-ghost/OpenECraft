@@ -3,7 +3,7 @@
 use super::drawing::{around, dist, frame, gap, grown, marks, meet, of_shape, of_symbol, off, overlap, pattern, spot, within, Frame, Lead, Look, Spot, Stroke};
 use super::{holds, place, Place};
 use crate::tags;
-use openecraft_core::model::{Page, Project, ShapeKind};
+use openecraft_core::model::{Page, Project, ShapeKind, TextItem};
 use openecraft_core::symbols::{ContactKind, Func};
 use openecraft_core::symlib::PREFIX;
 use openecraft_import::model::Source;
@@ -28,6 +28,9 @@ const SHEET: Spot = [250.0, 170.0];
 const EDGE: f64 = 5.0;
 const AT_PIN: f64 = 4.5;
 const UNREAD: usize = 2;
+/// A line that ends this close to another is on it, and one farther than that from a connection is not at it.
+const ON: f64 = 0.15;
+const FREE: f64 = 0.5;
 /// How far from the next pole one stands that was not recognised, and the length of a contact.
 const POLE: f64 = 9.0;
 const BLADE: std::ops::RangeInclusive<f64> = 2.0..=8.0;
@@ -76,6 +79,8 @@ pub struct Sheet<'a> {
     conductors: Vec<Stroke>,
     /// The names that may be those of connections, by their middle.
     names: Vec<(Spot, &'a str)>,
+    /// The texts that are a tag with its sign, by their middle.
+    tags: Vec<(Spot, &'a str)>,
 }
 
 /// What the symbols of a device beside each other are.
@@ -98,6 +103,21 @@ fn names_connection(s: &str) -> bool {
     let number = s.bytes().all(|b| b.is_ascii_digit());
     let word = s.starts_with(|c: char| c.is_ascii_uppercase()) && s.bytes().all(|b| b.is_ascii_alphanumeric()) && s.bytes().any(|b| b.is_ascii_digit());
     !s.is_empty() && (number && s.len() <= 2 || word && s.len() <= 4)
+}
+
+/// The words of a text that are two spaces or more apart, `L1    L2    L3`, each with the letters before it.
+fn words(s: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    for part in s.split("  ") {
+        let word = part.trim();
+        if !word.is_empty() {
+            let before = from + part.len() - part.trim_start().len();
+            out.push((s[..before].chars().count(), word));
+        }
+        from += part.len() + 2;
+    }
+    out
 }
 
 /// A contact alone that belongs to a coil: the letters say relay, contactor or timer.
@@ -146,13 +166,16 @@ impl<'a> Sheet<'a> {
             let strokes = of_shape(s);
             Line { id: s.id, frame: frame(strokes.iter().flatten().copied()), strokes, straight: s.kind == ShapeKind::Line }
         }).filter(|l| !l.strokes.is_empty()).collect();
-        let names = page.texts.iter().filter(|t| names_connection(t.text.trim())).map(|t| {
+        // The middle of `count` letters of a text, `before` letters behind its start.
+        let middle = |t: &TextItem, before: usize, count: usize| {
             let (at, size) = (spot(t.pos), f64::from(t.size));
-            let half = 0.3 * size * t.text.trim().len() as f64;
+            let along = 0.6 * size * (before as f64 + 0.5 * count as f64);
             let upright = (f64::from(t.angle).rem_euclid(180.0) - 90.0).abs() < 1.0;
-            (if upright { [at[0] + size / 2.0, at[1] - half] } else { [at[0] + half, at[1] + size / 2.0] }, t.text.trim())
-        }).collect();
-        Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect(), names }
+            if upright { [at[0] + size / 2.0, at[1] - along] } else { [at[0] + along, at[1] + size / 2.0] }
+        };
+        let names = page.texts.iter().flat_map(|t| words(t.text.trim()).into_iter().map(move |w| (t, w))).filter(|(_, w)| names_connection(w.1)).map(|(t, (before, w))| (middle(t, before, w.len()), w)).collect();
+        let tags = page.texts.iter().map(|t| (t, t.text.trim())).filter(|(_, s)| s.starts_with('-') && tags::whole_tag(s)).map(|(t, s)| (middle(t, 0, s.chars().count()), s)).collect();
+        Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect(), names, tags }
     }
 
     fn of(&self, group: &[usize]) -> Vec<&Symbol<'a>> {
@@ -210,6 +233,8 @@ impl<'a> Sheet<'a> {
             || wide.max(high) < SMALL
             || wide >= SHEET[0] && high >= SHEET[1]
             || self.has_unread(&own, &names)
+            || self.has_tag(&own)
+            || self.touches(group, &own)
             || self.others_at(group, &own, room)
             || self.contact_beside(group, room)
         {
@@ -222,12 +247,31 @@ impl<'a> Sheet<'a> {
         Kind::Whole(shapes)
     }
 
-    /// Names of connections stand inside a box at its edge where it has none: no conductor leads to them.
+    /// Names of connections stand inside a box at its edge where it has none: no conductor leads to them. In a box of more
+    /// than two connections one beside a connection with another name is unread too; at two it may be a position.
     fn has_unread(&self, own: &[&Symbol], names: &[&str]) -> bool {
-        own.iter().filter(|s| s.pins.len() > 2).any(|s| {
+        let known = |name: &str| names.iter().any(|n| *n == name || n.rsplit(':').next() == Some(name));
+        own.iter().any(|s| {
             let at_edge = |q: Spot| within([q[0], q[1], q[0], q[1]], s.frame) && !within([q[0], q[1], q[0], q[1]], grown(s.frame, -EDGE));
-            let unread = |(q, name): &&(Spot, &str)| at_edge(*q) && !names.contains(name) && s.pins.iter().all(|p| dist(*p, *q) > AT_PIN);
+            let away = |q: Spot| s.pins.iter().zip(&s.names).all(|(p, n)| dist(*p, q) > AT_PIN || s.pins.len() > 2 && !n.is_empty());
+            let unread = |(q, name): &&(Spot, &str)| at_edge(*q) && !known(name) && away(*q);
             self.names.iter().filter(unread).map(|n| n.1).collect::<HashSet<_>>().len() >= UNREAD
+        })
+    }
+
+    /// The tag of another device stands in a symbol: two devices were read as one.
+    fn has_tag(&self, own: &[&Symbol]) -> bool {
+        own.iter().any(|s| self.tags.iter().any(|(q, tag)| within([q[0], q[1], q[0], q[1]], s.frame) && !s.tag.ends_with(*tag)))
+    }
+
+    /// A line of another device ends on one of this where neither has a connection: it was not recognised.
+    fn touches(&self, group: &[usize], own: &[&Symbol]) -> bool {
+        self.symbols.iter().enumerate().filter(|(k, _)| !group.contains(k)).filter_map(|(_, s)| s.as_ref()).filter(|o| o.is_device() && o.wired.contains(&true)).any(|o| {
+            own.iter().filter(|s| overlap(grown(s.frame, TOUCH), o.frame)).any(|s| {
+                let free = |q: Spot| s.pins.iter().chain(&o.pins).all(|p| dist(*p, q) > FREE);
+                let ends = |a: &[Stroke], b: &[Stroke]| a.iter().flatten().any(|q| free(*q) && b.iter().any(|t| off(*q, *t) <= ON));
+                ends(&s.strokes, &o.strokes) || ends(&o.strokes, &s.strokes)
+            })
         })
     }
 
