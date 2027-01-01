@@ -113,6 +113,8 @@ const GROUP_BEFORE: f64 = 40.0;
 /// The box of a device: its shortest side, how far its tag is from the corner and between two dashes.
 const DEVICE_SIDE: f64 = 8.0;
 const DEVICE_TAG: f64 = 4.0;
+/// The box of another device in that of one takes at most this share of it.
+const OWN_SHARE: f64 = 0.8;
 const DASH_GAP: f64 = 1.6;
 /// Tags in a row above boxes with one upper line: how high they stand.
 const BOX_TAGS: f64 = 10.0;
@@ -643,6 +645,12 @@ pub struct DeviceBox {
 
 /// The boxes of devices with no other device in them: what is drawn inside is a part of the device.
 pub fn device_boxes(page: &Page, blocks: &[Block]) -> Vec<DeviceBox> {
+    boxes_with_others(page, blocks, &[]).into_iter().map(|b| b.0).collect()
+}
+
+/// The boxes of devices, and in each the boxes of the other devices there, as the control unit in the box of a drive: the
+/// largest of `frames` around the tag of each. With another tag in it that has no such box it is not clear what is whose.
+fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(DeviceBox, Vec<Rect>)> {
     let devices: Vec<&Block> = blocks.iter().filter(|b| !b.terminal && !is_connector(&b.text)).collect();
     if devices.is_empty() {
         return Vec::new();
@@ -678,9 +686,14 @@ pub fn device_boxes(page: &Page, blocks: &[Block]) -> Vec<DeviceBox> {
         let frame = [left[2], left[0], *right, left[1]];
         // Several tags above one line: it may be that of several boxes.
         let over = |o: Rect| r[2] > frame[0] + 0.5 && (frame[0]..=frame[2]).contains(&middle(o)[0]) && (0.0..=BOX_TAGS).contains(&(frame[1] - o[3]));
-        if !devices.iter().any(|o| holds(frame, middle(o.frame), 0.0) || o.text != b.text && over(o.frame)) {
-            out.push(DeviceBox { tag: r, frame });
+        if devices.iter().any(|o| o.text != b.text && over(o.frame)) {
+            continue;
         }
+        let area = |r: Rect| (r[2] - r[0]) * (r[3] - r[1]);
+        let is_box = |f: &Rect| within(*f, frame, 0.3) && (f[2] - f[0]).min(f[3] - f[1]) >= DEVICE_SIDE && area(*f) <= OWN_SHARE * area(frame);
+        let of_its_own = |tag: Rect| frames.iter().copied().filter(|f| is_box(f) && within(tag, *f, 0.0)).max_by(|a, b| area(*a).total_cmp(&area(*b)));
+        let others: Option<Vec<Rect>> = devices.iter().filter(|o| holds(frame, middle(o.frame), 0.0)).map(|o| of_its_own(o.frame)).collect();
+        out.extend(others.map(|others| (DeviceBox { tag: r, frame }, others)));
     }
     out
 }
@@ -1834,13 +1847,15 @@ fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], nam
     let blocks: Vec<Block> = sheet.blocks.iter().filter(|b| !names.contains(&b.frame)).cloned().collect();
     // The tag of a cable below the box says nothing about the box.
     let cables: Vec<Rect> = blocks.iter().filter(|b| of_cable(&b.text)).map(|b| b.frame).chain(names.iter().copied()).collect();
-    for b in device_boxes(page, &blocks) {
+    let frames: Vec<Rect> = d.groups.iter().map(|g| g.frame).collect();
+    for (b, others) in boxes_with_others(page, &blocks, &frames) {
         let Some(tag) = sheet.tag(b.frame, false, if cables.contains(&b.tag) { names } else { &cables[..] }).filter(|t| t.block.is_some_and(|o| o.0 == b.tag)) else { continue };
         for &g in groups {
             let inside = within(d.groups[g].frame, b.frame, 0.3);
             // A terminal of a strip may stand on the edge as well.
             let at_edge = || terminals::on_side_of(page, &d.groups[g], b.frame) && !out.get(&g).is_some_and(|t| is_strip(&t.tag));
-            if in_plug.contains_key(&g) || !inside && !at_edge() {
+            let of_another = others.iter().any(|o| between(*o, d.groups[g].frame) <= 0.3);
+            if in_plug.contains_key(&g) || of_another || !inside && !at_edge() {
                 continue;
             }
             let plug = out.get(&g).filter(|t| is_connector(&t.tag)).and_then(|t| Some((t.block?.0, t.tag.rsplit_once('-')?.1.to_string()))).filter(|p| holds(b.frame, middle(p.0), 0.0));

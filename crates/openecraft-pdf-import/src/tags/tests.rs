@@ -931,3 +931,25 @@ fn a_minus_before_the_name_of_a_potential_makes_no_tag() {
     assert_eq!(found(&[poles[0], ("-UP", [60.0, 110.0])], Style::Signed), ["-UP"]);
     assert_eq!(found(&[("+A1", [60.0, 50.0]), ("-A1", [60.0, 80.0])], Style::Signed), ["-A1"]);
 }
+
+#[test]
+fn in_the_box_of_a_drive_only_its_control_unit_has_another_tag() {
+    // The box of a drive with a smaller one at its right, and connections at the upper left, far below the tag, at the lower
+    // edge and in the smaller box.
+    let whole = [40.0, 50.0, 300.0, 120.0];
+    let tags = |inner: Option<Rect>| {
+        let page = drawn_page(&sides(whole), &[("-U1", [41.0, 48.0]), ("-U2", [200.0, 80.0])]);
+        let group = |x: f64, y: f64| Group { frame: [x, y, x + 1.5, y + 3.5], pins: vec![Pin { at: [x, y], wire: None, dir: None }], ..Group::default() };
+        let mut groups = vec![group(50.0, 50.0), group(50.0, 116.5), group(100.0, 116.5), group(210.0, 116.5)];
+        groups.extend(inner.map(|frame| Group { frame, ..Group::default() }));
+        let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed);
+        (0..4).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect::<Vec<_>>()
+    };
+    let found = tags(Some([150.0, 50.0, 290.0, 120.0]));
+    assert_eq!(found[..3], ["-U1", "-U1", "-U1"]);
+    assert_ne!(found[3], "-U1");
+    // Without a box of its own around the other tag, or with one nearly as large, it is not clear what is whose.
+    for inner in [None, Some([45.0, 50.0, 300.0, 120.0])] {
+        assert_eq!(tags(inner)[2], "");
+    }
+}
