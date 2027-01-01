@@ -82,7 +82,7 @@ fn names_hose(s: &str) -> bool {
             || pair('X').is_some_and(|p| inner(p) && p.0.fract() == 0.0 && p.1.fract() == 0.0) && !plastic.iter().any(|p| p == "PUR")
             || pair('X').is_some_and(|(a, b)| b > 0.0 && b <= a / 4.0) && plastic.iter().any(|p| HOSES.contains(&p.as_str()))
     };
-    let sized = || words.iter().map(|w| w.strip_suffix("MM").unwrap_or(*w)).any(|w| w.strip_prefix(['Ø', '⌀']).is_some_and(|d| d.parse::<f64>().is_ok()) || size(w) || size(&bare(w)));
+    let sized = || words.iter().map(|w| w.strip_suffix("MM").unwrap_or(*w)).any(|w| w.strip_prefix(['Ø', '\u{2300}']).is_some_and(|d| d.parse::<f64>().is_ok()) || size(w) || size(&bare(w)));
     words.iter().any(|w| WORDS.contains(w)) || !plastic.is_empty() && !s.contains("MM²") && !s.contains("MM2") && sized()
 }
 
