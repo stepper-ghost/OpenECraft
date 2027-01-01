@@ -284,6 +284,29 @@ fn two_bars_between_conductors_are_a_contact_of_the_coil() {
 }
 
 #[test]
+fn a_circle_is_the_coil_of_the_contacts_with_its_tag() {
+    // A rung between two rails: a contact of two bars, and a coil as a circle with the conductors right up to it.
+    let rung = |contact: &str, coil: &str, inside: &str| {
+        let mut s = circuit();
+        s.line((200.0, 40.0), (200.0, 160.0)).line((290.0, 40.0), (290.0, 160.0));
+        s.line((200.0, 100.0), (220.0, 100.0)).line((220.0, 98.0), (220.0, 102.0)).line((222.0, 98.0), (222.0, 102.0)).line((222.0, 100.0), (256.0, 100.0));
+        s.circle((260.0, 100.0), 4.0, "S").line((264.0, 100.0), (290.0, 100.0)).text((218.0, 95.0), contact).text((257.0, 94.0), coil);
+        if !inside.is_empty() {
+            s.text((259.0, 101.0), inside);
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        let mut found: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > 205.0).map(|p| (p.tag.clone(), src.definitions[&p.definition].function)).collect();
+        found.sort_by_key(|f| format!("{f:?}"));
+        found
+    };
+    let no = Function::Contact(ContactKind::No);
+    assert_eq!(rung("-K7", "-K7", ""), [("-K7".to_string(), Function::Coil), ("-K7".to_string(), no)]);
+    // The coil of another device, and a motor.
+    assert_eq!(rung("-K7", "-K8", ""), [("-K7".to_string(), Function::Main), ("-K8".to_string(), Function::Main)]);
+    assert_eq!(rung("-M7", "-M7", "M").iter().filter(|f| f.1 == Function::Coil).count(), 0);
+}
+
+#[test]
 fn a_changeover_contact_is_connected_at_the_throw_drawn_apart_from_it() {
     let mut s = circuit();
     let (x, y) = (230.0, 80.0);

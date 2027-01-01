@@ -864,6 +864,12 @@ fn circle(p: &Path) -> Option<(Point, f64)> {
     (round && (whole || back())).then_some(([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], (w + h) / 4.0))
 }
 
+/// An empty circle with a solid line, drawn as one, as arcs or in short lines; its middle and its radius.
+pub fn whole_circle(p: &Path) -> Option<(Point, f64)> {
+    let ends = || p.segments.first().and_then(Segment::ends).zip(p.segments.last().and_then(Segment::ends));
+    round_body(p).filter(|_| circle(p).is_some() || p.segments.len() >= ROUND_LINES && ends().is_some_and(|(a, b)| dist(a.0, b.1) <= TOUCH))
+}
+
 /// An empty circle as at the sides of a device; its middle and its radius.
 fn side_circle(p: &Path) -> Option<(Point, f64)> {
     if p.fill.is_some() {

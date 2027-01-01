@@ -95,10 +95,10 @@ impl Devices {
             let of = found.entry(t.tag.as_str()).or_default();
             if coil::may_be(page, g, t) {
                 of.0 += 1;
-                of.1 |= t.names.iter().any(|n| !n.trim().is_empty());
+                of.1 |= coil::is_box(page, g) && t.names.iter().any(|n| !n.trim().is_empty());
             } else {
                 of.0 += usize::from(named(&t.names) == Some(Named::Coil));
-                of.1 |= coil::has_one_blade(page, g);
+                of.1 |= coil::is_contact(page, g);
             }
         }
         let clear: Vec<&str> = found.into_iter().filter(|(tag, (coils, sure))| *coils == 1 && *sure && !self.coils.contains(*tag)).map(|f| f.0).collect();
