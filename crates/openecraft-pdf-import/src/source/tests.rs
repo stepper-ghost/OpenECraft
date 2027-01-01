@@ -1294,3 +1294,62 @@ fn a_space_between_place_and_device_in_one_text_keeps_both_parts() {
     devices.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
     assert_eq!(devices.iter().map(|p| p.tag.as_str()).collect::<Vec<_>>(), ["+R2-Q7", "", ""]);
 }
+
+/// How many of the lines a sheet has in a frame of its own are as long as `long` and read as conductors.
+fn conductors(long: f64, draw: &dyn Fn(&mut Sheet)) -> [usize; 2] {
+    [true, false].map(|whole| {
+        let mut s = Sheet::default();
+        if whole {
+            s.rect((10.0, 10.0), (400.0, 277.0));
+        } else {
+            s.sides((10.0, 10.0), (400.0, 277.0));
+        }
+        draw(&mut s);
+        let doc = crate::document::read(&file(&[s], None)).unwrap();
+        let d = crate::symbols::recognise(&doc.pages[0]);
+        d.wiring.wires.iter().filter(|w| (w.a[0] - w.b[0]).abs() > long - 0.1 && (w.a[0] - w.b[0]).abs() < long + 0.1).count()
+    })
+}
+
+#[test]
+fn lines_between_the_columns_of_a_terminal_diagram_are_no_conductors() {
+    let columns = |boxes: bool, rows: usize| conductors(16.0, &|s| {
+        for (x, wide) in [(60.0, 53.0), (129.0, 20.0), (165.0, 53.0)] {
+            if boxes {
+                for k in 0..rows {
+                    s.sides((x, 50.0 + 8.0 * k as f64), (wide, 8.0));
+                }
+            } else {
+                let low = 50.0 + 8.0 * rows as f64;
+                s.line((x, 50.0), (x, low)).line((x + wide, 50.0), (x + wide, low));
+                for k in 0..=rows {
+                    s.line((x, 50.0 + 8.0 * k as f64), (x + wide, 50.0 + 8.0 * k as f64));
+                }
+            }
+        }
+        for k in 0..rows {
+            let y = 54.0 + 8.0 * k as f64;
+            s.line((113.0, y), (129.0, y)).line((149.0, y), (165.0, y)).text((62.0, y + 1.0), &format!("-K{}:A1", k + 1)).text((131.0, y + 1.0), &format!("{}", k + 1));
+        }
+    });
+    assert_eq!([columns(true, 10), columns(false, 10), columns(true, 4)], [[0; 2]; 3]);
+}
+
+#[test]
+fn lines_across_the_box_of_a_cover_or_a_list_are_no_conductors() {
+    let across = |rows: usize, dashed: bool| conductors(375.0, &|s| {
+        let high = 30.0 * (rows + 1) as f64;
+        s.sides((22.0, 60.0), (375.0, high)).text((30.0, 75.0), "Project").text((30.0, 105.0), "Customer");
+        for k in 1..=rows {
+            let y = 60.0 + 30.0 * k as f64;
+            if dashed {
+                for n in 0..125 {
+                    s.line((22.0 + 3.0 * n as f64, y), (22.0 + 3.0 * n as f64 + if n == 124 { 3.0 } else { 2.0 }, y));
+                }
+            } else {
+                s.line((22.0, y), (397.0, y));
+            }
+        }
+    });
+    assert_eq!([across(2, false), across(5, false), across(5, true)], [[0; 2]; 3]);
+}

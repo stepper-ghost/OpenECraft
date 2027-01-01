@@ -1382,6 +1382,10 @@ pub fn rectangle(p: &Path) -> Option<Rect> {
     (upright(&p.segments) && dist(a, b) <= TOUCH && sides.clone().all(|(a, b)| corner(a) && corner(b) && dist(a, b) > TOUCH)).then_some(r)
 }
 
+/// How many boxes in a row make a list, alone and with others beside each.
+const LIST_LONG: usize = 6;
+const LIST: usize = 4;
+
 /// The line goes from one side of the rectangle to the other and ends there.
 fn divides(p: &Piece, r: Rect) -> bool {
     let k = usize::from(!p.level);
@@ -2429,14 +2433,37 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
         let undivided = |r: &Rect| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r));
         let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(undivided).collect();
+        let whole_box = |p: &Path| if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { rectangle(p) };
+        let own: Vec<Piece> = whole.iter().filter(|p| p.dash.is_empty() && !other(p)).cloned().collect();
+        let same = |r: &Rect, o: &Rect| (0..4).all(|k| (r[k] - o[k]).abs() <= TOUCH);
+        let mut boxes: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| whole_box(p.1)).collect();
+        for [i, j, ..] in rings(&own) {
+            let r = [own[i].from, own[i].at.min(own[j].at), own[i].to, own[i].at.max(own[j].at)];
+            if !boxes.iter().any(|o| same(&r, o)) {
+                boxes.push(r);
+            }
+        }
         let sheet = form.iter().filter_map(|p| p.1.bounds()).reduce(crate::page::union);
         // Cells of a table have a whole side in common.
         let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
         let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
+        // The boxes of a list: many in a row, a few with others beside them in two more rows at least, or one that several
+        // lines divide.
+        let listed: Vec<Rect> = boxes.iter().filter(|r| {
+            let alike = |k: usize| boxes.iter().filter(|o| (r[k] - o[k]).abs() <= TOUCH && (r[k + 2] - o[k + 2]).abs() <= TOUCH).collect::<Vec<_>>();
+            let in_row = (0..2).any(|k| {
+                let row = alike(1 - k);
+                row.iter().any(|o| (o[k] - r[k + 2]).abs().min((o[k + 2] - r[k]).abs()) <= TOUCH) && (row.len() >= LIST_LONG || row.len() >= LIST && alike(k).len() > 2)
+            });
+            let across: Vec<&Piece> = whole.iter().filter(|p| divides(p, **r)).collect();
+            in_row || across.len() > 2 || across.iter().filter(|p| other(p)).count() > 1
+        }).copied().collect();
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
         st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
         // Lines of symbols close no area on the sheet either, or conductors between two symbols would be a table with them.
-        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().chain(&sheet).any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
+        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| {
+            outlines.iter().any(|r| within(b, *r, TOUCH)) || sheet.is_some_and(|r| within(b, r, TOUCH)) && !listed.iter().any(|r| within(b, *r, TOUCH))
+        })).map(|p| p.0).collect();
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
