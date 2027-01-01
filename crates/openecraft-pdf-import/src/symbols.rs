@@ -124,6 +124,12 @@ const MARK_NAME: f64 = 1.5;
 const SUPPLY: f64 = 2.5;
 const SUPPLY_FAR: f64 = 5.0;
 const SUPPLY_LONG: f64 = 2.5;
+/// The first piece of a conductor at an arrow.
+const FIRST_PIECE: f64 = 4.0;
+/// Connections that begin inside the box of a device: the least side of the box, how far inside, and how far beyond its side.
+const LEADS_BOX: f64 = 8.0;
+const LEAD_IN: std::ops::RangeInclusive<f64> = 1.5..=12.0;
+const LEAD_OUT: std::ops::RangeInclusive<f64> = 0.8..=6.0;
 /// The hook of a contact closed at rest: how long it is, how far it ends from the tip of the blade, and the slanted line.
 const REST_HOOK: std::ops::RangeInclusive<f64> = 0.8..=5.0;
 const HOOK_TIP: f64 = 1.0;
@@ -1291,6 +1297,53 @@ pub fn part_diodes(page: &mut Page) {
     page.paths.extend(new);
 }
 
+/// Parts the connections of a device that begin inside its box, beside their names, at the side they lead through: outside
+/// they are the legs of the box, inside they join nothing. Two or more of one length lead through one side, drawn right
+/// after the box, nothing is at their inner ends, and a conductor goes on from one of them at least.
+pub fn part_leads(page: &mut Page) {
+    let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()).flat_map(|(k, p)| p.segments.iter().filter_map(is_line).map(move |l| (k, l))).collect();
+    let cells = Cells::new(lines.iter().map(|l| l.1));
+    let mut inner: Vec<(usize, Path)> = Vec::new();
+    for body in 0..page.paths.len() {
+        let p = &page.paths[body];
+        let Some(r) = p.bounds().filter(|r| p.fill.is_none() && p.stroke.is_some() && r[2] - r[0] >= LEADS_BOX && r[3] - r[1] >= LEADS_BOX) else { continue };
+        if !(closed(p) && (4..=5).contains(&p.segments.len()) && wires::upright(&p.segments) || matches!(p.segments[..], [Segment::Rect(..)])) {
+            continue;
+        }
+        let after = || page.paths[body + 1..].iter().enumerate().map(|(n, q)| (body + 1 + n, q)).take_while(|(_, q)| q.z.abs_diff(p.z) <= ORDER);
+        for (k, side, way) in [(0, r[0], -1.0), (0, r[2], 1.0), (1, r[1], -1.0), (1, r[3], 1.0)] {
+            let lead = |q: &Path| {
+                let (a, b) = only_line(q).filter(|_| q.stroke == p.stroke && q.group == p.group && q.fill.is_none() && q.role == Role::Open)?;
+                let (from, to) = if (b[k] - a[k]) * way > 0.0 { (a, b) } else { (b, a) };
+                let fits = (a[1 - k] - b[1 - k]).abs() <= SKEW && LEAD_IN.contains(&((side - from[k]) * way)) && LEAD_OUT.contains(&((to[k] - side) * way)) && r[1 - k] + TOUCH < a[1 - k] && a[1 - k] < r[3 - k] - TOUCH;
+                fits.then_some((from, to))
+            };
+            let all: Vec<(usize, Point, Point)> = after().filter_map(|(i, q)| lead(q).map(|(from, to)| (i, from, to))).collect();
+            let Some(first) = all.first().copied() else { continue };
+            let alike = all.iter().all(|l| (l.1[k] - first.1[k]).abs() <= SKEW && (l.2[k] - first.2[k]).abs() <= SKEW);
+            let free = |l: &(usize, Point, Point)| cells.at(l.1).map(|n| lines[n]).all(|(i, (a, b))| i == l.0 || from_line(l.1, a, b) > TOUCH);
+            let goes_on = |l: &(usize, Point, Point)| cells.at(l.2).map(|n| lines[n]).any(|(i, (a, b))| i != l.0 && (a[1 - k] - b[1 - k]).abs() <= SKEW && [a, b].iter().any(|q| dist(*q, l.2) <= REACH));
+            if all.len() < 2 || !alike || !all.iter().all(free) || !all.iter().any(goes_on) {
+                continue;
+            }
+            for (i, from, to) in all {
+                let mut at = from;
+                at[k] = side;
+                inner.push((i, Path { segments: vec![Segment::Line(from, at)], role: Role::Apart, ..page.paths[i].clone() }));
+                inner.push((i, Path { segments: vec![Segment::Line(at, to)], ..page.paths[i].clone() }));
+            }
+        }
+    }
+    if inner.is_empty() {
+        return;
+    }
+    let mut parts: HashMap<usize, Vec<Path>> = HashMap::new();
+    for (i, p) in inner {
+        parts.entry(i).or_default().push(p);
+    }
+    page.paths = std::mem::take(&mut page.paths).into_iter().enumerate().flat_map(|(i, p)| parts.remove(&i).map(|mut two| { two.truncate(2); two }).unwrap_or_else(|| vec![p])).collect();
+}
+
 /// Makes the hook of a contact closed at rest and the leg it hangs at one path with the blade, when they are drawn right
 /// after or before it. Else they are as good as a conductor, which would end aside at the tip of the blade.
 pub fn join_hooks(page: &mut Page) {
@@ -1325,7 +1378,7 @@ pub fn join_hooks(page: &mut Page) {
                 let (from, to) = if dist(a, hook.1) < dist(b, hook.1) { (a, b) } else { (b, a) };
                 let fits = dist(from, hook.1) <= TOUCH && (to[1 - k] - from[1 - k]).abs() <= SKEW && LEG.contains(&((to[k] - from[k]) * way));
                 // Something has to go on from it, and the hook and the leg are all there is of their paths.
-                let goes_on = || cells.at(to).map(|n| lines[n]).any(|(j, (c, d))| j != i && dist(c, to).min(dist(d, to)) <= TOUCH);
+                let goes_on = || cells.at(to).map(|n| lines[n]).any(|(j, (c, d))| j != i && [c, d].iter().any(|q| dist(*q, to) <= TOUCH || dist(*q, to) <= REACH && (c[1 - k] - d[1 - k]).abs() <= SKEW && (q[1 - k] - to[1 - k]).abs() <= SKEW));
                 (fits && goes_on()).then_some(i)
             })?;
             // A conductor drawn over the contact takes its place.
@@ -3350,10 +3403,12 @@ pub fn recognise(page: &Page) -> Drawing {
             let q = [e.at[0] + d[0], e.at[1] + d[1]];
             body[0] < q[0] && q[0] < body[2] && body[1] < q[1] && q[1] < body[3]
         };
+        let screws: Vec<(Point, f64)> = s.paths.iter().filter_map(|i| circle(&page.paths[*i])).collect();
+        let slots: Vec<Stretch> = if screws.is_empty() { Vec::new() } else { s.paths.iter().filter_map(|i| only_line(&page.paths[*i])).collect() };
         let mut pins: Vec<Pin> = ends
             .iter()
             .filter(|e| holds(frame, e.at, 1.0) && !(s.outline && from_inside(e)))
-            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || meets_slanted_leg(e.at, e.dir, page, &s.paths) || middles.iter().chain(&sockets).any(|m| dist(e.at, *m) <= MIDDLE))
+            .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || meets_slanted_leg(e.at, e.dir, page, &s.paths) || middles.iter().chain(&sockets).any(|m| dist(e.at, *m) <= MIDDLE) || screws.iter().any(|(m, r)| terminals::at_screw(*m, *r, e.at, e.dir, &slots)))
             .map(|e| Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) })
             .collect();
         for m in middles {
@@ -3697,7 +3752,9 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let label = |h: Head| labels::at_end(p, &lines, h.0).map(|l| (l, h));
         let at_arrow = |h: Head| labels::at_arrow(p, &lines, &page.texts, h.0, dir).map(|l| (l, h));
         // A symbol with a leg may be anything, only the reference makes it an arrow.
-        let on_leg = || leads.iter().find(|(_, root, tip, _)| dist(*root, p) <= REACH && along(*tip) < 0.0 && ((tip[0] - p[0]) * dir[1] - (tip[1] - p[1]) * dir[0]).abs() <= REACH).map(|(i, _, tip, leaves)| (*tip, *i, *leaves));
+        // The first piece of the conductor may be taken for a part of the arrow.
+        let led = |root: Point| dist(root, p) <= REACH || near(p).filter(|m| m.net.is_none() && m.path != usize::MAX && !m.slant).any(|m| [(m.a, m.b), (m.b, m.a)].iter().any(|(a, b)| dist(*a, p) <= TOUCH && dist(*b, root) <= REACH && dist(*a, *b) <= FIRST_PIECE && along(*b) < 0.0));
+        let on_leg = || leads.iter().find(|(_, root, tip, _)| led(*root) && along(*tip) < 0.0 && ((tip[0] - p[0]) * dir[1] - (tip[1] - p[1]) * dir[0]).abs() <= REACH).map(|(i, _, tip, leaves)| (*tip, *i, *leaves));
         // An arrow into a symbol shows the way of the supply, a name without a page is that of the connection there.
         let into = |path: usize| symbol_at(e).is_some_and(|g| behind(e, g) && !d.groups[g].paths.contains(&path));
         // The reference of a long arrow stands beyond it, farther from the conductor than that of a short one.

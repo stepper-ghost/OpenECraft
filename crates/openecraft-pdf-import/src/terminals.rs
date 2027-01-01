@@ -7,6 +7,12 @@ use crate::symbols::{only_line, Drawing, Group, Pin, Stretch};
 use crate::tags::is_strip;
 use crate::wires::{rectangle, Union, Wiring, TOUCH};
 
+/// The screw of a terminal: the radius of its circle, the length of its slot in radii, and how far the slot and the
+/// conductor are off its middle, in radii.
+const SCREW: std::ops::RangeInclusive<f64> = 0.5..=2.5;
+const SLOT: std::ops::RangeInclusive<f64> = 0.6..=1.9;
+const SCREW_OFF: f64 = 0.25;
+
 /// Largest radius of a terminal, and how exact its parts are.
 const RADIUS: f64 = 1.0;
 /// Half the side of a terminal drawn as a square.
@@ -367,6 +373,16 @@ pub fn in_socket(path: &Path, p: Point, dir: crate::wires::Dir, lines: &[Stretch
     let on = |q: Point| (q[1 - k] - middle).abs() <= EDGE;
     let leg = |a: Point, b: Point| on(a) && on(b) && (deep(a) - bottom).abs() <= TOUCH && deep(b) > bottom + TOUCH;
     on(p) && dir.vector()[k] * way < 0.0 && (-BEFORE..=bottom).contains(&deep(p)) && lines.iter().any(|(a, b)| leg(*a, *b) || leg(*b, *a))
+}
+
+/// The conductor that leads away from `p` ends at a screw: inside its circle, towards the middle, where the slot is drawn,
+/// one line through the middle that does not reach the circle. `slots`: the lines drawn alone.
+pub fn at_screw(middle: Point, radius: f64, p: Point, dir: crate::wires::Dir, slots: &[Stretch]) -> bool {
+    let v = dir.vector();
+    let to = [middle[0] - p[0], middle[1] - p[1]];
+    let ends = (to[0] * v[1] - to[1] * v[0]).abs() <= SCREW_OFF * radius && to[0] * v[0] + to[1] * v[1] < 0.0 && dist(p, middle) <= radius;
+    let through = |(a, b): Stretch| dist([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], middle) <= SCREW_OFF * radius && SLOT.contains(&(dist(a, b) / radius));
+    ends && SCREW.contains(&radius) && slots.iter().filter(|s| dist(s.0, middle) <= radius).count() == 1 && slots.iter().any(|s| through(*s))
 }
 
 /// These paths are a contact of a plug in its socket and nothing else: a filled bar with its tip in the opening of a

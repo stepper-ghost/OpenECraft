@@ -2696,3 +2696,64 @@ fn the_sides_of_boxes_and_cells_of_a_table_are_no_leads() {
     }).len();
     assert_eq!((with(50.0, Dir::Left), with(48.0, Dir::Left), with(50.0, Dir::Up)), (0, 2, 2));
 }
+
+#[test]
+fn a_conductor_that_ends_a_pen_before_the_leg_of_a_contact_goes_on_from_it() {
+    let parts = |end: Point| {
+        let mut paths = at_rest(101);
+        paths[0] = line(0, [end[0], 10.0], end);
+        let mut page = Page { width: 200.0, height: 150.0, paths, ..Page::default() };
+        join_hooks(&mut page);
+        page.paths.len()
+    };
+    assert_eq!(parts([30.0, 29.73]), 4);
+    // Farther away, and beside the leg.
+    assert_eq!((parts([30.0, 29.3]), parts([30.25, 29.9])), (6, 6));
+}
+
+/// A box with connections that begin inside it, from `inner` to `outer`, and conductors that go on from them.
+fn leads_in_box(at: &[f64], inner: f64, outer: f64) -> Vec<Path> {
+    let c = [[20.0, 20.0], [50.0, 20.0], [50.0, 50.0], [20.0, 50.0]];
+    let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+    let leads = at.iter().enumerate().map(|(k, y)| line(1 + k, [inner, *y], [outer, *y]));
+    let conductors = at.iter().enumerate().map(|(k, y)| line(200 + k, [outer, *y], [57.0 + 40.0, *y]));
+    [vec![body], leads.collect(), conductors.collect()].concat()
+}
+
+#[test]
+fn connections_that_begin_in_a_box_are_its_legs_outside() {
+    let parted = |paths: Vec<Path>| {
+        let mut page = Page { width: 200.0, height: 150.0, paths, ..Page::default() };
+        part_leads(&mut page);
+        page.paths
+    };
+    let paths = parted(leads_in_box(&[25.0, 35.0], 42.0, 52.0));
+    let spans: Vec<(Stretch, bool)> = paths[1..5].iter().filter_map(|p| Some((only_line(p)?, p.role == Role::Apart))).collect();
+    assert_eq!(spans, [(([42.0, 25.0], [50.0, 25.0]), true), (([50.0, 25.0], [52.0, 25.0]), false), (([42.0, 35.0], [50.0, 35.0]), true), (([50.0, 35.0], [52.0, 35.0]), false)]);
+    assert_eq!(paths.len(), 7);
+    // One alone, one of another length, one that leads to something inside, and drawn at another time.
+    assert_eq!(parted(leads_in_box(&[25.0], 42.0, 52.0)).len(), 3);
+    let mut other = leads_in_box(&[25.0, 35.0], 42.0, 52.0);
+    other[2] = line(2, [44.0, 35.0], [52.0, 35.0]);
+    assert_eq!(parted(other).len(), 5);
+    let inside = [leads_in_box(&[25.0, 35.0], 42.0, 52.0), vec![line(9, [42.0, 22.0], [42.0, 28.0])]].concat();
+    assert_eq!(parted(inside).len(), 6);
+    let mut later = leads_in_box(&[25.0, 35.0], 42.0, 52.0);
+    (later[1].z, later[2].z) = (100, 101);
+    assert_eq!(parted(later).len(), 5);
+}
+
+#[test]
+fn an_arrow_with_the_first_piece_of_its_conductor_leads_on() {
+    // A triangle with its tip to the right, its lead, and the piece of the conductor drawn with them.
+    let tip = [[20.0, 28.9], [20.0, 31.1], [22.7, 30.0]];
+    let found = |gap: f64| {
+        let head = Path { segments: (0..3).map(|k| Segment::Line(tip[k], tip[(k + 1) % 3])).collect(), ..line(200, tip[0], tip[1]) };
+        let c = [[80.0, 27.0], [88.0, 27.0], [88.0, 33.0], [80.0, 33.0]];
+        let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+        let d = beside_conductors(vec![body, head, line(201, [22.7, 30.0], [23.5, 30.0]), line(203, [23.5 + gap, 30.0], [26.2, 30.0]), line(300, [26.2, 30.0], [80.0, 30.0])], &[("/15.16", [11.0, 30.8])]);
+        d.interruptions.iter().map(|i| i.target.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(found(0.27), ["/15.16"]);
+    assert!(found(1.5).is_empty());
+}

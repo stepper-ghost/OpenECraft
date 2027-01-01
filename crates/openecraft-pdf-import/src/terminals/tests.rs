@@ -284,3 +284,16 @@ fn a_dashed_line_is_across_a_terminal_only_where_its_conductor_leads_through_the
     assert!(across(50.0, [30.0, 27.5], down).is_empty() && across(50.0, up, [[50.0, 32.5], [70.0, 32.5]]).is_empty());
     assert!(across(50.0, up, [[51.0, 32.5], [51.0, 60.0]]).is_empty());
 }
+
+#[test]
+fn a_conductor_ends_at_a_screw_with_its_slot() {
+    let (middle, slot) = ([50.0, 30.0], ([50.0, 29.5], [50.0, 30.5]));
+    let at = |p: Point, dir: Dir, slots: &[Stretch]| at_screw(middle, 1.0, p, dir, slots);
+    assert!(at([49.4, 30.0], Dir::Left, &[slot]) && at([50.6, 30.1], Dir::Right, &[slot]));
+    // It leads through the circle, past its middle, or ends outside it.
+    assert!(!at([49.4, 30.0], Dir::Right, &[slot]) && !at([49.4, 30.6], Dir::Left, &[slot]) && !at([48.8, 30.0], Dir::Left, &[slot]));
+    // No slot, one that goes beyond the circle or beside the middle, and two lines.
+    for slots in [&[][..], &[([50.0, 28.5], [50.0, 31.5])], &[([50.5, 29.5], [50.5, 30.5])], &[slot, ([49.5, 30.0], [50.5, 30.0])]] {
+        assert!(!at([49.4, 30.0], Dir::Left, slots), "{slots:?}");
+    }
+}

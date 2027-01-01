@@ -368,6 +368,7 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         crate::symbols::join_boxes_that_go_on(page);
         crate::symbols::join_dashed_boxes(page);
         crate::symbols::join_hooks(page);
+        crate::symbols::part_leads(page);
         crate::symbols::part_fuses(page);
         crate::symbols::part_bridges(page);
         crate::symbols::part_beside(page);
