@@ -110,6 +110,8 @@ pub(super) fn assign(page: &Page, d: &Drawing, groups: &[usize], style: Style, s
     if style == Style::Bare {
         contacts(page, d, groups, sheet, out);
         windings(page, d, groups, sheet, out);
+    } else if style == Style::Signed {
+        boxed(page, d, groups, out);
     }
 }
 
@@ -182,4 +184,55 @@ pub(super) fn local_function(page: &Page, head: &Text) -> bool {
         other.at[1] < page.height - super::TITLE_BLOCK && level(other) && other.text.trim() == head.text.trim()
             && below(other).is_some_and(|t| t.text.trim() == tag.text.trim() && (t.size - tag.size).abs() <= 0.1)
     })
+}
+
+/// A box can extend into the band normally reserved for the title block.
+/// Accept a repeated two-line designation only inside the actual outline.
+/// When adjacent boxes form a single symbol they must all say the same thing.
+fn boxed(page: &Page, d: &Drawing, groups: &[usize], out: &mut BTreeMap<usize, Tagged>) {
+    let edge = page.height - super::TITLE_BLOCK;
+    let labels: Vec<_> = page.texts.iter().filter(|t| level(t) && t.at[1] >= edge && t.text.trim().starts_with('-') && super::whole_tag(t.text.trim())).collect();
+    if labels.is_empty() {
+        return;
+    }
+    for &g in groups {
+        let group = &d.groups[g];
+        if group.frame[1] >= edge || group.frame[3] < edge || out.get(&g).is_some_and(|t| !t.tag.is_empty() || !t.number.is_empty()) {
+            continue;
+        }
+        let frames: Vec<_> = group.paths.iter().filter_map(|k| {
+            let p = &page.paths[*k];
+            if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { crate::wires::rectangle(p) }
+        }).collect();
+        let label = |r: &super::Rect| {
+            let mut inside = labels.iter().filter(|t| super::within(t.bounds(), *r, 0.0));
+            let t = inside.next()?;
+            if inside.next().is_some() {
+                return None;
+            }
+            let head = page.texts.iter().find(|h| h.z + 1 == t.z && super::signed(h.text.trim(), '=') && level(h))?;
+            let frame = crate::page::union(head.bounds(), t.bounds());
+            let dy = t.at[1] - head.at[1];
+            if !super::within(frame, *r, 0.0) || !(0.8..=super::LINE_GAP).contains(&(dy / t.size))
+                || (super::middle(t.bounds())[0] - super::middle(head.bounds())[0]).abs() > super::CLEARLY {
+                return None;
+            }
+            let name = format!("{}{}", head.text.trim(), t.text.trim());
+            // The head and the device can be centred even if their widths
+            // differ too much to line up at either edge.
+            let repeated = page.texts.iter().any(|u| {
+                u.at[1] < edge && level(u) && u.text.trim() == t.text.trim() && (u.size - t.size).abs() <= 0.1
+                    && page.texts.iter().any(|h| h.z + 1 == u.z && level(h) && h.text.trim() == head.text.trim()
+                        && (super::middle(h.bounds())[0] - super::middle(u.bounds())[0]).abs() <= super::CLEARLY
+                        && (u.at[1] - h.at[1] - dy).abs() <= super::CLEARLY)
+            });
+            repeated.then_some((name, frame))
+        };
+        let Some((tag, frame)) = frames.first().and_then(label) else { continue };
+        if frames.iter().skip(1).all(|r| label(r).is_some_and(|other| other.0 == tag)) {
+            let t = out.entry(g).or_default();
+            t.tag = tag;
+            t.block = Some((frame, Side::Own));
+        }
+    }
 }
