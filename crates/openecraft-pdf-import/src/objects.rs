@@ -153,9 +153,10 @@ fn usable(file: &File, trailer: &Dict) -> bool {
 
 /// The objects of a file and the dictionary at its end.
 pub fn read(s: &[u8]) -> Result<(File, Dict), String> {
+    let encrypted = || tr("Encrypted PDF files cannot be read").to_string();
     if let Some((file, trailer)) = by_table(s) {
         if trailer.contains_key("Encrypt") {
-            return Err(tr("Encrypted PDF files cannot be read").to_string());
+            return Err(encrypted());
         }
         if usable(&file, &trailer) {
             return Ok((file, trailer));
@@ -165,6 +166,9 @@ pub fn read(s: &[u8]) -> Result<(File, Dict), String> {
     let mut at = s.len();
     while let Some(k) = s[..at].windows(7).rposition(|w| w == b"trailer") {
         if let Some(Obj::Dict(d)) = Lexer::new(s, k + 7).obj(0) {
+            if d.contains_key("Encrypt") {
+                return Err(encrypted());
+            }
             if usable(&file, &d) {
                 return Ok((file, d));
             }
@@ -176,6 +180,7 @@ pub fn read(s: &[u8]) -> Result<(File, Dict), String> {
     numbers.sort_unstable();
     for n in numbers.into_iter().rev() {
         let d = match file.objects[&n].dict() {
+            Some(d) if d.contains_key("Root") && d.contains_key("Encrypt") => return Err(encrypted()),
             Some(d) if d.contains_key("Root") => d.clone(),
             Some(d) if file.key(d, "Type").name() == Some("Catalog") => Dict::from([("Root".to_string(), Obj::Ref(n))]),
             _ => continue,

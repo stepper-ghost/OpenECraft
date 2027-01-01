@@ -27,6 +27,16 @@ fn a_wrong_place_of_the_table_behind_something_in_front_is_no_crash() {
 }
 
 #[test]
+fn an_encrypted_file_says_so_with_a_damaged_table_too() {
+    for table in [None, Some(7)] {
+        let plain = String::from_utf8(file("", table)).unwrap();
+        assert!(read(plain.as_bytes()).is_ok());
+        let encrypted = plain.replace("/Root 1 0 R", "/Root 1 0 R /Encrypt << /Filter /Standard /V 1 /R 2 >>");
+        assert_eq!(read(encrypted.as_bytes()).err(), Some(tr("Encrypted PDF files cannot be read").to_string()), "{table:?}");
+    }
+}
+
+#[test]
 fn places_behind_the_end_are_no_object() {
     let s = file("", None);
     for at in [s.len() - 1, s.len(), s.len() + 1, usize::MAX] {
