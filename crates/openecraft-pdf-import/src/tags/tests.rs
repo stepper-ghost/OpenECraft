@@ -1157,3 +1157,26 @@ fn symbols_right_above_each_other_have_the_tags_on_their_level() {
     let fuse = [(0, [100.0, 50.0, 101.4, 54.7]), (1, [103.0, 55.0, 109.0, 58.0])];
     assert!(!own(&fuse, &[block("F2", 103.2, 51.2)], &[]).0.contains_key(&0));
 }
+
+#[test]
+fn a_dot_between_strip_and_number_is_read_at_terminals_alone() {
+    let of = |s: &str| strip_dot_number(s).map(|(a, b)| format!("{a} {b}"));
+    assert_eq!((of("X0.2").as_deref(), of("X1.10").as_deref()), (Some("-X0 2"), Some("-X1 10")));
+    assert!(["X.2", "X1.", "I0.2", "X1.2.3", "X1.A", "-X1.2"].iter().all(|s| of(s).is_none()));
+    // Small circles in a row with a text at the upper left of each, and with one or two conductors.
+    let read = |names: &[&str], pins: usize| {
+        let (mut page, mut d) = (Page { width: 420.0, height: 297.0, ..Page::default() }, Drawing::default());
+        for (k, s) in names.iter().enumerate() {
+            let x = 50.0 + 20.0 * k as f64;
+            page.paths.push(crate::page::Path { segments: vec![Segment::Circle { c: [x, 50.0], r: 0.9 }], stroke: Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: Vec::new() }), ..Default::default() });
+            page.texts.push(Text { text: s.to_string(), at: [x - 7.0, 48.0], width: 4.9, size: 2.4, ..Text::default() });
+            let all = [Pin { at: [x, 49.1], wire: None, dir: Some(Dir::Up) }, Pin { at: [x, 50.9], wire: None, dir: Some(Dir::Down) }];
+            d.groups.push(Group { frame: [x - 0.9, 49.1, x + 0.9, 50.9], paths: vec![k], pins: all.into_iter().take(pins).collect(), ..Group::default() });
+        }
+        let found = super::read(&page, &d, Style::Bare);
+        (0..names.len()).map(|g| found.get(&g).map_or(String::new(), |t| format!("{} {}", t.tag, t.number))).collect::<Vec<_>>()
+    };
+    assert_eq!(read(&["X0.1", "X0.2", "X1.10"], 2), ["-X0 1", "-X0 2", "-X1 10"]);
+    assert!(read(&["X0.1", "X0.2", "X1.10"], 1).iter().all(|s| !s.contains("-X")));
+    assert!(read(&["X0.1", "X0.2"], 2).iter().all(|s| !s.contains("-X")));
+}

@@ -93,6 +93,8 @@ const RIGHT: f64 = 3.0;
 const RIGHT_OVERLAP: f64 = 1.0;
 const STRIP_TEXT: f64 = 5.0;
 const STRIP_SIZE: f64 = 6.0;
+/// How many texts `X0.2` at terminals show that they name these.
+const DOTTED: usize = 3;
 /// Farthest a tag named by its sheet stands from its terminal, and one terminal of a row from the next.
 const AT_TERMINAL: f64 = 15.0;
 const STRIP_CLEAR: f64 = 0.5;
@@ -337,6 +339,13 @@ fn strip_hyphen_number(s: &str) -> Option<(String, String)> {
     let (level, place) = number.split_once('.').unwrap_or((number, "1"));
     let digits = |n: &str| (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
     (is_connector(tag) && tag.ends_with(|c: char| c.is_ascii_digit()) && digits(level) && digits(place)).then(|| (format!("-{tag}"), number.to_string()))
+}
+
+/// `X0.2`, `X1.10` without a sign: the strip and the number of a terminal, or an input of a controller.
+fn strip_dot_number(s: &str) -> Option<(String, String)> {
+    let (strip, number) = s.strip_prefix('X')?.split_once('.')?;
+    let digits = |n: &str, most: usize| (1..=most).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+    (digits(strip, 2) && digits(number, 3)).then(|| (format!("-X{strip}"), number.to_string()))
 }
 
 /// A device named without a sign by its sheet: `2Q1`, `2Q1/B` with its row, `7H2/C.1`. `1L1` and `2T1` are
@@ -1046,6 +1055,19 @@ fn hyphen_strips(page: &Page, d: &Drawing, groups: &[usize], style: Style) -> Ve
     out
 }
 
+/// The texts `X0.2` in a plan without signs, where several stand beside circles that a conductor leads into and out of: a
+/// terminal does so, an input of a controller has one conductor.
+fn dotted_strips(page: &Page, d: &Drawing, groups: &[usize], style: Style) -> Vec<Strip> {
+    let mut out = if style == Style::Bare { written_strips(page, style, strip_dot_number) } else { Vec::new() };
+    let small: Vec<usize> = groups.iter().copied().filter(|g| size(d.groups[*g].frame) <= STRIP_SIZE).collect();
+    out.retain(|s| {
+        let far = |g: usize| between(s.frame, d.groups[g].frame);
+        let nearest = small.iter().copied().min_by(|a, b| far(*a).total_cmp(&far(*b))).filter(|g| far(*g) <= STRIP_TEXT);
+        nearest.is_some_and(|g| d.groups[g].pins.len() == 2 && terminals::is_circle(page, &d.groups[g]))
+    });
+    if out.len() >= DOTTED { out } else { Vec::new() }
+}
+
 /// The symbols a text clearly belongs to, by their index: the tag at the right of a symbol or in it, and the text
 /// `-X1:7` on any side of a small one. Each text goes to one symbol at most: the next one has to be farther away, and
 /// no other text may be as near to the symbol.
@@ -1663,6 +1685,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     }
     let mut strips = strips(page, style);
     strips.extend(hyphen_strips(page, d, &groups, style));
+    strips.extend(dotted_strips(page, d, &groups, style));
     if style == Style::BySheet {
         // The numbers of terminals are read apart.
         own_tags(&sheet.devices(), d, &groups, &[], &mut out);
