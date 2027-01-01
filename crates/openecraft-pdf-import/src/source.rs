@@ -5,7 +5,7 @@ use crate::functions::Devices;
 use crate::kinds::{self, device_tree, Kind};
 use crate::listed::Here;
 use crate::page::{dist, round_to, Document, NoteKind, Page, Point, Segment};
-use crate::plan::{place, plan, point, Place, Plan};
+use crate::plan::{place, plan, point, proved, Place, Plan};
 use crate::questions::{self, Doubts};
 use crate::references::{self, Doubt as Reference};
 use crate::symbols::{self, Drawing};
@@ -59,6 +59,8 @@ fn page_names(doc: &Document, titles: &[Title]) -> Vec<String> {
 struct Taken {
     paths: HashSet<usize>,
     texts: HashSet<usize>,
+    /// What is connected without a wire in the project.
+    connections: Vec<model::Connection>,
 }
 
 /// The paths that are wires in whole, and the dots on them.
@@ -218,6 +220,9 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
     let (mut untagged, mut unclear, mut second, mut unnumbered) = (0, 0, 0, 0);
     let nothing = Tagged::default();
     let mut held: Vec<Point> = Vec::new();
+    // Each connection with its net, and those of the nets that stay a drawing as they touch another one.
+    let mut pinned: Vec<(Place, Option<usize>)> = Vec::new();
+    let mut apart: Vec<(usize, model::Node, Point)> = Vec::new();
     for (g, group) in s.drawing.groups.iter().enumerate().filter(|g| s.plan.symbols[g.0]) {
         let t = s.tags.get(&g).unwrap_or(&nothing);
         let from = place([group.frame[0], group.frame[1]]);
@@ -238,6 +243,12 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         let order = drawn.or_else(|| changeover::by_names(&t.names).filter(|_| function == Function::Contact(ContactKind::Changeover)));
         let pins = order.map_or(pins.clone(), |o| o.map(|i| pins[i].clone()).to_vec());
         let pin_names = order.filter(|_| !t.names.is_empty()).map_or(t.names.clone(), |o| o.map(|i| t.names[i].clone()).to_vec());
+        pinned.extend(group.pins.iter().map(|p| (place(p.at), p.wire.map(|k| w.net_of[k]))).chain(free.map(|p| (place(p), None))));
+        for (i, p) in group.pins.iter().enumerate() {
+            let net = p.wire.map(|k| w.net_of[k]).filter(|n| s.plan.apart.contains(n));
+            let index = order.map_or(Some(i), |o| o.iter().position(|k| *k == i));
+            apart.extend(net.zip(index).map(|(n, index)| (n, (format!("pdf-{number}-{g}"), index), p.at)));
+        }
         let contact = matches!(function, Function::Contact(_));
         let label = if t.tag.is_empty() { String::new() } else { t.number.clone() };
         unnumbered += usize::from(t.labelled || !bridges.is_empty() && label.is_empty());
@@ -270,8 +281,26 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         }
     }
     let (mut open, mut lost) = (0, 0);
+    let out_name = out.name.clone();
+    let mut end = |k: usize, q: Point, label: String, values: model::Values| {
+        symbols.definitions.entry(INTERRUPTION.into()).or_insert_with(|| Definition { key: INTERRUPTION.into(), name: "PDF interruption".into(), function: Function::Interruption, pins: vec![Pin { name: "1".into(), ..Pin::default() }], show_tag: Some(false), ..Definition::default() });
+        out.placements.push(Placement { id: format!("pdf-{number}-i{k}"), definition: INTERRUPTION.into(), at: (q[0], q[1]), label, values, ..Placement::default() });
+    };
+    let mut named: BTreeMap<String, (usize, &String)> = BTreeMap::new();
     for (k, i) in s.drawing.interruptions.iter().enumerate() {
         held.push(i.at);
+        // The end of a run beside it is that of another net.
+        if s.plan.apart.contains(&i.net) {
+            if let Some(name) = names.get(&(number, k)).filter(|n| !n.is_empty()) {
+                let id = format!("pdf-{number}-i{k}");
+                apart.push((i.net, (id.clone(), 0), i.at));
+                pinned.push((place(i.at), Some(i.net)));
+                named.insert(id, (k, name));
+            } else {
+                lost += 1;
+            }
+            continue;
+        }
         let near = count.keys().map(|p| point(*p)).min_by(|a, b| dist(*a, i.at).total_cmp(&dist(*b, i.at)));
         let Some(q) = near.filter(|q| dist(*q, i.at) <= END) else {
             lost += 1;
@@ -285,14 +314,35 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         } else {
             taken.texts.extend(&i.texts);
         }
-        symbols.definitions.entry(INTERRUPTION.into()).or_insert_with(|| Definition { key: INTERRUPTION.into(), name: "PDF interruption".into(), function: Function::Interruption, pins: vec![Pin { name: "1".into(), ..Pin::default() }], show_tag: Some(false), ..Definition::default() });
-        out.placements.push(Placement { id: format!("pdf-{number}-i{k}"), definition: INTERRUPTION.into(), at: (q[0], q[1]), label: name, values, ..Placement::default() });
+        end(k, q, name, values);
     }
+    // A way of its own for a connection could end at the corner of another net, and lines are drawn there already: two
+    // interruptions of one name join just these points. Not where something else is, as they would be joined with it.
+    apart.retain(|(net, _, at)| !s.plan.at_wire(point(place(*at))) && pinned.iter().all(|(q, n)| *q != place(*at) || *n == Some(*net)));
+    let mut connected = 0;
+    for net in &s.plan.apart {
+        let here: Vec<&(usize, model::Node, Point)> = apart.iter().filter(|a| a.0 == *net).collect();
+        let of_net: BTreeSet<usize> = w.nets[*net].wires.iter().flat_map(|k| w.wires[*k].paths.iter().copied()).collect();
+        let paths: Vec<&crate::page::Path> = of_net.iter().map(|p| &page.paths[*p]).collect();
+        let groups = proved(&paths, &here.iter().map(|a| a.2).collect::<Vec<_>>());
+        connected += usize::from(!groups.is_empty());
+        for (a, b) in groups.iter().flat_map(|g| g.windows(2)).map(|c| (here[c[0]], here[c[1]])) {
+            taken.connections.push(model::Connection { id: format!("pdf-{number}-c{}", taken.connections.len()), a: a.1.clone(), b: b.1.clone(), page: out_name.clone(), ..model::Connection::default() });
+        }
+        for (_, node, at) in groups.iter().flatten().map(|n| here[*n]) {
+            if let Some((k, name)) = named.remove(&node.0) {
+                end(k, point(place(*at)), name.clone(), model::Values::new());
+                taken.texts.extend(&s.drawing.interruptions[k].texts);
+            }
+        }
+    }
+    lost += named.len();
     report.add(LossKind::Ambiguous, "wire that goes on on another sheet without a proved other end, not connected", open, number);
     report.add(LossKind::GraphicOnly, "wire that goes on on another sheet, drawn only", lost, number);
     let loose = count.iter().filter(|c| *c.1 == 1 && !held.iter().any(|h| dist(point(*c.0), *h) <= END)).count();
     report.add(LossKind::Ambiguous, "end of a wire with nothing recognised there", loose, number);
-    report.add(LossKind::GraphicOnly, "net drawn only, as it touches another one it is not connected with", s.plan.touching, number);
+    report.add(LossKind::GraphicOnly, "net drawn only, as it touches another one it is not connected with", s.plan.touching - connected, number);
+    report.add(LossKind::Different, "net that lies on another one, connected without wires", connected, number);
     report.add(LossKind::GraphicOnly, "symbol drawn only, as another one lies over its connections", s.plan.overlaid, number);
     taken
 }
@@ -430,7 +480,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         if !title.file.is_empty() {
             out.source.insert("pdf.file".into(), json!(title.file));
         }
-        let taken = match &sheets[k] {
+        let mut taken = match &sheets[k] {
             Some(s) => {
                 findings(k, s, kinds[k], &mut report);
                 electrical(k, page, s, &joined.names, &mut symbols, &mut out, &mut report)
@@ -440,6 +490,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
                 Taken::default()
             }
         };
+        src.connections.append(&mut taken.connections);
         out.kind = json!(if kinds[k] == Kind::Circuit || !out.placements.is_empty() { "Schematic" } else { "Graphic" });
         out.shapes = page.paths.iter().enumerate().filter(|p| !taken.paths.contains(&p.0)).flat_map(|p| graphics::shapes(p.1)).collect();
         let mut texts: Vec<_> = page.texts.iter().enumerate().filter(|(i, t)| !t.hidden && !taken.texts.contains(i)).map(|(_, t)| (t, graphics::text(t))).collect();

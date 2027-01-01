@@ -41,3 +41,44 @@ fn a_corner_on_the_wire_of_another_net_is_found() {
     let tee = [run(0, &[(0, 500), (1000, 500)]), run(1, &[(500, 0), (500, 500)])];
     assert_eq!(touching(&tee, &[]).len(), 2);
 }
+
+fn drawn(points: &[Point]) -> Path {
+    Path { segments: points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), ..Path::default() }
+}
+
+#[test]
+fn only_the_ends_of_conductors_on_top_of_each_other_tell_what_they_join() {
+    let found = |paths: &[Path], at: &[Point]| proved(&paths.iter().collect::<Vec<_>>(), at);
+    let first = drawn(&[[10.0, 25.0], [10.0, 20.0], [50.0, 20.0], [50.0, 25.0]]);
+    let second = drawn(&[[15.0, 25.0], [15.0, 20.0], [55.0, 20.0], [55.0, 25.0]]);
+    let at = [[10.0, 25.0], [15.0, 25.0], [50.0, 25.0], [55.0, 25.0]];
+    assert_eq!(found(&[first.clone(), second.clone()], &at), [vec![0, 2], vec![1, 3]]);
+    // One that ends on the way of the other joins nothing, as it may belong to what lies there too.
+    assert_eq!(found(&[first.clone(), drawn(&[[30.0, 40.0], [30.0, 20.0]])], &[at[0], at[2], [30.0, 40.0]]), [vec![0, 1]]);
+    // One that goes on where the other ends, drawn back and forth there, and one in lines of their own.
+    let on = drawn(&[[50.0, 25.0], [50.0, 40.0], [50.0, 25.0]]);
+    assert_eq!(found(&[first, on], &[at[0], [50.0, 40.0]]), [vec![0, 1]]);
+    let lines = [drawn(&[[10.0, 25.0], [10.0, 20.0]]), drawn(&[[50.0, 20.0], [10.0, 20.0]]), drawn(&[[50.0, 20.0], [50.0, 25.0]])];
+    assert_eq!(found(&lines, &at), [vec![0, 2]]);
+    // A connection the conductor only passes.
+    assert!(found(&[second], &[[15.0, 25.0], [30.0, 20.0]]).is_empty());
+}
+
+#[test]
+fn nets_that_touch_are_apart_and_those_that_were_none_are_not() {
+    let wiring = || {
+        let paths = [drawn(&[[10.0, 25.0], [10.0, 20.0], [50.0, 20.0], [50.0, 25.0]]), drawn(&[[15.0, 25.0], [15.0, 20.0], [55.0, 20.0], [55.0, 25.0]])].map(|p| Path { stroke: Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: Vec::new() }), ..p });
+        crate::wires::recognise(&paths.iter().enumerate().collect::<Vec<_>>(), &[], &[250].into(), &HashSet::new())
+    };
+    let mut d = Drawing { wiring: wiring(), ..Drawing::default() };
+    assert_eq!(d.wiring.nets.len(), 2);
+    let out = plan(&mut d, true);
+    assert_eq!((out.runs.len(), out.touching, out.apart.len()), (0, 2, 2));
+    assert!(!out.at_wire([30.0, 20.0]));
+    // Without the one that is no conductor the other one has its wires.
+    let mut d = Drawing { wiring: wiring(), ..Drawing::default() };
+    d.wiring.nets[1].real = false;
+    let out = plan(&mut d, true);
+    assert_eq!((out.runs.len(), out.touching, out.apart.len()), (1, 0, 0));
+    assert!(out.at_wire([30.0, 20.0]) && !out.at_wire([30.0, 21.0]));
+}

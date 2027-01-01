@@ -4572,6 +4572,7 @@ name of the CPU of a card, not taken over	CPU-Name einer Karte, nicht übernomme
 names the PLC program does not take	Namen, die das SPS-Programm nicht annimmt	noms que le programme API n'accepte pas	nombres que el programa PLC no acepta
 net class	Netzklasse	classe de réseau	clase de red
 net drawn only, as it touches another one it is not connected with	Netz nur gezeichnet, da es ein anderes berührt, mit dem es nicht verbunden ist	réseau seulement dessiné, car il en touche un autre auquel il n'est pas relié	red solo dibujada, ya que toca otra con la que no está conectada
+net that lies on another one, connected without wires	Netz, das auf einem anderen liegt, ohne Leitungen verbunden	réseau posé sur un autre, relié sans fils	red que está sobre otra, conectada sin cables
 net with several names of potentials, none taken over	Netz mit mehreren Potenzialnamen, keiner übernommen	réseau avec plusieurs noms de potentiels, aucun repris	red con varios nombres de potenciales, ninguno tomado
 net with several potentials, none taken over	Netz mit mehreren Potenzialen, keines übernommen	réseau avec plusieurs potentiels, aucun repris	red con varios potenciales, ninguno tomado
 networks without content in the file	Netzwerke ohne Inhalt in der Datei	réseaux de programme sans contenu dans le fichier	segmentos sin contenido en el archivo

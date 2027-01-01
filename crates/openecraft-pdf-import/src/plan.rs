@@ -3,10 +3,10 @@
 //! The wires of a net become runs from joint to joint, their ends on one point where they meet. What
 //! would be joined in the project although the drawing keeps it apart stays a drawing.
 
-use crate::page::{dist, Point};
+use crate::page::{dist, Path, Point, Segment};
 use crate::symbols::Drawing;
 use crate::wires::{Union, Wiring};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Ends of one net this close are one point.
 const SNAP: f64 = 0.1;
@@ -14,6 +14,12 @@ const SNAP: f64 = 0.1;
 const JOINT: f64 = 0.5;
 /// A project joins an end this close to a wire.
 const TOUCH: f64 = 0.015;
+/// What is this close to a wire may be joined with it once its place is rounded.
+const NEAR_WIRE: f64 = 0.03;
+/// A connection and the end of the line drawn to it.
+const AT_END: f64 = 0.15;
+/// A net with more lines than this is no conductor from one connection to another.
+const MANY_LINES: usize = 2000;
 const CELL: f64 = 5.0;
 const ROUNDS: usize = 10;
 
@@ -43,6 +49,59 @@ pub struct Plan {
     /// Nets that stay a drawing as they touch another one, and symbols over others.
     pub touching: usize,
     pub overlaid: usize,
+    /// The nets that stay a drawing as they touch another one: conductors all the same.
+    pub apart: BTreeSet<usize>,
+}
+
+impl Plan {
+    /// Something connected at `p` would be joined with a wire there.
+    pub fn at_wire(&self, p: Point) -> bool {
+        self.runs.iter().flat_map(|r| r.points.windows(2)).any(|w| from_line(p, point(w[0]), point(w[1])).0 <= NEAR_WIRE)
+    }
+}
+
+/// Which of the places `at` the lines of a net join for sure, in groups of two and more. A net that touches another one may
+/// be drawn on top of it, and where a conductor only passes the drawing does not tell which one of them it is joined with:
+/// here only the lines of one path that follow each other are one conductor, and conductors that end at one place.
+pub fn proved(paths: &[&Path], at: &[Point]) -> Vec<Vec<usize>> {
+    let near = |p: Point, q: Point| dist(p, q) <= SNAP;
+    if paths.iter().map(|p| p.segments.len()).sum::<usize>() > MANY_LINES {
+        return Vec::new();
+    }
+    let mut lines: Vec<(usize, [Point; 2])> = Vec::new();
+    for (k, path) in paths.iter().enumerate() {
+        for s in &path.segments {
+            let Segment::Line(a, b) = *s else { continue };
+            // A line the path goes back and forth on is one.
+            let again = lines.iter().any(|(o, [c, d])| *o == k && (near(a, *c) && near(b, *d) || near(a, *d) && near(b, *c)));
+            if !near(a, b) && !again {
+                lines.push((k, [a, b]));
+            }
+        }
+    }
+    let mut same = Union::new(lines.len());
+    let mut ends: Vec<(usize, Point)> = Vec::new();
+    for (i, (k, own)) in lines.iter().enumerate() {
+        for p in own {
+            let next: Vec<usize> = (0..lines.len()).filter(|j| *j != i && lines[*j].0 == *k && lines[*j].1.iter().any(|q| near(*p, *q))).collect();
+            if next.is_empty() {
+                ends.push((i, *p));
+            }
+            next.into_iter().for_each(|j| same.join(i, j));
+        }
+    }
+    for (n, (i, p)) in ends.iter().enumerate() {
+        for (j, _) in ends[..n].iter().filter(|e| near(e.1, *p)) {
+            same.join(*i, *j);
+        }
+    }
+    let mut out: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (n, p) in at.iter().enumerate() {
+        if let Some((i, _)) = ends.iter().find(|e| dist(e.1, *p) <= AT_END) {
+            out.entry(same.find(*i)).or_default().push(n);
+        }
+    }
+    out.into_values().filter(|g| g.len() > 1).collect()
 }
 
 /// A wire of a net with its ends.
@@ -245,6 +304,7 @@ pub fn plan(d: &mut Drawing, circuit: bool) -> Plan {
         }
         out.touching += away.len();
         for n in away {
+            out.apart.insert(n);
             w.nets[n].real = false;
             for k in w.nets[n].wires.clone() {
                 w.wires[k].graphic = true;
@@ -262,7 +322,7 @@ pub fn plan(d: &mut Drawing, circuit: bool) -> Plan {
         let mut at: BTreeMap<Place, Vec<(usize, Of)>> = BTreeMap::new();
         for (g, group) in d.groups.iter().enumerate().filter(|g| out.symbols[g.0]) {
             for (i, p) in group.pins.iter().enumerate() {
-                let net = p.wire.map(|k| w.net_of[k]).filter(|n| w.nets[*n].real);
+                let net = p.wire.map(|k| w.net_of[k]).filter(|n| w.nets[*n].real || out.apart.contains(n));
                 at.entry(place(p.at)).or_default().push((g, net.map_or(Of::Pin(g, i), Of::Net)));
             }
         }

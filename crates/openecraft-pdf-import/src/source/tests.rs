@@ -215,6 +215,66 @@ fn a_conductor_drawn_as_two_that_touch_through_their_caps_is_one() {
     }
 }
 
+/// Two conductors on top of each other for a while, each drawn as one path from above one device to above another, and
+/// these devices: one at each of these places.
+fn on_top(devices: &[(f64, &str)]) -> Source {
+    let way = |points: [(f64, f64); 4]| {
+        let places: Vec<String> = points.iter().map(|p| format!("{:.4} {:.4}", p.0 * MM, (HEIGHT - p.1) * MM)).collect();
+        format!("{} m {} l {} l {} l S\n", places[0], places[1], places[2], places[3])
+    };
+    let both: String = [230.0, 260.0].into_iter().map(|x| way([(x, 95.0), (x, 80.0), (x + 80.0, 80.0), (x + 80.0, 95.0)])).collect();
+    let mut s = Sheet(both);
+    for (x, _) in devices {
+        s.line((*x, 105.0), (*x, 160.0));
+    }
+    s.line((200.0, 160.0), (340.0, 160.0));
+    s.0 += &circuit().0;
+    for (x, tag) in devices {
+        s.device(*x, 100.0, tag, ["1", "2"]);
+    }
+    read(&file(&[s], None), "Demo").unwrap()
+}
+
+/// The connections of each net of the project that are on a symbol of the sheet; the interruptions the project adds are none.
+fn nets_of_symbols(src: &Source) -> Vec<Vec<String>> {
+    let project = openecraft_import::output::project(src).unwrap().0;
+    let name = |p: &openecraft_core::netlist::PinRef| src.pages[p.page].placements.get(p.sym).map(|s| format!("{}:{}", s.tag, s.pin_names.get(p.pin).cloned().unwrap_or_default()));
+    let mut out: Vec<Vec<String>> = Netlist::build(&project, true).nets.iter().map(|n| {
+        let mut pins: Vec<String> = n.pins.iter().filter_map(name).collect();
+        pins.sort();
+        pins
+    }).filter(|n| n.len() > 1).collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn conductors_on_top_of_each_other_are_two_nets_of_the_project() {
+    let src = on_top(&[(230.0, "-M1"), (260.0, "-M2"), (310.0, "-M3"), (340.0, "-M4")]);
+    let nets = nets_of_symbols(&src);
+    let of = |pin: &str| nets.iter().find(|n| n.iter().any(|p| p == pin)).cloned().unwrap_or_default();
+    assert_eq!(of("-M1:1"), ["-M1:1", "-M3:1"]);
+    assert_eq!(of("-M2:1"), ["-M2:1", "-M4:1"]);
+    // The other sides and the circuit beside it are as they were.
+    assert_eq!(of("-M1:2"), ["-H1:A2", "-K1:A2", "-K2:A2", "-M1:2", "-M2:2", "-M3:2", "-M4:2"]);
+    assert_eq!(of("-F1:2"), ["-F1:2", "-K1:A1"]);
+    // No wire goes along there, where it would join both: the lines stay those of the print.
+    assert_eq!(src.connections.len(), 2);
+    assert!(src.connections.iter().all(|c| !c.draw) && !src.pages[0].wires.iter().any(|w| w.points.iter().any(|p| p.1 == 80.0)));
+    assert_eq!(src.losses.iter().filter(|l| l.text.starts_with("net that lies on")).map(|l| l.count).sum::<usize>(), 2);
+    assert!(!src.losses.iter().any(|l| l.text.starts_with("net drawn only")));
+}
+
+#[test]
+fn a_line_without_devices_on_top_of_a_conductor_connects_nothing() {
+    let src = on_top(&[(230.0, "-M1"), (310.0, "-M3")]);
+    let nets = nets_of_symbols(&src);
+    assert!(nets.contains(&vec!["-M1:1".to_string(), "-M3:1".to_string()]), "{nets:?}");
+    assert!(nets.iter().filter(|n| n.iter().any(|p| p.ends_with("M1:1"))).count() == 1 && src.connections.len() <= 1);
+    // Without any device at them there is no connection at all.
+    assert!(on_top(&[]).connections.is_empty());
+}
+
 #[test]
 fn the_name_of_a_connection_is_no_number_of_its_wire() {
     // A device with a conductor from the left to its connection, and the texts along that.
