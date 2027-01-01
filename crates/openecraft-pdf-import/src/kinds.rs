@@ -629,7 +629,11 @@ fn joins_nothing(d: &Drawing, real: impl Fn(usize) -> bool) -> bool {
     }
     // Two connections at different places, of one symbol or of two.
     let joins = |at: &[(usize, Point)], one: bool| at.iter().enumerate().any(|(k, a)| at[..k].iter().any(|b| (a.0 == b.0) == one && dist(a.1, b.1) > SAME_PLACE));
-    d.interruptions.is_empty() && !nets.values().any(|at| joins(at, false)) && (nets.len() <= HARDLY_ANY || nets.values().all(|at| joins(at, true)))
+    let few = || nets.len() <= HARDLY_ANY || nets.values().all(|at| joins(at, true));
+    // Sides of plates on a door and lines of a list: no end at a symbol, no corner and no crossing.
+    let straight = |n: &usize| (0..2).any(|k| w.nets[*n].wires.iter().all(|l| (w.wires[*l].a[k] - w.wires[*l].b[k]).abs() < IN_LINE));
+    let drawn = || w.crossings.is_empty() && w.nodes.iter().all(|n| n.kind != NodeKind::Dot) && nets.iter().all(|(n, at)| at.is_empty() && straight(n));
+    d.interruptions.is_empty() && !nets.values().any(|at| joins(at, false)) && (few() || drawn())
 }
 
 /// Where each line begins that joins two symbols or more.

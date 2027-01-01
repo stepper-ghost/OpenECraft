@@ -373,6 +373,29 @@ fn doors_make_a_floor_plan() {
 }
 
 #[test]
+fn a_page_without_a_connection_and_a_corner_is_no_circuit() {
+    // Nets of their own, each of the lines given, and the connections of one symbol.
+    let drawn = |lines: &[&[[Point; 2]]], pins: &[(Point, usize)]| {
+        let mut d = Drawing::default();
+        for (n, net) in lines.iter().enumerate() {
+            let first = d.wiring.wires.len();
+            for [a, b] in net.iter() {
+                d.wiring.wires.push(Wire { a: *a, b: *b, width: Default::default(), color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false });
+                d.wiring.net_of.push(n);
+            }
+            d.wiring.nets.push(Net { wires: (first..d.wiring.wires.len()).collect(), ends: Vec::new(), real: true });
+        }
+        d.groups.push(Group { pins: pins.iter().map(|(at, k)| Pin { at: *at, wire: Some(*k), dir: None }).collect(), ..Group::default() });
+        joins_nothing(&d, |_| true)
+    };
+    let side = |x: f64| [[x, 10.0], [x, 30.0]];
+    assert!(drawn(&[&[side(10.0), side(20.0)], &[side(40.0)], &[side(60.0)]], &[]));
+    // One that turns, or one that ends at a symbol, as on the sheet of a card.
+    assert!(!drawn(&[&[side(10.0), [[10.0, 30.0], [20.0, 30.0]]], &[side(40.0)], &[side(60.0)]], &[]));
+    assert!(!drawn(&[&[side(10.0)], &[side(40.0)], &[side(60.0)]], &[([10.0, 10.0], 0)]));
+}
+
+#[test]
 fn names_of_devices_and_potentials_are_told_apart() {
     for s in ["24VDC", "+5 V", "132 kV", "0V", "L1", "GND"] {
         assert!(is_potential(s), "{s}");
