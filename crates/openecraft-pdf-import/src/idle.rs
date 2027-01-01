@@ -62,6 +62,7 @@ pub fn leave_form(page: &mut Page) {
         }
         for (i, l) in found {
             page.paths[i].role = Role::Apart;
+            page.paths[i].form = true;
             lines.extend(l);
         }
         page.counted_widths = widths.iter().copied().collect();

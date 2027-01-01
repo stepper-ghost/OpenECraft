@@ -1527,3 +1527,22 @@ fn two_dashes_go_on_round_a_corner_in_lines_of_their_look_only() {
     // Dashes at one end and a conductor at the other.
     assert_eq!((joined(|_| {}, &[10.0, 30.0], &[11.6, 31.6]), joined(|_| {}, &[11.6, 31.6], &[10.0, 30.0])), (0, 0));
 }
+
+#[test]
+fn the_lines_of_a_table_that_end_at_the_form_are_no_conductors() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let frame = || {
+        let c = [[10.0, 10.0], [110.0, 10.0], [110.0, 90.0], [10.0, 90.0]];
+        Path { role: Role::Apart, form: true, ..path((0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), [0; 3]) }
+    };
+    let mut all = vec![frame()];
+    all.extend([30.0, 50.0, 70.0].map(|y| line([10.0, y], [110.0, y])));
+    all.extend([40.0, 80.0].map(|x| line([x, 10.0], [x, 90.0])));
+    let w = wiring(&all);
+    assert!(w.wires.is_empty());
+    assert!(w.findings.iter().any(|f| f.doubt == Doubt::Table));
+    // Conductors in the drawing stay, with a corner and where one ends at the other.
+    let w = wiring(&[frame(), line([30.0, 30.0], [60.0, 30.0]), line([60.0, 30.0], [60.0, 60.0]), line([60.0, 45.0], [90.0, 45.0])]);
+    assert_eq!(w.nets.len(), 1);
+    assert!(w.findings.iter().all(|f| f.doubt != Doubt::Table));
+}

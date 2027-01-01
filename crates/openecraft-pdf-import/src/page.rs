@@ -110,6 +110,8 @@ pub struct Path {
     pub group: String,
     /// What its layer says about it.
     pub role: crate::layers::Role,
+    /// A line of the form around the drawing: no conductor, but the lines of a table end at it.
+    pub form: bool,
     /// Its place in the drawing order.
     pub z: usize,
 }

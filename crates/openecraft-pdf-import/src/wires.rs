@@ -2047,28 +2047,31 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             drawn.entry(cell(e)).or_default()[usize::from(p.level)] = true;
         }
     }
+    // The lines of the form close the tables that end at them.
+    let form: Vec<(usize, Path)> = all.iter().filter(|p| p.1.form).map(|(i, p)| (*i, Path { role: Role::Open, ..(*p).clone() })).collect();
+    let rim = merged(candidates(&form.iter().map(|(i, p)| (*i, p)).collect::<Vec<_>>()).0);
     let grids = if without.is_empty() {
-        tables(&st, &lines, &dots)
+        tables(&[st.clone(), plain(&rim)].concat(), &[lines.clone(), rim].concat(), &dots)
     } else {
         // Conductors between devices enclose areas together with their outlines, a table is divided within its frame by
         // solid lines. A dashed one across a device parts what is in it.
-        let whole = merged(every.clone());
+        let whole = merged([every.clone(), rim.clone()].concat());
         let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
-        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r))).collect();
+        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0) || p.1.form).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r))).collect();
         // Cells of a table have a whole side in common.
         let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
         let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
         st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
         let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
-        let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).collect()), &marks, &mut Vec::new());
+        let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
     // What is taken away as a table or a box may have gone on from the rest.
     let mut lost: Vec<Piece> = Vec::new();
     let mut dotted: HashSet<usize> = HashSet::new();
     for paths in grids {
-        let paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i)).collect();
+        let paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i) && form.iter().all(|f| f.0 != *i)).collect();
         if paths.is_empty() {
             continue;
         }
