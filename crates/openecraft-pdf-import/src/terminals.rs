@@ -204,7 +204,11 @@ pub fn leads_through(page: &Page, g: &Group, names: &[String]) -> bool {
     let d = one.vector();
     let ahead = |p: Point| (p[0] - c[0]) * d[0] + (p[1] - c[1]) * d[1];
     let aside = |p: Point| ((p[0] - c[0]) * d[1] - (p[1] - c[1]) * d[0]).abs();
-    let in_line = [a, b].iter().all(|p| aside(p.at) <= EDGE) && ahead(a.at) >= r - EDGE && -ahead(b.at) >= r - EDGE;
+    // One of the conductors may be drawn on to the middle of the circle.
+    let (from, to) = (ahead(a.at), -ahead(b.at));
+    let beyond = |v: f64| v >= r - EDGE;
+    let middle = |v: f64| v.abs() <= MIDDLE;
+    let in_line = [a, b].iter().all(|p| aside(p.at) <= EDGE) && (beyond(from) && (beyond(to) || middle(to)) || middle(from) && beyond(to));
     let named: std::collections::BTreeSet<&str> = names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()).collect();
     let letter = || page.texts.iter().filter(|t| !t.text.trim().is_empty()).any(|t| {
         let b = t.bounds();

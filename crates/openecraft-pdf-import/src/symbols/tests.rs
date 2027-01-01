@@ -371,6 +371,53 @@ fn a_leg_with_a_conductor_a_little_after_it_stays_whole() {
     assert_eq!((page.paths.len(), only_line(&page.paths[1])), (4, Some(([30.0, 25.1], [30.0, 34.9]))));
 }
 
+/// A fuse from (55, 78) to (65, 82) in a dashed holder from x = 46 to 74, with a circle at both sides if `round`, the line
+/// through it in `pieces` and with conductors from both sides. The nets at the connections of its body, and those at each end.
+fn held_fuse(pieces: &[[f64; 2]], round: bool, change: impl Fn(&mut Page)) -> (Vec<usize>, [usize; 2]) {
+    let frame = |z: usize, [x0, y0, x1, y1]: Rect| {
+        let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(z, c[0], c[1]) }
+    };
+    let mut paths = vec![frame(114, [55.0, 78.0, 65.0, 82.0]), dashed_line(frame(118, [46.0, 75.0, 74.0, 85.0]))];
+    paths.extend(pieces.iter().enumerate().map(|(k, x)| line(112 + k, [x[0], 80.0], [x[1], 80.0])));
+    let right = if round { 75.15 } else { 74.0 };
+    paths.extend([line(100, [16.0, 80.0], [46.0, 80.0]), line(130, [right, 80.0], [120.0, 80.0])]);
+    if round {
+        paths.extend([46.0, 74.0].into_iter().zip([122, 125]).map(|(x, z)| Path { segments: vec![Segment::Circle { c: [x, 80.0], r: 1.15 }], ..line(z, [x, 80.0], [x, 80.0]) }));
+    }
+    paths.extend((0..4).map(|k| line(400 + 60 * k, [140.0 + 10.0 * k as f64, 5.0], [140.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(700, [140.0, 5.0], [170.0, 5.0]));
+    let mut page = Page { width: 297.0, height: 210.0, paths, ..Page::default() };
+    change(&mut page);
+    part_fuses(&mut page);
+    let d = recognise(&page);
+    let w = &d.wiring;
+    let net = |p: Point| w.wires.iter().position(|l| dist(l.a, p) <= 0.1 || dist(l.b, p) <= 0.1).map(|k| w.net_of[k]).unwrap();
+    let pins = d.groups.iter().filter(|g| g.paths.contains(&0)).flat_map(|g| &g.pins).filter_map(|p| p.wire).map(|k| w.net_of[k]).collect();
+    // The outline itself has no connection where its terminals have one.
+    assert!(!round || d.groups.iter().filter(|g| g.paths == [1]).all(|g| g.pins.is_empty()));
+    (pins, [net([16.0, 80.0]), net([120.0, 80.0])])
+}
+
+#[test]
+fn a_fuse_in_a_dashed_holder_is_not_bridged() {
+    for round in [true, false] {
+        for pieces in [&[[46.0, 74.0]][..], &[[46.0, 55.0], [65.0, 74.0]]] {
+            let (pins, [left, right]) = held_fuse(pieces, round, |_| {});
+            assert!(pins.len() == 2 && pins[0] != pins[1] && left != right, "{round} {pieces:?} {pins:?}");
+            assert!(pins.contains(&left) && (round || pins.contains(&right)), "{round} {pieces:?} {pins:?} {left} {right}");
+        }
+    }
+}
+
+#[test]
+fn a_number_on_a_conductor_in_a_dashed_outline_is_no_fuse() {
+    // The number of the conductor in the box, and a line that goes on beyond the outline.
+    let number = |page: &mut Page| page.texts.push(crate::page::Text { text: "12".into(), at: [58.0, 81.0], size: 2.5, width: 3.0, ..Default::default() });
+    assert!(held_fuse(&[[46.0, 74.0]], true, number).0.is_empty());
+    assert!(held_fuse(&[[46.0, 90.0]], true, |_| {}).0.is_empty());
+}
+
 #[test]
 fn a_line_through_a_nearly_square_knob_makes_no_conductor() {
     let mut paths = fuse(2.0, 25.1, 34.9);

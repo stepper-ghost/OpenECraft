@@ -118,6 +118,13 @@ fn a_conductor_drawn_on_over_one_circle_runs_through_it() {
 }
 
 #[test]
+fn a_conductor_that_ends_in_the_middle_of_a_terminal_is_led_through() {
+    assert!(leads_through(&terminal(1.0), &group(3, &[ABOVE, ([30.0, 30.0], 1, Dir::Down)]), &[]));
+    // The other one comes from the same side.
+    assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE, ([30.0, 30.0], 1, Dir::Up)]), &[]));
+}
+
+#[test]
 fn what_may_be_a_device_is_not_led_through() {
     let both = || group(3, &[ABOVE, BELOW]);
     // Two names, a letter in the circle, a corner, one side alone, one conductor on both sides.
@@ -128,6 +135,8 @@ fn what_may_be_a_device_is_not_led_through() {
     assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE, ([31.0, 30.0], 1, Dir::Right)]), &[]));
     assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE]), &[]));
     assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE, ([30.0, 32.0], 0, Dir::Down)]), &[]));
+    // One that ends within the circle beside its middle.
+    assert!(!leads_through(&terminal(1.0), &group(3, &[ABOVE, ([30.0, 30.5], 1, Dir::Down)]), &[]));
     // The two circles of a contact, and a square.
     let mut contact = terminal(1.0);
     contact.paths.push(path(3, vec![Segment::Circle { c: [30.0, 36.0], r: 1.0 }]));
