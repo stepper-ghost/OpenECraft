@@ -143,9 +143,9 @@ type Pole = (Rect, [Point; 2]);
 fn pole(d: &Drawing, groups: &[usize], of: &[usize], v: usize) -> Option<Pole> {
     let parts: Vec<&Group> = (0..groups.len()).filter(|i| of[*i] == v).map(|i| &d.groups[groups[i]]).collect();
     let pins: Vec<&crate::symbols::Pin> = parts.iter().flat_map(|g| &g.pins).collect();
+    let [_, _] = pins[..] else { return None };
     let to = |dir: Dir| pins.iter().find(|p| p.dir == Some(dir)).map(|p| p.at);
-    let ends = [to(Dir::Left)?, to(Dir::Right)?];
-    Some((parts.iter().map(|g| g.frame).reduce(union)?, ends)).filter(|_| pins.len() == 2)
+    Some((parts.iter().map(|g| g.frame).reduce(union)?, [to(Dir::Left)?, to(Dir::Right)?]))
 }
 
 /// The three devices of the same shape in level conductors that stand below each other in equal steps, `v` among them. With
