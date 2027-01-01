@@ -334,9 +334,10 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         crate::symbols::join_dashed_boxes(page);
         crate::symbols::part_fuses(page);
         crate::symbols::part_bridges(page);
-        crate::idle::leave_form(page);
     }
     crate::wires::mark_symbol_widths(&mut doc.pages);
     doc.pages.iter_mut().for_each(crate::other_widths::mark);
+    // The widths above are counted with the lines of the form.
+    doc.pages.iter_mut().for_each(crate::idle::leave_form);
     Ok(doc)
 }

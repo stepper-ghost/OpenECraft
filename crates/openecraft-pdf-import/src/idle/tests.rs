@@ -311,3 +311,20 @@ fn a_large_box_far_within_the_frame_is_a_device() {
     assert_eq!(with(5.0), [true; 3]);
     assert_eq!(with(18.0), [true, false, false]);
 }
+
+#[test]
+fn conductors_that_never_meet_keep_the_width_they_share_with_the_form() {
+    let mut page = form_sheet([5.0, 5.0, 415.0, 292.0], 420.0, 297.0);
+    let pen = page.paths[0].stroke.clone();
+    let conductor = page.paths.len() - 1;
+    page.paths[conductor].segments = vec![Segment::Line([50.0, 30.0], [90.0, 30.0])];
+    // The circles of terminals at its ends.
+    page.paths.extend([49.0, 91.0].map(|x| Path { segments: vec![Segment::Circle { c: [x, 30.0], r: 1.0 }], stroke: pen.clone(), ..Path::default() }));
+    for (z, p) in page.paths.iter_mut().enumerate() {
+        p.z = 50 * z;
+    }
+    leave_form(&mut page);
+    let w = crate::symbols::recognise(&page).wiring;
+    let real: Vec<(Point, Point)> = w.wires.iter().enumerate().filter(|(k, _)| w.nets[w.net_of[*k]].real).map(|(_, l)| (l.a, l.b)).collect();
+    assert_eq!(real, [([50.0, 30.0], [90.0, 30.0])]);
+}

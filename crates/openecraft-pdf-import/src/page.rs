@@ -198,6 +198,8 @@ pub struct Page {
     pub form_widths: Vec<i64>,
     /// Line widths of conductors whose ends show what they are, on a page where only the form seemed to have any.
     pub wire_widths: Vec<i64>,
+    /// Line widths of conductors as counted before the lines of the form were left out; empty when none were.
+    pub counted_widths: Vec<i64>,
     /// Where conductors meet that the document draws with a slant: joints on purpose.
     pub joints: Vec<Point>,
 }

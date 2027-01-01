@@ -2857,7 +2857,7 @@ fn not_at_the_edge(groups: &mut [Group], boxes: &[Rect], w: &Wiring) {
 /// Recognises the symbols of a page and the conductors between them.
 pub fn recognise(page: &Page) -> Drawing {
     let paths: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
-    let mut widths = wires::widths(&paths, &page.symbol_widths);
+    let mut widths = if page.counted_widths.is_empty() { wires::widths(&paths, &page.symbol_widths) } else { page.counted_widths.iter().copied().collect() };
     widths.extend(&page.wire_widths);
     let sheet = Sheet { page, frames: page.paths.iter().map(Path::bounds).collect(), paths, widths: &widths };
     let (mut symbols, dashes) = sheet.symbols();

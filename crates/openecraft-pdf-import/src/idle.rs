@@ -38,9 +38,11 @@ pub fn leave_sheet_frame(page: &Page, d: &mut Drawing) {
 
 /// The lines of the form around the drawing conduct nothing: its frames, one in the other, the marks of the columns and rows
 /// between them or from them to the edge of the sheet, and the fields of a title block there. They lie on a frame or beyond
-/// the innermost one and end at each other or at the edge. A line that ends open there stays what it is.
+/// the innermost one and end at each other or at the edge. A line that ends open there stays what it is. In the pen of the
+/// conductors they still count for its width: where each conductor leads from one symbol to the next one, no others meet.
 pub fn leave_form(page: &mut Page) {
     let Some((frames, inside)) = form(page) else { return };
+    let widths = wires::widths(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths);
     let mut lines: Vec<Stretch> = frames.iter().chain(&[[0.0, 0.0, page.width, page.height]]).flat_map(|r| sides(*r)).collect();
     let beyond = |(a, b): &Stretch| !(0..2).all(|k| a[k].max(b[k]) > inside[k] + TOUCH && a[k].min(b[k]) < inside[k + 2] - TOUCH);
     let upright = |p: &Path| -> Option<Vec<Stretch>> {
@@ -62,6 +64,7 @@ pub fn leave_form(page: &mut Page) {
             page.paths[i].role = Role::Apart;
             lines.extend(l);
         }
+        page.counted_widths = widths.iter().copied().collect();
     }
 }
 
