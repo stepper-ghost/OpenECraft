@@ -873,3 +873,15 @@ fn long_numbers_in_a_narrow_row_are_read_by_their_place() {
     let below = [("7", [60.3, 53.9]), ("8", [65.3, 53.9]), ("9", [70.3, 53.9])];
     assert!(!of(&[&row[..], &below[..]].concat()).contains(&"-X1 100".to_string()));
 }
+
+#[test]
+fn a_minus_before_the_name_of_a_potential_makes_no_tag() {
+    let found = |texts: &[(&str, Point)], style: Style| blocks(&drawn_page(&[], texts), style).into_iter().map(|b| b.text).collect::<Vec<_>>();
+    let poles = [("+UP", [60.0, 50.0]), ("-UP", [60.0, 80.0])];
+    assert_eq!(found(&poles, Style::Signed), [""]);
+    assert!(found(&poles, Style::Bare).is_empty());
+    // Without its other pole, far from it, and with a number.
+    assert_eq!(found(&poles[1..], Style::Signed), ["-UP"]);
+    assert_eq!(found(&[poles[0], ("-UP", [60.0, 110.0])], Style::Signed), ["-UP"]);
+    assert_eq!(found(&[("+A1", [60.0, 50.0]), ("-A1", [60.0, 80.0])], Style::Signed), ["-A1"]);
+}

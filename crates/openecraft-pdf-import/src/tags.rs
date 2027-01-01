@@ -50,6 +50,8 @@ const TYPE_EVEN: f64 = 0.5;
 const TYPE_GAP: f64 = 0.5;
 /// A sign alone in a title block and its value.
 const SIGN_GAP: f64 = 4.0;
+/// How far apart `+UP` and `-UP` stand as the two poles of one potential.
+const POLARITY: f64 = 40.0;
 /// Lines of a tag: their distance in sizes of the text, and how far apart they begin.
 const LINE_GAP: f64 = 1.6;
 const COLUMN: f64 = 3.0;
@@ -496,6 +498,8 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
     }
     let texts: Vec<&Text> = page.texts.iter().filter(|t| level(t) && !t.text.trim().is_empty()).collect();
     let column = |a: &Text, b: &Text| (a.at[0] - b.at[0]).abs() <= COLUMN || a.width > 0.0 && b.width > 0.0 && (a.at[0] + a.width - b.at[0] - b.width).abs() <= COLUMN;
+    let letters = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphabetic());
+    let positive: Vec<(&str, Rect)> = texts.iter().filter_map(|t| Some((t.text.trim().strip_prefix('+').filter(|s| letters(s))?, t.bounds()))).collect();
     let mut out = Vec::new();
     for t in &texts {
         let mut text = t.text.trim().to_string();
@@ -518,6 +522,13 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
             let r = o.bounds();
             frame = [frame[0].min(r[0]), frame[1].min(r[1]), frame[2].max(r[2]), frame[3]];
             lowest = o;
+        }
+        // `-UP` with `+UP` beside it is a sign of polarity. In plans with signs the symbol beside it is left without a tag.
+        if text.strip_prefix('-').is_some_and(|s| positive.iter().any(|p| p.0 == s && between(p.1, frame) <= POLARITY)) {
+            if style == Style::Bare {
+                continue;
+            }
+            text.clear();
         }
         out.push(Block { text, frame, terminal: false });
     }
