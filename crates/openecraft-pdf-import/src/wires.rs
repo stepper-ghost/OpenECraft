@@ -1311,17 +1311,21 @@ fn leads_to_symbol(p: &Piece, end: Point, by_id: &HashMap<usize, &Path>) -> bool
 fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>, marks: &[Point]) -> bool {
     let single = |p: &Piece| matches!(p.paths[..], [q] if by_id.get(&q).is_some_and(|q| q.segments.len() == 1));
     let (from, to) = (t.from, s.to);
-    if !(single(s) && single(t) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > CORE_OVERLAP {
-        return false;
-    }
-    if to - from > OVERLAP && !(s.color == t.color && marks.iter().any(|m| dist(*m, s.b()) <= TOUCH || dist(*m, t.a()) <= TOUCH)) {
-        return false;
-    }
-    let there = |p: &Piece| [p.a(), p.b()].into_iter().any(|e| {
+    let over = |e: Point| {
         let (along, across) = s.along(e);
         (across - s.at).abs() <= TOUCH && from - TOUCH <= along && along <= to + TOUCH
-    });
-    pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p)) && (s.color == t.color || leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id))
+    };
+    // Some programs draw many lines as one path: no other one of them begins, turns or ends there.
+    let alone = |p: &Piece| matches!(p.paths[..], [q] if by_id.get(&q).is_some_and(|q| q.segments.iter().filter_map(Segment::ends).filter(|e| over(e.0) || over(e.1)).count() == 1));
+    let both_single = single(s) && single(t);
+    if !((both_single || alone(s) && alone(t)) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > CORE_OVERLAP {
+        return false;
+    }
+    if to - from > OVERLAP && !(both_single && s.color == t.color && marks.iter().any(|m| dist(*m, s.b()) <= TOUCH || dist(*m, t.a()) <= TOUCH)) {
+        return false;
+    }
+    let there = |p: &Piece| [p.a(), p.b()].into_iter().any(over);
+    pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p)) && (s.color == t.color || both_single && (leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id)))
 }
 
 /// Pairs of paths running on top of each other for a while: the drawing does not show which goes where.

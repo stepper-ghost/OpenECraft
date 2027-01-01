@@ -1481,6 +1481,20 @@ fn a_short_leg_behind_a_conductor_of_another_color_is_enough() {
 }
 
 #[test]
+fn a_line_of_a_path_with_others_goes_on_in_a_line_that_overlaps_it() {
+    let way = |lines: &[[Point; 2]]| path(lines.iter().map(|l| Segment::Line(l[0], l[1])).collect(), [0; 3]);
+    let joined = |more: &[[Point; 2]], from: f64| {
+        let w = wiring(&[way(&[&[[[30.0, 10.0], [30.0, 40.0]]][..], more].concat()), way(&[[[30.0, from], [30.0, 70.0]], [[30.0, 70.0], [50.0, 70.0]]])]);
+        let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path] && w.wires[*k].a[0] == 30.0 && w.wires[*k].b[0] == 30.0).map(|k| w.net_of[k]).unwrap();
+        of(0) == of(1)
+    };
+    let other = [[90.0, 10.0], [90.0, 40.0]];
+    assert!(joined(&[other], 38.0) && joined(&[], 38.0));
+    // It turns there, and too far over each other.
+    assert!(!joined(&[[[30.0, 40.0], [60.0, 40.0]]], 38.0) && !joined(&[other], 30.0));
+}
+
+#[test]
 fn a_leg_leads_to_what_is_drawn_open_at_its_end() {
     let blue = [0, 0, 255];
     let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], blue);
