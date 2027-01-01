@@ -53,7 +53,7 @@ const LEG_OF_OTHER: f64 = 0.5;
 const ON_LEG: f64 = 0.4;
 /// How far such a leg may turn aside, as a part of its length: less than the blade of a switch does.
 const ASLANT: f64 = 0.2;
-const BESIDE: &str = "A wire turns close beside another one; they are not connected";
+const TURNS_BESIDE: &str = "A wire turns close beside another one; they are not connected";
 const ON_TOP: &str = "Wires lie on top of each other; they are not connected here";
 const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
 /// The stroke across a core in the line of its cable: its extent both ways and how much they differ. How many cores such a
@@ -2215,7 +2215,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         };
         if beside(i, j) || beside(j, i) {
             if let (Some(a), Some(b)) = (st[i].paths.first(), st[j].paths.first()) {
-                doubt((false, *a.min(b), *a.max(b)), BESIDE);
+                doubt((false, *a.min(b), *a.max(b)), TURNS_BESIDE);
             }
             return false;
         }
