@@ -601,6 +601,11 @@ pub fn sheet_function(page: &Page) -> String {
     of_sheet(page, '=')
 }
 
+/// The place `+…` of the sheet in its title block.
+pub fn sheet_place(page: &Page) -> String {
+    of_sheet(page, '+')
+}
+
 /// The tags on a page. One without a sign gets it where the plan has both.
 pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
     if style == Style::BySheet {
@@ -866,6 +871,11 @@ fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
         }
     }
     out
+}
+
+/// The point is in a box with the name of a place.
+pub(crate) fn in_place_box(page: &Page, p: Point) -> bool {
+    place_boxes(page, &[]).iter().any(|b| b.frame[0] < p[0] && p[0] < b.frame[2] && b.frame[1] < p[1] && p[1] < b.frame[3])
 }
 
 /// Where a tag stands beside a symbol, and how far.

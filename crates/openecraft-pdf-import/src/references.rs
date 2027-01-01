@@ -103,7 +103,7 @@ pub struct Bundle {
     pub to: Vec<(usize, usize)>,
 }
 
-fn number(s: &str) -> String {
+pub(crate) fn number(s: &str) -> String {
     let s = s.trim().trim_start_matches('0');
     if s.is_empty() { "0" } else { s }.to_string()
 }
@@ -217,6 +217,11 @@ fn sheets(doc: &Document) -> HashMap<usize, Sheet> {
         }
     }
     out
+}
+
+/// The pages with the structure and the number of their sheets, as bookmarks or title blocks name them.
+pub(crate) fn sheet_places(doc: &Document) -> Vec<(usize, String, String)> {
+    sheets(doc).into_iter().map(|(p, s)| (p, s.structure, s.number)).collect()
 }
 
 /// The place a reference names; the row is often missing.

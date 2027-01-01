@@ -31,6 +31,7 @@ pub mod page;
 pub mod picture;
 mod places;
 pub mod plan;
+mod plants;
 pub mod questions;
 pub mod references;
 mod rows;
