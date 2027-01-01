@@ -295,6 +295,7 @@ fn a_page_whose_title_names_a_report_is_no_circuit() {
     assert_eq!(kind(with([120.0, 190.0], 2.5, "Terminal diagram -X1")), Kind::Unclear);
     assert_eq!(kind(with([10.0, 12.0], 5.0, "Klemmenplan")), Kind::Unclear);
     assert_eq!(kind(with([120.0, 190.0], 2.5, "Terminal voltage")), Kind::Circuit);
+    assert_eq!(kind(with([120.0, 190.0], 2.5, "Contents and overview")), Kind::Unclear);
     // Views of the devices in the cabinet.
     for title in ["SUBPANEL LAYOUT", "PLC RACK LAYOUT", "Panel door layout"] {
         assert_eq!(kind(with([120.0, 190.0], 2.5, title)), Kind::Unclear, "{title}");
@@ -393,6 +394,24 @@ fn a_page_without_a_connection_and_a_corner_is_no_circuit() {
     // One that turns, or one that ends at a symbol, as on the sheet of a card.
     assert!(!drawn(&[&[side(10.0), [[10.0, 30.0], [20.0, 30.0]]], &[side(40.0)], &[side(60.0)]], &[]));
     assert!(!drawn(&[&[side(10.0)], &[side(40.0)], &[side(60.0)]], &[([10.0, 10.0], 0)]));
+}
+
+#[test]
+fn the_ladder_program_of_a_controller_is_no_circuit() {
+    // The circuit with these texts instead of the names of its devices, and a heading above it.
+    let kind = |names: [&str; 6], heading: &str| {
+        let of = |names: [&str; 6]| sheet(&[&names[..], &["", ""]].concat(), "24VDC", BOX, NEAR, true);
+        let mut page = of(names);
+        page.texts.push(Text { text: heading.into(), at: [20.0, 12.0], size: 2.5, width: 20.0, sure: true, ..Text::default() });
+        kinds(vec![page, of(NAMED), of(NAMED)], Vec::new())[0]
+    };
+    for names in [["I0.0", "Q0.1", "M1.2", "I0.3", "M1.2", "Q4.0"], ["%IX0.0", "%QX0.1", "%MW12", "%I3", "%M5", "%Q0.1"], ["P00001", "P0002A", "M00001", "C0000", "F00000", "M00001"], ["I:1/0", "O:2/3", "B3:0/1", "I:1/2", "I:1/0", "O:2/4"]] {
+        assert_eq!(kind(names, "NETWORK 3 Start of the pump"), Kind::Other, "{names:?}");
+        assert_eq!(kind(names, "Inputs"), Kind::Circuit, "{names:?}");
+    }
+    // Relays in a ladder with numbers of its rungs, and the devices at the addresses of a controller.
+    assert_eq!(kind(["CR1", "CR12", "PB3", "TR101", "M1", "SOL4"], "Rung 12"), Kind::Circuit);
+    assert_eq!(kind(["I0.0", "I0.1", "Q0.1", "I0.3", "-K1", "-K2"], "Network 1"), Kind::Circuit);
 }
 
 #[test]
@@ -499,6 +518,21 @@ fn a_page_whose_few_lines_join_nothing_is_no_circuit_among_circuits() {
     let mut leaves = drawn(&[&[(a, 0)]], &[[a, b]]);
     leaves.interruptions.push(Interruption { at: b, target: String::new(), more: Vec::new(), name: None, net: 0, leaves: true, path: 0, texts: Vec::new() });
     assert_eq!(third(leaves), Kind::Circuit);
+}
+
+#[test]
+fn the_only_line_of_a_table_at_the_name_of_a_potential_makes_no_circuit() {
+    let third = |lines: &[[Point; 2]]| {
+        let wired = || sheet(&["-F1", "-K1", "-F2", "-K2", "", "", "", ""], "24VDC", BOX, NEAR, true);
+        let mut table = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        table.text([20.0, 55.5], "24VDC");
+        let pages = vec![wired(), wired(), table.0];
+        let mut drawings = vec![Some(recognise(&pages[0])), Some(recognise(&pages[1])), Some(drawn(&[], lines))];
+        decide(&Document { pages, ..Document::default() }, &mut drawings)[2]
+    };
+    let line = |y: f64| [[27.0, y], [90.0, y]];
+    assert_eq!(third(&[line(55.0)]), Kind::Other);
+    assert_eq!(third(&[line(55.0), line(75.0)]), Kind::Circuit);
 }
 
 /// Four contacts in branches of their own, drawn upwards from a leg at y = 54 with the tip `aside` of the axis. Closed at
@@ -731,4 +765,19 @@ fn conductors_between_crossed_squares_with_names_make_a_circuit() {
     assert_eq!(page(true, true), [Kind::Circuit]);
     assert_ne!(page(false, true), [Kind::Circuit]);
     assert_ne!(page(true, false), [Kind::Circuit]);
+}
+
+#[test]
+fn a_list_with_its_name_upright_beside_the_table_is_no_circuit() {
+    let third = |name: &str, angle: f64| {
+        let wired = || sheet(&["-F1", "-K1", "-K2", "-K3", "-X1", "-H1", "", ""], "24VDC", BOX, NEAR, true);
+        let mut page = wired();
+        page.texts.push(Text { text: name.into(), at: [15.0, 90.0], size: 3.0, width: 40.0, angle, sure: true, ..Text::default() });
+        kinds(vec![page, wired(), wired()], Vec::new())[0]
+    };
+    for angle in [90.0, -90.0] {
+        assert_eq!(third("Lista Collegamento", angle), Kind::Unclear);
+        // The name of a strip stands so in a circuit.
+        assert_eq!(third("Terminal strip", angle), Kind::Circuit);
+    }
 }

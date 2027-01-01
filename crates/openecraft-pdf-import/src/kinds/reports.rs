@@ -18,12 +18,12 @@ const BEFORE: usize = 3;
 
 /// Names of such pages, without accents, as titles begin.
 const REPORTS: &[&str] = &[
-    "artikelstuckliste", "artikelsummenstuckliste", "betriebsmittelliste", "appliance list", "bill of material", "bornier", "borniers",
-    "cabinet layout", "cable connection diagram", "cable diagram", "cable name", "cable overview", "connection list", "cover page", "cover sheet",
+    "artikelstuckliste", "artikelsummenstuckliste", "assembly drawing", "betriebsmittelliste", "appliance list", "bill of material", "bornier", "borniers",
+    "cabinet layout", "cable connection diagram", "cable diagram", "cable name", "cable overview", "connection list", "contents", "cover page", "cover sheet",
     "deckblatt", "device connection diagram", "device tag list", "diagrama de bornes", "door layout", "enclosure layout", "esquema de bornes", "floor plan",
     "gerateanschlussplan", "geratestuckliste", "grundriss", "implantation", "indice de paginas", "inhaltsverzeichnis", "inhoudsopgave", "kabelanschlussplan", "kabelname",
     "kabelplan", "kabelubersicht", "klemmenanschlussplan", "klemmenleistenplan", "klemmenleistenubersicht", "klemmenplan", "klemmenstroken",
-    "klemmenstrook", "klemmenubersicht", "lageplan", "layout armadio", "legenda simboli", "lighting plan", "list of folios", "lista de materiales",
+    "klemmenstrook", "klemmenubersicht", "lageplan", "layout armadio", "legenda simboli", "lighting plan", "list of folios", "lista collegamenti", "lista collegamento", "lista de materiales",
     "lista stron", "liste des folios", "listwa zaciskowa", "listwy zaciskowe", "location diagram", "morsettiera", "morsettiere", "nom du cable",
     "nombre de cable", "nome cavo", "nomenclature", "onderdeellijst", "page de garde", "panel door layout", "panel layout", "parts list", "pin connection diagram",
     "plan de bornes", "plan de cables", "plan de masse", "plan des bornes", "planimetria", "plano de cables", "plano de conexiones de bornes",
@@ -46,10 +46,13 @@ const PICTURES: &[&str] = &[
 ];
 /// Texts that go on in one another stand so close, in heights of their letters: some programs write a name in pieces.
 const PIECES: f64 = 0.2;
+/// Names of lists that also stand upright beside their table, in letters as large as a heading. Names of strips do so in circuits.
+const UPRIGHT: [&str; 7] = ["connection list", "elenco collegamenti", "lista collegamenti", "lista collegamento", "lista de conexiones", "liste des connexions", "verbindungsliste"];
 
 /// The bookmark of the page, its title or its heading is the name of such a page.
 pub(super) fn is_report(doc: &Document, p: usize) -> bool {
-    is_named(doc, p, REPORTS)
+    let upright = |t: &Text| (t.angle.abs() - 90.0).abs() < 0.5 && t.size >= LETTERS && begins_with(&t.text, &UPRIGHT) && !on_every_page(doc, t);
+    is_named(doc, p, REPORTS) || doc.pages[p].texts.iter().any(upright)
 }
 
 /// The same for a page that shows no circuit, whatever the other pages are.
@@ -99,6 +102,41 @@ fn begins_with(s: &str, names: &[&str]) -> bool {
     let words: Vec<&str> = plain.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     let marks = words.iter().take(BEFORE).take_while(|w| w.chars().count() <= 2 || w.contains(|c: char| c.is_ascii_digit())).count();
     names.iter().any(|r| r.split(' ').enumerate().all(|(k, w)| words.get(marks + k) == Some(&w)))
+}
+
+/// So many addresses at least, and more of them than this for each name of a device.
+const ADDRESSES: usize = 4;
+const TO_A_DEVICE: usize = 4;
+/// How a network of a program begins, without accents, with its number behind it.
+const NETWORKS: [&str; 8] = ["net", "network", "netzwerk", "reseau", "segmento", "segment", "rung", "rete"];
+
+/// The ladder program of a controller, drawn with contacts and coils between two rails like a circuit: headings with the
+/// numbers of its networks, and the addresses of inputs, outputs and memory instead of devices. A circuit with the
+/// addresses of its controller has devices, and one drawn as a ladder relays.
+pub(super) fn is_program(page: &Page) -> bool {
+    let texts = || page.texts.iter().map(|t| t.text.trim());
+    let heading = |s: &str| {
+        let plain: String = s.to_lowercase().chars().map(plain).collect();
+        let mut words = plain.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+        words.next().is_some_and(|w| NETWORKS.contains(&w)) && words.next().is_some_and(|w| w.len() <= 4 && w.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let addresses = texts().filter(|s| is_address(s)).count();
+    let devices = texts().filter(|s| !is_address(s) && (super::is_device(s) || crate::tags::whole_tag(s))).count();
+    addresses >= ADDRESSES && addresses > TO_A_DEVICE * devices && texts().any(heading)
+}
+
+/// `I0.0`, `%MW10`, `I:1/0`, `P00020`: a letter and a place with its bit, a sign before it, or at least four digits that
+/// begin with a zero, the last one hexadecimal.
+fn is_address(s: &str) -> bool {
+    let digits = |s: &str, most: usize| (1..=most).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    let bit = |s: &str, sign: char| s.split_once(sign).is_some_and(|(place, bit)| digits(place, 4) && digits(bit, 2));
+    let signed = s.strip_prefix('%');
+    let s = signed.unwrap_or(s);
+    let Some(rest) = s.strip_prefix(|c: char| c.is_ascii_uppercase()) else { return false };
+    let wide = rest.strip_prefix(['X', 'B', 'W', 'D']).unwrap_or(rest);
+    let of_file = rest.split_once(':').is_some_and(|(file, r)| (file.is_empty() || digits(file, 3)) && (bit(r, '/') || bit(r, '.')));
+    let long = rest.starts_with('0') && (4..=6).contains(&rest.len()) && digits(&rest[..rest.len() - 1], 5) && rest.ends_with(|c: char| c.is_ascii_digit() || ('A'..='F').contains(&c));
+    signed.is_some() && (digits(wide, 5) || bit(wide, '.')) || s.starts_with(['I', 'Q', 'M', 'E', 'A']) && bit(rest, '.') || of_file || long
 }
 
 /// Without its accent.

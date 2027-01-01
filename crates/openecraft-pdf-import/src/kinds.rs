@@ -787,6 +787,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         electrical && sure >= least && sure as f64 >= SECTION_SHARE * (wired + lists) as f64
     }).map(|s| *s.0).collect();
     let with_circuit: BTreeSet<Option<usize>> = members.iter().filter(|(_, all)| all.iter().any(|s| s.circuit_alone())).map(|s| *s.0).collect();
+    let program: Vec<bool> = doc.pages.iter().map(reports::is_program).collect();
     let mut kinds: Vec<Kind> = signs.iter().enumerate().map(|(p, s)| {
         let Some(s) = s else { return Kind::Other };
         let section = sections.get(&p).copied();
@@ -795,7 +796,8 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         if circuit && s.references > 0 {
             // Lists have no arrows at the ends of their lines.
             Kind::Circuit
-        } else if s.wires == 0 || s.idle && s.potentials == 0 {
+        } else if s.wires == 0 || s.idle && (s.potentials == 0 || s.wires == 1) {
+            // A single line at the name of a potential is one of a table.
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }
@@ -820,6 +822,9 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             without.into_iter().for_each(|p| kinds[p] = Kind::Unclear);
         }
     }
+    for p in (0..kinds.len()).filter(|p| program[*p]) {
+        kinds[p] = Kind::Other;
+    }
     // What repeats the connections of the circuits, or lists parts, says so in its title. Alone it repeats nothing.
     let repeats: Vec<bool> = kinds.iter().enumerate().map(|(p, kind)| *kind == Kind::Circuit && reports::is_report(doc, p)).collect();
     if kinds.iter().zip(&repeats).any(|(kind, repeats)| *kind == Kind::Circuit && !repeats) {
@@ -837,7 +842,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             d.dropped = s.wires;
         }
         // Reports and tables say what they are.
-        if *kind != Kind::Circuit && s.tables < TABLES && !reports::is_report(doc, p) && !reports::is_picture(doc, p) {
+        if *kind != Kind::Circuit && s.tables < TABLES && !program[p] && !reports::is_report(doc, p) && !reports::is_picture(doc, p) {
             d.maybe = joining(d, |n| d.wiring.nets[n].real && !form[p].contains(&n));
             if d.maybe.len() < JOINING {
                 d.maybe.clear();
@@ -845,7 +850,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         }
         // On another page a few of them are lines of a list or a picture.
         let repeated: Vec<usize> = form[p].iter().copied().filter(|n| d.wiring.nets[*n].real && leads[p].attached.contains(n)).collect();
-        if *kind == Kind::Circuit || repeated.len() >= JOINING && s.tables < TABLES && !reports::is_report(doc, p) {
+        if *kind == Kind::Circuit || repeated.len() >= JOINING && s.tables < TABLES && !program[p] && !reports::is_report(doc, p) {
             d.repeated = repeated.into_iter().map(|n| d.wiring.nets[n].wires.len()).sum();
         }
         let w = &mut d.wiring;
