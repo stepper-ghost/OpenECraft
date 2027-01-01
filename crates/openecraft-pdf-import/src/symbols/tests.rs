@@ -435,6 +435,24 @@ fn the_knob_and_the_handle_of_a_switch_are_no_conductors() {
     assert!(!drawing(&[([30.0, 20.0], [30.0, 30.0])], Vec::new(), &[], 2));
 }
 
+#[test]
+fn a_slanted_mark_with_a_name_ends_a_conductor() {
+    // A conductor from the mark at (20, 30) to a box at (50, 30).
+    let found = |tip: Point, more: Vec<Path>, name: &[(&str, Point)]| {
+        let c = [[50.0, 27.0], [58.0, 27.0], [58.0, 33.0], [50.0, 33.0]];
+        let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+        let d = beside_conductors([vec![body, line(100, [20.0, 30.0], [50.0, 30.0]), line(200, [20.0, 30.0], tip)], more].concat(), name);
+        let names: Vec<Option<String>> = d.interruptions.iter().map(|i| i.name.clone()).collect();
+        (names, d.wiring.wires.iter().zip(&d.wiring.net_of).any(|(l, n)| l.paths.contains(&1) && d.wiring.nets[*n].real))
+    };
+    let name = [("L1", [17.5, 28.6])];
+    assert_eq!(found([18.7, 28.7], Vec::new(), &name), (vec![Some("L1".to_string())], true));
+    // Without a name, with one far away, with a line at the tip, and with the slope of a blade.
+    for (names, other) in [(found([18.7, 28.7], Vec::new(), &[]).0, 1), (found([18.7, 28.7], Vec::new(), &[("L1", [5.0, 20.0])]).0, 2), (found([18.7, 28.7], vec![line(300, [18.7, 28.7], [18.7, 20.0])], &name).0, 3), (found([17.5, 29.0], Vec::new(), &name).0, 4)] {
+        assert!(names.is_empty(), "{other}: {names:?}");
+    }
+}
+
 /// A line of dashes of 2 mm; one CAD program begins and ends it with a short one.
 fn dashes(z: usize, k: usize, at: f64, from: f64, to: f64) -> Vec<Path> {
     let on = |v: f64| if k == 0 { [v, at] } else { [at, v] };

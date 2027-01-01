@@ -104,6 +104,9 @@ const DETAIL: f64 = 20.0;
 /// are together. So short a line at no symbol is none of a circuit either.
 const KNOB: std::ops::RangeInclusive<f64> = 1.5..=5.0;
 const HANDLE: f64 = 3.0;
+/// The mark at the end of a conductor with the name of its potential: how long it is, and how far the name is from it.
+const MARK: std::ops::RangeInclusive<f64> = 0.8..=3.0;
+const MARK_NAME: f64 = 1.5;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -3116,6 +3119,11 @@ fn is_inside_device(page: &Page, groups: &[Group], w: &Wiring, net: usize, outli
     !at.is_empty() && outlines.iter().any(|r| w.nets[net].wires.iter().flat_map(|k| [w.wires[*k].a, w.wires[*k].b]).all(|p| holds(*r, p, -REACH)) && at.iter().all(|g| terminal(g, r)))
 }
 
+/// How far a point is beside a rectangle.
+fn beside(r: Rect, p: Point) -> f64 {
+    (0..2).map(|k| (r[k] - p[k]).max(p[k] - r[k + 2]).max(0.0)).fold(0.0, f64::max)
+}
+
 /// The circles around details no conductor leads into.
 fn details(page: &Page, w: &Wiring) -> Vec<(Point, f64)> {
     let all = page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).filter_map(whole_circle).filter(|c| c.1 >= DETAIL);
@@ -3224,6 +3232,30 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     let mut from_slant = HashSet::new();
     for (k, e) in w.ends.iter().enumerate() {
         let (p, net, dir) = (e.at, w.net_of[e.wire], e.dir.vector());
+        // The mark of a potential: a slanted line alone, at the end of the conductor with one end and with nothing at the
+        // other one, and the name beside it.
+        let mark = || {
+            let mut here = near(p).filter(|m| m.net != Some(net) && from_line(p, m.a, m.b) <= TOUCH);
+            let (m, None) = (here.next()?, here.next()) else { return None };
+            let (root, tip) = if dist(m.a, p) < dist(m.b, p) { (m.a, m.b) } else { (m.b, m.a) };
+            let (dx, dy) = ((m.a[0] - m.b[0]).abs(), (m.a[1] - m.b[1]).abs());
+            let alone = m.net.is_none() && only_line(&page.paths[m.path]).is_some() && dist(root, p) <= TOUCH && near(tip).all(|o| o.path == m.path && o.net.is_none() || from_line(tip, o.a, o.b) > TOUCH);
+            if !alone || !MARK.contains(&dist(root, tip)) || dx.min(dy) < 0.8 * dx.max(dy) {
+                return None;
+            }
+            let off = |l: &Line| {
+                let r = l.ids.iter().map(|i| page.texts[*i].bounds()).reduce(union)?;
+                Some(beside(r, tip))
+            };
+            let name = lines.iter().filter(|l| l.text.trim().starts_with(|c: char| c.is_ascii_alphanumeric() || "+-".contains(c))).filter_map(|l| Some((off(l)?, l))).filter(|l| l.0 <= MARK_NAME).min_by(|a, b| a.0.total_cmp(&b.0))?.1;
+            Some((m.path, name))
+        };
+        if let Some((path, name)) = mark() {
+            held.insert(k);
+            goes_on.insert(net);
+            d.interruptions.push(Interruption { at: p, target: String::new(), more: Vec::new(), name: Some(name.text.trim().to_string()), net, leaves: false, path, texts: name.ids.clone() });
+            continue;
+        }
         if !from_edge(e) && near(p).any(|m| m.net.is_none() && m.slant && dist(p, m.a).min(dist(p, m.b)) <= TOUCH) {
             let nets = if leads_away(e) { &mut from_slant } else { &mut inner };
             nets.insert(net);
