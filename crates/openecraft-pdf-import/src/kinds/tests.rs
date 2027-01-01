@@ -519,3 +519,28 @@ fn a_sheet_with_coils_is_a_circuit_only_with_all_its_signs() {
     assert!(!circuit(|s| s.dots = 0) && !circuit(|s| s.devices = 1) && !circuit(|s| s.potential = false));
     assert!(!circuit(|s| s.tables = TABLES) && !circuit(|s| s.wires = 0));
 }
+
+#[test]
+fn lines_that_cross_make_no_circuit_where_nothing_is_electrical() {
+    // Walls or ducts that cross, with a name in each room, and one more text.
+    let plan = |more: &str| {
+        let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        for k in 0..12 {
+            s.text([55.0 + 52.0 * f64::from(k % 4), 50.0 + 33.0 * f64::from(k / 4)], &format!("R{k}"));
+        }
+        s.text([20.0, 185.0], more);
+        let mut d = drawn(&[], &[[[30.0, 40.0], [240.0, 40.0]], [[30.0, 90.0], [240.0, 90.0]], [[47.0, 25.0], [47.0, 158.0]], [[99.0, 25.0], [99.0, 158.0]]]);
+        d.wiring.crossings = vec![([47.0, 40.0], vec![0, 2]), ([99.0, 40.0], vec![0, 3]), ([47.0, 90.0], vec![1, 2]), ([99.0, 90.0], vec![1, 3])];
+        decide(&Document { pages: vec![s.0], ..Document::default() }, &mut [Some(d)])[0]
+    };
+    assert_eq!((plan("Ground floor"), plan("24VDC")), (Kind::Unclear, Kind::Circuit));
+    // Arrows on pipes of a plan without a name of any device.
+    let s = |names, references| Signs { names: Some(names), references, wires: 9, crossings: 9, ..Signs::default() }.is_electrical();
+    assert_eq!((s(0, 2), s(3, 2), s(3, 0)), (false, true, false));
+    // Any one of these shows it.
+    let none = Signs { names: Some(12), wires: 9, crossings: 9, ..Signs::default() };
+    for shows in [Signs { names: None, ..none }, Signs { devices: 1, ..none }, Signs { named_devices: 1, ..none }, Signs { motors: 1, ..none }, Signs { shown: ELECTRICAL, ..none }, Signs { dots: DOTS, ..none }] {
+        assert!(shows.is_electrical());
+    }
+    assert!(!none.is_electrical() && !Signs { shown: ELECTRICAL - 1, dots: DOTS - 1, ..none }.is_electrical());
+}

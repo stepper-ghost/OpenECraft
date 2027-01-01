@@ -192,6 +192,8 @@ struct Signs {
     named_devices: usize,
     /// Devices in line with their conductors that show by themselves what they are, if enough of all are in line.
     electrical: usize,
+    /// So many that show it, however few of all are in line.
+    shown: usize,
     /// Motors by the names of their phases, fed from terminals.
     motors: usize,
     /// Different potentials whose names stand at conductors.
@@ -400,9 +402,9 @@ fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usiz
     beside(&names, &shapes).len()
 }
 
-/// Devices in line with their conductors that show by themselves what they are; none when too few of all shapes with
-/// a conductor are in line, as on a drawing where only some lines happen to be.
-fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+/// Devices in line with their conductors that show by themselves what they are, and whether enough of all shapes with a
+/// conductor are in line: on a drawing of something else only some lines happen to be.
+fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> (usize, bool) {
     let w = &d.wiring;
     let lines: Vec<(usize, Vec<InLine>)> = d.groups.iter().enumerate().map(|(k, g)| (k, in_line(g, w, &real))).filter(|l| !l.1.is_empty()).collect();
     let wired = d.groups.iter().filter(|g| g.pins.iter().any(|p| p.wire.is_some_and(|k| real(w.net_of[k])))).filter(|g| !(is_circle(page, g) && on_one_net(g, w))).count();
@@ -411,9 +413,10 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     // The fixed side of a contact is no shape of its own.
     let shapes = wired - fixed.difference(&in_line).count();
     // The first condition only saves time: what is counted below is in line.
-    if in_line.len() < ELECTRICAL || (in_line.len() as f64) < IN_LINE_SHARE * shapes as f64 {
-        return 0;
+    if in_line.len() < ELECTRICAL {
+        return (0, false);
     }
+    let enough = in_line.len() as f64 >= IN_LINE_SHARE * shapes as f64;
     let connections: Vec<(&str, f64, Rect)> = page.texts.iter().filter(|t| t.size > 0.0).map(|t| (t.text.trim().trim_start_matches(':'), t.size, t.bounds())).filter(|t| matches!(t.0.as_bytes(), [b'A', b'1' | b'2'] | [b'1'..=b'9', b'1'..=b'8'])).collect();
     let at = |p: Point| connections.iter().filter(|t| gap([p[0], p[1], p[0], p[1]], t.2) <= AT_PIN * t.1).map(|t| t.0).collect::<HashSet<_>>();
     // Of a coil or of a contact.
@@ -436,7 +439,7 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     }
     found.extend(contacts);
     // Numbers at both sides of shapes without a name may be those of parts as well, when nothing else is electrical.
-    if found.is_empty() { 0 } else { found.union(&numbered).count() }
+    (if found.is_empty() { 0 } else { found.union(&numbered).count() }, enough)
 }
 
 /// Shapes with the name of a device beside them, to which three conductors lead that are named U, V and W there and each
@@ -513,11 +516,13 @@ impl Signs {
         let w = &d.wiring;
         let real = |n: usize| w.nets[n].real && !form.contains(&n);
         let names: HashSet<&str> = page.texts.iter().map(|t| t.text.trim()).filter(|t| is_name(t)).collect();
+        let (shown, enough) = electrical(page, d, real);
         Signs {
             names: (page.texts.len() >= TEXTS).then_some(names.len()),
             devices: devices(page, d),
             named_devices: named_devices(page, d, real),
-            electrical: electrical(page, d, real),
+            electrical: if enough { shown } else { 0 },
+            shown,
             motors: motors(page, d, real),
             potentials: potentials_at(page, w, real),
             potential: page.texts.iter().any(|t| is_potential(&t.text)),
@@ -533,6 +538,15 @@ impl Signs {
 
     fn circuit(&self, named: bool) -> bool {
         (self.crossings >= CROSSINGS && named || self.references >= REFERENCES || self.dots >= DOTS) && self.tables < TABLES && self.wires > 0
+    }
+
+    /// Something on it is electrical: a dot, a potential, a device by its shape or by its name in line with conductors, or a
+    /// line that goes on at another place beside names of devices. Lines cross on maps, floor plans and layouts as well, and
+    /// an arrow on a pipe points at a room. Letters drawn as lines do not tell.
+    fn is_electrical(&self) -> bool {
+        let goes_on = self.references > 0 && self.names.is_some_and(|n| n > 0);
+        let device = self.devices > 0 || self.named_devices > 0 || self.motors > 0 || self.shown >= ELECTRICAL;
+        device || goes_on || self.potential || self.dots >= DOTS || self.names.is_none()
     }
 
     /// Whatever the other pages show.
@@ -596,7 +610,8 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         let sure = all.iter().filter(|s| s.circuit(named) && counts(**section, s)).count();
         // Without sections one page with wires is enough when it is the only one.
         let least = if section.is_none() { SECTION.min(wired) } else { SECTION };
-        sure >= least && sure as f64 >= SECTION_SHARE * (wired + lists) as f64
+        let electrical = all.iter().any(|s| s.wires > 0 && s.is_electrical());
+        electrical && sure >= least && sure as f64 >= SECTION_SHARE * (wired + lists) as f64
     }).map(|s| *s.0).collect();
     let with_circuit: BTreeSet<Option<usize>> = members.iter().filter(|(_, all)| all.iter().any(|s| s.circuit_alone())).map(|s| *s.0).collect();
     let mut kinds: Vec<Kind> = signs.iter().enumerate().map(|(p, s)| {

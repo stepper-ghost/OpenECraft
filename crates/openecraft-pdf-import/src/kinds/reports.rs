@@ -18,10 +18,10 @@ const BEFORE: usize = 3;
 
 /// Names of such pages, without accents, as titles begin.
 const REPORTS: &[&str] = &[
-    "artikelstuckliste", "artikelsummenstuckliste", "betriebsmittelliste", "bill of material", "bornier", "borniers",
+    "artikelstuckliste", "artikelsummenstuckliste", "betriebsmittelliste", "appliance list", "bill of material", "bornier", "borniers",
     "cabinet layout", "cable connection diagram", "cable diagram", "cable name", "cable overview", "connection list", "cover page", "cover sheet",
     "deckblatt", "device connection diagram", "device tag list", "diagrama de bornes", "enclosure layout", "esquema de bornes", "floor plan",
-    "gerateanschlussplan", "grundriss", "implantation", "indice de paginas", "inhaltsverzeichnis", "inhoudsopgave", "kabelanschlussplan", "kabelname",
+    "gerateanschlussplan", "geratestuckliste", "grundriss", "implantation", "indice de paginas", "inhaltsverzeichnis", "inhoudsopgave", "kabelanschlussplan", "kabelname",
     "kabelplan", "kabelubersicht", "klemmenanschlussplan", "klemmenleistenplan", "klemmenleistenubersicht", "klemmenplan", "klemmenstroken",
     "klemmenstrook", "klemmenubersicht", "lageplan", "layout armadio", "legenda simboli", "lighting plan", "list of folios", "lista de materiales",
     "lista stron", "liste des folios", "listwa zaciskowa", "listwy zaciskowe", "location diagram", "morsettiera", "morsettiere", "nom du cable",
