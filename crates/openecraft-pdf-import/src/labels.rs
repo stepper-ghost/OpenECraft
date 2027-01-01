@@ -2,7 +2,7 @@
 
 use crate::page::{dist, round_to, Point, Rect, Text};
 use crate::references::sheet_number;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Farthest the reference stands from the end of the wire.
 const REFERENCE_DISTANCE: f64 = 8.0;
@@ -21,6 +21,8 @@ const LONE_NAME_DISTANCE: f64 = 4.0;
 /// A name in the line of the arrow: how far its baseline is off and how far it stands away.
 const ROW_OFFSET: f64 = 1.0;
 const ROW_DISTANCE: f64 = 15.0;
+/// How far the references of arrows below each other stand off them, compared with each other.
+const OFFSET_SPREAD: f64 = 3.0;
 /// Widest gap between the pieces of a line of text.
 const PIECE_GAP: f64 = 1.5;
 /// The name on the axis of a conductor: how far from the point of the arrow.
@@ -494,6 +496,81 @@ pub fn at_end(p: Point, lines: &[Line], tip: Point) -> Option<Label> {
     let name = name_in_row(p, lines);
     ids.extend(name.iter().flat_map(|n| &n.ids));
     Some(Label { target, more: Vec::new(), name: name.map(|n| n.text.trim().to_string()), ids })
+}
+
+/// The end of a wire that goes on elsewhere, as far as its label is concerned.
+pub struct Labelled<'a> {
+    pub at: Point,
+    pub target: &'a str,
+    pub ids: &'a [usize],
+    pub net: usize,
+}
+
+/// Of arrows below or beside each other several may be nearest to one reference. It belongs to the one in whose line it
+/// stands, and where all stand off their arrows, each arrow has its own in the same order. Which ends have another
+/// reference than they were given: the line they lose and the one they get; none where nothing is left for them.
+pub fn own_references<'a>(ends: &[Labelled], lines: &'a [Line]) -> Vec<(usize, &'a Line, Option<&'a Line>)> {
+    let claimed: Vec<Option<usize>> = ends.iter().map(|e| lines.iter().position(|t| refers(&t.text) && t.text == e.target && t.ids.iter().all(|i| e.ids.contains(i)))).collect();
+    let mut out = Vec::new();
+    let mut done: HashSet<usize> = HashSet::new();
+    for first in 0..ends.len() {
+        let Some(shared) = claimed[first].filter(|t| !done.contains(t)) else { continue };
+        if !(0..ends.len()).any(|k| claimed[k] == Some(shared) && ends[k].net != ends[first].net) {
+            continue;
+        }
+        done.insert(shared);
+        // The axis the arrows stand along: across the texts.
+        let way = |t: usize| usize::from(level(lines[t].angle));
+        let k = way(shared);
+        let row: Vec<usize> = (0..ends.len()).filter(|e| (ends[*e].at[1 - k] - ends[first].at[1 - k]).abs() <= OFF_LINE && claimed[*e].is_none_or(|t| way(t) == k)).collect();
+        if (0..ends.len()).any(|e| claimed[e] == Some(shared) && !row.contains(&e)) {
+            continue;
+        }
+        let elsewhere: HashSet<usize> = (0..ends.len()).filter(|e| !row.contains(e)).filter_map(|e| claimed[e]).collect();
+        let free: Vec<usize> = (0..lines.len()).filter(|t| refers(&lines[*t].text) && way(*t) == k && !elsewhere.contains(t)).collect();
+        let in_line = |e: usize, t: usize| on_line(&lines[t], 1 - k, ends[e].at[k]) && from_text(ends[e].at, &lines[t]) <= ROW_DISTANCE;
+        let near = |e: usize, t: usize| from_text(ends[e].at, &lines[t]) <= REFERENCE_DISTANCE;
+        // The arrows and references that may belong to each other.
+        let (mut arrows, mut texts) = (BTreeSet::from([first]), BTreeSet::from([shared]));
+        loop {
+            let before = (arrows.len(), texts.len());
+            texts.extend(free.iter().filter(|t| arrows.iter().any(|e| near(*e, **t) || in_line(*e, **t))));
+            arrows.extend(row.iter().filter(|e| texts.iter().any(|t| near(**e, *t) || in_line(**e, *t))));
+            if before == (arrows.len(), texts.len()) {
+                break;
+            }
+        }
+        done.extend(&texts);
+        let mut own: BTreeMap<usize, usize> = BTreeMap::new();
+        for &t in &texts {
+            if let Some(e) = single(arrows.iter().copied().filter(|e| in_line(*e, t))) {
+                if single(texts.iter().filter(|t| in_line(e, **t))).is_some() {
+                    own.insert(e, t);
+                }
+            }
+        }
+        let place = |t: usize| lines[t].at[k];
+        let mut open: Vec<usize> = arrows.iter().copied().filter(|e| !own.contains_key(e)).collect();
+        let mut rest: Vec<usize> = texts.iter().copied().filter(|t| !own.values().any(|o| o == t)).collect();
+        open.sort_by(|a, b| ends[*a].at[k].total_cmp(&ends[*b].at[k]));
+        rest.sort_by(|a, b| place(*a).total_cmp(&place(*b)));
+        let pairs: Vec<(usize, usize)> = open.iter().copied().zip(rest.iter().copied()).collect();
+        let off = |(e, t): (usize, usize)| place(t) - ends[e].at[k];
+        let stays = |p: &(usize, usize)| claimed[p.0] == Some(p.1);
+        let like = |p: &(usize, usize)| pairs.iter().any(|q| stays(q) && (off(*q) - off(*p)).abs() <= OFFSET_SPREAD);
+        if open.len() == rest.len() && pairs.iter().all(|p| near(p.0, p.1) && (stays(p) || like(p))) {
+            own.extend(pairs.iter().copied());
+        }
+        for &e in &arrows {
+            let Some(old) = claimed[e] else { continue };
+            match own.get(&e) {
+                Some(&t) if t != old => out.push((e, &lines[old], Some(&lines[t]))),
+                None if own.values().any(|t| *t == old) => out.push((e, &lines[old], None)),
+                _ => {}
+            }
+        }
+    }
+    out
 }
 
 /// The only one of several.

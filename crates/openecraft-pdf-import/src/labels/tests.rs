@@ -152,3 +152,41 @@ fn a_line_of_a_ladder_diagram_stands_at_the_end_of_a_conductor() {
     // Without a mark it stands right at the end.
     assert_eq!(label(false), None);
 }
+
+/// What each of the arrows at `at` has for a reference in the end, first nearest one each.
+fn shared_out(at: &[Point], texts: &[(&str, Point)], angle: f64) -> Vec<String> {
+    let texts: Vec<Text> = texts.iter().map(|(s, at)| Text { text: s.to_string(), at: *at, width: 1.2 * s.len() as f64, size: 2.4, angle, ..Text::default() }).collect();
+    let lines = lines(&texts);
+    let labels: Vec<Label> = at.iter().map(|p| at_end(*p, &lines, *p).unwrap()).collect();
+    let ends: Vec<Labelled> = labels.iter().zip(at).enumerate().map(|(net, (l, at))| Labelled { at: *at, target: &l.target, ids: &l.ids, net }).collect();
+    let mut out: Vec<String> = labels.iter().map(|l| l.target.clone()).collect();
+    for (k, old, new) in own_references(&ends, &lines) {
+        assert_eq!(old.text, out[k]);
+        out[k] = new.map(|t| t.text.clone()).unwrap_or_default();
+    }
+    out
+}
+
+#[test]
+fn arrows_below_each_other_have_each_its_own_reference() {
+    let at = [[60.0, 33.0], [60.0, 38.3], [60.0, 43.6]];
+    // Each below its arrow, nearer to the next one; the last one farther off.
+    let below = [("A1/=C1/1.7", [50.0, 36.2]), ("A2/=C1/1.7", [50.0, 41.5]), ("A3/=C1/1.7", [50.0, 48.4])];
+    assert_eq!(shared_out(&at, &below, 0.0), ["A1/=C1/1.7", "A2/=C1/1.7", "A3/=C1/1.7"]);
+    // Upright ones beside each other.
+    let up = [[93.0, 60.0], [97.7, 60.0]];
+    assert_eq!(shared_out(&up, &[("9/12", [95.8, 53.0]), ("9/13", [100.5, 53.0])], -90.0), ["9/12", "9/13"]);
+    // One reference for all of them stays that of all.
+    assert_eq!(shared_out(&at[..2], &below[..1], 0.0), ["A1/=C1/1.7", "A1/=C1/1.7"]);
+}
+
+#[test]
+fn a_reference_in_the_line_of_an_arrow_is_not_that_of_the_one_beside() {
+    let at = [[60.0, 33.0], [60.0, 37.0], [60.0, 41.0]];
+    let texts = [("=K1/1.1", [64.0, 34.2]), ("=K2/2.1", [64.0, 42.2])];
+    // The one in the middle has none.
+    assert_eq!(shared_out(&at, &texts, 0.0), ["=K1/1.1", "", "=K2/2.1"]);
+    // It stands farther away than a reference elsewhere.
+    let far = [("=K1/1.1", [64.0, 34.2]), ("=K3/3.1", [70.0, 38.2]), ("=K2/2.1", [64.0, 42.2])];
+    assert_eq!(shared_out(&at, &far, 0.0), ["=K1/1.1", "=K3/3.1", "=K2/2.1"]);
+}

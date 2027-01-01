@@ -2831,6 +2831,13 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
             held.insert(k);
         }
     }
+    let ends: Vec<labels::Labelled> = d.interruptions.iter().map(|i| labels::Labelled { at: i.at, target: &i.target, ids: if i.more.is_empty() { &i.texts } else { &[] }, net: i.net }).collect();
+    for (k, old, new) in labels::own_references(&ends, &lines) {
+        let i = &mut d.interruptions[k];
+        i.target = new.map(|t| t.text.clone()).unwrap_or_default();
+        i.texts.retain(|t| !old.ids.contains(t));
+        i.texts.extend(new.iter().flat_map(|t| &t.ids));
+    }
     let mut by: Vec<Vec<usize>> = vec![Vec::new(); w.nets.len()];
     for (k, e) in w.ends.iter().enumerate() {
         by[w.net_of[e.wire]].push(k);
