@@ -124,6 +124,35 @@ fn drawings_of_things_have_no_conductors() {
 }
 
 #[test]
+fn hoses_are_told_by_their_plastic_and_diameters() {
+    for s in ["2xPA12 2x8/6", "PUN-8x1,25", "PU 6x4", "PUR 6/4", "PA Ø8", "Hose 1"] {
+        assert!(names_hose(s), "{s}");
+    }
+    for s in ["2x0,75", "3x1.5", "4G2.5", "PUR 3x0,75", "PUR 4G2.5", "PUR 6x4", "PU 3x1.5", "PA 4x2,5 mm²", "3/N/PE 6/4", "PA12", "8/6"] {
+        assert!(!names_hose(s), "{s}");
+    }
+}
+
+#[test]
+fn hoses_are_no_conductors() {
+    let text = |s: &str, x: f64, y: f64| Text { text: s.into(), at: [x, y], size: 2.0, width: 10.0, sure: true, ..Text::default() };
+    // Two lines between terminals and the mark of their bundle across them, its type at one end below it.
+    let bundle = |mark: f64, s: &str| {
+        let mut paths = vec![line([40.0, 21.0], [40.0, 59.0]), line([50.0, 21.0], [50.0, 59.0])];
+        paths.extend([40.0, 50.0].into_iter().flat_map(|x| [ring(x, 20.0), ring(x, 60.0)]));
+        paths.push(line([10.0, 40.0], [mark, 40.0]));
+        taken_with(paths, vec![text(s, 12.0, 42.5)])[..2].to_vec()
+    };
+    assert_eq!(bundle(55.0, "2xPA12 2x8/6"), [false, false]);
+    assert_eq!(bundle(55.0, "PUR 2x0.75"), [true, true]);
+    // The mark does not reach the second line.
+    assert_eq!(bundle(45.0, "2xPA12 2x8/6"), [false, true]);
+    // The name along the line itself.
+    let along = |s: &str, y: f64| taken_with(vec![line([31.0, 20.0], [59.0, 20.0]), ring(30.0, 20.0), ring(60.0, 20.0)], vec![text(s, 40.0, y)])[0];
+    assert!(!along("PU 8/6", 19.0) && along("PU 8/6", 12.0) && along("2x1.5", 19.0));
+}
+
+#[test]
 fn what_its_layer_says_stays() {
     let apart = Path { role: Role::Apart, ..line([31.0, 20.0], [59.0, 20.0]) };
     let mut page = Page { width: 200.0, height: 100.0, paths: vec![apart, ring(30.0, 20.0), ring(60.0, 20.0)], ..Page::default() };

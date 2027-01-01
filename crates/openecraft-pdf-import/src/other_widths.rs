@@ -1,12 +1,12 @@
 //! Conductors in other line widths than most: main circuits drawn thicker than control circuits, or each potential in its
 //! own width. A width proves nothing, as outlines, walls and dimensions have widths too. So each net counts for itself, by
 //! what is at its ends: every one of them leads to a terminal, a plug, a contact or a reference, there are two at least, and
-//! not all of them are contacts.
+//! not all of them are contacts. Hoses lead from port to port in the same way; a text at them tells.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::layers::Role;
-use crate::page::{dist, Page, Path, Point, Rect, Segment};
+use crate::page::{dist, Page, Path, Point, Rect, Segment, Text};
 use crate::strokes::axis;
 use crate::symbols::{self, is_line, Cells, Stretch};
 use crate::wires::{self, width_of, Union, Width, SKEW, TOUCH};
@@ -49,6 +49,41 @@ const EDGE: f64 = 1.2;
 const NEAR_TERMINAL: f64 = 1.5;
 /// Lines this close beside each other are drawings of things.
 const CLOSE: f64 = 0.8;
+
+/// What hoses are made of, as names of them say, those of hoses alone, and words for one.
+const PLASTICS: [&str; 11] = ["PA", "PA6", "PA11", "PA12", "PU", "PUN", "PAN", "PLN", "PUR", "PTFE", "FEP"];
+const HOSES: [&str; 3] = ["PUN", "PAN", "PLN"];
+const WORDS: [&str; 4] = ["HOSE", "TUBING", "SCHLAUCH", "TUYAU"];
+/// The outer diameter of one, how much smaller the inner one is, and its least.
+const OUTER: std::ops::RangeInclusive<f64> = 3.0..=16.0;
+const WALLS: std::ops::RangeInclusive<f64> = 1.0..=4.0;
+const INNER: f64 = 2.0;
+/// How far a text is beside its line, and beside the mark of a cable, where the type is below the name.
+const ALONG: f64 = 1.5;
+const AT_MARK: f64 = 3.5;
+
+/// The text says that a line is a hose: its plastic with an outer and an inner diameter, or the word. Cables have plastic
+/// sheaths too, with a number of cores and a cross-section: `PUR 3x0.75`.
+fn names_hose(s: &str) -> bool {
+    let s = s.to_uppercase().replace(',', ".");
+    let words: Vec<&str> = s.split(|c: char| c.is_whitespace() || "-()".contains(c)).filter(|w| !w.is_empty()).collect();
+    // Without the count before: 2xPA12 2x8/6.
+    let bare = |w: &str| match w.split_once('X') {
+        Some((n, rest)) if !n.is_empty() && !rest.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => rest.to_string(),
+        _ => w.to_string(),
+    };
+    let plastic: Vec<String> = words.iter().map(|w| bare(w)).filter(|w| PLASTICS.contains(&w.as_str())).collect();
+    let size = |w: &str| {
+        let pair = |sep: char| w.split_once(sep).and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok()?))).filter(|p| OUTER.contains(&p.0));
+        let inner = |(a, b): (f64, f64)| WALLS.contains(&(a - b)) && b >= INNER;
+        pair('/').is_some_and(inner)
+            // Two whole numbers may be cores and a cross-section in a cable with such a sheath.
+            || pair('X').is_some_and(|p| inner(p) && p.0.fract() == 0.0 && p.1.fract() == 0.0) && !plastic.iter().any(|p| p == "PUR")
+            || pair('X').is_some_and(|(a, b)| b > 0.0 && b <= a / 4.0) && plastic.iter().any(|p| HOSES.contains(&p.as_str()))
+    };
+    let sized = || words.iter().map(|w| w.strip_suffix("MM").unwrap_or(*w)).any(|w| w.strip_prefix(['Ø', '⌀']).is_some_and(|d| d.parse::<f64>().is_ok()) || size(w) || size(&bare(w)));
+    words.iter().any(|w| WORDS.contains(w)) || !plastic.is_empty() && !s.contains("MM²") && !s.contains("MM2") && sized()
+}
 
 struct Line {
     /// The left or upper end first.
@@ -130,6 +165,8 @@ struct Sheet<'a> {
     narrow: Vec<Rect>,
     triangles: Vec<[Point; 3]>,
     bodies: Vec<Rect>,
+    /// The texts that name hoses.
+    hoses: Vec<Rect>,
 }
 
 /// The upright rectangle a path draws, in one piece or in four lines.
@@ -200,6 +237,7 @@ impl Sheet<'_> {
             narrow: boxes.iter().filter(|(_, _, d)| NARROW.contains(&d[0].min(d[1])) && d[0].max(d[1]) <= BOX && d[0].max(d[1]) >= 2.0 * d[0].min(d[1])).map(|b| b.1).collect(),
             triangles: page.paths.iter().filter_map(triangle).collect(),
             bodies: page.paths.iter().filter_map(body).collect(),
+            hoses: page.texts.iter().filter(|t| t.sure && names_hose(&t.text)).map(Text::bounds).collect(),
         };
         out.squares_of_lines();
         out
@@ -365,6 +403,28 @@ impl Sheet<'_> {
         ways.len() == 4
     }
 
+    /// The name of a hose stands along the line, so far beside it at most.
+    fn is_told(&self, l: &Line, far: f64) -> bool {
+        let k = l.axis;
+        self.hoses.iter().any(|r| {
+            let long = r[k + 2] - r[k];
+            long > r[3 - k] - r[1 - k] && l.within(r[k], r[k + 2]) >= long / 2.0 && (r[1 - k] - l.a[1 - k]).max(l.a[1 - k] - r[3 - k]) <= far
+        })
+    }
+
+    /// The lines are hoses: a name along one of them, or at the mark of a bundle, a line across it that leads to nothing.
+    fn are_hoses(&self, of: &[usize]) -> bool {
+        let ends_at_nothing = |n: usize| self.lines[n].ends().iter().all(|e| !self.near.at(*e).any(|i| i != n && self.lines[i].holds(*e)));
+        let crossing = |l: &Line, m: &Line| {
+            let mut p = l.a;
+            p[l.axis] = m.a[l.axis];
+            m.axis != l.axis && l.holds(p) && m.holds(p)
+        };
+        !self.hoses.is_empty()
+            && (of.iter().any(|i| self.is_told(&self.lines[*i], ALONG))
+                || (0..self.lines.len()).filter(|n| !of.contains(n) && self.is_told(&self.lines[*n], AT_MARK)).any(|n| of.iter().any(|i| crossing(&self.lines[*i], &self.lines[n])) && ends_at_nothing(n)))
+    }
+
     /// Another line runs close beside at least half of it.
     fn is_doubled(&self, l: &Line) -> bool {
         let middle = [(l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0];
@@ -469,6 +529,7 @@ fn nets(sheet: &Sheet, open: &HashSet<usize>) -> Vec<usize> {
             && of.iter().map(|i| lines[*i].length()).sum::<f64>() >= LEAST
             && !of.iter().any(|i| sheet.is_doubled(&lines[*i]))
             && !ends.iter().any(drawing)
+            && !sheet.are_hoses(of)
             && !goes_round(&of.iter().map(|i| &lines[*i]).collect::<Vec<_>>())
     };
     let taken: HashSet<usize> = nets.into_iter().filter(|(n, of)| !loose.contains(n) && sure(of)).flat_map(|n| n.1).collect();
