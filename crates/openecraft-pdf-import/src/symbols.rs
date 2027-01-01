@@ -1841,7 +1841,8 @@ impl Sheet<'_> {
         let on_side = |f: Rect| (0..2).any(|k| [r[k], r[k + 2]].iter().any(|v| f[k] + TOUCH < *v && *v < f[k + 2] - TOUCH) && r[1 - k] < f[1 - k] && f[3 - k] < r[3 - k]);
         let (mut at, mut frames): (Vec<Point>, Vec<Rect>) = (Vec::new(), Vec::new());
         for (i, _) in self.paths.iter().filter(|q| round(q.1)) {
-            let Some(f) = self.frames[*i].filter(|f| size(*f) <= CUP && on_side(*f)) else { continue };
+            // A smaller ring is the edge of a dot.
+            let Some(f) = self.frames[*i].filter(|f| (2.0 * SIDE_CIRCLE.start()..=CUP).contains(&size(*f)) && on_side(*f)) else { continue };
             let c = [(f[0] + f[2]) / 2.0, (f[1] + f[3]) / 2.0];
             if at.iter().all(|o| dist(*o, c) > CUP) {
                 at.push(c);
@@ -3422,14 +3423,8 @@ pub fn recognise(page: &Page) -> Drawing {
         };
         let screws: Vec<(Point, f64)> = s.paths.iter().filter_map(|i| circle(&page.paths[*i])).collect();
         let slots: Vec<Stretch> = if screws.is_empty() { Vec::new() } else { s.paths.iter().filter_map(|i| only_line(&page.paths[*i])).collect() };
-        // What ends in a terminal on a dashed outline is connected with the terminal.
-        let terminals = match s.paths[..] {
-            [i] => sheet.terminals_on(&page.paths[i]),
-            _ => Vec::new(),
-        };
         let mut pins: Vec<Pin> = ends
             .iter()
-            .filter(|e| !terminals.iter().any(|t| holds(*t, e.at, TOUCH)))
             .filter(|e| holds(frame, e.at, 1.0) && !(s.outline && from_inside(e)))
             .filter(|e| meets(e.at, e.dir, &graphics) || over_leg(e.at, e.dir, &graphics) || s.paths.iter().any(|i| meets_slant(e.at, e.dir, &page.paths[*i]) || meets_rim(e.at, e.dir, &page.paths[*i]) || terminals::in_socket(&page.paths[*i], e.at, e.dir, &graphics)) || meets_slanted_leg(e.at, e.dir, page, &s.paths) || middles.iter().chain(&sockets).any(|m| dist(e.at, *m) <= MIDDLE) || screws.iter().any(|(m, r)| terminals::at_screw(*m, *r, e.at, e.dir, &slots)))
             .map(|e| Pin { at: e.at, wire: Some(e.wire), dir: Some(e.dir) })
@@ -3444,6 +3439,7 @@ pub fn recognise(page: &Page) -> Drawing {
         reach.push(Reach { graphics, frame, body });
         groups.push(Group { frame: frame.map(r3), paths: s.paths.clone(), pins, mark: false });
     }
+    led_inside(&sheet, &w, &mut groups);
     over_gaps(&w, &ends, &reach, &mut groups);
     let contacts = at_blades(&w, &ends, page, &mut groups);
     let mut plugs: Vec<Rect> = crate::tags::plug_boxes(page, &w).into_iter().map(|p| p.frame).collect();
@@ -3463,6 +3459,26 @@ pub fn recognise(page: &Page) -> Drawing {
         out.groups[g].pins.push(pin);
     }
     out
+}
+
+/// A terminal on a dashed outline from which a conductor leads inwards to a device within the outline, as to the fuse in its
+/// holder, is connected with that device. The outline itself has the connections of its other terminals.
+fn led_inside(sheet: &Sheet, w: &Wiring, groups: &mut [Group]) {
+    for g in 0..groups.len() {
+        let [i] = groups[g].paths[..] else { continue };
+        if groups[g].pins.is_empty() {
+            continue;
+        }
+        let terminals = sheet.terminals_on(&sheet.page.paths[i]);
+        if terminals.is_empty() {
+            continue;
+        }
+        let r = groups[g].frame;
+        let inner: BTreeSet<usize> = groups.iter().enumerate().filter(|(k, o)| *k != g && within(o.frame, r, -TOUCH)).flat_map(|(_, o)| &o.pins).filter_map(|p| p.wire).map(|k| w.net_of[k]).collect();
+        let led = |t: &Rect| w.wires.iter().enumerate().any(|(k, l)| inner.contains(&w.net_of[k]) && [(l.a, l.b), (l.b, l.a)].iter().any(|(from, to)| holds(*t, *from, TOUCH) && !holds(*t, *to, TOUCH) && holds(r, *to, -TOUCH)));
+        let taken: Vec<Rect> = terminals.into_iter().filter(led).collect();
+        groups[g].pins.retain(|p| !taken.iter().any(|t| holds(*t, p.at, TOUCH)));
+    }
 }
 
 /// Reports lines of a symbol that join its connections.

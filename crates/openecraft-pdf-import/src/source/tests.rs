@@ -398,6 +398,23 @@ fn what_is_drawn_in_the_box_of_a_device_is_a_part_of_it() {
 }
 
 #[test]
+fn a_dashed_box_with_terminals_on_its_outline_is_a_device() {
+    for paint in ["S", "f"] {
+        let mut s = circuit();
+        s.line((200.0, 40.0), (235.0, 40.0)).line((200.0, 160.0), (235.0, 160.0));
+        s.0 += "[4 2] 0 d\n";
+        s.rect((220.0, 80.0), (30.0, 24.0));
+        s.0 += "[] 0 d\n";
+        s.line((235.0, 40.0), (235.0, 80.0)).line((235.0, 104.0), (235.0, 160.0)).circle((235.0, 80.0), 0.7, paint).circle((235.0, 104.0), 0.7, paint);
+        s.text((232.0, 93.0), "-B1").text((234.0, 84.5), "a").text((234.0, 101.5), "b");
+        let found = nets(&read(&file(&[s], None), "").unwrap());
+        for (name, other) in [("-B1:a", "-F1:1"), ("-B1:b", "-K1:A2")] {
+            assert!(found.iter().any(|n| n.iter().any(|p| p == name) && n.iter().any(|p| p == other)), "{paint} {name} {found:?}");
+        }
+    }
+}
+
+#[test]
 fn references_alone_show_a_circuit() {
     let mut s = sheet(false);
     s.numbered(1);

@@ -372,8 +372,9 @@ fn a_leg_with_a_conductor_a_little_after_it_stays_whole() {
 }
 
 /// A fuse from (55, 78) to (65, 82) in a dashed holder from x = 46 to 74, with a circle at both sides if `round`, the line
-/// through it in `pieces` and with conductors from both sides. The nets at the connections of its body, and those at each end.
-fn held_fuse(pieces: &[[f64; 2]], round: bool, change: impl Fn(&mut Page)) -> (Vec<usize>, [usize; 2]) {
+/// through it in `pieces` and with conductors from both sides. The nets at the connections of its body, those at each end,
+/// and the connections of the outline.
+fn held_fuse(pieces: &[[f64; 2]], round: bool, change: impl Fn(&mut Page)) -> (Vec<usize>, [usize; 2], Vec<Point>) {
     let frame = |z: usize, [x0, y0, x1, y1]: Rect| {
         let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
         Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(z, c[0], c[1]) }
@@ -394,20 +395,31 @@ fn held_fuse(pieces: &[[f64; 2]], round: bool, change: impl Fn(&mut Page)) -> (V
     let w = &d.wiring;
     let net = |p: Point| w.wires.iter().position(|l| dist(l.a, p) <= 0.1 || dist(l.b, p) <= 0.1).map(|k| w.net_of[k]).unwrap();
     let pins = d.groups.iter().filter(|g| g.paths.contains(&0)).flat_map(|g| &g.pins).filter_map(|p| p.wire).map(|k| w.net_of[k]).collect();
-    // The outline itself has no connection where its terminals have one.
-    assert!(!round || d.groups.iter().filter(|g| g.paths == [1]).all(|g| g.pins.is_empty()));
-    (pins, [net([16.0, 80.0]), net([120.0, 80.0])])
+    let outline = d.groups.iter().filter(|g| g.paths == [1]).flat_map(|g| &g.pins).map(|p| p.at).collect();
+    (pins, [net([16.0, 80.0]), net([120.0, 80.0])], outline)
 }
 
 #[test]
 fn a_fuse_in_a_dashed_holder_is_not_bridged() {
     for round in [true, false] {
         for pieces in [&[[46.0, 74.0]][..], &[[46.0, 55.0], [65.0, 74.0]]] {
-            let (pins, [left, right]) = held_fuse(pieces, round, |_| {});
+            let (pins, [left, right], outline) = held_fuse(pieces, round, |_| {});
+            assert!(!round || outline.is_empty(), "{pieces:?} {outline:?}");
             assert!(pins.len() == 2 && pins[0] != pins[1] && left != right, "{round} {pieces:?} {pins:?}");
             assert!(pins.contains(&left) && (round || pins.contains(&right)), "{round} {pieces:?} {pins:?} {left} {right}");
         }
     }
+}
+
+#[test]
+fn a_terminal_of_a_holder_that_leads_to_no_fuse_is_one_of_the_holder() {
+    // A third terminal in the middle of the upper side, with a conductor from above.
+    let (pins, [left, right], outline) = held_fuse(&[[46.0, 74.0]], true, |page| {
+        page.paths.push(Path { segments: vec![Segment::Circle { c: [60.0, 75.0], r: 1.15 }], ..line(200, [60.0, 75.0], [60.0, 75.0]) });
+        page.paths.push(line(300, [60.0, 20.0], [60.0, 75.0]));
+    });
+    assert!(pins.len() == 2 && pins[0] != pins[1] && left != right, "{pins:?}");
+    assert_eq!(outline, [[60.0, 75.0]]);
 }
 
 #[test]
