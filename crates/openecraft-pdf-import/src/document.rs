@@ -376,6 +376,7 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
     doc.pages.iter_mut().for_each(crate::other_widths::mark);
     // The widths above are counted with the lines of the form.
     doc.pages.iter_mut().for_each(crate::idle::leave_form);
+    doc.pages.iter_mut().for_each(crate::wires::mark_dash_dots);
     Ok(doc)
 }
 

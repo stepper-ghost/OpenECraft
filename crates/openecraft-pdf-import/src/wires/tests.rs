@@ -1865,3 +1865,61 @@ fn the_box_of_a_contact_may_be_drawn_as_one_rectangle() {
     };
     assert_eq!((nets(true), nets(false)), (2, 1));
 }
+
+#[test]
+fn a_protective_conductor_with_fine_dots_goes_on_through_joints_and_short_sections() {
+    // Dashes of 2.25 mm, dots of 0.25 mm and gaps of 0.75 mm: a rail with a joint in a longer piece, a branch down with a
+    // leg at its end, and a section between two symbols.
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let sheet = |names: &[Point], dot: f64| {
+        let mut all = Vec::new();
+        let mut rail = |from: f64, n: usize| (0..n).for_each(|k| {
+            let x = from + 4.0 * k as f64;
+            all.extend([line([x, 10.0], [x + 2.25, 10.0]), line([x + 3.0, 10.0], [x + 3.25, 10.0])]);
+        });
+        rail(10.0, 5);
+        rail(36.5, 5);
+        all.push(line([35.5, 10.0], [35.75, 10.0]));
+        all.extend([line([30.0, 10.0], [31.25, 10.0]), line([31.25, 10.0], [32.5, 10.0]), line([32.5, 10.0], [34.75, 10.0]), line([32.5, 10.0], [32.5, 11.25]), line([32.5, 11.25], [32.5, 13.5]), line([32.5, 14.25], [32.5, 14.5]), line([32.5, 15.25], [32.5, 17.0])]);
+        all.extend([line([32.5, 30.0], [32.5, 34.0]), line([32.5, 34.75], [32.5, 34.75 + dot]), line([32.5, 35.75], [32.5, 38.75])]);
+        // What tells the width of conductors.
+        all.extend([line([5.0, 60.0], [60.0, 60.0]), line([5.0, 60.0], [5.0, 80.0]), line([60.0, 60.0], [60.0, 80.0])]);
+        let texts: Vec<Text> = names.iter().map(|at| Text { text: "PE".into(), at: *at, size: 2.5, width: 4.0, sure: true, ..Text::default() }).collect();
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let w = with_joints(&paths, &texts, &BTreeSet::from([250]), &HashSet::new(), &[[32.5, 10.0]]);
+        let of = |p: Point| w.wires.iter().position(|l| crate::labels::from_line(p, l.a, l.b) <= TOUCH).map(|k| w.net_of[k]);
+        (of([11.0, 10.0]).is_some() && of([11.0, 10.0]) == of([53.0, 10.0]) && of([11.0, 10.0]) == of([32.5, 16.5]), of([32.5, 31.0]).is_some() && of([32.5, 31.0]) == of([32.5, 38.0]))
+    };
+    let (rail, section) = ([14.0, 9.0], [33.5, 33.0]);
+    assert_eq!(sheet(&[rail, section], 0.25), (true, true));
+    // Only what has the name or is joined to it, and only with the same dot.
+    assert_eq!(sheet(&[rail], 0.25), (true, false));
+    assert_eq!(sheet(&[rail, section], 0.39), (true, false));
+    assert_eq!(sheet(&[], 0.25), (false, false));
+}
+
+#[test]
+fn a_protective_conductor_ends_at_the_leg_behind_its_last_dot() {
+    // The last dot, a gap and the leg of a symbol, which is no conductor; or the last dot right at the leg.
+    for gap in [0.75, 0.0] {
+        let mut lines: Vec<(f64, f64)> = (0..4).flat_map(|k| [10.0 + 4.0 * f64::from(k), 13.0 + 4.0 * f64::from(k)]).enumerate().map(|(k, x)| if k % 2 == 0 { (x, x + 2.25) } else { (x, x + 0.25) }).collect();
+        lines.push((25.25 + gap, 27.0 + gap));
+        let all = row(&lines);
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let name = Text { text: "PE".into(), at: [12.0, 9.0], size: 2.5, width: 4.0, sure: true, ..Text::default() };
+        let w = recognise(&paths, &[name], &BTreeSet::from([250]), &HashSet::from([8, 10]));
+        let level: Vec<(f64, f64)> = w.wires.iter().filter(|w| w.a[1] == w.b[1]).map(|w| (w.a[0], w.b[0])).collect();
+        assert_eq!(level, [(10.0, 25.25 + gap)], "{gap}");
+    }
+}
+
+#[test]
+fn a_branch_from_a_dashed_rail_is_joined_where_the_document_draws_a_joint() {
+    let mut rail = path(vec![Segment::Line([10.0, 10.0], [60.0, 10.0])], [0; 3]);
+    rail.stroke.iter_mut().for_each(|s| s.dash = vec![3.0, 1.0]);
+    let all = [rail, path(vec![Segment::Line([30.0, 10.0], [30.0, 40.0])], [0; 3])];
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let nets = |joints: &[Point]| with_joints(&paths, &[], &BTreeSet::from([250]), &HashSet::new(), joints).nets.len();
+    assert_eq!(nets(&[]), 2);
+    assert_eq!(nets(&[[30.0, 10.0]]), 1);
+}

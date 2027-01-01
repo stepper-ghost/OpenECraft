@@ -197,3 +197,24 @@ fn a_symbol_whose_leg_ends_at_the_corner_of_a_branch_is_connected_there() {
     // Without the slant the conductor only passes the end of the leg, and may cross what goes on from it.
     assert!(pins(false, 30.0).is_empty());
 }
+
+#[test]
+fn a_joint_of_three_lines_joins_all_its_ways() {
+    // From the left to (30, 30) and down; the slant leads from there on to the right.
+    let sign = |right: f64| {
+        vec![line(0, [10.0, 30.0], [28.75, 30.0]), line(1, [right, 30.0], [60.0, 30.0]), line(2, [30.0, 31.25], [30.0, 60.0]), line(50, [28.75, 30.0], [30.0, 30.0]), line(51, [30.0, 30.0], [30.0, 31.25]), line(52, [30.0, 31.25], [31.25, 30.0])]
+    };
+    let ways = [[15.0, 30.0], [50.0, 30.0], [30.0, 50.0]];
+    let mut p = page(sign(31.25));
+    signs(&mut p);
+    assert_eq!(p.joints, [[30.0, 30.0]]);
+    assert!(one(&nets(&p, &ways)));
+    // Nothing leads on from the slant, and a conductor on the fourth side.
+    let mut above = sign(31.25);
+    above.push(line(3, [30.0, 10.0], [30.0, 30.0]));
+    for paths in [sign(35.0), above] {
+        let mut p = page(paths);
+        signs(&mut p);
+        assert!(p.joints.is_empty());
+    }
+}

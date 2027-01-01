@@ -32,7 +32,8 @@ fn slant((a, b): Stretch) -> Option<f64> {
 }
 
 /// A sign of its own for a joint, written as two paths one after the other: a short line with the corner in its middle, and
-/// from one end of it the slant to the branch, or two slants to both sides of a fork. The conductors on its ways may
+/// from one end of it the slant to the branch, or two slants to both sides of a fork. Others write three: a half of the short
+/// line, the way of the branch and the slant from that to the other side. The conductors on its ways may
 /// have other colours, be dashed, or end soon at a terminal.
 pub fn signs(page: &mut Page) {
     let look = |k: usize| page.paths[k].stroke.as_ref().map(|s| ((s.width * 1000.0).round() as i64, s.dash.is_empty()));
@@ -82,6 +83,35 @@ pub fn signs(page: &mut Page) {
             }
             marks.push(corner);
         }
+    }
+    for first in 2..page.paths.len() {
+        // A half of the short line, the other way from the corner and the slant over it, each a path of its own.
+        let of = [first - 2, first - 1, first];
+        if of.windows(2).any(|w| page.paths[w[0]].z.abs_diff(page.paths[w[1]].z) != 1 || look(w[0]) != look(w[1])) || of.iter().any(|k| made.iter().any(|m| m.0 == *k)) {
+            continue;
+        }
+        let Some([half, way, over]) = of.iter().map(|k| only_line(&page.paths[*k]).filter(|_| page.paths[*k].fill.is_none())).collect::<Option<Vec<_>>>().and_then(|l| <[Stretch; 3]>::try_from(l).ok()) else { continue };
+        let (Some(k), Some(across), Some(size)) = (axis(half), axis(way), slant(over)) else { continue };
+        let Some(corner) = [half.0, half.1].into_iter().find(|p| dist(*p, way.0).min(dist(*p, way.1)) <= SKEW) else { continue };
+        let far = |l: Stretch| if dist(l.0, corner) <= SKEW { l.1 } else { l.0 };
+        let (start, tip) = (far(half), far(way));
+        let opposite = [0, 1].map(|i| 2.0 * corner[i] - start[i]);
+        let over_it = dist(over.0, tip).max(dist(over.1, opposite)).min(dist(over.1, tip).max(dist(over.0, opposite))) <= EVEN;
+        if k == across || !over_it || [half, way].iter().any(|l| (dist(l.0, l.1) - size).abs() > EVEN) {
+            continue;
+        }
+        let goes_on = |from: Point| {
+            let past = [0, 1].map(|i| from[i] + (from[i] - corner[i]) / size * ON);
+            cells.at(from).map(|i| &lines[i]).any(|(i, l)| !of.contains(i) && from_line(from, l.0, l.1) <= TOUCH && from_line(past, l.0, l.1) <= TOUCH)
+        };
+        // With a conductor on the fourth side the corner would look like a crossing.
+        let fourth = [0, 1].map(|i| corner[i] + (corner[i] - tip[i]) / size * ON);
+        let crossed = cells.at(corner).map(|i| &lines[i]).any(|(i, l)| !of.contains(i) && from_line(corner, l.0, l.1) <= TOUCH && from_line(fourth, l.0, l.1) <= TOUCH);
+        if crossed || ![start, tip, opposite].into_iter().all(goes_on) {
+            continue;
+        }
+        made.push((of[2], vec![Segment::Line(corner, opposite)]));
+        marks.push(corner);
     }
     for (k, segments) in made {
         page.paths[k].segments = segments;

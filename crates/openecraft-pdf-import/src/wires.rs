@@ -46,7 +46,13 @@ const DOT_LONG: f64 = 1.5;
 const DOT_DASH: std::ops::RangeInclusive<f64> = 1.5..=15.0;
 const EARTH_NAME: f64 = 3.0;
 /// The shortest dot of such a line: shorter than any other piece of a conductor.
-const DOT_SHORT: f64 = 0.3;
+const DOT_SHORT: f64 = 0.2;
+/// The longest piece that is a dot at the end of a row.
+const DOT_END: f64 = 0.5;
+/// How far the sign of a joint reaches from its corner.
+const SIGN: f64 = 3.05;
+/// How much the gap before a solid end and the dots of other sections may differ from those of their line.
+const DOT_EQUAL: f64 = 0.06;
 /// The gaps between dashes: how much they differ, and their least part of a dash.
 const GAP_EQUAL: f64 = 0.3;
 const GAP_LEAST: f64 = 0.15;
@@ -713,6 +719,8 @@ struct Marks {
     sides: Vec<Piece>,
     /// The names of protective conductors: their middles and half their widths.
     earth: Vec<(Point, f64)>,
+    /// Where the document draws joints on purpose.
+    joints: Vec<Point>,
 }
 
 impl Marks {
@@ -721,7 +729,7 @@ impl Marks {
             let r = t.bounds();
             ([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], t.width / 2.0)
         });
-        let mut out = Marks { round: HashSet::new(), slanted: HashSet::new(), sides: Vec::new(), earth: earth.collect() };
+        let mut out = Marks { round: HashSet::new(), slanted: HashSet::new(), sides: Vec::new(), earth: earth.collect(), joints: Vec::new() };
         for (id, p, s) in paths.iter().flat_map(|(id, p)| p.segments.iter().map(move |s| (*id, *p, s))) {
             match s {
                 Segment::Circle { .. } | Segment::Arc { .. } | Segment::Bezier(_) => {
@@ -753,23 +761,80 @@ fn names_earth(s: &str) -> bool {
 /// screens and axes are drawn so as well: only with its name beside it is it a conductor, or where it goes on round the
 /// corner from one that is `known`.
 fn dash_dots(chain: &[Piece], marks: &Marks, known: &[Piece]) -> Option<std::ops::Range<usize>> {
-    let named = |part: &[Piece]| {
-        let (first, a, b) = (&part[0], part[0].a(), part[part.len() - 1].b());
-        let goes_on = |o: &Piece| o.level != first.level && o.width == first.width && o.color == first.color && [o.a(), o.b()].iter().any(|e| dist(*e, a).min(dist(*e, b)) <= TOUCH);
-        marks.earth.iter().any(|(at, half)| crate::labels::from_line(*at, a, b) <= EARTH_NAME + half) || known.iter().any(goes_on)
-    };
     let longest = |part: &[Piece]| part.iter().map(Piece::length).fold(0.0, f64::max);
-    // A longer solid piece at an end is a line of its own.
+    // A solid piece at an end belongs to it behind a gap like all others: the sign of a joint, or the leg of a symbol.
+    // Any other one is a line of its own when it is longer.
+    let leads_on = |p: &std::ops::Range<usize>, end: usize, next: usize| {
+        let gaps: Vec<f64> = chain[p.clone()].windows(2).map(|w| w[1].from - w[0].to).collect();
+        let gap = (chain[end].from - chain[next].to).max(chain[next].from - chain[end].to);
+        let dash = chain[next].length() >= longest(&chain[p.clone()]) - DASH_EQUAL;
+        p.len() > DASHES && chain[end].length() <= SOLID && median(gaps).is_some_and(|g| (gap - g).abs() <= DOT_EQUAL) && (dash || chain[end].length() > longest(&chain[p.clone()]) + DASH_EQUAL)
+    };
     let parts = (0..2).flat_map(|from| (0..2).map(move |to| from..chain.len().saturating_sub(to))).filter(|p| p.len() >= DASHES);
-    parts.filter(|p| chain[..p.start].iter().chain(&chain[p.end..]).all(|s| s.length() > longest(&chain[p.clone()]) + DASH_EQUAL)).find(|p| has_dots(&chain[p.clone()]) && named(&chain[p.clone()]))
+    parts.filter(|p| has_dots(&chain[p.clone()], marks) && is_earth(&chain[p.clone()], marks, known)).find_map(|p| {
+        let (before, after) = (p.start > 0 && leads_on(&p, 0, 1), p.end < chain.len() && leads_on(&p, p.end, p.end - 1));
+        let own = |s: &Piece| s.length() > longest(&chain[p.clone()]) + DASH_EQUAL;
+        let clear = (p.start == 0 || before || own(&chain[0])) && (p.end == chain.len() || after || own(&chain[p.end]));
+        clear.then(|| p.start - usize::from(before)..p.end + usize::from(after))
+    })
 }
 
-/// Dashes as long as each other with one or two dots between any two of them, all gaps equal. The ends may be cut off.
-fn has_dots(part: &[Piece]) -> bool {
-    let median = |mut v: Vec<f64>| {
-        v.sort_by(f64::total_cmp);
-        v.get(v.len() / 2).copied()
-    };
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
+/// Whether the name of a protective conductor is beside a line, or a `known` one goes on as it round a corner or at a joint.
+fn is_earth(part: &[Piece], marks: &Marks, known: &[Piece]) -> bool {
+    let (first, a, b) = (&part[0], part[0].a(), part[part.len() - 1].b());
+    let at_end = |p: Point| dist(p, a).min(dist(p, b)) <= TOUCH;
+    let goes_on = |o: &Piece| o.level != first.level && o.width == first.width && o.color == first.color && ([o.a(), o.b()].into_iter().any(at_end) || marks.joints.iter().any(|j| at_end(*j) && o.holds(*j)));
+    marks.earth.iter().any(|(at, half)| crate::labels::from_line(*at, a, b) <= EARTH_NAME + half) || known.iter().any(goes_on)
+}
+
+/// A solid piece of a line of dashes that the sign of a joint is in, with a dash on each side of it at most.
+fn holds_joint(p: &Piece, dash: f64, marks: &Marks) -> bool {
+    p.length() <= 2.0 * (dash + SIGN) && marks.joints.iter().any(|j| p.holds(*j))
+}
+
+/// The pen, the dashes, dots and gaps of a protective conductor, to know its short sections between symbols by.
+struct Pattern {
+    of: Piece,
+    dash: f64,
+    dot: f64,
+    gap: f64,
+}
+
+impl Pattern {
+    fn new(part: &[Piece]) -> Option<Pattern> {
+        let lengths: Vec<f64> = part.iter().map(Piece::length).collect();
+        let dot = lengths.iter().copied().fold(f64::MAX, f64::min);
+        let dash = median(lengths.iter().copied().filter(|l| *l >= 3.0 * dot).collect())?;
+        let gap = median(part.windows(2).map(|w| w[1].from - w[0].to).collect())?;
+        (part.len() >= 5).then(|| Pattern { of: part[0].clone(), dash, dot, gap })
+    }
+
+    /// One dot between any two dashes, like those of the pattern; the ends may be longer with the legs of symbols.
+    fn fits(&self, chain: &[Piece], marks: &Marks) -> bool {
+        let piece = |(k, p): (usize, &Piece)| {
+            let l = p.length();
+            if k % 2 == 1 {
+                (l - self.dot).abs() <= DOT_EQUAL
+            } else if k == 0 || k + 1 == chain.len() {
+                l > self.dot + TOUCH && l <= SOLID.max(self.dash + DASH_EQUAL)
+            } else {
+                (l - self.dash).abs() <= DASH_EQUAL || holds_joint(p, self.dash, marks)
+            }
+        };
+        let same = |p: &Piece| p.width == self.of.width && p.color == self.of.color;
+        let even = |w: &[Piece]| (TOUCH..=self.gap + GAP_EQUAL).contains(&(w[1].from - w[0].to));
+        chain.len() >= DASHES && chain.len() % 2 == 1 && same(&chain[0]) && chain.iter().enumerate().all(piece) && chain.windows(2).all(even)
+    }
+}
+
+/// Dashes as long as each other with one or two dots between any two of them, all gaps equal. The ends may be cut off, and a
+/// piece with the sign of a joint may be longer.
+fn has_dots(part: &[Piece], marks: &Marks) -> bool {
     let lengths: Vec<f64> = part.iter().map(Piece::length).collect();
     let dot = lengths.iter().copied().fold(f64::MAX, f64::min);
     let last = lengths.len() - 1;
@@ -780,7 +845,7 @@ fn has_dots(part: &[Piece]) -> bool {
     }
     let (Some(dash), Some(gap)) = (median(lengths[1..last].iter().copied().filter(|l| *l >= 3.0 * dot).collect()), median(gaps.clone())) else { return false };
     let is_dot = |l: f64| l <= dot + TOUCH;
-    let fits = |(k, l): (usize, &f64)| is_dot(*l) || if k == 0 || k == last { *l <= dash + DASH_EQUAL } else { (l - dash).abs() <= DASH_EQUAL };
+    let fits = |(k, l): (usize, &f64)| is_dot(*l) || holds_joint(&part[k], dash, marks) || if k == 0 || k == last { *l <= dash + DASH_EQUAL } else { (l - dash).abs() <= DASH_EQUAL };
     let even = |(k, g): (usize, &f64)| (if k == 0 || k + 1 == gaps.len() { g - gap } else { (g - gap).abs() }) <= GAP_EQUAL;
     // How many dots there are before the first dash, between the dashes and after the last one.
     let runs: Vec<usize> = lengths.split(|l| !is_dot(*l)).map(<[f64]>::len).collect();
@@ -816,11 +881,12 @@ fn sure_dashes(chain: &[Piece], least: usize) -> Option<std::ops::Range<usize>> 
 /// Protective conductors whose dots are too short to be pieces of conductors, as one piece each. All other lines stay as
 /// they are, and the dots that belong to none are left out.
 fn with_short_dots(lines: Vec<Piece>, short: Vec<Piece>, marks: &Marks) -> Vec<Piece> {
-    if short.is_empty() {
+    let is_short = |p: &Piece| p.length() < MIN_LENGTH - ROUNDING;
+    if marks.earth.is_empty() || short.is_empty() && !lines.iter().any(is_short) {
         return lines;
     }
     let key = |p: &Piece| (p.level, p.row(), p.width);
-    let rows_with: HashSet<_> = short.iter().map(key).collect();
+    let rows_with: HashSet<_> = lines.iter().chain(&short).filter(|p| is_short(p)).map(key).collect();
     let mut rows: BTreeMap<_, Vec<(usize, Piece)>> = BTreeMap::new();
     let first_short = lines.len();
     for (k, p) in lines.iter().chain(&short).enumerate().filter(|(_, p)| rows_with.contains(&key(p))) {
@@ -835,28 +901,120 @@ fn with_short_dots(lines: Vec<Piece>, short: Vec<Piece>, marks: &Marks) -> Vec<P
             let gap = b.1.from - a.1.to;
             gap > 0.0 && gap <= DASH_GAP + ROUNDING && a.1.color == b.1.color && !round(a.1.b()) && !round(b.1.a())
         };
-        chains.extend(row.chunk_by(goes_on).filter(|c| c.iter().any(|p| p.0 >= first_short)).map(<[(usize, Piece)]>::to_vec));
+        // The sign of a joint is a line of its own that the dashes may touch.
+        let at_sign = |a: &(usize, Piece), b: &(usize, Piece)| {
+            (b.1.from - a.1.to).abs() <= ROUNDING && a.1.color == b.1.color && marks.joints.iter().any(|j| dist(*j, b.1.a()) <= SIGN + TOUCH && (a.1.holds(*j) || b.1.holds(*j)))
+        };
+        let solid: Vec<Vec<(usize, Piece)>> = row.chunk_by(at_sign).map(<[(usize, Piece)]>::to_vec).collect();
+        let together = |a: &Vec<(usize, Piece)>, b: &Vec<(usize, Piece)>| goes_on(&a[a.len() - 1], &b[0]);
+        for c in solid.chunk_by(together).filter(|c| c.iter().flatten().any(|p| is_short(&p.1))) {
+            chains.push(c.iter().map(|s| (s.iter().map(|p| p.0).collect::<Vec<_>>(), whole_of(s))).collect::<Vec<_>>());
+        }
     }
     // One may be known only after the one that it goes on from.
     let mut known: Vec<Piece> = Vec::new();
+    let (mut patterns, mut sections): (Vec<Pattern>, bool) = (Vec::new(), false);
     loop {
         let before = known.len();
         chains.retain(|chain| {
-            let pieces: Vec<Piece> = chain.iter().map(|c| c.1.clone()).collect();
-            let Some(part) = dash_dots(&pieces, marks, &known) else { return true };
+            let mut pieces: Vec<Piece> = chain.iter().map(|c| c.1.clone()).collect();
+            // The legs of symbols at both ends tell the pattern on, the conductor ends at them.
+            let legs = [leg_at(&pieces[0], false, marks), leg_at(&pieces[pieces.len() - 1], true, marks)];
+            if let Some((leg, _)) = &legs[1] {
+                lead_on(&mut pieces, leg, true);
+            }
+            let before = legs[0].as_ref().is_some_and(|(leg, _)| lead_on(&mut pieces, leg, false));
+            let section = || (sections && patterns.iter().any(|p| p.fits(&pieces, marks)) && is_earth(&pieces, marks, &known)).then_some(0..pieces.len());
+            let Some(part) = dash_dots(&pieces, marks, &known).or_else(section) else { return true };
             // It stands where its first dash was.
-            if let Some(at) = chain[part.clone()].iter().map(|c| c.0).filter(|k| *k < first_short).min() {
-                taken.extend(chain[part.clone()].iter().map(|c| c.0));
-                known.push(one_of(&pieces[part]));
+            let own = part.start.saturating_sub(usize::from(before))..(part.end - usize::from(before)).min(chain.len());
+            if let Some(at) = chain[own.clone()].iter().flat_map(|c| c.0.iter().copied()).filter(|k| *k < first_short).min() {
+                taken.extend(chain[own].iter().flat_map(|c| c.0.iter().copied()));
+                patterns.extend(Pattern::new(&pieces[part.clone()]).filter(|_| !sections));
+                let mut one = one_of(&pieces[part.clone()]);
+                if let Some((_, at)) = legs[0].as_ref().filter(|_| part.start == 0) {
+                    one.from = *at;
+                }
+                if let Some((_, at)) = legs[1].as_ref().filter(|_| part.end == pieces.len()) {
+                    one.to = *at;
+                }
+                known.push(one);
                 whole.insert(at, known[known.len() - 1].clone());
             }
             false
         });
+        // The short sections come last, when the pattern is known.
         if known.len() == before {
-            break;
+            if sections {
+                break;
+            }
+            sections = true;
         }
     }
     lines.into_iter().enumerate().filter_map(|(k, p)| whole.remove(&k).or_else(|| (!taken.contains(&k)).then_some(p))).collect()
+}
+
+/// The leg of a symbol that a conductor of dashes and dots leads to behind its last dot, or whose end stands for the rest of
+/// a dash, and where the conductor ends at it. `up`: at the far end of the piece.
+fn leg_at(end: &Piece, up: bool, marks: &Marks) -> Option<(Piece, f64)> {
+    let at = if up { end.to } else { end.from };
+    if end.length() > DOT_END {
+        return None;
+    }
+    let gap = |s: &Piece| if up { s.from - at } else { at - s.to };
+    let fits = |s: &&Piece| s.level == end.level && s.width == end.width && s.color == end.color && (s.at - end.at).abs() <= SKEW && s.dash.is_empty() && s.length() <= SOLID && s.paths != end.paths && (-SKEW..=DASH_GAP + ROUNDING).contains(&gap(s));
+    let leg = marks.sides.iter().filter(fits).min_by(|a, b| gap(a).total_cmp(&gap(b)))?;
+    let on = if up { leg.from } else { leg.to };
+    let round = |v: f64| around(cell(end.point(v))).any(|c| marks.round.contains(&c));
+    (!round(at) && !round(on)).then(|| (Piece { paths: Vec::new(), ..leg.clone() }, if gap(leg) <= TOUCH { at } else { on }))
+}
+
+/// Puts the leg of a symbol at the end of a row of pieces, as one with the last of them when it touches that. Whether it
+/// became a piece of its own.
+fn lead_on(pieces: &mut Vec<Piece>, leg: &Piece, up: bool) -> bool {
+    let k = if up { pieces.len() - 1 } else { 0 };
+    let end = &mut pieces[k];
+    if up && leg.from - end.to <= TOUCH {
+        end.to = leg.to;
+        return false;
+    }
+    if !up && end.from - leg.to <= TOUCH {
+        end.from = leg.from;
+        return false;
+    }
+    pieces.insert(if up { k + 1 } else { 0 }, leg.clone());
+    true
+}
+
+/// Protective conductors of dashes and dots are conductors before symbols are looked for: their dashes would belong to the
+/// symbol drawn next to them otherwise.
+pub fn mark_dash_dots(page: &mut Page) {
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let widths = if page.counted_widths.is_empty() { widths(&all, &page.symbol_widths) } else { page.counted_widths.iter().copied().collect() };
+    let marks = Marks { joints: page.joints.clone(), ..Marks::of(&all, &page.texts) };
+    let raw: Vec<Piece> = candidates(&all).0.into_iter().filter(|p| widths.contains(&p.width) && p.dash.is_empty()).collect();
+    let short = short_dots(&all, &raw, &HashSet::new(), &marks);
+    let found: Vec<usize> = with_short_dots(merged(raw), short, &marks).into_iter().filter(|p| !p.dash.is_empty()).flat_map(|p| p.paths).collect();
+    for k in found {
+        page.paths[k].role = Role::Conductor;
+    }
+}
+
+/// The lines that may be dots of protective conductors, shorter than any other piece of a conductor.
+fn short_dots(all: &Paths, raw: &[Piece], without: &HashSet<usize>, marks: &Marks) -> Vec<Piece> {
+    if marks.earth.is_empty() {
+        return Vec::new();
+    }
+    let alone: HashSet<usize> = all.iter().filter(|p| p.1.segments.len() == 1 && !without.contains(&p.0)).map(|p| p.0).collect();
+    candidates_from(all, DOT_SHORT).0.into_iter().filter(|p| p.length() < MIN_LENGTH - ROUNDING && p.dash.is_empty() && alone.contains(&p.paths[0]) && !raw.iter().any(|q| q.paths == p.paths)).collect()
+}
+
+/// Solid pieces that touch each other, as one.
+fn whole_of(pieces: &[(usize, Piece)]) -> Piece {
+    let mut whole = pieces[0].1.clone();
+    whole.to = pieces[pieces.len() - 1].1.to;
+    whole.paths = pieces.iter().flat_map(|p| p.1.paths.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
+    whole
 }
 
 /// The dashes of a line as one piece.
@@ -2234,13 +2392,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let width: HashMap<usize, f64> = all.iter().filter_map(|(id, p)| Some((*id, ink(p)?.1))).collect();
     settle(&mut dots, &width, &mut raw, |p| p.dash.len() < 4 && (widths.contains(&p.width) || sure(p)));
     let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| (widths.contains(&p.width) || sure(p)) && p.dash.len() < 4).cloned().collect() };
-    let (marks, mut open) = (Marks::of(all, texts), Vec::new());
-    let short = if marks.earth.is_empty() {
-        Vec::new()
-    } else {
-        let alone: HashSet<usize> = all.iter().filter(|p| p.1.segments.len() == 1 && !without.contains(&p.0)).map(|p| p.0).collect();
-        candidates_from(all, DOT_SHORT).0.into_iter().filter(|p| p.length() < MIN_LENGTH - ROUNDING && p.dash.is_empty() && alone.contains(&p.paths[0]) && !raw.iter().any(|q| q.paths == p.paths)).collect()
-    };
+    let (marks, mut open) = (Marks { joints: joints.to_vec(), ..Marks::of(all, texts) }, Vec::new());
+    let short = short_dots(all, &raw, without, &marks);
     let drawings: Vec<&Path> = all.iter().map(|p| p.1).collect();
     let lines = dashed(with_short_dots(merged_but(raw.clone(), &|s, t| ends_of_their_own(s, t, &drawings)), short, &marks), &marks, &mut open);
     // A line drawn a trace beside the others may fill the gap.
@@ -2426,7 +2579,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
                 findings.push(Finding { doubt: Doubt::Connection, at: p.map(r3), text: text.to_string() });
             }
         };
-        if st[i].dash.is_empty() != st[j].dash.is_empty() && !(near(c, &style_ends[0]) && near(c, &style_ends[1])) {
+        let on_purpose = joints.iter().any(|j| dist(*j, p) <= TOUCH);
+        if !on_purpose && st[i].dash.is_empty() != st[j].dash.is_empty() && !(near(c, &style_ends[0]) && near(c, &style_ends[1])) {
             // A conductor ending on a dashed line: the edge of a location box, not a branch.
             doubt((true, i.min(j), i.max(j)), "A solid and a dashed line meet without a dot; they are not connected");
             return false;
