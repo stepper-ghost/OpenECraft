@@ -103,6 +103,8 @@ const CELL: f64 = 10.0;
 const CAPS: f64 = 1.0;
 /// How far a conductor runs on in the leg of a symbol at most.
 const OVERLAP: f64 = 5.0;
+/// The longest bar across the end of such a leg, as at the fixed side of a contact.
+const LEG_BAR: f64 = 2.5;
 /// How far before a corner that another conductor has too a slanted line cuts it off.
 const CUT_OFF: f64 = 1.0;
 /// How many joints with a dot there are at least for each without one, where conductors enclose areas.
@@ -1179,19 +1181,32 @@ fn heater_alone(pieces: &[Piece], step: &[usize]) -> Option<Vec<usize>> {
     (a.level == b.level && (a.at - b.at).abs() <= TOUCH && leads(a) && leads(b)).then(|| paths.into_iter().collect())
 }
 
-/// One line goes on in the other: two single straight ones of the same look that overlap a little at their ends, as the
-/// leg of a symbol and its conductor. A third one that ends there may belong to either.
+/// A short line is the leg of a symbol: in its own colour a circle, an arc or the middle of a short bar is drawn at `end`.
+fn leads_to_symbol(p: &Piece, end: Point, by_id: &HashMap<usize, &Path>) -> bool {
+    let (along, _) = p.along(end);
+    let bar = |a: Point, b: Point| {
+        let ((u, v), (x, y)) = (p.along(a), p.along(b));
+        (u - x).abs() <= SKEW && (u - along).abs() <= TOUCH && ((v + y) / 2.0 - p.at).abs() <= TOUCH && (TOUCH..=LEG_BAR).contains(&(v - y).abs())
+    };
+    p.length() <= OVERLAP && by_id.iter().filter(|(i, q)| !p.paths.contains(i) && q.fill.is_none() && q.stroke.as_ref().is_some_and(|s| s.color == p.color)).any(|(_, q)| match q.segments[..] {
+        [Segment::Line(a, b)] => bar(a, b),
+        _ => q.segments.iter().all(|s| matches!(s, Segment::Circle { .. } | Segment::Arc { .. } | Segment::Bezier(_))) && crate::symbols::all_stretches(q).into_iter().any(|(a, b)| crate::labels::from_line(end, a, b) <= TOUCH),
+    })
+}
+
+/// One line goes on in the other: two single straight ones that overlap a little at their ends, as the leg of a symbol and
+/// its conductor. They look the same, or one of them leads to a symbol. A third one that ends there may belong to either.
 fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> bool {
     let single = |p: &Piece| matches!(p.paths[..], [q] if by_id.get(&q).is_some_and(|q| q.segments.len() == 1));
     let (from, to) = (t.from, s.to);
-    if !(single(s) && single(t) && s.width == t.width && s.color == t.color && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > OVERLAP {
+    if !(single(s) && single(t) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > OVERLAP {
         return false;
     }
     let there = |p: &Piece| [p.a(), p.b()].into_iter().any(|e| {
         let (along, across) = s.along(e);
         (across - s.at).abs() <= TOUCH && from - TOUCH <= along && along <= to + TOUCH
     });
-    pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p))
+    pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p)) && (s.color == t.color || leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id))
 }
 
 /// Pairs of paths running on top of each other for a while: the drawing does not show which goes where.

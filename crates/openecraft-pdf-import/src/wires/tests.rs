@@ -1174,3 +1174,23 @@ fn conductors_on_top_of_each_other_stay_apart_where_one_in_two_pieces_crosses_th
     let row = [way(&[[10.0, 25.0], [10.0, 20.0], [30.0, 20.0]]), way(&[[30.0, 20.0], [50.0, 20.0], [50.0, 25.0]])];
     assert_eq!(nets(&row, [[10.0, 25.0], [50.0, 25.0], [50.0, 25.0]]), (true, true));
 }
+
+#[test]
+fn a_conductor_goes_on_in_the_leg_of_a_symbol_of_another_colour() {
+    let (black, blue) = ([0; 3], [0, 0, 255]);
+    let line = |a: Point, b: Point, color: Rgb| path(vec![Segment::Line(a, b)], color);
+    let bar = |y: f64, color: Rgb| line([29.0, y], [31.0, y], color);
+    // A conductor, a line of the symbol from `leg[0]` to `leg[1]`, and what else is drawn.
+    let joined = |leg: [f64; 2], more: &[Path]| {
+        let w = wiring(&[&[line([30.0, 10.0], [30.0, 40.0], black), line([30.0, leg[0]], [30.0, leg[1]], blue)], more].concat());
+        let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+        of(0) == of(1)
+    };
+    let circle = |y: f64| path(vec![Segment::Circle { c: [30.0, y], r: 1.0 }], blue);
+    assert!(joined([38.0, 42.0], &[bar(42.0, blue)]) && joined([38.0, 42.0], &[circle(43.0)]));
+    assert!(joined([8.0, 12.0], &[bar(8.0, blue)]) && joined([8.0, 12.0], &[circle(7.0)]));
+    // No symbol there, a bar of another colour, one that stands to a side, and a line too long for a leg.
+    assert!(!joined([38.0, 42.0], &[]) && !joined([38.0, 42.0], &[bar(42.0, black)]));
+    assert!(!joined([38.0, 42.0], &[line([30.0, 42.0], [32.0, 42.0], blue)]));
+    assert!(!joined([38.0, 48.0], &[bar(48.0, blue)]));
+}
