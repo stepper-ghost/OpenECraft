@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub const TOUCH: f64 = 0.15;
 /// Upright lines may be this much askew.
 pub const SKEW: f64 = 0.05;
+/// So many lines from one line to another as long as it make a row of cells.
+const CELLS: usize = 3;
 /// The small box of a contact in a device, how exactly its line ends on it, and how far that is from a conductor that only
 /// passes there.
 const CONTACT_BOX: f64 = 1.5;
@@ -1155,6 +1157,43 @@ fn divides(p: &Piece, r: Rect) -> bool {
     (p.from - r[k]).abs() <= TOUCH && (p.to - r[k + 2]).abs() <= TOUCH && r[1 - k] + TOUCH < p.at && p.at < r[3 - k] - TOUCH
 }
 
+/// The paths of each row of cells, as the terminals of a strip or of a device: `CELLS` lines or more lead from one line to
+/// another one as long, and both are closed at their ends. Some programs draw each of them a pen width short of the next,
+/// where conductors that lead on from a cell meet its side as well. `other`: lines that no symbol has.
+/// The `form` alone makes no row: conductors may lead from one side of it to the other.
+fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn(&Piece) -> bool) -> Vec<Vec<usize>> {
+    let reach = |p: &Piece| TOUCH + p.width as f64 / 1000.0;
+    let mut at: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
+    for (k, p) in pieces.iter().enumerate().filter(|p| p.1.dash.is_empty()) {
+        at.entry((p.level, p.at.floor() as i64)).or_default().push(k);
+    }
+    let beside = |level: bool, v: f64, r: f64| -> Vec<usize> { (-1..=1).filter_map(|d| at.get(&(level, v.floor() as i64 + d))).flatten().copied().filter(|k| (pieces[*k].at - v).abs() <= r).collect() };
+    let alike = |a: &Piece, b: &Piece, r: f64| (a.from - b.from).abs() <= r && (a.to - b.to).abs() <= r;
+    let mut between: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
+    for (k, p) in pieces.iter().enumerate().filter(|p| p.1.dash.is_empty() && other(p.1)) {
+        let [first, last] = [p.from, p.to].map(|end| beside(!p.level, end, reach(p)).into_iter().filter(|s| pieces[*s].from + TOUCH < p.at && p.at < pieces[*s].to - TOUCH).collect::<Vec<_>>());
+        for a in first {
+            for b in last.iter().filter(|b| **b != a && alike(&pieces[a], &pieces[**b], reach(p))) {
+                between.entry((a.min(*b), a.max(*b))).or_default().push(k);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for ((a, b), cells) in between.into_iter().filter(|n| n.1.len() >= CELLS && !(form(&pieces[n.0 .0]) && form(&pieces[n.0 .1]))) {
+        let (p, r) = (&pieces[a], reach(&pieces[a]));
+        let (from, to) = (p.at.min(pieces[b].at), p.at.max(pieces[b].at));
+        let ends = [p.from, p.to].map(|v| beside(!p.level, v, r).into_iter().filter(|k| pieces[*k].from <= from + r && pieces[*k].to >= to - r).collect::<Vec<_>>());
+        if ends.iter().any(Vec::is_empty) {
+            continue;
+        }
+        // A longer line at the end is of something else, a line from end to end divides the cells.
+        let own = ends.into_iter().flatten().filter(|k| (pieces[*k].from - from).abs() <= r && (pieces[*k].to - to).abs() <= r);
+        let across = (0..pieces.len()).filter(|k| pieces[*k].dash.is_empty() && pieces[*k].level == p.level && from + TOUCH < pieces[*k].at && pieces[*k].at < to - TOUCH && alike(p, &pieces[*k], r));
+        out.push([a, b].into_iter().chain(cells).chain(own).chain(across).flat_map(|k| pieces[k].paths.iter().copied()).collect());
+    }
+    out
+}
+
 /// The pieces that make a closed rectangle four by four.
 fn boxes(pieces: &[Piece]) -> HashSet<usize> {
     rings(pieces).into_iter().flatten().collect()
@@ -2129,7 +2168,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }).collect();
     let form: Vec<(usize, Path)> = all.iter().filter(|p| p.1.form).map(|(i, p)| (*i, Path { role: Role::Open, segments: lines_of(p), ..(*p).clone() })).collect();
     let rim = merged(candidates(&form.iter().map(|(i, p)| (*i, p)).collect::<Vec<_>>()).0);
-    let grids = if without.is_empty() {
+    let cells = rows_of_cells(&merged([every.clone(), rim.clone()].concat()), |p| p.paths.iter().any(|i| !without.contains(i)), |p| p.paths.iter().any(|i| form.iter().any(|f| f.0 == *i)));
+    let mut grids = if without.is_empty() {
         tables(&[st.clone(), plain(&rim)].concat(), &[lines.clone(), rim].concat(), &dots)
     } else {
         // Conductors between devices enclose areas together with their outlines, a table is divided within its frame by
@@ -2146,6 +2186,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
+    grids.extend(cells);
     // What is taken away as a table or a box may have gone on from the rest.
     let mut lost: Vec<Piece> = Vec::new();
     let mut dotted: HashSet<usize> = HashSet::new();

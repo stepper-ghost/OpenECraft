@@ -1692,3 +1692,27 @@ fn lines_over_each_other_that_end_at_boxes_of_their_own_stay_apart() {
     assert!(apart(&[[40.0, 43.0], [34.0, 37.0]]));
     assert!(!apart(&[]) && !apart(&[[40.0, 43.0]]) && !apart(&[[41.0, 43.0], [34.0, 37.0]]));
 }
+
+#[test]
+fn cells_drawn_a_pen_width_short_of_each_other_are_no_conductors() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    // Cells between two lines, a conductor from each cell on and one beside them. `short`: how far the lines between end before
+    // the others.
+    let left = |cells: usize, short: f64, closed: bool, dots: bool| {
+        let end = 30.0 + 10.0 * cells as f64;
+        let mut all = vec![line([30.0, 50.0], [end, 50.0]), line([30.0, 70.0], [end, 70.0])];
+        let sides = if closed { 0..=cells } else { 1..=cells - 1 };
+        all.extend(sides.map(|k| 30.0 + 10.0 * k as f64).map(|x| line([x, 50.0 + short], [x, 70.0 - short])));
+        all.extend((0..cells).map(|k| 35.0 + 10.0 * k as f64).map(|x| line([x, 70.0 + short], [x, 90.0])));
+        all.push(line([10.0, 120.0], [150.0, 120.0]));
+        if dots {
+            let dot = |c: Point| Path { stroke: None, fill: Some([0; 3]), ..path(vec![Segment::Circle { c, r: 0.7 }], [0; 3]) };
+            all.extend((1..cells).flat_map(|k| [50.0, 70.0].map(|y| dot([30.0 + 10.0 * k as f64, y]))));
+        }
+        let w = wiring(&all);
+        w.wires.iter().filter(|w| w.a[1].max(w.b[1]) <= 70.0).count()
+    };
+    assert_eq!((left(4, 0.0, true, false), left(4, 0.2, true, false), left(8, 0.2, true, false)), (0, 0, 0));
+    // Conductors between two bars that nothing closes, farther from them, and with a dot at each joint.
+    assert!(left(4, 0.2, false, false) > 0 && left(4, 0.6, true, false) > 0 && left(6, 0.0, true, true) > 0);
+}
