@@ -83,6 +83,34 @@ fn the_edge_of_a_device_between_broken_sides_in_lines_of_their_own_joins_nothing
 }
 
 #[test]
+fn a_side_of_a_box_drawn_again_does_not_join_the_conductors_at_it() {
+    // A box with two partitions in one stroke, and a line on its left side where two conductors end.
+    let sheet = |x: f64, to: f64, dot: bool| {
+        let corners = [[40.0, 40.0], [40.0, 61.0], [49.0, 61.0], [49.0, 40.0], [40.0, 40.0], [40.0, 47.0], [49.0, 47.0], [49.0, 54.0], [40.0, 54.0]];
+        let mut paths = vec![Path { segments: corners.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(0, corners[0], corners[1]) }, line(1, [x, 43.5], [x, to]), line(100, [15.0, 43.5], [40.0, 43.5]), line(150, [15.0, 50.5], [40.0, 50.5])];
+        // Conductors have corners.
+        paths.extend((0..4).map(|k| line(200 + 20 * k, [200.0 + 10.0 * k as f64, 5.0], [200.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(320, [200.0, 5.0], [230.0, 5.0]));
+        if dot {
+            paths.push(Path { segments: vec![Segment::Circle { c: [40.0, 50.5], r: 0.5 }], fill: Some(Default::default()), z: 400, ..Path::default() });
+        }
+        let mut page = Page { width: 297.0, height: 210.0, paths, ..Page::default() };
+        drop_sides_drawn_again(&mut page);
+        page
+    };
+    let page = sheet(40.0, 57.5, false);
+    assert_eq!(page.paths.len(), 8);
+    let d = recognise(&page);
+    let pins = &d.groups.iter().find(|g| holds(g.frame, [44.5, 50.5], 0.1)).unwrap().pins;
+    let nets: BTreeSet<usize> = pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
+    assert_eq!((pins.len(), nets.len()), (2, 2));
+    // A line beside the box, one that goes on beyond it, one with a single conductor and one with a dot.
+    for (x, to, dot) in [(39.0, 57.5, false), (40.0, 75.0, false), (40.0, 46.0, false), (40.0, 57.5, true)] {
+        assert_eq!(sheet(x, to, dot).paths.len(), 9 + usize::from(dot));
+    }
+}
+
+#[test]
 fn a_device_with_a_broken_edge_does_not_join_the_conductors_at_it() {
     let path = |z: usize, c: &[Point]| Path { segments: c.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, c[0], c[1]) };
     // Three sides, `edge` between their ends, and a conductor above and below.

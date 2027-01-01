@@ -172,6 +172,8 @@ const BOX_AREA: f64 = 0.1;
 const INNER_SIZE: f64 = 5.0;
 const CORNER: f64 = 5.0;
 const BOX_SIDE: f64 = 2.0;
+/// The shorter side of a box that may have partitions.
+const PARTED_BOX: f64 = 3.0;
 /// The sides of a box that do not quite meet: how far one may stop before the corner, about the width of a line, and how
 /// long they are at least.
 const OPEN_CORNER: f64 = 0.35;
@@ -360,9 +362,53 @@ fn closed(p: &Path) -> bool {
     lines.len() >= 3 && dist(lines[0].0, lines[lines.len() - 1].1) <= TOUCH
 }
 
-/// A closed outline, or a body with the line through it.
+/// A closed outline, or a body with the line through it, or a box with its partitions.
 fn is_outline(p: &Path) -> bool {
-    closed(p) || drawn_through(p)
+    closed(p) || drawn_through(p) || partitioned(p).is_some()
+}
+
+/// A box, alone or with partitions inside it drawn on in the same stroke.
+fn partitioned(p: &Path) -> Option<Rect> {
+    let r = p.bounds().filter(|r| p.fill.is_none() && p.stroke.is_some() && p.segments.len() >= 4 && wires::upright(&p.segments) && (r[2] - r[0]).min(r[3] - r[1]) >= PARTED_BOX)?;
+    let around = Path { segments: p.segments.get(..4)?.to_vec(), ..p.clone() };
+    let same = |q: Rect| (0..4).all(|k| (q[k] - r[k]).abs() <= SKEW);
+    (p.segments.iter().all(|s| is_line(s).is_some()) && wires::rectangle(&around).is_some_and(same)).then_some(r)
+}
+
+/// Takes a line away that lies on a side of a box of the same pen and begins and ends within it, when two conductors or more
+/// end on it from outside: nobody sees it, and it would join them. With a dot on it, it is a conductor.
+pub fn drop_sides_drawn_again(page: &mut Page) {
+    let boxes: Vec<(usize, Rect)> = page.paths.iter().enumerate().filter_map(|(k, p)| Some((k, partitioned(p)?))).collect();
+    if boxes.is_empty() {
+        return;
+    }
+    let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()).flat_map(|(k, p)| p.segments.iter().filter_map(is_line).map(move |l| (k, l))).collect();
+    let cells = Cells::new(lines.iter().map(|l| l.1));
+    let dots: Vec<Point> = page.paths.iter().filter(|p| wires::is_dot(p)).filter_map(Path::bounds).map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]).collect();
+    let mut gone: HashSet<usize> = HashSet::new();
+    for (of, r) in boxes {
+        for (k, across, out) in [(0, r[1], -1.0), (0, r[3], 1.0), (1, r[0], -1.0), (1, r[2], 1.0)] {
+            let place = |along: f64| if k == 0 { [along, across] } else { [across, along] };
+            let steps = ((r[k + 2] - r[k]) / SQUARE) as usize + 1;
+            let near: BTreeSet<usize> = (0..=steps).flat_map(|n| cells.at(place((r[k] + n as f64 * SQUARE).min(r[k + 2])))).collect();
+            for &n in &near {
+                let (id, (a, b)) = lines[n];
+                let within = [a, b].iter().all(|p| (p[1 - k] - across).abs() <= SKEW && r[k] - SKEW <= p[k] && p[k] <= r[k + 2] + SKEW);
+                if id == of || !within || gone.contains(&id) || only_line(&page.paths[id]).is_none() || page.paths[id].stroke != page.paths[of].stroke || dots.iter().any(|d| from_line(*d, a, b) <= TOUCH) {
+                    continue;
+                }
+                let ends: BTreeSet<i64> = near.iter().map(|m| lines[*m]).filter(|l| l.0 != id && l.0 != of).flat_map(|(_, (c, d))| [(c, d), (d, c)]).filter(|(tip, far)| from_line(*tip, a, b) <= TOUCH && (far[1 - k] - across) * out > TOUCH).map(|(tip, _)| (tip[k] / TOUCH).round() as i64).collect();
+                if ends.iter().zip(ends.iter().skip(1)).any(|(one, next)| next - one > 2) {
+                    gone.insert(id);
+                }
+            }
+        }
+    }
+    let mut k = 0;
+    page.paths.retain(|_| {
+        k += 1;
+        !gone.contains(&(k - 1))
+    });
 }
 
 /// The body of a fuse drawn in one stroke with the line lengthwise through its middle: all of its sides once, the middle
