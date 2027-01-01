@@ -129,6 +129,9 @@ const DEVICE_TAG: f64 = 4.0;
 /// The box of another device in that of one takes at most this share of it.
 const OWN_SHARE: f64 = 0.8;
 const DASH_GAP: f64 = 1.6;
+/// A tag below the left corner of its box: how far it is at most, in heights of the text, and how even with the side.
+const BELOW_BOX: f64 = 1.5;
+const BELOW_EVEN: f64 = 1.0;
 /// Tags in a row above boxes with one upper line: how high they stand.
 const BOX_TAGS: f64 = 10.0;
 /// A symbol with others in it: its longer and its shorter side, and its largest part of the sheet.
@@ -786,7 +789,10 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
             Some(c) => own(c),
             None => first(&|c| c[0] < r[1] && r[1] < c[1]).and_then(own).or_else(|| side_below(r, rows, columns).copied()),
         };
-        let Some(left) = left else { continue };
+        let Some(left) = left else {
+            out.extend(box_above(b, rows, columns, &devices).filter(|f| !devices.iter().any(|o| holds(*f, middle(o.frame), 0.0))).map(|frame| (DeviceBox { tag: r, frame }, Vec::new())));
+            continue;
+        };
         let across = |y: f64| rows.iter().filter(move |l| same(l[2], y) && same(l[0], left[2])).map(|l| l[1]).collect::<Vec<_>>();
         let (top, bottom) = (across(left[0]), across(left[1]));
         let right = top.iter().filter(|x| bottom.iter().any(|b| same(**x, *b)) && columns.iter().any(|c| same(c[2], **x) && c[0] <= left[0] + DASH_GAP && c[1] >= left[1] - DASH_GAP));
@@ -835,6 +841,30 @@ fn side_below<'a>(tag: Rect, rows: &[[f64; 3]], columns: &'a [[f64; 3]]) -> Opti
     }
     let top = rows.iter().filter(|l| close(l[2] - tag[3]) && (tag[0] - l[0]).abs() <= DEVICE_TAG && tag[0] < l[1]).min_by(|a, b| a[2].total_cmp(&b[2]))?;
     columns.iter().find(|c| (c[2] - top[0]).abs() <= DASH_GAP && (c[0] - top[2]).abs() <= DASH_GAP)
+}
+
+/// The box whose lower left corner is right above the tag `b`, as the card of a control: the tag begins at its left side.
+/// Cards side by side have their lines in common, each ends at the next upright one. With a level line as near below the
+/// tag, or another tag at the box, it is not clear whose tag it is.
+fn box_above(b: &Block, rows: &[[f64; 3]], columns: &[[f64; 3]], devices: &[&Block]) -> Option<Rect> {
+    let tag = b.frame;
+    let far = |r: Rect| BELOW_BOX * (r[3] - r[1]);
+    let meets = |l: &[f64; 3]| l[0] < tag[2] && tag[0] < l[1];
+    if rows.iter().any(|l| meets(l) && (-0.5..=far(tag)).contains(&(l[2] - tag[3]))) {
+        return None;
+    }
+    let foot = rows.iter().filter(|l| meets(l) && (-0.5..=far(tag)).contains(&(tag[1] - l[2]))).map(|l| l[2]).max_by(f64::total_cmp)?;
+    let same = |a: f64, b: f64| (a - b).abs() <= DASH_GAP;
+    let left = columns.iter().filter(|c| (c[2] - tag[0]).abs() <= BELOW_EVEN && same(c[1], foot)).max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])))?;
+    let right = columns.iter().filter(|c| c[2] - left[2] >= DEVICE_SIDE && c[0] <= left[0] + DASH_GAP && c[1] >= foot - DASH_GAP).map(|c| c[2]).min_by(f64::total_cmp)?;
+    let frame = [left[2], left[0], right, foot];
+    let closed = |y: f64| rows.iter().any(|l| same(l[2], y) && l[0] <= frame[0] + DASH_GAP && l[1] >= frame[2] - DASH_GAP);
+    let at_it = |o: Rect| {
+        let along = frame[0] <= o[0] + BELOW_EVEN && o[0] < frame[2] - BELOW_EVEN;
+        let beside = (-0.5..=DEVICE_TAG).contains(&(frame[0] - o[2])) && frame[1] <= o[3] && o[1] <= frame[3];
+        beside || along && ((-0.5..=far(o)).contains(&(frame[1] - o[3])) || (-0.5..=far(o)).contains(&(o[1] - frame[3])))
+    };
+    (closed(frame[1]) && closed(frame[3]) && !devices.iter().any(|o| o.text != b.text && at_it(o.frame))).then_some(frame)
 }
 
 struct PlaceBox {
@@ -2357,8 +2387,10 @@ fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], nam
     // The tag of a cable below the box says nothing about the box.
     let cables: Vec<Rect> = blocks.iter().filter(|b| of_cable(&b.text)).map(|b| b.frame).chain(names.iter().copied()).collect();
     let frames: Vec<Rect> = d.groups.iter().map(|g| g.frame).collect();
+    // Of cards side by side with one tag each the next tag is as near, and says the same.
+    let text = |r: Rect| blocks.iter().find(|b| b.frame == r).map(|b| b.text.as_str());
     for (b, others) in boxes_with_others(page, &blocks, &frames) {
-        let Some(tag) = sheet.tag(b.frame, false, if cables.contains(&b.tag) { names } else { &cables[..] }).filter(|t| t.block.is_some_and(|o| o.0 == b.tag)) else { continue };
+        let Some(tag) = sheet.tag(b.frame, false, if cables.contains(&b.tag) { names } else { &cables[..] }).filter(|t| t.block.is_some_and(|o| o.0 == b.tag || text(o.0).is_some_and(|s| !s.is_empty() && text(b.tag) == Some(s)))) else { continue };
         for &g in groups {
             let inside = within(d.groups[g].frame, b.frame, 0.3);
             // A terminal of a strip may stand on the edge as well.

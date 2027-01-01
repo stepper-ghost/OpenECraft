@@ -429,6 +429,39 @@ fn a_tag_above_the_corner_of_a_box_is_that_of_the_box() {
 }
 
 #[test]
+fn a_tag_below_the_left_corner_of_a_card_is_that_of_the_card() {
+    // Texts 4 mm high: a tag at y = 48 begins about 5 mm below a box that ends at 40.
+    let (one, two) = ([60.0, 10.0, 100.0, 40.0], [100.0, 10.0, 140.0, 40.0]);
+    assert_eq!(boxes(&sides(one), &[("-K1", [60.0, 48.0])]), [one]);
+    // Side by side with a line in common, of one device and of two.
+    let both = [sides(one), sides(two)].concat();
+    for second in ["-K1", "-K2"] {
+        assert_eq!(boxes(&both, &[("-K1", [60.0, 48.0]), (second, [100.0, 48.0])]), [one, two], "{second}");
+    }
+    // Too low, not even with the side, and another device in the box.
+    for tags in [vec![("-K1", [60.0, 54.0])], vec![("-K1", [64.0, 48.0])], vec![("-K1", [60.0, 48.0]), ("-K2", [75.0, 25.0])]] {
+        assert!(boxes(&sides(one), &tags).is_empty(), "{tags:?}");
+    }
+    // With another tag at its upper corner it is the box of that one, and not of both.
+    assert_eq!(boxes(&sides(one), &[("-K1", [60.0, 48.0]), ("-K2", [60.0, 8.0])]).len(), 1);
+    // Between two boxes it may be the tag of the lower one, and an open frame is no box.
+    assert!(!boxes(&[sides(one), sides([60.0, 52.0, 100.0, 80.0])].concat(), &[("-K1", [60.0, 48.0])]).contains(&one));
+    assert!(boxes(&sides(one)[1..], &[("-K1", [60.0, 48.0])]).is_empty());
+}
+
+#[test]
+fn the_connections_of_a_card_have_the_tag_below_it() {
+    let cards = [sides([60.0, 10.0, 100.0, 40.0]), sides([100.0, 10.0, 140.0, 40.0])].concat();
+    // The tag of the second one as near to the first one as its own, or nearer.
+    let page = drawn_page(&cards, &[("-K1", [60.0, 48.0]), ("-K1", [99.5, 47.9])]);
+    // The ring of each stands in it, its short line begins at the upper side.
+    let ring = |x: f64| Group { frame: [x - 1.0, 10.0, x + 1.0, 15.0], pins: vec![Pin { at: [x, 11.0], wire: None, dir: None }], ..Group::default() };
+    let groups = vec![ring(80.0), ring(120.0), ring(170.0)];
+    let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed);
+    assert_eq!((0..3).map(|g| found.get(&g).map_or("", |t| t.tag.as_str())).collect::<Vec<_>>(), ["-K1", "-K1", ""]);
+}
+
+#[test]
 fn the_pins_in_a_box_have_the_tag_above_it() {
     let page = drawn_page(&sides([60.0, 50.0, 120.0, 140.0]), &[("-K1", [61.0, 48.0])]);
     let group = |frame: Rect, at: Point| Group { frame, pins: vec![Pin { at, wire: None, dir: None }], ..Group::default() };
