@@ -1,7 +1,7 @@
 //! Plans that name their relays with words: `up` at a coil and at each of its contacts. A word is a name only where the
 //! drawing shows it: it stands at one coil and at a contact elsewhere, and several words of the plan do so.
 
-use crate::page::{Page, Rect};
+use crate::page::{Page, Rect, Text};
 use crate::symbols::{Drawing, Group};
 use crate::tags::{between, from_frame, level, TITLE_BLOCK};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,6 +11,9 @@ const REACH: f64 = 7.0;
 const CLEAR: f64 = 1.0;
 /// The names `A1` and `A2` stand this close to the connections of a coil.
 const AT_PIN: f64 = 3.5;
+/// How far below each other two lines of one text stand, by their size, and how much smaller the upper one may be.
+const NEXT_LINE: f64 = 1.6;
+const ALIKE: f64 = 0.8;
 const LETTERS: std::ops::RangeInclusive<usize> = 2..=8;
 /// How many such words show that the plan names its relays so.
 const WORDS: usize = 3;
@@ -19,6 +22,19 @@ const KINDS: [&str; 10] = ["AC", "COM", "DC", "GND", "NC", "NF", "NO", "PE", "OF
 
 fn is_word(s: &str) -> bool {
     LETTERS.contains(&s.len()) && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_') && !KINDS.contains(&s.to_uppercase().as_str())
+}
+
+/// The line below a tag, where the plan writes what the device is for: `cuve` below `KPO1`.
+fn below_a_tag(page: &Page, w: &Text) -> bool {
+    let tag = |s: &str| {
+        let s = s.trim_start_matches('-');
+        s.len() <= *LETTERS.end() && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.contains(|c: char| c.is_ascii_digit()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
+    };
+    let r = w.bounds();
+    page.texts.iter().filter(|t| level(t) && t.size >= ALIKE * w.size && tag(t.text.trim())).any(|t| {
+        let (down, o) = (w.at[1] - t.at[1], t.bounds());
+        down > 0.0 && down <= NEXT_LINE * w.size.max(t.size) && o[0] <= r[2] && r[0] <= o[2]
+    })
 }
 
 /// The only word right beside the symbol.
@@ -32,7 +48,9 @@ fn beside<'a>(r: Rect, words: &[(&'a str, Rect)]) -> Option<&'a str> {
 /// The words that name relays on these pages.
 pub fn names<'a>(pages: impl Iterator<Item = (&'a Page, &'a Drawing)>) -> BTreeSet<String> {
     let mut at: BTreeMap<&str, [usize; 2]> = BTreeMap::new();
+    let mut told: BTreeSet<&str> = BTreeSet::new();
     for (page, d) in pages {
+        told.extend(page.texts.iter().filter(|t| level(t) && is_word(t.text.trim()) && below_a_tag(page, t)).map(|t| t.text.trim()));
         let texts: Vec<(&str, Rect)> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds())).collect();
         let words: Vec<(&str, Rect)> = texts.iter().copied().filter(|t| is_word(t.0)).collect();
         let named = |g: &Group, s: &str| g.pins.iter().any(|p| texts.iter().any(|t| t.0 == s && from_frame(p.at, t.1) <= AT_PIN));
@@ -45,14 +63,13 @@ pub fn names<'a>(pages: impl Iterator<Item = (&'a Page, &'a Drawing)>) -> BTreeS
             }
         }
     }
-    let found: BTreeSet<String> = at.into_iter().filter(|(_, n)| n[0] == 1 && n[1] > 0).map(|w| w.0.to_string()).collect();
+    let found: BTreeSet<String> = at.into_iter().filter(|(w, n)| n[0] == 1 && n[1] > 0 && !told.contains(w)).map(|w| w.0.to_string()).collect();
     if found.len() >= WORDS { found } else { BTreeSet::new() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::page::Text;
     use crate::symbols::Pin;
 
     /// Coils with a word at the right of each, and contacts with one.
@@ -81,6 +98,19 @@ mod tests {
     #[test]
     fn words_at_a_coil_and_its_contacts_are_names() {
         assert_eq!(of(&["up", "down", "run", "horn"], &["run", "up", "up", "down", "lamp"]), ["down", "run", "up"]);
+    }
+
+    #[test]
+    fn a_word_below_a_tag_tells_what_the_device_is_for() {
+        let with = |up: f64, tag: &str, size: f64| {
+            let (mut page, d) = sheet(&["up", "down", "run", "tank"], &["run", "up", "down", "tank"]);
+            let at = page.texts.iter().find(|t| t.text == "tank").unwrap().at;
+            page.texts.push(Text { text: tag.into(), at: [at[0], at[1] - up], width: 6.0, size, ..Text::default() });
+            names([(&page, &d)].into_iter()).contains("tank")
+        };
+        assert!(!with(2.6, "KA1", 2.5) && !with(2.6, "-KA1", 2.5));
+        // Farther up, a number of a conductor, and the small name of a connection.
+        assert!(with(12.0, "KA1", 2.5) && with(2.6, "14", 2.5) && with(2.6, "T3", 1.0));
     }
 
     #[test]
