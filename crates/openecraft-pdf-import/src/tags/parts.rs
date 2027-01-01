@@ -109,5 +109,60 @@ fn poles(page: &Page, d: &Drawing, paths: &BTreeMap<usize, usize>, texts: &BTree
 pub(super) fn assign(page: &Page, d: &Drawing, groups: &[usize], style: Style, sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
     if style == Style::Bare {
         contacts(page, d, groups, sheet, out);
+        windings(page, d, groups, sheet, out);
     }
+}
+
+/// The two windings are sometimes separate symbols. A heavy core between
+/// facing rows of arcs identifies the other winding of a tagged transformer.
+fn windings(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    let coils: Vec<_> = groups.iter().copied().filter(|g| {
+        let group = &d.groups[*g];
+        group.pins.len() == 2 && group.paths.iter().flat_map(|k| &page.paths[*k].segments)
+            .filter(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_))).count() >= 3
+    }).collect();
+    for b in &sheet.blocks {
+        let name = b.text.trim_start_matches('-');
+        if !name.starts_with('T') || !crate::kinds::is_device(name) {
+            continue;
+        }
+        let mut pairs = coils.iter().flat_map(|&g| coils.iter().map(move |&o| (g, o))).filter(|&(g, o)| {
+            g < o && between(d.groups[g].frame, b.frame) <= super::DEVICE_SIDE && shared_core(page, d, g, o, b.frame)
+        });
+        let (Some((g, o)), None) = (pairs.next(), pairs.next()) else { continue };
+        let whole = crate::page::union(d.groups[g].frame, d.groups[o].frame);
+        let tag = sheet.whole(&b.text);
+        if sheet.blocks.iter().any(|other| other.frame != b.frame && between(whole, other.frame) <= between(whole, b.frame) + super::CLEARLY)
+            || out.iter().any(|(i, t)| {
+                if *i == g || *i == o { !t.number.is_empty() || !t.tag.is_empty() && t.tag != tag }
+                else { t.block.is_some_and(|p| p.0 == b.frame) }
+            }) {
+            continue;
+        }
+        for i in [g, o] {
+            let t = out.entry(i).or_default();
+            t.tag = tag.clone();
+            t.block = Some((b.frame, Side::Own));
+        }
+    }
+}
+
+fn shared_core(page: &Page, d: &Drawing, g: usize, o: usize, label: super::Rect) -> bool {
+    let (a, b) = (&d.groups[g], &d.groups[o]);
+    let (upper, lower) = if a.frame[1] < b.frame[1] { (a, b) } else { (b, a) };
+    let (u, l) = (upper.frame, lower.frame);
+    let width = u[2] - u[0];
+    let gap = l[1] - u[3];
+    let y = (u[3] + l[1]) / 2.0;
+    if !(0.0..width / 2.0).contains(&gap) || (super::middle(label)[1] - y).abs() > label[3] - label[1]
+        || !(label[2] < u[0] || label[0] > u[2]) || (u[0] - l[0]).abs().max((u[2] - l[2]).abs()) > super::CLEARLY {
+        return false;
+    }
+    let pen = [upper, lower].iter().flat_map(|g| &g.paths).filter_map(|k| page.paths[*k].stroke.as_ref()).map(|s| s.width).fold(0.0, f64::max);
+    page.paths.iter().any(|p| {
+        let Some(s) = &p.stroke else { return false };
+        let [Segment::Line(a, b)] = p.segments[..] else { return false };
+        s.dash.is_empty() && s.width >= 2.0 * pen && s.width < gap && (a[1] - b[1]).abs() < 0.1
+            && (a[1] - y).abs() < gap / 4.0 && (a[0].min(b[0]) - u[0]).abs() < width / 8.0 && (a[0].max(b[0]) - u[2]).abs() < width / 8.0
+    })
 }

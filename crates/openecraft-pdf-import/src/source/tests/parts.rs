@@ -56,3 +56,42 @@ fn an_unpaired_output_does_not_prove_a_common_contact() {
         assert_eq!(paired_contacts(left, true, true), without_reference);
     }
 }
+
+fn windings(right: bool, core: bool) -> Vec<String> {
+    let mut s = circuit();
+    s.0 = s.0.replace("(-", "(");
+    for x in [220.0, 232.0] {
+        s.line((x, 35.0), (x, 80.0)).line((x, 89.0), (x, 135.0));
+    }
+    for i in 0..4 {
+        let x = 221.5 + 3.0 * f64::from(i);
+        half(&mut s, (x, 81.5), 1.5, false);
+        half(&mut s, (x, 87.5), -1.5, false);
+    }
+    if core {
+        s.0 += "3.5 w\n";
+        s.line((220.5, 84.5), (231.5, 84.5));
+        s.0 += "0.7 w\n";
+    }
+    for x in [220.0, 232.0] {
+        s.line((x, 80.0), (x, 81.5)).line((x, 87.5), (x, 89.0));
+    }
+    s.text((if right { 236.0 } else { 210.0 }, 86.9), "TC7");
+    let src = read(&file(&[s], None), "").unwrap();
+    src.pages[0].placements.iter().filter(|p| p.at.0 > 210.0).map(|p| p.tag.clone()).collect()
+}
+
+#[test]
+fn the_shared_core_confirms_the_tag_of_both_windings() {
+    for right in [true, false] {
+        assert_eq!(windings(right, true), ["-TC7", "-TC7"]);
+    }
+}
+
+#[test]
+fn facing_coils_without_a_core_do_not_share_a_tag() {
+    for right in [true, false] {
+        let names = windings(right, false);
+        assert!(names.iter().any(String::is_empty), "{names:?}");
+    }
+}
