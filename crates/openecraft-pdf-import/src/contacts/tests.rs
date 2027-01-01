@@ -109,3 +109,30 @@ fn the_free_throw_of_a_changeover_contact_is_a_part_of_it() {
     assert_eq!(count(changeover(9.0, None)), [1, 3, 1, 1, 1, 1]);
     assert_eq!(count(changeover(5.6, Some(line([54.2, 47.2], [54.2, 60.0])))), [1, 3, 1, 1, 1, 1, 1]);
 }
+
+/// A capacitor drawn as its leads and its bars, `gap` apart, between two conductors.
+fn capacitor_of(lead: f64, gap: f64, bars: [f64; 2]) -> Vec<Path> {
+    let (up, down) = (60.0, 60.0 + gap);
+    let bar = |y: f64, long: f64| line([50.0 - long / 2.0, y], [50.0 + long / 2.0, y]);
+    vec![line([50.0, up - lead], [50.0, up]), line([50.0, down], [50.0, down + lead]), bar(up, bars[0]), bar(down, bars[1]), line([50.0, 20.0], [50.0, up - lead]), line([50.0, down + lead], [50.0, 100.0])]
+}
+
+#[test]
+fn the_bars_and_leads_of_a_capacitor_are_one_path() {
+    let count = |p: Vec<Path>| joined(p).paths.iter().map(|p| p.segments.len()).collect::<Vec<_>>();
+    let page = joined(capacitor_of(4.5, 1.6, [4.2, 4.2]));
+    assert_eq!(page.paths.iter().map(|p| p.segments.len()).collect::<Vec<_>>(), [4, 1, 1]);
+    assert!(is_capacitor(&page.paths[0]) && !is_capacitor(&page.paths[1]));
+    let apart = [1; 6].to_vec();
+    // Conductors that lead right up to the bars, unequal bars as of a battery, and bars far apart.
+    assert_eq!(count(capacitor_of(12.0, 1.6, [4.2, 4.2])), apart);
+    assert_eq!(count(capacitor_of(4.5, 1.6, [4.2, 2.0])), apart);
+    assert_eq!(count(capacitor_of(4.5, 3.5, [4.2, 4.2])), apart);
+    // Something else goes on from the middle of a bar, and lines that were not drawn together.
+    let more = [capacitor_of(4.5, 1.6, [4.2, 4.2]), vec![line([50.0, 60.0], [50.0, 61.6])]].concat();
+    assert_eq!(count(more), [1; 7]);
+    let mut late = capacitor_of(4.5, 1.6, [4.2, 4.2]);
+    let bar = late.remove(3);
+    late.push(bar);
+    assert_eq!(count(late), apart);
+}

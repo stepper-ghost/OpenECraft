@@ -1,6 +1,7 @@
 //! Contacts and motors that are drawn with the lines of their conductors: the blade of a contact with its legs, the bar
 //! at which one opened by actuation rests, and what actuates it become one path, as do a motor and the slanted ends of
-//! its conductors. No conductor leads into the open gap of a contact. The bars of an earth become one path as well.
+//! its conductors. No conductor leads into the open gap of a contact. The bars of an earth become one path as well, and so
+//! do those of a capacitor with its leads.
 
 use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
 use crate::strokes::axis;
@@ -35,6 +36,12 @@ const BARS: std::ops::RangeInclusive<usize> = 3..=6;
 const BAR_GAP: std::ops::RangeInclusive<f64> = 0.3..=3.0;
 const SHORTER: f64 = 0.9;
 const EVEN: f64 = 0.25;
+
+/// The bars of a capacitor: how long they are and how far apart.
+const PLATE: std::ops::RangeInclusive<f64> = 2.0..=5.002;
+const PLATE_GAP: std::ops::RangeInclusive<f64> = 0.8..=3.0;
+/// Its bars and its leads.
+const PLATE_LINES: usize = 4;
 
 /// A line of a path: its path and segment.
 #[derive(Clone, Copy)]
@@ -71,6 +78,12 @@ pub fn join(page: &mut Page) {
         let free = |i: usize| taken[i].is_empty() && joined.iter().all(|j| j.0 != i);
         if let Some(bars) = earth(page, &lines, &cells, l).filter(|b| free(l.path) && b.iter().all(|i| free(*i))) {
             joined.push((l.path, move_to(page, &mut taken, &bars.into_iter().map(|i| (i, None)).collect::<Vec<_>>())));
+        }
+    }
+    for l in &lines {
+        let free = |i: usize| taken[i].is_empty() && joined.iter().all(|j| j.0 != i);
+        if let Some(parts) = capacitor(page, &lines, &cells, l).filter(|b| free(l.path) && b.iter().all(|i| free(*i))) {
+            joined.push((l.path, move_to(page, &mut taken, &parts.map(|i| (i, None)))));
         }
     }
     for (i, segments) in joined {
@@ -140,6 +153,42 @@ fn earth(page: &Page, lines: &[Piece], cells: &Cells, first: &Piece) -> Option<V
         last = next;
     }
     BARS.contains(&(bars.len() + 1)).then_some(bars)
+}
+
+/// The other bar of a capacitor and its two leads. They are four lines drawn one after the other, each lead from the middle
+/// of its bar away from the other one. The conductors of a contact in a ladder plan and the end bars of two rails are
+/// longer than a lead, or drawn elsewhere.
+fn capacitor(page: &Page, lines: &[Piece], cells: &Cells, first: &Piece) -> Option<[usize; 3]> {
+    let long = |l: &Piece| dist(l.line.0, l.line.1);
+    let middle = |l: &Piece| [(l.line.0[0] + l.line.1[0]) / 2.0, (l.line.0[1] + l.line.1[1]) / 2.0];
+    let own = |l: &Piece| page.paths[l.path].segments.len() == 1 && page.paths[l.path].stroke.as_ref().is_some_and(|s| s.dash.is_empty()) && page.paths[l.path].stroke == page.paths[first.path].stroke;
+    let m = axis(first.line).filter(|_| own(first) && PLATE.contains(&long(first)))?;
+    let (k, at) = (1 - m, middle(first));
+    let near = first.path.saturating_sub(PLATE_LINES - 1)..first.path + PLATE_LINES;
+    let like = |l: &&Piece| l.path > first.path && near.contains(&l.path) && axis(l.line) == Some(m) && own(l) && (long(l) - long(first)).abs() <= TOUCH;
+    let mut across = lines.iter().filter(like).filter(|l| (middle(l)[m] - at[m]).abs() <= TOUCH && PLATE_GAP.contains(&(middle(l)[k] - at[k]).abs()) && (middle(l)[k] - at[k]).abs() < long(first));
+    let other = across.next().filter(|_| across.next().is_none())?;
+    // All that is at the middle of a bar.
+    let lead = |bar: &Piece, from: &Piece| {
+        let p = middle(bar);
+        let mut there = cells.at(p).map(|i| &lines[i]).filter(|l| l.path != bar.path && crate::labels::from_line(p, l.line.0, l.line.1) <= TOUCH);
+        let l = there.next().filter(|l| there.next().is_none() && own(l) && axis(l.line) == Some(k) && LEG.contains(&long(l)))?;
+        let far = ends(l.line).into_iter().find(|e| dist(e.0, p) <= TOUCH)?.1;
+        ((far[k] - p[k]) * (p[k] - middle(from)[k]) > 0.0).then_some(l.path)
+    };
+    let parts = [other.path, lead(first, other)?, lead(other, first)?];
+    let all = parts.into_iter().chain([first.path]);
+    (all.clone().max()? - all.min()? == PLATE_LINES - 1).then_some(parts)
+}
+
+/// The bars and leads of a capacitor in one path, as [`join`] makes it.
+pub fn is_capacitor(p: &Path) -> bool {
+    let Some(lines) = p.segments.iter().map(is_line).collect::<Option<Vec<Stretch>>>() else { return false };
+    let [a, b, c, d] = lines[..] else { return false };
+    let Some(m) = axis(a).filter(|m| axis(b) == Some(*m)) else { return false };
+    let middle = |l: Stretch| [(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0];
+    let from = |bar: Stretch, l: Stretch| axis(l) == Some(1 - m) && ends(l).iter().any(|e| dist(e.0, middle(bar)) <= TOUCH);
+    PLATE.contains(&dist(a.0, a.1)) && PLATE_GAP.contains(&(a.0[1 - m] - b.0[1 - m]).abs()) && from(a, c) && from(b, d)
 }
 
 /// The bars of an earth in one path, as [`join`] makes it.

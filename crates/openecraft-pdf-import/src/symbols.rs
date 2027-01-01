@@ -481,7 +481,7 @@ fn is_moved_by(p: &Path, row: &Path, beyond: f64) -> bool {
 
 /// An open run with level and upright parts: so CAD programs draw conductors. On their layer any line is one.
 fn is_run(p: &Path, widths: &BTreeSet<Width>) -> bool {
-    could_be_wire(p, widths) && (p.role == Role::Conductor || !is_outline(p) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[1] - b[1]).abs() <= SKEW) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[0] - b[0]).abs() <= SKEW))
+    could_be_wire(p, widths) && (p.role == Role::Conductor || !is_outline(p) && !crate::contacts::is_capacitor(p) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[1] - b[1]).abs() <= SKEW) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[0] - b[0]).abs() <= SKEW))
 }
 
 /// An open arrow: its point and the ends of its arms.
@@ -2191,7 +2191,7 @@ impl Sheet<'_> {
             let graphics = plain.len() + bevelled.len() < g.len();
             let r = self.frame(&g);
             let symbol = Symbol { paths: g, plain, bevelled, ..Symbol::default() };
-            if graphics || symbol.paths.len() >= 3 && size(r) <= PLAIN_SIZE || symbol.plain.iter().any(|i| is_outline(path(i)) || crate::contacts::is_earth(path(i))) {
+            if graphics || symbol.paths.len() >= 3 && size(r) <= PLAIN_SIZE || symbol.plain.iter().any(|i| is_outline(path(i)) || crate::contacts::is_earth(path(i)) || crate::contacts::is_capacitor(path(i))) {
                 let straight = (r[2] - r[0]).min(r[3] - r[1]) <= 0.05 && !graphics;
                 if !straight {
                     out.push(symbol);
