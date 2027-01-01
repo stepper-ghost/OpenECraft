@@ -109,3 +109,10 @@ fn a_text_does_not_go_on_in_another_typeface() {
     assert_eq!(of("Helvetica"), ["ABCD"]);
     assert_eq!(of("Helvetica-Bold"), ["AB", "CD"]);
 }
+
+#[test]
+fn codes_beyond_all_others_do_no_harm() {
+    let font = "/F << /Type /Font /Subtype /Type1 /BaseFont /X /FirstChar 4294967295 /Widths [500 500 500] >> /G << /Type /Font /Subtype /Type0 /BaseFont /Y /Encoding 10 0 R /DescendantFonts [<< /DW 500 /W [4294967295 [1 2 3] 0 4294967295 7] >>] >>";
+    let map = stream(b"begincodespacerange <0000> <ffff> endcodespacerange begincidrange <0000> <ffff> 4294967295 endcidrange");
+    assert_eq!(texts(font, &[&map], "BT /F 9 Tf 50 50 Td (abc) Tj /G 9 Tf 50 50 Td <00410042> Tj ET").len(), 2);
+}

@@ -126,3 +126,16 @@ fn a_page_without_a_frame_gets_a_sheet_its_drawing_fits_on() {
     assert!(prj.forms.frames.iter().any(|f| f.name == "Sheet 594 x 420" && !f.visible));
     assert!(prj.marking.device_material.is_empty());
 }
+
+#[test]
+fn thousands_of_junctions_are_shaped_in_time() {
+    let mut src = source();
+    // 60 rows of 100 places, each with a wire from it to the next one below.
+    let places = || (0..6000).map(|k| (10.0 + f64::from(k % 100) * 4.0, 10.0 + f64::from(k / 100) * 4.0));
+    src.pages[0].wires = (0..60).map(|k| line(&[(10.0, 10.0 + f64::from(k) * 4.0), (406.0, 10.0 + f64::from(k) * 4.0)])).chain(places().map(|(x, y)| line(&[(x, y), (x, y + 2.0)]))).collect();
+    src.pages[0].junctions = places().collect();
+    let started = std::time::Instant::now();
+    let page = &project(&src).unwrap().0.pages[0];
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_millis(1500)), "{:?}", started.elapsed());
+    assert_eq!((page.wires.len(), page.junctions.iter().filter(|j| j.kind == JunctionKind::Tee).count()), (60 * 99 + 6000, 60 * 98));
+}

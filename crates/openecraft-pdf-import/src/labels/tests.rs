@@ -313,3 +313,23 @@ fn only_the_references_written_as_those_of_a_row_are_shared_out_in_it() {
 fn a_reference_given_to_an_arrow_of_another_row_as_well_stays_with_all() {
     assert!(changed(&[([60.0, 33.0], 0, 0), ([60.0, 37.0], 1, 0), ([66.0, 37.0], 2, 0)], &[("=K1/1.1", [64.0, 34.2], 0.0)]).is_empty());
 }
+
+#[test]
+fn turned_references_over_each_other_are_kept() {
+    let t = |text: &str, y: f64| Text { text: text.into(), at: [50.0, y], width: 1.6, size: 2.0, angle: 90.0, ..Text::default() };
+    // Each follows the other, as both ways are tried.
+    assert_eq!(lines(&[t("/1", 50.0), t("/2", 52.0)]).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["/1 /2"]);
+}
+
+#[test]
+fn thousands_of_texts_are_joined_in_time() {
+    let t = |text: &str, x: f64, y: f64, angle: f64| Text { text: text.into(), at: [x, y], width: 1.6, size: 2.0, angle, ..Text::default() };
+    let level = (0..30_000).map(|_| t("A", 50.0, 50.0, 0.0));
+    let turned = (0..10_000).map(|k| t("/1", 50.0 + f64::from(k % 100), 50.0 + f64::from(k / 100), 90.0));
+    let texts: Vec<Text> = level.chain(turned).collect();
+    let started = std::time::Instant::now();
+    let mut ids: Vec<usize> = lines(&texts).into_iter().flat_map(|l| l.ids).collect();
+    ids.sort_unstable();
+    assert!(ids.iter().copied().eq(0..40_000), "{} texts", ids.len());
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(5)), "{:?}", started.elapsed());
+}

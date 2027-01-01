@@ -3,13 +3,15 @@
 use crate::color::Space;
 use crate::page::Rgb;
 use openecraft_scan::pdf::{ccitt, Dict, File, Obj};
+use std::rc::Rc;
 
 /// Larger pictures are left out.
 const MAX_PIXELS: usize = 50_000_000;
 
+#[derive(Clone)]
 pub struct Unpacked {
     pub format: &'static str,
-    pub data: Vec<u8>,
+    pub data: Rc<Vec<u8>>,
     pub pixels: (usize, usize),
 }
 
@@ -92,7 +94,7 @@ pub fn unpack(file: &File, o: &Obj, spaces: Option<&Dict>, fill: Rgb) -> Result<
     let d = o.dict().ok_or("no picture")?;
     let (w, h) = size(file, d).ok_or("no size or too large")?;
     let (data, rest, fax) = raw(file, o, w, h)?;
-    let out = |format, data| Ok(Unpacked { format, data, pixels: (w, h) });
+    let out = |format, data| Ok(Unpacked { format, data: Rc::new(data), pixels: (w, h) });
     match rest.as_str() {
         "" => {}
         "DCTDecode" | "DCT" => return out("jpg", data),
@@ -108,12 +110,16 @@ pub fn unpack(file: &File, o: &Obj, spaces: Option<&Dict>, fill: Rgb) -> Result<
     if !matches!(bits, 1 | 2 | 4 | 8 | 16) {
         return Err(format!("{bits} bits per component"));
     }
+    let space = Space::read(file, d.get("ColorSpace").unwrap_or(&Obj::Null), spaces);
+    let n = if stencil { 1 } else { space.components() };
+    // The size alone can ask for any amount of memory.
+    if !fax && data.len() / h < w.saturating_mul(n).saturating_mul(bits) / 16 {
+        return Err("most of it is missing".to_string());
+    }
     if stencil {
         let painted: Vec<u8> = samples(&data, w, h, 1, bits).iter().flat_map(|v| [fill[0], fill[1], fill[2], if (*v == 0) == turned { 0 } else { 255 }]).collect();
         return out("png", encoded(w, h, png::ColorType::Rgba, &painted)?);
     }
-    let space = Space::read(file, d.get("ColorSpace").unwrap_or(&Obj::Null), spaces);
-    let n = space.components();
     if n == 0 {
         return Err("no colour space".to_string());
     }

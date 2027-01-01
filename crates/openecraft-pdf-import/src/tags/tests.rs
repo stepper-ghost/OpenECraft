@@ -963,7 +963,7 @@ fn the_power_of_a_lamp_is_no_connection() {
 #[test]
 fn only_a_number_with_its_unit_behind_it_is_a_value() {
     let text = |s: &str, at: Point, size: f64| Text { text: s.to_string(), at, width: 1.2 * s.len() as f64, size, ..Text::default() };
-    let value = |s: &str, unit: Text| is_value(&Page { width: 420.0, height: 297.0, texts: vec![unit], ..Page::default() }, &text(s, [50.0, 50.0], 2.0));
+    let value = |s: &str, unit: Text| Units::of(&Page { width: 420.0, height: 297.0, texts: vec![unit], ..Page::default() }).is_value(&text(s, [50.0, 50.0], 2.0));
     let amps = |x: f64, size: f64| text("A", [x, 50.0], size);
     assert!(value("0.40", amps(55.3, 2.0)));
     // The unit before it, too far behind it, in another size and upright.
@@ -973,7 +973,7 @@ fn only_a_number_with_its_unit_behind_it_is_a_value() {
     assert!(!value("A1.2", amps(55.3, 2.0)) && !value("12.A", amps(55.3, 2.0)));
     // An upright one.
     let page = Page { width: 420.0, height: 297.0, texts: vec![amps(55.3, 2.0)], ..Page::default() };
-    assert!(!is_value(&page, &Text { angle: 90.0, ..text("0.40", [50.0, 50.0], 2.0) }));
+    assert!(!Units::of(&page).is_value(&Text { angle: 90.0, ..text("0.40", [50.0, 50.0], 2.0) }));
 }
 
 #[test]
@@ -982,7 +982,7 @@ fn a_wave_is_made_of_curves_right_behind_its_number() {
     let phases = |s: &str, segments: Vec<Segment>| {
         let t = Text { text: s.into(), at: [50.0, 50.0], width: 1.2, size: 2.0, ..Text::default() };
         let paths = segments.into_iter().map(|s| crate::page::Path { segments: vec![s], ..Default::default() }).collect();
-        is_value(&Page { width: 420.0, height: 297.0, paths, ..Page::default() }, &t)
+        Units::of(&Page { width: 420.0, height: 297.0, paths, ..Page::default() }).is_value(&t)
     };
     assert!(phases("3", vec![arc(51.9), arc(52.7)]) && phases("1", vec![arc(51.9), arc(52.7)]));
     // Another number, lines instead of curves, farther behind, and below the number.
@@ -1061,4 +1061,14 @@ fn a_strip_named_by_its_sheet_is_that_of_the_terminals_nearest_to_its_tag() {
     // In the middle between two, and right at a device.
     assert_eq!(tags(&[[50.0, 50.0], [60.0, 50.0]], &[("3A1", [53.0, 51.0])], None), ["", ""]);
     assert_eq!(tags(&[[50.0, 50.0]], &[("3S1", [43.0, 51.0])], Some([30.0, 45.0, 42.8, 55.0])), [""]);
+}
+
+#[test]
+fn thousands_of_tags_are_read_in_time() {
+    let text = |k: u32| Text { text: format!("-K{}", k % 3000), at: [10.0 + f64::from(k % 200) * 2.0, 10.0 + f64::from(k / 200) * 2.0], width: 6.0, size: 1.5, ..Text::default() };
+    let page = Page { width: 420.0, height: 297.0, texts: (0..10_000).map(text).collect(), ..Page::default() };
+    let started = std::time::Instant::now();
+    let blocks = blocks(&page, Style::Signed);
+    assert_eq!((blocks.len(), cable_tags(&page, &Wiring::default(), &blocks).len()), (10_000, 0));
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(3)), "{:?}", started.elapsed());
 }

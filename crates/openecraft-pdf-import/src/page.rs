@@ -167,7 +167,8 @@ pub struct Picture {
     pub corners: Option<[Point; 4]>,
     /// `png` or `jpg`; empty when it could not be unpacked.
     pub format: &'static str,
-    pub data: Vec<u8>,
+    /// The same for each time the file draws it.
+    pub data: std::rc::Rc<Vec<u8>>,
     pub pixels: (usize, usize),
     pub z: usize,
 }
@@ -194,6 +195,8 @@ pub struct Page {
     pub links: Vec<Link>,
     /// (Nearly) nothing but a picture: a scan.
     pub scan: bool,
+    /// Too many lines over each other to recognise anything in them: a drawing alone.
+    pub crowded: bool,
     /// Line widths the document draws symbols with, but no conductors, in thousandths of a millimetre.
     pub symbol_widths: Vec<i64>,
     /// Line widths whose long lines on this page are all those of the form, which other pages have at the same places.

@@ -299,7 +299,11 @@ fn addresses(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<(Point, Vec<S
 fn nets_at(runs: &[Run], at: Point) -> BTreeMap<usize, Point> {
     let mut out: BTreeMap<usize, Point> = BTreeMap::new();
     for (net, s) in runs.iter().flat_map(|r| r.points.windows(2).map(move |s| (r.net, s))) {
-        let q = nearest(at, point(s[0]), point(s[1]));
+        let (a, b) = (point(s[0]), point(s[1]));
+        if (0..2).any(|k| at[k] < a[k].min(b[k]) - TOUCH || at[k] > a[k].max(b[k]) + TOUCH) {
+            continue;
+        }
+        let q = nearest(at, a, b);
         if dist(q, at) <= TOUCH && out.get(&net).is_none_or(|o| dist(q, at) < dist(*o, at)) {
             out.insert(net, q);
         }

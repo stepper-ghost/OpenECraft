@@ -212,6 +212,11 @@ struct CMap {
     cids: Vec<(u32, u32, u32)>,
 }
 
+/// Widths of glyphs a font says at most.
+const MAX_WIDTHS: usize = 1 << 17;
+/// Ranges of codes a character map has at most, by the length of the codes.
+const MAX_SPACES: usize = 1000;
+
 enum Token {
     Obj(Obj),
     Word(Vec<u8>),
@@ -274,7 +279,10 @@ fn cmap(data: &[u8]) -> CMap {
             match (w.as_slice(), row) {
                 (b"begincodespacerange", [Token::Obj(Obj::Str(a)), hi]) => {
                     if let Some(hi) = code(hi) {
-                        out.spaces.push((a.len(), lo, hi));
+                        // A map has a few; each code of a text is looked for in all of them.
+                        if out.spaces.len() < MAX_SPACES {
+                            out.spaces.push((a.len(), lo, hi));
+                        }
                     }
                 }
                 (b"beginbfchar", [_, Token::Obj(o)]) => {
@@ -381,21 +389,24 @@ impl Font {
         self.default_width = file.num(kid, "DW").unwrap_or(1000.0);
         if let Obj::Array(w) = file.key(kid, "W") {
             let mut k = 0;
-            while k + 1 < w.len() {
+            let mut made = 0;
+            while k + 1 < w.len() && made < MAX_WIDTHS {
                 let first = file.get(&w[k]).num().unwrap_or(0.0) as u32;
                 match file.get(&w[k + 1]) {
                     Obj::Array(list) => {
+                        made += list.len();
                         for (n, v) in list.iter().enumerate() {
                             if let Some(v) = file.get(v).num() {
-                                self.widths.insert(first + n as u32, v);
+                                self.widths.insert(first.wrapping_add(n as u32), v);
                             }
                         }
                         k += 2;
                     }
                     last => {
                         if let (Some(last), Some(v)) = (last.num(), w.get(k + 2).and_then(|v| file.get(v).num())) {
-                            for c in first..=(last as u32).min(first.saturating_add(65535)) {
+                            for c in first..=(last as u32).min(65535) {
                                 self.widths.insert(c, v);
+                                made += 1;
                             }
                         }
                         k += 3;
@@ -437,7 +448,7 @@ impl Font {
         match file.key(d, "Widths") {
             Obj::Array(w) => {
                 self.default_width = file.num(descriptor, "MissingWidth").unwrap_or(0.0);
-                self.widths = w.iter().enumerate().filter_map(|(k, v)| Some((first + k as u32, file.get(v).num()?))).collect();
+                self.widths = w.iter().enumerate().filter_map(|(k, v)| Some((first.wrapping_add(k as u32), file.get(v).num()?))).collect();
             }
             _ => self.standard = true,
         }
@@ -507,7 +518,7 @@ impl Font {
         if self.codes.cids.is_empty() {
             return code;
         }
-        self.codes.cids.iter().find(|(lo, hi, _)| (*lo..=*hi).contains(&code)).map_or(0, |(lo, _, c)| c + code - lo)
+        self.codes.cids.iter().find(|(lo, hi, _)| (*lo..=*hi).contains(&code)).map_or(0, |(lo, _, c)| c.wrapping_add(code - lo))
     }
 
     /// The characters of a code and whether the file says so.

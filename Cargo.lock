@@ -4578,6 +4578,7 @@ version = "0.1.8"
 name = "openecraft-import"
 version = "0.1.8"
 dependencies = [
+ "openecraft-base",
  "openecraft-core",
  "openecraft-i18n",
  "openecraft-parts",
@@ -4750,6 +4751,7 @@ name = "openecraft-pdf-import"
 version = "0.1.8"
 dependencies = [
  "base64",
+ "openecraft-base",
  "openecraft-core",
  "openecraft-eplan",
  "openecraft-i18n",

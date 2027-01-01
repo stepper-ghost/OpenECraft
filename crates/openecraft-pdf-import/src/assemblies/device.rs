@@ -199,7 +199,8 @@ impl<'a> Sheet<'a> {
         let names = page.texts.iter().flat_map(|t| words(t.text.trim()).into_iter().map(move |w| (t, w))).filter(|(_, w)| names_connection(w.1)).map(|(t, (before, w))| (middle(t, before, w.len()), w)).collect();
         // `-V` stands beside `+V`, `-S` is a part without a number.
         let numbered = |s: &str| s.strip_prefix('-').is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.contains(|c: char| c.is_ascii_digit()));
-        let pole = |s: &str| page.texts.iter().any(|o| o.text.trim().strip_prefix('+') == s.strip_prefix('-'));
+        let poles: HashSet<Option<&str>> = page.texts.iter().map(|o| o.text.trim().strip_prefix('+')).collect();
+        let pole = |s: &str| poles.contains(&s.strip_prefix('-'));
         let tags = page.texts.iter().map(|t| (t, t.text.trim())).filter(|(_, s)| numbered(s) && tags::whole_tag(s) && !pole(s)).map(|(t, s)| (middle(t, 0, s.chars().count()), s)).collect();
         Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect(), names, tags }
     }

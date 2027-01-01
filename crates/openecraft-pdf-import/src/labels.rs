@@ -409,24 +409,31 @@ pub fn lines(texts: &[Text]) -> Vec<Line> {
     let (mut row, turned): (Vec<Line>, Vec<Line>) = pieces.into_iter().partition(|t| level(t.angle));
     // A name and its reference in a smaller type stand a little off each other's baseline.
     row.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
-    let high = |y: f64| y.floor() as i64;
+    let mm = |v: f64| v.floor() as i64;
     let mut level: Vec<Line> = Vec::new();
-    let mut at: HashMap<i64, Vec<usize>> = HashMap::new();
+    // The lines so far by their baseline and where they end.
+    let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
     for t in row {
-        let near = (high(t.at[1]) - 1..=high(t.at[1]) + 1).filter_map(|y| at.get(&y)).flatten().copied();
-        let before = near.filter(|k| {
+        let ends = mm(t.at[0] - PIECE_GAP - 0.01)..=mm(t.at[0] + 0.21);
+        let near = (mm(t.at[1]) - 1..=mm(t.at[1]) + 1).flat_map(|y| ends.clone().map(move |x| (y, x))).filter_map(|c| at.get(&c)).flatten().copied();
+        let mut before: Vec<usize> = near.filter(|k| {
             let l = &level[*k];
             (t.at[1] - l.at[1]).abs() <= 0.3 && (-0.2..=PIECE_GAP).contains(&(t.at[0] - l.at[0] - l.width))
-        });
-        match before.min_by(|a, b| (t.at[1] - level[*a].at[1]).abs().total_cmp(&(t.at[1] - level[*b].at[1]).abs())) {
+        }).collect();
+        before.sort_by_key(|k| (mm(level[*k].at[1]), *k));
+        match before.into_iter().min_by(|a, b| (t.at[1] - level[*a].at[1]).abs().total_cmp(&(t.at[1] - level[*b].at[1]).abs())) {
             Some(k) => {
                 let l = &mut level[k];
+                if let Some(old) = at.get_mut(&(mm(l.at[1]), mm(l.at[0] + l.width))) {
+                    old.retain(|i| *i != k);
+                }
                 l.text = format!("{} {}", l.text, t.text);
                 l.width = t.at[0] + t.width - l.at[0];
                 l.ids.extend(t.ids);
+                at.entry((mm(l.at[1]), mm(l.at[0] + l.width))).or_default().push(k);
             }
             None => {
-                at.entry(high(t.at[1])).or_default().push(level.len());
+                at.entry((mm(t.at[1]), mm(t.at[0] + t.width))).or_default().push(level.len());
                 level.push(t);
             }
         }
@@ -447,14 +454,22 @@ pub fn lines(texts: &[Text]) -> Vec<Line> {
 fn turned_lines(pieces: Vec<Line>) -> Vec<Line> {
     let mut next: HashMap<usize, usize> = HashMap::new();
     let mut taken = BTreeSet::new();
+    // The first of the line that ends with a piece, and the last of the one that begins with it: joined, they would be a ring.
+    let (mut first, mut last): (HashMap<usize, usize>, HashMap<usize, usize>) = Default::default();
+    let heads: Vec<usize> = (0..pieces.len()).filter(|k| pieces[*k].text.trim_start().starts_with('/')).collect();
+    let all: Vec<usize> = (0..pieces.len()).collect();
     for (i, a) in pieces.iter().enumerate() {
         let (sin, cos) = a.angle.to_radians().sin_cos();
         let follows = |b: &Line| {
             let d = [b.at[0] - a.at[0], b.at[1] - a.at[1]];
             [sin, -sin].iter().any(|s| (d[0] * s - d[1] * cos).abs() <= 0.3 && (-0.2..=PIECE_GAP).contains(&(d[0] * cos + d[1] * s - a.width)))
         };
-        let found = pieces.iter().enumerate().position(|(j, b)| i != j && !taken.contains(&j) && (a.angle - b.angle).abs() <= 0.5 && (b.text.trim_start().starts_with('/') || a.text.trim_end().ends_with('/')) && follows(b));
+        let may = if a.text.trim_end().ends_with('/') { &all } else { &heads };
+        let found = may.iter().copied().find(|&j| i != j && (a.angle - pieces[j].angle).abs() <= 0.5 && follows(&pieces[j]) && !taken.contains(&j) && last.get(&j) != Some(&i));
         if let Some(j) = found {
+            let (from, to) = (first.get(&i).copied().unwrap_or(i), last.get(&j).copied().unwrap_or(j));
+            first.insert(to, from);
+            last.insert(from, to);
             next.insert(i, j);
             taken.insert(j);
         }

@@ -7,9 +7,16 @@ use crate::page::{bounds, round_to, Attachment, Bookmark, Document, Link, Note, 
 use openecraft_i18n::tr;
 use openecraft_scan::pdf::{Dict, File, Obj};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 const MM: f64 = 25.4 / 72.0;
 const MAX_NODES: usize = 200_000;
+/// How deep the tree of the pages may be.
+const MAX_DEPTH: usize = 200;
+/// Content of a page and files attached to the document are taken over up to this size.
+const MAX_DATA: usize = 100_000_000;
+/// Longest side of a sheet, in units of the page: 10 m.
+const LARGEST: f64 = 10_000.0 / MM;
 
 /// A text outside the pages.
 pub fn text(o: &Obj) -> String {
@@ -27,7 +34,7 @@ pub fn text(o: &Obj) -> String {
 struct Node {
     number: u32,
     dict: Dict,
-    resources: Dict,
+    resources: Rc<Dict>,
     media: Option<[f64; 4]>,
     crop: Option<[f64; 4]>,
     rotate: i64,
@@ -40,7 +47,7 @@ struct Reading<'a> {
     bases: Vec<Matrix>,
 }
 
-fn walk(file: &File, node: &Obj, inherit: &Node, seen: &mut HashSet<u32>, out: &mut Vec<Node>) {
+fn walk(file: &File, node: &Obj, inherit: &Node, depth: usize, seen: &mut HashSet<u32>, out: &mut Vec<Node>) {
     let mut here = inherit.clone();
     if let Obj::Ref(n) = node {
         if !seen.insert(*n) {
@@ -49,11 +56,11 @@ fn walk(file: &File, node: &Obj, inherit: &Node, seen: &mut HashSet<u32>, out: &
         here.number = *n;
     }
     let Some(d) = file.get(node).dict() else { return };
-    if seen.len() > MAX_NODES {
+    if seen.len().max(out.len()) > MAX_NODES || depth > MAX_DEPTH {
         return;
     }
     if let Some(r) = file.key(d, "Resources").dict() {
-        here.resources = r.clone();
+        here.resources = Rc::new(r.clone());
     }
     let frame = |k: &str| match file.key(d, k) {
         Obj::Array(v) => match v.iter().filter_map(|v| file.get(v).num()).collect::<Vec<_>>()[..] {
@@ -67,7 +74,7 @@ fn walk(file: &File, node: &Obj, inherit: &Node, seen: &mut HashSet<u32>, out: &
     here.rotate = file.num(d, "Rotate").map_or(here.rotate, |r| (r as i64).rem_euclid(360));
     if let Obj::Array(kids) = file.key(d, "Kids") {
         for k in kids {
-            walk(file, k, &here, seen, out);
+            walk(file, k, &here, depth + 1, seen, out);
         }
     } else {
         here.dict = d.clone();
@@ -79,7 +86,7 @@ fn walk(file: &File, node: &Obj, inherit: &Node, seen: &mut HashSet<u32>, out: &
 fn sheet(n: &Node) -> (Matrix, f64, f64) {
     let media = n.media.unwrap_or([0.0, 0.0, 595.0, 842.0]);
     let mut b = n.crop.map_or(media, |c| [c[0].max(media[0]), c[1].max(media[1]), c[2].min(media[2]), c[3].min(media[3])]);
-    if b[2] - b[0] < 1.0 || b[3] - b[1] < 1.0 {
+    if (0..2).any(|k| !(1.0..=LARGEST).contains(&(b[k + 2] - b[k]))) {
         b = [0.0, 0.0, 595.0, 842.0];
     }
     let (w, h) = (b[2] - b[0], b[3] - b[1]);
@@ -119,10 +126,12 @@ struct Target {
 impl Reading<'_> {
     /// The entries of a tree of names or numbers.
     fn tree(&self, root: &Obj, key: &str) -> Vec<(Obj, Obj)> {
-        let (mut out, mut open, mut seen) = (Vec::new(), vec![root.clone()], 0);
+        let (mut out, mut open, mut seen) = (Vec::new(), vec![root.clone()], HashSet::new());
         while let Some(n) = open.pop() {
-            seen += 1;
-            let Some(d) = self.file.get(&n).dict().filter(|_| seen < MAX_NODES) else { continue };
+            if matches!(n, Obj::Ref(k) if !seen.insert(k)) {
+                continue;
+            }
+            let Some(d) = self.file.get(&n).dict() else { continue };
             if let Obj::Array(v) = self.file.key(d, key) {
                 out.extend(v.chunks_exact(2).map(|p| (self.file.get(&p[0]).clone(), p[1].clone())));
             }
@@ -139,7 +148,7 @@ impl Reading<'_> {
         (0..count as i64)
             .map(|k| {
                 let Some((from, d)) = parts.iter().rev().find(|p| p.0 <= k) else { return String::new() };
-                let n = self.file.num(d, "St").unwrap_or(1.0) as i64 + k - from;
+                let n = (self.file.num(d, "St").unwrap_or(1.0) as i64).saturating_add(k.saturating_sub(*from));
                 let number = match self.file.key(d, "S").name() {
                     Some("D") => n.to_string(),
                     Some("R") => roman(n).to_uppercase(),
@@ -262,7 +271,11 @@ impl Reading<'_> {
             }
         }
         let mut out: Vec<Attachment> = Vec::new();
+        let mut seen = HashSet::new();
         for s in &specs {
+            if matches!(s, Obj::Ref(k) if !seen.insert(*k)) || out.iter().map(|a| a.data.len()).sum::<usize>() > MAX_DATA {
+                continue;
+            }
             let Some(d) = self.file.get(s).dict() else { continue };
             let Some(files) = self.file.key(d, "EF").dict() else { continue };
             let Some(data) = files.get("UF").or_else(|| files.get("F")).and_then(|o| self.file.decoded(self.file.get(o)).ok()) else { continue };
@@ -281,7 +294,7 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
     let root = file.key(&trailer, "Root").dict().cloned().unwrap_or_default();
     let mut nodes = Vec::new();
     if let Some(p) = root.get("Pages") {
-        walk(&file, p, &Node::default(), &mut HashSet::new(), &mut nodes);
+        walk(&file, p, &Node::default(), 0, &mut HashSet::new(), &mut nodes);
     }
     if nodes.is_empty() {
         return Err(tr("The PDF file has no pages").to_string());
@@ -303,6 +316,10 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         };
         let mut content = Vec::new();
         for p in parts {
+            if content.len() > MAX_DATA {
+                doc.notes.push(Note { kind: NoteKind::Missing, text: "The page has too many drawing commands; the rest of it is left out".to_string(), page: Some(k), count: 1 });
+                break;
+            }
             match file.decoded(p) {
                 Ok(data) => {
                     content.extend(data);
@@ -318,7 +335,12 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         doc.notes.extend(notes.into_iter().map(|n| Note { page: Some(k), ..n }));
     }
     crate::layers::settle(&mut doc.pages);
-    for page in &mut doc.pages {
+    for (k, page) in doc.pages.iter_mut().enumerate() {
+        page.crowded = crate::crowded::is_crowded(page);
+        if page.crowded {
+            doc.notes.push(Note { kind: NoteKind::GraphicOnly, text: "The page has too many lines over each other to recognise a circuit; it is taken over as a drawing".to_string(), page: Some(k), count: 1 });
+            continue;
+        }
         crate::hidden::uncover(page);
         crate::hidden::drop_repeats(page);
         crate::symbols::join_fills(page);
@@ -342,3 +364,6 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
     doc.pages.iter_mut().for_each(crate::idle::leave_form);
     Ok(doc)
 }
+
+#[cfg(test)]
+mod tests;

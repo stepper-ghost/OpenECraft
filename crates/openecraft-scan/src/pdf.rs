@@ -38,6 +38,9 @@ pub type Dict = BTreeMap<String, Obj>;
 /// Filters (their names and parameters) left for the image codecs.
 pub type Codecs = Vec<(String, Dict)>;
 
+/// A stream is unpacked up to this size: a few bytes can stand for any number of them.
+const MAX_DATA: usize = 400_000_000;
+
 impl Obj {
     pub fn num(&self) -> Option<f64> {
         if let Obj::Num(v) = self {
@@ -269,6 +272,10 @@ impl<'a> Lexer<'a> {
                     self.at = start;
                     return None;
                 };
+                // `nan`, `inf` and `1e999`: no number, and nothing calculates with it.
+                if !v.is_finite() {
+                    return Some(Obj::Null);
+                }
                 // `n g R`
                 if w.iter().all(u8::is_ascii_digit) {
                     let save = self.at;
@@ -475,7 +482,7 @@ pub fn object_after(s: &[u8], at: usize, number: &dyn Fn(u32) -> Option<f64>) ->
         Some(Obj::Ref(n)) => number(*n),
         o => o.and_then(Obj::num),
     };
-    let direct = length.map(|v| start + v as usize).filter(|&end| {
+    let direct = length.map(|v| start.saturating_add(v as usize)).filter(|&end| {
         end <= s.len() && {
             let mut t = Lexer::new(s, end);
             t.skip();
@@ -505,7 +512,7 @@ pub fn packed(d: &Dict, data: &[u8]) -> Vec<(u32, Obj)> {
         let (Some(Obj::Num(num)), Some(Obj::Num(off))) = (lx.obj(0), lx.obj(0)) else { break };
         heads.push((num as u32, off as usize));
     }
-    heads.into_iter().filter_map(|(num, off)| Some((num, Lexer::new(data, first + off).obj(0)?))).collect()
+    heads.into_iter().filter_map(|(num, off)| Some((num, Lexer::new(data, first.saturating_add(off)).obj(0)?))).collect()
 }
 
 /// The object number of `n g obj` ending before `k` (where `obj` starts).
@@ -553,8 +560,8 @@ impl Default for PageRef {
 // ------------------------------------------------------------------ filters
 
 fn inflate(data: &[u8]) -> Result<Vec<u8>, String> {
-    miniz_oxide::inflate::decompress_to_vec_zlib(data)
-        .or_else(|_| miniz_oxide::inflate::decompress_to_vec(data))
+    miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(data, MAX_DATA)
+        .or_else(|_| miniz_oxide::inflate::decompress_to_vec_with_limit(data, MAX_DATA))
         .or_else(|e| {
             // A damaged end: what could be read.
             let part = e.output;
@@ -575,8 +582,9 @@ fn predicted(data: &[u8], p: &Dict, file: &File) -> Vec<u8> {
     let colors = file.num(p, "Colors").unwrap_or(1.0).max(1.0) as usize;
     let bpc = file.num(p, "BitsPerComponent").unwrap_or(8.0).max(1.0) as usize;
     let columns = file.num(p, "Columns").unwrap_or(1.0).max(1.0) as usize;
-    let bpp = (colors * bpc).div_ceil(8).max(1);
-    let row = (colors * bpc * columns).div_ceil(8);
+    let bpp = colors.saturating_mul(bpc).div_ceil(8);
+    // A row longer than all data is as good as one of their length.
+    let row = colors.saturating_mul(bpc).saturating_mul(columns).div_ceil(8).min(data.len().max(1));
     if predictor == 2 {
         let mut out = data.to_vec();
         if bpc == 8 {
@@ -649,7 +657,7 @@ fn ascii85(data: &[u8]) -> Vec<u8> {
 fn run_length(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut k = 0;
-    while k < data.len() {
+    while k < data.len() && out.len() < MAX_DATA {
         let n = data[k];
         k += 1;
         match n {
@@ -708,7 +716,11 @@ fn lzw(data: &[u8], early: bool) -> Vec<u8> {
                 return out;
             };
             out.extend_from_slice(&entry);
-            if let Some(p) = prev {
+            if out.len() > MAX_DATA {
+                return out;
+            }
+            // No code is longer than 12 bits.
+            if let Some(p) = prev.filter(|_| table.len() < 4096) {
                 let mut e = p;
                 e.push(entry[0]);
                 table.push(e);

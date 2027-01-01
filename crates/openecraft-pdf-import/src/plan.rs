@@ -198,7 +198,12 @@ fn runs(net: usize, pieces: &[Piece], ends: &[(Place, Place)], pins: &HashSet<Pl
             }).push(i);
         }
     }
-    let crossed: HashSet<Place> = order.iter().copied().filter(|p| crossings.iter().any(|c| dist(point(*p), *c) <= SNAP)).collect();
+    let square = |p: Point| ((p[0] / SNAP).floor() as i64, (p[1] / SNAP).floor() as i64);
+    let mut by_square: HashMap<(i64, i64), Vec<Point>> = HashMap::new();
+    for c in crossings {
+        by_square.entry(square(*c)).or_default().push(*c);
+    }
+    let crossed: HashSet<Place> = order.iter().copied().filter(|p| crate::wires::around(square(point(*p))).filter_map(|s| by_square.get(&s)).flatten().any(|c| dist(point(*p), *c) <= SNAP)).collect();
     let mut free = vec![true; list.len()];
     let mut out: Vec<(Vec<Place>, String)> = Vec::new();
     let mut walk = |start: Place, mut i: usize, free: &mut Vec<bool>| {

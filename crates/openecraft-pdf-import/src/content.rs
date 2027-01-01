@@ -11,7 +11,13 @@ use std::rc::Rc;
 
 const MAX_OPERATORS: usize = 10_000_000;
 const MAX_PATHS: usize = 2_000_000;
+const MAX_TEXTS: usize = 100_000;
 const MAX_DEPTH: usize = 24;
+const MAX_SAVED: usize = 100_000;
+/// Size of all pictures of a file: their bytes and a part of their pixels.
+const MAX_DRAWN: usize = 600_000_000;
+/// Lengths of dashes and gaps a line is drawn with at most.
+const MAX_DASHES: usize = 64;
 /// Farther out than any sheet, in mm: lines are cut there, since they are looked up later by the squares along them.
 const FAR: f64 = 10_000.0;
 
@@ -33,6 +39,11 @@ fn r4(v: f64) -> f64 {
 
 fn r4p(p: Point) -> Point {
     [r4(p[0]), r4(p[1])]
+}
+
+/// A width as it can be on a sheet; 0 for what is no number.
+fn size(v: f64) -> f64 {
+    if v.is_nan() { 0.0 } else { v.clamp(0.0, FAR) }
 }
 
 /// The part of a line or rectangle that is not far off every sheet; nothing of what has no place at all.
@@ -59,7 +70,7 @@ fn cut_far(s: Segment) -> Option<Segment> {
             (from <= to).then(|| Segment::Line(at(from), at(to)))
         }
         Segment::Rect(a, b) => Some(Segment::Rect(a.map(|v| v.clamp(-FAR, FAR)), b.map(|v| v.clamp(-FAR, FAR)))),
-        s => Some(s),
+        s => s.bounds().iter().all(|v| v.abs() <= FAR).then_some(s),
     }
 }
 
@@ -111,6 +122,10 @@ fn operators(data: &[u8]) -> Operators {
             lx.at = (end + 3).min(data.len());
         } else {
             out.push((op, std::mem::take(&mut args)));
+        }
+        // The page is given up there anyway.
+        if out.len() > MAX_OPERATORS {
+            return out;
         }
         args.clear();
     }
@@ -185,11 +200,15 @@ pub struct Shared<'a> {
     pub hidden: Vec<u32>,
     pub fonts: HashMap<u32, Rc<Font>>,
     forms: HashMap<u32, Rc<Operators>>,
+    /// The pictures unpacked so far, by their object and the colour a stencil is painted in.
+    pictures: HashMap<(u32, Rgb), Result<picture::Unpacked, String>>,
+    /// Size of all pictures drawn so far.
+    drawn: usize,
 }
 
 impl<'a> Shared<'a> {
     pub fn new(file: &'a File, hidden: Vec<u32>) -> Self {
-        Shared { file, hidden, fonts: HashMap::new(), forms: HashMap::new() }
+        Shared { file, hidden, fonts: HashMap::new(), forms: HashMap::new(), pictures: HashMap::new(), drawn: 0 }
     }
 }
 
@@ -310,7 +329,7 @@ impl<'a, 's> Reader<'a, 's> {
         let (mut tm, mut line) = (IDENTITY, IDENTITY);
         for (op, args) in ops {
             self.ops += 1;
-            if self.ops > MAX_OPERATORS || self.page.paths.len() > MAX_PATHS {
+            if self.ops > MAX_OPERATORS || self.page.paths.len() > MAX_PATHS || self.page.texts.len() > MAX_TEXTS {
                 return None;
             }
             let v = nums(args);
@@ -387,7 +406,7 @@ impl<'a, 's> Reader<'a, 's> {
                     }
                 }
                 b"W" | b"W*" => clipping = true,
-                b"q" => saved.push(s.clone()),
+                b"q" if saved.len() < MAX_SAVED => saved.push(s.clone()),
                 b"Q" => {
                     if let Some(old) = saved.pop() {
                         s = old;
@@ -398,7 +417,7 @@ impl<'a, 's> Reader<'a, 's> {
                 b"J" => s.caps = v.first().is_some_and(|c| *c > 0.0),
                 b"d" => {
                     if let Some(Obj::Array(a)) = args.first() {
-                        s.dash = nums(a);
+                        s.dash = nums(&a[..a.len().min(MAX_DASHES)]);
                     }
                 }
                 b"gs" => {
@@ -411,7 +430,7 @@ impl<'a, 's> Reader<'a, 's> {
                     }
                     if let Obj::Array(d) = file.key(g, "D") {
                         if let Some(Obj::Array(a)) = d.first().map(|a| file.get(a)) {
-                            s.dash = a.iter().filter_map(|v| file.get(v).num()).collect();
+                            s.dash = a.iter().take(MAX_DASHES).filter_map(|v| file.get(v).num()).collect();
                         }
                     }
                     s.stroke_cover = file.num(g, "CA").unwrap_or(s.stroke_cover);
@@ -510,7 +529,7 @@ impl<'a, 's> Reader<'a, 's> {
                         None => self.note(NoteKind::Missing, "Objects the page draws are not in the file"),
                     }
                 }
-                b"BI" => self.picture(&args[0], &s, sub("ColorSpace")),
+                b"BI" => self.picture(0, &args[0], &s, sub("ColorSpace")),
                 b"sh" => self.note(NoteKind::GraphicOnly, "Colour gradients are not taken over"),
                 b"BDC" => {
                     let layer = (args.first().and_then(Obj::name) == Some("OC")).then(|| args.get(1)).flatten().and_then(|p| match p {
@@ -562,8 +581,9 @@ impl<'a, 's> Reader<'a, 's> {
         }
         if stroke && s.stroke_cover > 0.0 {
             let k = (s.m[0] * s.m[3] - s.m[1] * s.m[2]).abs().sqrt();
-            p.stroke = Some(Stroke { color: s.stroke, width: r4(s.width * k), dash: s.dash.iter().map(|v| r4(v * k)).collect() });
-            p.cap = if s.caps { r4(s.width * k / 2.0) } else { 0.0 };
+            let width = size(s.width * k);
+            p.stroke = Some(Stroke { color: s.stroke, width: r4(width), dash: s.dash.iter().map(|v| r4(v * k)).collect() });
+            p.cap = if s.caps { r4(width / 2.0) } else { 0.0 };
         }
         if fill && s.fill_cover > 0.0 {
             p.fill = Some(s.fill);
@@ -640,6 +660,9 @@ impl<'a, 's> Reader<'a, 's> {
         if size <= 1e-9 {
             return;
         }
+        if ![m[0], m[1], size, at[0], at[1]].iter().all(|v| v.abs() <= FAR) {
+            return self.note(NoteKind::Info, "Characters outside the visible area are left out");
+        }
         let hidden = matches!(s.mode, 3 | 7);
         if !hidden && !crate::page::holds(s.clip, at, 1.0) {
             return self.note(NoteKind::Info, "Characters outside the visible area are left out");
@@ -694,26 +717,26 @@ impl<'a, 's> Reader<'a, 's> {
         let (at, end) = (first.1, last.2);
         let width = (end[0] - at[0]) * r.dir[0] + (end[1] - at[1]) * r.dir[1];
         let text = r.letters.iter().map(|l| l.0.as_str()).collect::<String>().trim().to_string();
-        self.page.texts.push(Text { text, at: r4p(at), size: r4(r.size), width: r4(width.max(0.0)), angle: r4(r.angle), color: r.color, font: r.font.name.clone(), sure: r.sure, bold: r.font.bold, italic: r.font.italic, hidden: r.hidden, group: r.group, role: Default::default(), z: r.z });
+        self.page.texts.push(Text { text, at: r4p(at), size: r4(r.size), width: r4(size(width)), angle: r4(r.angle), color: r.color, font: r.font.name.clone(), sure: r.sure, bold: r.font.bold, italic: r.font.italic, hidden: r.hidden, group: r.group, role: Default::default(), z: r.z });
     }
 
     /// Draws a named object: a picture or a form with commands of its own.
     fn object(&mut self, name: &str, o: &Obj, res: &Dict, s: &State, depth: usize) -> Option<()> {
         let file = self.shared.file;
         let form = file.get(o);
+        let number = if let Obj::Ref(n) = o { *n } else { 0 };
         let Some(d) = form.dict() else {
             self.note(NoteKind::Missing, "Objects the page draws are not in the file");
             return Some(());
         };
         match file.key(d, "Subtype").name() {
             Some("Image") => {
-                self.picture(form, s, file.key(res, "ColorSpace").dict());
+                self.picture(number, form, s, file.key(res, "ColorSpace").dict());
                 return Some(());
             }
             Some("Form") => {}
             _ => return Some(()),
         }
-        let number = if let Obj::Ref(n) = o { *n } else { 0 };
         if depth >= MAX_DEPTH || self.stack.contains(&number) {
             self.note(NoteKind::Different, "Forms nested too deeply are left out");
             return Some(());
@@ -765,7 +788,8 @@ impl<'a, 's> Reader<'a, 's> {
         done
     }
 
-    fn picture(&mut self, o: &Obj, s: &State, spaces: Option<&Dict>) {
+    /// Draws a picture; `number`: of its object, 0 for one in the content.
+    fn picture(&mut self, number: u32, o: &Obj, s: &State, spaces: Option<&Dict>) {
         if !self.visible() {
             return;
         }
@@ -778,7 +802,14 @@ impl<'a, 's> Reader<'a, 's> {
         let straight = (corners[0][0] - b[0]).abs() < 1e-6 && (corners[0][1] - b[1]).abs() < 1e-6 && (corners[1][1] - corners[0][1]).abs() < 1e-6;
         let mut p = Picture { bounds: b.map(r4), corners: (!straight).then(|| corners.map(r4p)), z: self.z, ..Picture::default() };
         self.z += 1;
-        match picture::unpack(self.shared.file, o, spaces, s.fill) {
+        let known = self.shared.pictures.get(&(number, s.fill)).filter(|_| number != 0).cloned();
+        let unpacked = if self.shared.drawn > MAX_DRAWN { Err("there are too many".to_string()) } else { known.unwrap_or_else(|| picture::unpack(self.shared.file, o, spaces, s.fill)) };
+        if number != 0 {
+            self.shared.pictures.insert((number, s.fill), unpacked.clone());
+        }
+        // The project holds each of them anew.
+        self.shared.drawn += unpacked.as_ref().map_or(0, |u| u.data.len() + u.pixels.0 * u.pixels.1 / 16);
+        match unpacked {
             Ok(u) => (p.format, p.data, p.pixels) = (u.format, u.data, u.pixels),
             Err(e) => self.note(NoteKind::Missing, format!("Pictures cannot be unpacked: {e}")),
         }

@@ -426,24 +426,42 @@ fn connection_name(s: &str) -> bool {
     rest.len() <= 2 && letters(rest) == rest.len()
 }
 
-/// The text is a value: `0.40` before a unit that is a text of its own, and the number of phases before the wave of `3~`.
-fn is_value(page: &Page, t: &Text) -> bool {
-    let (s, end) = (t.text.trim(), t.at[0] + t.width);
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    if !level(t) {
-        return false;
-    }
-    if s.split_once('.').is_some_and(|(a, b)| digits(a) && digits(b)) {
-        let unit = |u: &Text| UNITS.contains(&u.text.trim()) && level(u) && (u.at[1] - t.at[1]).abs() <= GROUP_ROW && (u.size - t.size).abs() < 0.1;
-        return page.texts.iter().any(|u| unit(u) && (-0.3..=t.size).contains(&(u.at[0] - end)));
-    }
-    matches!(s, "1" | "3") && is_wave(page, [end - 0.2 * t.size, t.at[1] - t.size, end + 2.2 * t.size, t.at[1] + 0.3 * t.size], t.size)
+/// What makes a value of a number: the units that are texts of their own, by the row they are in, and the curves of waves.
+struct Units<'a> {
+    rows: HashMap<i64, Vec<&'a Text>>,
+    curves: Vec<Rect>,
 }
 
-/// The curves in this room behind a text of this size are a wave: lower than wide, unlike the half circle of a contact.
-fn is_wave(page: &Page, room: Rect, size: f64) -> bool {
-    let curves = page.paths.iter().flat_map(|p| &p.segments).filter(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_))).map(Segment::bounds).filter(|b| within(*b, room, 0.0));
-    curves.reduce(crate::page::union).is_some_and(|b| b[0] <= room[0] + size && b[2] - b[0] >= (0.5 * size).max(WAVE * (b[3] - b[1])))
+impl<'a> Units<'a> {
+    fn of(page: &'a Page) -> Units<'a> {
+        let mut rows: HashMap<i64, Vec<&Text>> = HashMap::new();
+        for u in page.texts.iter().filter(|u| UNITS.contains(&u.text.trim()) && level(u)) {
+            rows.entry(u.at[1].floor() as i64).or_default().push(u);
+        }
+        let curves = page.paths.iter().flat_map(|p| &p.segments).filter(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_))).map(Segment::bounds).collect();
+        Units { rows, curves }
+    }
+
+    /// The text is a value: `0.40` before a unit that is a text of its own, and the number of phases before the wave of `3~`.
+    fn is_value(&self, t: &Text) -> bool {
+        let (s, end) = (t.text.trim(), t.at[0] + t.width);
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        if !level(t) {
+            return false;
+        }
+        if s.split_once('.').is_some_and(|(a, b)| digits(a) && digits(b)) {
+            let y = t.at[1].floor() as i64;
+            let near = |u: &&Text| (u.at[1] - t.at[1]).abs() <= GROUP_ROW && (u.size - t.size).abs() < 0.1 && (-0.3..=t.size).contains(&(u.at[0] - end));
+            return (y - 1..=y + 1).filter_map(|y| self.rows.get(&y)).flatten().any(near);
+        }
+        matches!(s, "1" | "3") && self.is_wave([end - 0.2 * t.size, t.at[1] - t.size, end + 2.2 * t.size, t.at[1] + 0.3 * t.size], t.size)
+    }
+
+    /// The curves in this room behind a text of this size are a wave: lower than wide, unlike the half circle of a contact.
+    fn is_wave(&self, room: Rect, size: f64) -> bool {
+        let curves = self.curves.iter().copied().filter(|b| within(*b, room, 0.0));
+        curves.reduce(crate::page::union).is_some_and(|b| b[0] <= room[0] + size && b[2] - b[0] >= (0.5 * size).max(WAVE * (b[3] - b[1])))
+    }
 }
 
 /// `1A` and `220V`; `0V` is a potential.
@@ -541,6 +559,7 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
     let column = |a: &Text, b: &Text| (a.at[0] - b.at[0]).abs() <= COLUMN || a.width > 0.0 && b.width > 0.0 && (a.at[0] + a.width - b.at[0] - b.width).abs() <= COLUMN;
     let letters = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphabetic());
     let positive: Vec<(&str, Rect)> = texts.iter().filter_map(|t| Some((t.text.trim().strip_prefix('+').filter(|s| letters(s))?, t.bounds()))).collect();
+    let heads: Vec<&Text> = texts.iter().copied().filter(|t| Some(t.text.trim()).is_some_and(|s| is_place(s) || signed(s, '=') || function_and_place(s))).collect();
     let mut out = Vec::new();
     for t in &texts {
         let mut text = t.text.trim().to_string();
@@ -549,10 +568,9 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
         }
         let (mut frame, mut lowest) = (t.bounds(), *t);
         for _ in 0..2 {
-            let mut above = texts.iter().filter(|o| {
-                let s = o.text.trim();
+            let mut above = heads.iter().filter(|o| {
                 let up = lowest.at[1] - o.at[1];
-                !std::ptr::eq(**o, lowest) && (is_place(s) || signed(s, '=') || function_and_place(s)) && (o.size - lowest.size).abs() < 0.3 && column(o, lowest) && up > 0.0 && up <= LINE_GAP * lowest.size
+                !std::ptr::eq(**o, lowest) && (o.size - lowest.size).abs() < 0.3 && column(o, lowest) && up > 0.0 && up <= LINE_GAP * lowest.size
             });
             let (Some(o), None) = (above.next(), above.next()) else { break };
             let s = o.text.trim();
@@ -607,9 +625,10 @@ fn names_like_tags(page: &Page, g: &Group) -> Vec<Rect> {
 /// device.
 fn cable_tags(page: &Page, w: &Wiring, blocks: &[Block]) -> BTreeSet<usize> {
     // The tag with its data below, where the line often begins.
+    let data: Vec<Rect> = page.texts.iter().filter(|t| level(t) && (cable_data(&t.text) || to_sheet(t.text.trim()))).map(Text::bounds).collect();
     let reach: Vec<Rect> = blocks.iter().map(|b| {
         let mut r = b.frame;
-        let mut data = page.texts.iter().filter(|t| level(t) && (cable_data(&t.text) || to_sheet(t.text.trim()))).map(Text::bounds).filter(|q| (CABLE_LAPS * (r[3] - r[1])..=CABLE_DATA * (r[3] - r[1])).contains(&(q[1] - r[3])) && q[0] < r[2] && q[2] > r[0]);
+        let mut data = data.iter().filter(|q| (CABLE_LAPS * (r[3] - r[1])..=CABLE_DATA * (r[3] - r[1])).contains(&(q[1] - r[3])) && q[0] < r[2] && q[2] > r[0]);
         if let (Some(q), None) = (data.next(), data.next()) {
             r = [r[0].min(q[0]), r[1], r[2].max(q[2]), q[3]];
         }
@@ -1115,7 +1134,8 @@ impl Naming<'_> {
         let axes: Vec<Point> = pins.iter().filter(|p| upright_pin(p.1)).map(|p| p.1.at).collect();
         // Within a device an upright text over the axis of a connection says what the column is for.
         let of_column = |t: &Text, r: Rect| axes.iter().any(|p| covers(t, p[0]) && r[1] - NAME_DISTANCE <= p[1] && p[1] <= r[3] + NAME_DISTANCE);
-        let texts: Vec<(&str, Rect, &Text)> = page.texts.iter().filter(|t| squarely(t) && connection_name(t.text.trim()) && t.at[1] < page.height - TITLE_BLOCK && !is_value(page, t)).map(|t| (t.text.trim(), t.bounds(), t)).filter(|(_, r, t)| level(t) || !of_column(t, *r)).collect();
+        let units = Units::of(page);
+        let texts: Vec<(&str, Rect, &Text)> = page.texts.iter().filter(|t| squarely(t) && connection_name(t.text.trim()) && t.at[1] < page.height - TITLE_BLOCK && !units.is_value(t)).map(|t| (t.text.trim(), t.bounds(), t)).filter(|(_, r, t)| level(t) || !of_column(t, *r)).collect();
         if texts.is_empty() || pins.is_empty() {
             return Names::new();
         }

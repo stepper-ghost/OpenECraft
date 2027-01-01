@@ -463,7 +463,7 @@ fn may_be_wire(p: &Path) -> bool {
 /// Gives the paths of such nets the role of conductors. Where the lines of the form alone meet as conductors do, those of
 /// the few conductors on the page are in the width of such a net, and it counts as on any other page.
 pub fn mark(page: &mut Page) {
-    if page.scan {
+    if page.scan || page.crowded {
         return;
     }
     let mut known = wires::widths(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths);

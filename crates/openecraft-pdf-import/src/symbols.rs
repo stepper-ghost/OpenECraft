@@ -1841,6 +1841,11 @@ impl Sheet<'_> {
         }
         let graphics: Vec<Vec<Stretch>> = ids.iter().map(|i| each_once(all_stretches(path(*i)))).collect();
         let pairs: Vec<(usize, usize)> = (0..ids.len()).flat_map(|i| (i + 1..ids.len()).map(move |j| (i, j))).filter(|(i, j)| touching(&graphics[*i], &graphics[*j], PATHS_TOUCH)).collect();
+        let mut beside: Vec<Vec<usize>> = vec![Vec::new(); ids.len()];
+        for &(i, j) in &pairs {
+            beside[i].push(j);
+            beside[j].push(i);
+        }
         let mut free = BTreeSet::new();
         for (id, (a, b)) in long {
             let others: Vec<usize> = (0..ids.len()).filter(|k| ids[*k] != id).collect();
@@ -1850,13 +1855,18 @@ impl Sheet<'_> {
             if held {
                 continue;
             }
-            let mut same = Union::new(ids.len());
-            for &(i, j) in pairs.iter().filter(|(i, j)| ids[*i] != id && ids[*j] != id) {
-                same.join(i, j);
-            }
             let at = |p: Point| others.iter().copied().filter(|k| near(*k, p)).collect::<Vec<_>>();
-            let (at_a, at_b) = (at(a), at(b));
-            let joined = at_a.iter().any(|i| at_b.iter().any(|j| same.find(*i) == same.find(*j)));
+            // From what is at one end to what is at the other, without the line itself.
+            let (mut open, at_b): (Vec<usize>, HashSet<usize>) = (at(a), at(b).into_iter().collect());
+            let mut seen: HashSet<usize> = open.iter().copied().collect();
+            let mut joined = false;
+            while let Some(k) = open.pop() {
+                joined = at_b.contains(&k);
+                if joined {
+                    break;
+                }
+                open.extend(beside[k].iter().copied().filter(|n| ids[*n] != id && seen.insert(*n)));
+            }
             if !joined {
                 free.insert(id);
             }
@@ -2816,6 +2826,11 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) -> Has
         return alone;
     }
     let bars = ends_with_bars(w);
+    let mut by_end: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (k, l) in w.wires.iter().enumerate() {
+        by_end.entry(wires::cell(l.a)).or_default().push(k);
+        by_end.entry(wires::cell(l.b)).or_default().push(k);
+    }
     let mut found: Vec<(usize, End)> = Vec::new();
     // By the blade, for those alone.
     let mut sides: BTreeMap<usize, Vec<End>> = BTreeMap::new();
@@ -2831,7 +2846,7 @@ fn at_blades(w: &Wiring, ends: &[End], page: &Page, groups: &mut [Group]) -> Has
         let start = if dist(l.a, p) < dist(l.b, p) { l.b } else { l.a };
         // Where the conductor comes from when its last short piece turns off: 1 or -1.
         let turn = || {
-            let sides: Vec<f64> = w.wires.iter().filter(|o| shape(o) != shape(l)).filter_map(|o| if dist(o.a, start) <= TOUCH { Some(o.b) } else if dist(o.b, start) <= TOUCH { Some(o.a) } else { None }).map(|far| if (far[m] - start[m]).abs() <= SKEW { (far[q] - start[q]).signum() } else { 0.0 }).collect();
+            let sides: Vec<f64> = wires::around(wires::cell(start)).filter_map(|c| by_end.get(&c)).flatten().map(|k| &w.wires[*k]).filter(|o| shape(o) != shape(l)).filter_map(|o| if dist(o.a, start) <= TOUCH { Some(o.b) } else if dist(o.b, start) <= TOUCH { Some(o.a) } else { None }).map(|far| if (far[m] - start[m]).abs() <= SKEW { (far[q] - start[q]).signum() } else { 0.0 }).collect();
             sides.first().copied().filter(|t| *t != 0.0 && sides.iter().all(|o| o == t))
         };
         let from = if loose && dist(start, p) <= *LEG.end() { turn() } else { None };

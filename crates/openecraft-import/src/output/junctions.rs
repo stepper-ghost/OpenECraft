@@ -30,10 +30,15 @@ fn near(a: At, b: At) -> bool {
     (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1
 }
 
+/// `q` is in the rectangle over two places, a hundredth of a millimetre beside it at most.
+fn within(q: At, a: At, b: At) -> bool {
+    a.0.min(b.0) - 1 <= q.0 && q.0 <= a.0.max(b.0) + 1 && a.1.min(b.1) - 1 <= q.1 && q.1 <= a.1.max(b.1) + 1
+}
+
 /// `q` is on the wire, a hundredth of a millimetre beside it at most.
 pub(super) fn on(q: At, a: P, b: P) -> bool {
     let (a, b) = (key(a), key(b));
-    if q.0 < a.0.min(b.0) - 1 || q.0 > a.0.max(b.0) + 1 || q.1 < a.1.min(b.1) - 1 || q.1 > a.1.max(b.1) + 1 {
+    if !within(q, a, b) {
         return false;
     }
     let [ax, ay, bx, by, x, y] = [a.0, a.1, b.0, b.1, q.0, q.1].map(mm);
@@ -58,7 +63,8 @@ impl Writer<'_> {
             let page = &mut self.pages[number];
             follow_wires(page);
             let junctions = std::mem::take(&mut page.junctions);
-            page.junctions = junctions.into_iter().filter_map(|j| shaped(j, &page.wires)).collect();
+            let ends: Vec<(At, At)> = page.wires.iter().map(|w| (key(w.a), key(w.b))).collect();
+            page.junctions = junctions.into_iter().filter_map(|j| shaped(j, &page.wires, &ends)).collect();
             if self.src.tees_from_connections {
                 self.choose_tees(number, &drawn, &pages_of);
             }
@@ -72,7 +78,8 @@ impl Writer<'_> {
         for wire in std::mem::take(&mut self.pages[number].wires) {
             let source = self.wire_source.get(&wire.id).cloned();
             let mut pieces = vec![wire];
-            for &q in &places {
+            let (a, b) = (key(pieces[0].a), key(pieces[0].b));
+            for &q in places.iter().filter(|q| within(**q, a, b)) {
                 let mut next = Vec::with_capacity(pieces.len());
                 for w in pieces {
                     if !on(q, w.a, w.b) || near(q, key(w.a)) || near(q, key(w.b)) {
@@ -122,12 +129,11 @@ fn follow_wires(page: &mut Page) {
 
 /// `j` as the wires at its place need it: three arms a tee with its stem at the arm without an opposite one, four a
 /// crossing, two at a right angle a corner. `None` where only ends meet that need no junction.
-fn shaped(j: Junction, wires: &[Wire]) -> Option<Junction> {
+fn shaped(j: Junction, wires: &[Wire], ends: &[(At, At)]) -> Option<Junction> {
     let q = key(j.pos);
     let mut arms = Vec::new();
     let (mut ends_only, mut slanted) = (true, false);
-    for w in wires.iter().filter(|w| on(q, w.a, w.b)) {
-        let (a, b) = (key(w.a), key(w.b));
+    for (_, &(a, b)) in wires.iter().zip(ends).filter(|(w, e)| within(q, e.0, e.1) && on(q, w.a, w.b)) {
         let to = if near(a, q) {
             vec![b]
         } else if near(b, q) {

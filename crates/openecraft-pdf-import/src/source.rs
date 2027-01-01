@@ -390,7 +390,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
 pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let titles = titles::read(doc);
     let mut report = Report { names: page_names(doc, &titles), losses: Vec::new() };
-    let mut drawings: Vec<Option<Drawing>> = doc.pages.iter().map(|p| (!p.scan).then(|| symbols::recognise(p))).collect();
+    let mut drawings: Vec<Option<Drawing>> = doc.pages.iter().map(|p| (!p.scan && !p.crowded).then(|| symbols::recognise(p))).collect();
     let kinds = kinds::decide(doc, &mut drawings);
     let joined = references::join(doc, &drawings, &kinds);
     let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));

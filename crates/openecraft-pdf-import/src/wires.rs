@@ -254,7 +254,7 @@ pub fn cell(p: Point) -> (i64, i64) {
     ((p[0] / TOUCH).round() as i64, (p[1] / TOUCH).round() as i64)
 }
 
-fn around((x, y): (i64, i64)) -> impl Iterator<Item = (i64, i64)> {
+pub fn around((x, y): (i64, i64)) -> impl Iterator<Item = (i64, i64)> {
     (-1..=1).flat_map(move |dx| (-1..=1).map(move |dy| (x + dx, y + dy)))
 }
 
@@ -593,14 +593,14 @@ impl Use {
 /// Symbols drawn thicker than the conductors meet more often than these do. All sheets together tell them apart: the ends
 /// of conductors lead to others or to lines of the other width and are hardly ever free. The lines of the form do not count.
 pub fn mark_symbol_widths(pages: &mut [Page]) {
-    let sheets: Vec<Vec<Piece>> = pages.iter().filter(|p| !p.scan).map(|page| merged(candidates(&page.paths.iter().enumerate().collect::<Vec<_>>()).0)).collect();
+    let sheets: Vec<Vec<Piece>> = pages.iter().filter(|p| !p.scan && !p.crowded).map(|page| merged(candidates(&page.paths.iter().enumerate().collect::<Vec<_>>()).0)).collect();
     let place = |p: &Piece| (p.level, p.width, [p.at, p.from, p.to].map(|v| v.round_ties_even() as i64));
     let mut same: HashMap<_, usize> = HashMap::new();
     for p in sheets.iter().flat_map(|s| s.iter().filter(|p| p.length() >= LONG).map(place).collect::<HashSet<_>>()) {
         *same.entry(p).or_default() += 1;
     }
     let form = |p: &Piece| same.get(&place(p)).is_some_and(|n| *n >= FORM_LEAST && *n as f64 >= FORM_SHARE * sheets.len() as f64);
-    for (page, pieces) in pages.iter_mut().filter(|p| !p.scan).zip(&sheets) {
+    for (page, pieces) in pages.iter_mut().filter(|p| !p.scan && !p.crowded).zip(&sheets) {
         let (ours, others): (Vec<&Piece>, Vec<&Piece>) = pieces.iter().filter(|p| p.length() >= LONG).partition(|p| form(p));
         let used: BTreeSet<Width> = others.into_iter().map(|p| p.width).collect();
         page.form_widths = ours.into_iter().map(|p| p.width).collect::<BTreeSet<Width>>().difference(&used).copied().collect();
@@ -1058,12 +1058,14 @@ fn crossing(at: Point, pieces: &[Piece], grid: &Grid, dots: &[(Point, usize)]) -
 fn without_crossings(mut live: BTreeSet<usize>, pieces: &[Piece], meet: &mut Meetings, held: &[[bool; 2]], dots: &[(Point, usize)]) -> BTreeSet<usize> {
     let grid = Grid::new(pieces);
     let mut known: HashSet<(i64, i64)> = HashSet::new();
+    // Where lines went, only the ends of those beside them can be new corners.
+    let mut changed: BTreeSet<usize> = live.clone();
     loop {
         let corner = |at: Point| {
             let [left, right, up, down] = ways(at, pieces, &grid, |k| live.contains(&k));
             left != right && up != down
         };
-        let here: HashSet<(i64, i64)> = live.iter().flat_map(|i| [pieces[*i].a(), pieces[*i].b()]).filter(|p| !known.contains(&cell(*p)) && corner(*p) && crossing(*p, pieces, &grid, dots)).map(cell).collect();
+        let here: HashSet<(i64, i64)> = changed.intersection(&live).flat_map(|i| [pieces[*i].a(), pieces[*i].b()]).filter(|p| !known.contains(&cell(*p)) && corner(*p) && crossing(*p, pieces, &grid, dots)).map(cell).collect();
         if here.is_empty() {
             return live;
         }
@@ -1071,7 +1073,9 @@ fn without_crossings(mut live: BTreeSet<usize>, pieces: &[Piece], meet: &mut Mee
             meet[i].retain(|(j, p)| pieces[i].level == pieces[*j].level || !around(cell(*p)).any(|c| here.contains(&c)));
         }
         known.extend(here);
-        live = trimmed(&live.into_iter().collect::<Vec<_>>(), pieces, meet, held, |_| false, |_, _| true);
+        let left = trimmed(&live.iter().copied().collect::<Vec<_>>(), pieces, meet, held, |_| false, |_, _| true);
+        changed = live.difference(&left).flat_map(|i| grid.near(&pieces[*i])).collect();
+        live = left;
     }
 }
 
@@ -1407,7 +1411,7 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
         return false;
     }
     let there = |p: &Piece| [p.a(), p.b()].into_iter().any(over);
-    pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p)) && (s.color == t.color || both_single && (leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id)))
+    (s.color == t.color || both_single && (leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id))) && !pieces.iter().any(|p| there(p) && p.paths != s.paths && p.paths != t.paths)
 }
 
 /// Of two lines that overlap in a row each ends at something of its own: the tip of an arrow, a terminal or the box of a symbol.

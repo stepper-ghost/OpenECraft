@@ -8,7 +8,7 @@ use crate::strokes::axis;
 use crate::symbols::{is_line, meet, Drawing, Group, Pin, Stretch};
 use crate::tags::{self, Tagged};
 use crate::wires::{self, Wire, Wiring, SKEW, TOUCH};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The two connections of a contact are on one axis, and its linkage ends this far from them at least.
 const ON_AXIS: f64 = 0.1;
@@ -28,6 +28,8 @@ const FORM_LEAST: f64 = 100.0;
 const MARGIN: f64 = 15.0;
 const FORM_PIECE: f64 = 20.0;
 const FORM_STEPS: usize = 4;
+/// More lines than that beside one side of a frame are a pattern.
+const FORM_LINES: usize = 20;
 
 /// The frame of the sheet, drawn in one path, is no symbol, whatever line of the form or conductor ends at it.
 pub fn leave_sheet_frame(page: &Page, d: &mut Drawing) {
@@ -43,7 +45,16 @@ pub fn leave_sheet_frame(page: &Page, d: &mut Drawing) {
 pub fn leave_form(page: &mut Page) {
     let Some((frames, inside)) = form(page) else { return };
     let widths = wires::widths(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths);
-    let mut lines: Vec<Stretch> = frames.iter().chain(&[[0.0, 0.0, page.width, page.height]]).flat_map(|r| sides(*r)).collect();
+    // By their axis and the millimetre they lie in, each once.
+    let mut lines: HashMap<(usize, i64), Vec<Stretch>> = HashMap::new();
+    let mut known: HashSet<[u64; 4]> = HashSet::new();
+    let mut add = |lines: &mut HashMap<(usize, i64), Vec<Stretch>>, l: Stretch| {
+        let Some(k) = axis(l) else { return };
+        if known.insert([l.0[0], l.0[1], l.1[0], l.1[1]].map(f64::to_bits)) {
+            lines.entry((k, l.0[1 - k].floor() as i64)).or_default().push(l);
+        }
+    };
+    frames.iter().chain(&[[0.0, 0.0, page.width, page.height]]).flat_map(|r| sides(*r)).for_each(|l| add(&mut lines, l));
     let beyond = |(a, b): &Stretch| !(0..2).all(|k| a[k].max(b[k]) > inside[k] + TOUCH && a[k].min(b[k]) < inside[k + 2] - TOUCH);
     let upright = |p: &Path| -> Option<Vec<Stretch>> {
         let lines: Vec<Stretch> = match p.segments[..] {
@@ -54,7 +65,8 @@ pub fn leave_form(page: &mut Page) {
     };
     let mut rest: Vec<(usize, Vec<Stretch>)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some() && p.role == Role::Open).filter_map(|(i, p)| Some((i, upright(p)?))).collect();
     for _ in 0..FORM_STEPS {
-        let on = |p: &Point| lines.iter().any(|(a, b)| from_line(*p, *a, *b) <= TOUCH);
+        let near = |p: Point| (0..2).flat_map(move |k| (-1..=1).map(move |d| (k, p[1 - k].floor() as i64 + d)));
+        let on = |p: &Point| near(*p).filter_map(|c| lines.get(&c)).flatten().any(|(a, b)| from_line(*p, *a, *b) <= TOUCH);
         let (found, open): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(_, l)| l.iter().all(|(a, b)| on(a) && on(b)));
         rest = open;
         if found.is_empty() {
@@ -63,7 +75,7 @@ pub fn leave_form(page: &mut Page) {
         for (i, l) in found {
             page.paths[i].role = Role::Apart;
             page.paths[i].form = true;
-            lines.extend(l);
+            l.into_iter().for_each(|l| add(&mut lines, l));
         }
         page.counted_widths = widths.iter().copied().collect();
     }
@@ -132,7 +144,7 @@ fn form(page: &Page) -> Option<(Vec<Rect>, Rect)> {
                 (from, to) = (a, b);
             }
         }
-        out
+        if out.len() <= FORM_LINES { out } else { Vec::new() }
     };
     let [left, top, right, bottom] = [0, 1, 2, 3].map(beside);
     let reaches = |l: &(f64, f64, f64), a: f64, b: f64| l.1 <= a + 2.0 * TOUCH && l.2 >= b - 2.0 * TOUCH;

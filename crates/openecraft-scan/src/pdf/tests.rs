@@ -208,3 +208,39 @@ fn scanned_plans_from_a_file() {
         assert!((s.paper - 25.4 / 150.0).abs() < 0.01);
     }
 }
+
+#[test]
+fn numbers_without_sense_are_none() {
+    let read = |s: &[u8]| Lexer::new(s, 0).obj(0);
+    assert_eq!(read(b"[1 nan -inf 1e999 2]"), Some(Obj::Array(vec![Obj::Num(1.0), Obj::Null, Obj::Null, Obj::Null, Obj::Num(2.0)])));
+    let huge = File::parse(b"%PDF-1.4\n1 0 obj\n<< /Length 1e300 >>\nstream\nabc\nendstream\nendobj\n").unwrap();
+    assert_eq!(huge.decoded(&huge.objects[&1]).unwrap(), b"abc");
+    let d: Dict = [("N".to_string(), Obj::Num(1.0)), ("First".to_string(), Obj::Num(1e300))].into();
+    assert!(packed(&d, b"7 1e300 null").is_empty());
+}
+
+#[test]
+fn a_few_bytes_do_not_ask_for_all_memory() {
+    let file = File::default();
+    for (key, other) in [("Columns", "Colors"), ("Colors", "BitsPerComponent"), ("BitsPerComponent", "Columns")] {
+        for predictor in [2.0, 12.0] {
+            let p: Dict = [("Predictor".to_string(), Obj::Num(predictor)), (key.to_string(), Obj::Num(1e300)), (other.to_string(), Obj::Num(1e15))].into();
+            assert!(predicted(&[0, 1, 2, 3], &p, &file).len() <= 4);
+            assert!(predicted(&[], &p, &file).is_empty());
+        }
+    }
+    // Each code stands for the last entry, which grows by one each time: the table ends with the codes of 12 bits.
+    let (mut data, mut acc, mut bits) = (Vec::new(), 65u64, 9);
+    for entry in 258..20_000u64 {
+        let size = entry + 1;
+        let long = if size >= 2048 { 12 } else if size >= 1024 { 11 } else if size >= 512 { 10 } else { 9 };
+        acc = acc << long | entry.min(4095);
+        bits += long;
+        while bits >= 8 {
+            bits -= 8;
+            data.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    assert!(lzw(&data, true).len() < 20_000 * 4096);
+}
