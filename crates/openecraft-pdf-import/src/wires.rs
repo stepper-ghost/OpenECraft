@@ -14,6 +14,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub const TOUCH: f64 = 0.15;
 /// Upright lines may be this much askew.
 pub const SKEW: f64 = 0.05;
+/// The small box of a contact in a device, how exactly its line ends on it, and how far that is from a conductor that only
+/// passes there.
+const CONTACT_BOX: f64 = 1.5;
+const EXACT: f64 = 0.005;
+const ASIDE: f64 = 0.02;
 const MIN_LENGTH: f64 = 0.4;
 /// Most lines shorter than that one after the other in a stroke that goes on over them.
 const SHORT_ONES: usize = 3;
@@ -2310,6 +2315,16 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let round = |(p, b): (&Path, Rect)| p.segments.iter().any(|s| matches!(s, Segment::Circle { .. })) && dist([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], at) <= TOUCH;
         (0..8).map(|k| (f64::from(k) * 45.0).to_radians().sin_cos()).all(|(y, x)| pieces.iter().any(|p| (p[0] - at[0]) * x + (p[1] - at[1]) * y >= *DOT.start() / 2.0)) || small().any(round)
     };
+    // The line that ends right on the side of a small box is that of the contact drawn there. A conductor that passes a
+    // trace beside, over the box, is not joined with it.
+    let contacts: Vec<Rect> = all.iter().filter_map(|(_, p)| rectangle(p)).filter(|r| (r[2] - r[0]).max(r[3] - r[1]) <= CONTACT_BOX).collect();
+    let of_contact = |i: usize, j: usize, p: Point| {
+        let (s, o) = (&st[i], &st[j]);
+        let end = if dist(s.a(), p) < dist(s.b(), p) { s.a() } else { s.b() };
+        let k = usize::from(!s.level);
+        let on_side = |r: &Rect| (end[k] - r[k]).abs().min((end[k] - r[k + 2]).abs()) <= EXACT && r[1 - k] < end[1 - k] && end[1 - k] < r[3 - k];
+        s.level != o.level && dist(end, p) <= TOUCH && (o.at - end[k]).abs() > ASIDE && contacts.iter().any(|r| on_side(r) && r[k] < o.at && o.at < r[k + 2])
+    };
     let mut union = Union::new(st.len());
     let mut slants: Vec<(usize, Wire)> = Vec::new();
     for (p, mut ids, dot) in places {
@@ -2449,7 +2464,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
                 if alone(i, j) {
                     continue;
                 }
-                if dot || may_join(i, j, p, &mut out.findings) { &mut join } else { &mut apart }.push((i, j));
+                let beside = !dot && ids.len() > 2 && (of_contact(i, j, p) || of_contact(j, i, p));
+                if dot || !beside && may_join(i, j, p, &mut out.findings) { &mut join } else { &mut apart }.push((i, j));
             }
         }
         // A third line at such a place belongs to the one that ends there, not to the one that only passes. A single

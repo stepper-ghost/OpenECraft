@@ -1553,6 +1553,28 @@ fn lines_that_overlap_go_on_in_each_other_only_when_both_are_single_and_solid() 
 }
 
 #[test]
+fn a_conductor_over_the_box_of_a_contact_is_not_joined_with_its_line() {
+    // The line of a contact from the side of its box at x = 30 on, and a conductor that passes at `x`.
+    let nets = |x: f64, side: f64, dot: bool| {
+        let mut all = vec![path(vec![Segment::Line([30.0, 20.0], [45.0, 20.0])], [0; 3]), path(vec![Segment::Line([x, 5.0], [x, 40.0])], [0; 3])];
+        let c = [[side - 0.9, 19.85], [side, 19.85], [side, 20.15], [side - 0.9, 20.15]];
+        all.push(path((0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), [0; 3]));
+        if dot {
+            all.push(Path { fill: Some([0; 3]), stroke: None, ..path(vec![Segment::Circle { c: [x, 20.0], r: 0.5 }], [0; 3]) });
+        }
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let w = recognise(&paths, &[], &BTreeSet::from([250]), &HashSet::from([2]));
+        w.net_of.iter().collect::<HashSet<_>>().len()
+    };
+    assert_eq!(nets(29.96, 30.0, false), 2);
+    // Right at the end of the line, no box there, one farther on, and a dot.
+    assert_eq!(nets(30.0, 30.0, false), 1);
+    assert_eq!(nets(29.96, 33.0, false), 1);
+    assert_eq!(nets(29.96, 30.05, false), 1);
+    assert_eq!(nets(29.96, 30.0, true), 1);
+}
+
+#[test]
 fn two_dashes_go_on_round_a_corner_in_lines_of_their_look_only() {
     let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
     // Two outlines in one row.
