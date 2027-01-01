@@ -333,13 +333,26 @@ fn a_first_page_and_a_layout_are_no_circuit_alone_either() {
     let mut earthed = circuit();
     earthed.texts.push(Text { text: "Montageplatte".into(), at: [120.0, 190.0], size: 2.5, width: 16.0, sure: true, ..Text::default() });
     assert_eq!(kinds(vec![earthed], Vec::new()), [Kind::Circuit]);
-    // A name written in two pieces.
-    let pieces = |gap: f64| {
-        let mut page = circuit();
-        page.texts.extend([(120.0, "TB1 T", 10.0), (130.0 + gap, "erminal Bord", 24.0)].map(|(x, t, width)| Text { text: t.into(), at: [x, 190.0], size: 4.0, width, sure: true, ..Text::default() }));
-        kinds(vec![page, circuit()], Vec::new())[0]
-    };
-    assert_eq!([pieces(-0.6), pieces(5.0)], [Kind::Unclear, Kind::Circuit]);
+}
+
+#[test]
+fn a_strip_with_cables_to_boxes_in_the_field_is_a_circuit() {
+    // Its title is written in two pieces, as some programs do.
+    let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+    for (k, x) in [40.0, 60.0, 80.0, 100.0, 120.0].into_iter().enumerate() {
+        s.path(Segment::Rect([x - 3.0, 50.0], [x + 3.0, 62.0]), false);
+        s.text([x - 1.0, 57.0], &(k + 1).to_string());
+        let y = 90.0 + 6.0 * k as f64;
+        s.line([x, 62.0], [x, y]);
+        s.line([x, y], [200.0, y]);
+        s.path(Segment::Rect([200.0, y - 3.0], [214.0, y + 3.0]), false);
+        s.text([203.0, y + 1.0], "D-IO");
+    }
+    for (x, t, width) in [(120.0, "TB1 T", 10.0), (129.4, "erminal Bord", 24.0)] {
+        s.0.texts.push(Text { text: t.into(), at: [x, 190.0], size: 4.0, width, sure: true, ..Text::default() });
+    }
+    let circuit = || sheet(&["-F1", "-K1", "-F2", "-K2", "-F3", "-K3", "-F4", "-K4"], "24VDC", BOX, NEAR, true);
+    assert_eq!(kinds(vec![s.0, circuit(), circuit()], Vec::new()), [Kind::Circuit; 3]);
 }
 
 #[test]

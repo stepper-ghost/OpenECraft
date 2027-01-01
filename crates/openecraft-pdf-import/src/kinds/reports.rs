@@ -44,8 +44,6 @@ const PICTURES: &[&str] = &[
     "reflected ceiling plan", "schaltschrankaufbau", "schrankaufbau", "simbologia", "site plan", "strona tytulowa", "symbols legend", "tabela de conteudos",
     "table of contents", "title page", "titelblatt", "titelseite", "vista frontale",
 ];
-/// Texts that go on in one another stand so close, in heights of their letters: some programs write a name in pieces.
-const PIECES: f64 = 0.2;
 /// Names of lists that also stand upright beside their table, in letters as large as a heading. Names of strips do so in circuits.
 const UPRIGHT: [&str; 7] = ["connection list", "elenco collegamenti", "lista collegamenti", "lista collegamento", "lista de conexiones", "liste des connexions", "verbindungsliste"];
 
@@ -70,25 +68,12 @@ fn is_named(doc: &Document, p: usize, names: &[&str]) -> bool {
     words(page).any(|t| {
         let inside = t.at[0] >= EDGE * page.width && t.at[0] <= (1.0 - EDGE) * page.width;
         let title = t.at[1] >= page.height - TITLE_BLOCK && inside || heading(t) && t.size >= LETTERS && t.size >= BIGGEST * biggest;
-        title && !on_every_page(doc, t) && {
-            let text = whole(page, t);
-            text.chars().count() <= LONGEST && begins_with(&text, names)
-        }
+        title && t.text.chars().count() <= LONGEST && begins_with(&t.text, names) && !on_every_page(doc, t)
     })
 }
 
 fn words(page: &Page) -> impl Iterator<Item = &Text> {
     page.texts.iter().filter(|t| t.angle.abs() < 0.5 && t.text.trim().chars().count() > 3 && t.text.chars().any(char::is_alphabetic))
-}
-
-/// A text and what goes on right behind it on its line.
-fn whole(page: &Page, t: &Text) -> String {
-    let (mut text, mut end) = (t.text.clone(), t.at[0] + t.width);
-    while let Some(next) = page.texts.iter().find(|n| n.angle.abs() < 0.5 && n.at[0] > t.at[0] && (n.at[1] - t.at[1]).abs() <= 0.05 * t.size && (n.size - t.size).abs() <= 0.05 * t.size && (n.at[0] - end).abs() <= PIECES * t.size && n.at[0] + n.width > end) {
-        text.push_str(&next.text);
-        end = next.at[0] + next.width;
-    }
-    text
 }
 
 /// It belongs to the form then.
