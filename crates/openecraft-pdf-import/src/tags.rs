@@ -572,7 +572,10 @@ pub fn between(a: Rect, b: Rect) -> f64 {
 /// at its right.
 fn of_sheet(page: &Page, sign: char) -> String {
     let field: Vec<&Text> = page.texts.iter().filter(|t| level(t) && t.at[1] >= page.height - TITLE_BLOCK).collect();
-    let mut found: BTreeSet<String> = field.iter().map(|t| t.text.trim()).filter(|s| signed(s, sign) && !is_voltage(s)).map(str::to_string).collect();
+    let mut found: BTreeSet<String> = field.iter().filter(|t| {
+        let s = t.text.trim();
+        signed(s, sign) && !is_voltage(s) && !(sign == '=' && parts::local_function(page, t))
+    }).map(|t| t.text.trim().to_string()).collect();
     for t in field.iter().filter(|t| t.text.trim().chars().eq([sign])) {
         let end = t.at[0] + t.width;
         let row = (0.3 * if t.size > 0.0 { t.size } else { 2.0 }).max(0.5);

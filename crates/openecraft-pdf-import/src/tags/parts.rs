@@ -166,3 +166,20 @@ fn shared_core(page: &Page, d: &Drawing, g: usize, o: usize, label: super::Rect)
             && (a[1] - y).abs() < gap / 4.0 && (a[0].min(b[0]) - u[0]).abs() < width / 8.0 && (a[0].max(b[0]) - u[2]).abs() < width / 8.0
     })
 }
+
+/// A terminal near the foot of the drawing can lie inside the title band.
+/// Its two-line label is local if the same pair is printed in the circuit.
+/// An independent occurrence of the function still counts for the sheet.
+pub(super) fn local_function(page: &Page, head: &Text) -> bool {
+    let below = |t: &Text| page.texts.iter().find(|u| {
+        let dy = u.at[1] - t.at[1];
+        u.z == t.z + 1 && level(u) && u.text.trim().starts_with('-') && super::is_strip(u.text.trim())
+            && (u.size - t.size).abs() <= 0.1 && (0.8..=super::LINE_GAP).contains(&(dy / t.size))
+            && ((u.at[0] - t.at[0]).abs() <= super::REFERENCE_EVEN || (u.end()[0] - t.end()[0]).abs() <= super::REFERENCE_EVEN)
+    });
+    let Some(tag) = below(head) else { return false };
+    page.texts.iter().any(|other| {
+        other.at[1] < page.height - super::TITLE_BLOCK && level(other) && other.text.trim() == head.text.trim()
+            && below(other).is_some_and(|t| t.text.trim() == tag.text.trim() && (t.size - tag.size).abs() <= 0.1)
+    })
+}

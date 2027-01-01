@@ -95,3 +95,26 @@ fn facing_coils_without_a_core_do_not_share_a_tag() {
         assert!(names.iter().any(String::is_empty), "{names:?}");
     }
 }
+
+#[test]
+fn the_function_above_a_repeated_terminal_does_not_name_the_sheet() {
+    for x in [220.0, 233.0] {
+        let mut s = circuit();
+        for y in [235.0, 271.0] {
+            s.text((x, y), "=B5").text((x, y + 3.2), "-X9");
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        assert!(src.pages[0].placements.iter().any(|q| q.tag == "-F1"));
+    }
+}
+
+#[test]
+fn a_separate_title_field_still_gives_the_sheet_its_function() {
+    for other in ["-X9", "2"] {
+        let mut s = circuit();
+        s.text((220.0, 235.0), "=B5").text((220.0, 238.2), "-X9");
+        s.text((220.0, 271.0), "=B5").text((240.0, 274.2), other);
+        let src = read(&file(&[s], None), "").unwrap();
+        assert!(src.pages[0].placements.iter().any(|q| q.tag == "=B5-F1"));
+    }
+}
