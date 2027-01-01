@@ -872,18 +872,21 @@ fn a_dash_between_the_poles_of_a_device_is_no_conductor() {
     // Two contacts with a conductor above and below each, and three dashes from blade to blade, drawn one by one: the
     // outer ones are part of the contacts, the one between them stands free.
     let blade = |z: usize, x: f64| Path { segments: vec![Segment::Line([x - 3.0, 26.0], [x, 34.0]), Segment::Line([x, 34.0], [x, 36.0]), Segment::Line([x, 26.0], [x, 24.0])], ..line(z, [0.0; 2], [0.0; 2]) };
-    let mut paths = vec![blade(0, 30.0), line(1, [28.5, 30.0], [30.0, 30.0]), line(100, [30.75, 30.0], [32.25, 30.0]), line(200, [33.0, 30.0], [34.5, 30.0]), blade(201, 36.0)];
-    for (z, x) in [(300, 30.0), (340, 36.0)] {
-        paths.extend([line(z, [x, 5.0], [x, 24.0]), line(z + 20, [x, 36.0], [x, 60.0])]);
+    // The middle one may lie a trace beside the row of the others.
+    for y in [29.97, 30.0, 30.03] {
+        let mut paths = vec![blade(0, 30.0), line(1, [28.5, 30.0], [30.0, 30.0]), line(100, [30.75, y], [32.25, y]), line(200, [33.0, 30.0], [34.5, 30.0]), blade(201, 36.0)];
+        for (z, x) in [(300, 30.0), (340, 36.0)] {
+            paths.extend([line(z, [x, 5.0], [x, 24.0]), line(z + 20, [x, 36.0], [x, 60.0])]);
+        }
+        paths.extend((0..4).map(|k| line(500 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+        // Conductors have corners.
+        paths.push(line(620, [100.0, 5.0], [130.0, 5.0]));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        let real = |on: &dyn Fn(&wires::Wire) -> bool| d.wiring.wires.iter().enumerate().filter(|(_, l)| on(l)).map(|(k, _)| d.wiring.nets[d.wiring.net_of[k]].real).collect::<Vec<_>>();
+        assert_eq!(real(&|l| l.a[0] == 30.75), [false], "{y}");
+        // The conductors of the poles stay.
+        assert_eq!(real(&|l| l.a[0] == 36.0 && l.b[0] == 36.0), [true, true]);
     }
-    paths.extend((0..4).map(|k| line(500 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
-    // Conductors have corners.
-    paths.push(line(620, [100.0, 5.0], [130.0, 5.0]));
-    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
-    let real = |on: &dyn Fn(&wires::Wire) -> bool| d.wiring.wires.iter().enumerate().filter(|(_, l)| on(l)).map(|(k, _)| d.wiring.nets[d.wiring.net_of[k]].real).collect::<Vec<_>>();
-    assert_eq!(real(&|l| l.a == [30.75, 30.0]), [false]);
-    // The conductors of the poles stay.
-    assert_eq!(real(&|l| l.a[0] == 36.0 && l.b[0] == 36.0), [true, true]);
 }
 
 #[test]

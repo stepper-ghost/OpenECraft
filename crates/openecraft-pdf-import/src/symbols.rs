@@ -2855,6 +2855,14 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     // Dash by dash, where the symbols took the dashes before and after it: a piece in a row with others as long as it is,
     // beyond a gap at both of its ends. A conductor reaches what it leads to.
     let rests: Vec<(Stretch, Width)> = page.paths.iter().enumerate().filter(|(i, p)| !used.contains(i) && p.fill.is_none()).filter_map(|(_, p)| Some((p, wires::width_of(p)?))).flat_map(|(p, width)| p.segments.iter().filter_map(is_line).map(move |l| (l, width))).collect();
+    // By the row they lie in: a page of hatches has a million of them.
+    let place = |v: f64| (v / TOUCH).floor() as i64;
+    let mut rows: HashMap<(usize, i64), Vec<usize>> = HashMap::new();
+    for (n, ((a, b), _)) in rests.iter().enumerate() {
+        for k in (0..2).filter(|k| (a[1 - k] - b[1 - k]).abs() <= TOUCH) {
+            rows.entry((k, place(a[1 - k]))).or_default().push(n);
+        }
+    }
     let one_dash = |n: usize| {
         let of: Vec<&wires::Wire> = w.nets[n].wires.iter().map(|k| &w.wires[*k]).collect();
         let Some(first) = of.first() else { return false };
@@ -2872,7 +2880,8 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let from = of.iter().map(|l| l.a[k].min(l.b[k])).fold(f64::MAX, f64::min);
         let to = of.iter().map(|l| l.a[k].max(l.b[k])).fold(f64::MIN, f64::max);
         let another = |gap: &dyn Fn(f64, f64) -> f64| {
-            rests.iter().any(|((a, b), width)| {
+            let row = place(first.a[1 - k]);
+            (row - 1..=row + 1).filter_map(|r| rows.get(&(k, r))).flatten().map(|n| &rests[*n]).any(|((a, b), width)| {
                 let next = gap(a[k].min(b[k]), a[k].max(b[k]));
                 *width == first.width && in_row(*a, *b) && (COUPLING_GAP..=SIDE_GAP).contains(&next) && dashes.iter().any(|l| (l - dist(*a, *b)).abs() <= SIDE_SPREAD)
             })
