@@ -737,6 +737,11 @@ fn join_rings(page: &mut Page) {
     }
 }
 
+/// An end of a line, its other end and the path.
+type LineEnd = (Point, Point, usize);
+/// Where a dot is along its line, its path, the ends of the dashes beside it and the path of one of them.
+type Bead = (f64, usize, Stretch, usize);
+
 /// The dots in the gaps of a dashed line, each a path of its own, belong to the line: they join nothing that crosses it
 /// and are no symbols between two conductors. The dashes beside each end at its rim; together they become one line. A joint
 /// lies on a line that goes on below it, or has a third line.
@@ -746,20 +751,19 @@ fn beads(page: &mut Page) {
         return;
     }
     let cell = |p: Point| (p[0].round() as i64, p[1].round() as i64);
-    // The ends of lines with their other end and the path.
-    let mut ends: HashMap<(i64, i64), Vec<(Point, Point, usize)>> = HashMap::new();
+    let mut ends: HashMap<(i64, i64), Vec<LineEnd>> = HashMap::new();
     for (i, p) in page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()) {
         for (a, b) in p.segments.iter().filter_map(is_line) {
             ends.entry(cell(a)).or_default().push((a, b, i));
             ends.entry(cell(b)).or_default().push((b, a, i));
         }
     }
-    let mut rows: BTreeMap<(usize, i64, i64), Vec<(f64, usize, Stretch, usize)>> = BTreeMap::new();
+    let mut rows: BTreeMap<(usize, i64, i64), Vec<Bead>> = BTreeMap::new();
     for (dot, r) in dots {
         let (c, radius) = ([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], (r[2] - r[0]) / 2.0);
         let (x, y) = cell(c);
         let around = (-2..=2).flat_map(|i| (-2..=2).map(move |j| (x + i, y + j)));
-        let near: Vec<&(Point, Point, usize)> = around.filter_map(|q| ends.get(&q)).flatten().filter(|e| dist(e.0, c) <= radius + TOUCH).collect();
+        let near: Vec<&LineEnd> = around.filter_map(|q| ends.get(&q)).flatten().filter(|e| dist(e.0, c) <= radius + TOUCH).collect();
         let [&(a, from, i), &(b, to, j)] = near[..] else { continue };
         let Some(k) = axis((a, b)) else { continue };
         let (one, other) = (&page.paths[i], &page.paths[j]);
@@ -773,7 +777,7 @@ fn beads(page: &mut Page) {
     let mut gone: HashSet<usize> = HashSet::new();
     for ((k, ..), mut row) in rows {
         row.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let equal = |w: &[(f64, usize, Stretch, usize)]| {
+        let equal = |w: &[Bead]| {
             let steps: Vec<f64> = w.windows(2).map(|p| p[1].0 - p[0].0).collect();
             steps.iter().all(|s| *s <= BEAD_STEP && (s - steps[0]).abs() <= BEAD_EQUAL)
         };
