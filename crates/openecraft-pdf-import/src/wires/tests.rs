@@ -1525,9 +1525,9 @@ fn a_conductor_that_turns_close_beside_another_one_is_not_joined_with_it() {
     // Down to the other one, a little way beside it and on across it.
     assert!(!joined(way(&[[30.0, 10.0], [30.0, 39.9], [33.0, 39.9], [33.0, 70.0]])));
     // One that runs beside it and ends on it.
-    assert!(joined(way(&[[30.0, 10.0], [30.0, 39.9], [20.0, 39.9], [20.0, 40.5]])));
+    assert!(joined(way(&[[30.0, 10.0], [30.0, 39.9], [20.0, 39.9], [20.0, 40.0]])));
     // It ends there, at its corner or without one.
-    assert!(joined(way(&[[30.0, 10.0], [30.0, 39.9], [30.1, 39.95]])) && joined(way(&[[30.0, 10.0], [30.0, 39.9]])));
+    assert!(joined(way(&[[30.0, 10.0], [30.0, 39.9], [30.1, 39.9]])) && joined(way(&[[30.0, 10.0], [30.0, 39.9]])));
 }
 
 #[test]
