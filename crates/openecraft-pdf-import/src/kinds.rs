@@ -541,6 +541,12 @@ impl Signs {
         (named || self.electrical >= ELECTRICAL || self.motors >= MOTORS) && self.tables < TABLES && self.wires > 0
     }
 
+    /// On a sheet that stands alone one crossing or dot is enough beside coils by the names of their connections or terminals
+    /// within conductors, and a voltage.
+    fn circuit_by_coils(&self) -> bool {
+        (self.crossings > 0 || self.dots > 0) && self.devices >= DEVICES && self.potential && self.tables < TABLES && self.wires > 0
+    }
+
     /// In a section with a circuit: a sheet with a few sensors has no crossing and no dot.
     fn circuit_beside(&self) -> bool {
         self.named_devices >= SOME_NAMED && self.potential && self.tables < TABLES && self.wires > 0
@@ -605,7 +611,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }
-        } else if circuit || s.circuit_alone() || with_circuit.contains(&section) && s.circuit_beside() {
+        } else if circuit || s.circuit_alone() || alone.contains(&p) && s.circuit_by_coils() || with_circuit.contains(&section) && s.circuit_beside() {
             Kind::Circuit
         } else if s.circuit(true) || own && alone.contains(&p) {
             Kind::Unclear

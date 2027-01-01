@@ -488,3 +488,22 @@ fn a_ring_around_a_conductor_is_no_terminal_in_it() {
     };
     assert_eq!((count([0, 1]), count([0, 0])), (1, 0));
 }
+
+#[test]
+fn a_single_sheet_with_two_coils_needs_one_crossing() {
+    // From the first branch a conductor leads over the second one to a box without a name.
+    let page = |names: [&str; 2], potential: &str| {
+        let mut s = Sheet(branches(2, connections(names[0], names[1]), 0));
+        s.line([40.0, 100.0], [90.0, 100.0]);
+        s.path(Segment::Rect([90.0, 95.0], [100.0, 105.0]), false);
+        if !potential.is_empty() {
+            s.text([20.0, 38.0], potential);
+        }
+        s.0
+    };
+    assert_eq!(kind(page(["A1", "A2"], "24VDC")), Kind::Circuit);
+    assert_eq!(kind(page(["A1", "A2"], "")), Kind::Unclear);
+    assert_eq!(kind(page(["3", "4"], "24VDC")), Kind::Unclear);
+    // Beside another page it does not stand alone.
+    assert_eq!(kinds(vec![page(["A1", "A2"], "24VDC"), list()], Vec::new())[0], Kind::Other);
+}
