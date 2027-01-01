@@ -1769,7 +1769,7 @@ scale, scale_round or keep	scale, scale_round или keep
 sequential, page_column, potential or format	sequential, page_column, potential или format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium или plastic
 source, target or none	source (источник), target (цель) или none (нет)
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: функция (ключ или имя из list_function_definitions, например fn.coil); tag: обозначение устройства; number: номер провода; connection: joined или not_joined; continuation: ID конца, на котором провод продолжается, или all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: функция (ключ или имя из list_function_definitions, например fn.coil); tag: обозначение устройства; number: номер провода; connection: joined или not_joined; continuation: ID конца, на котором провод продолжается, или all; bundle: пары концов, относящихся друг к другу, например 12=34, через пробел
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link или quantity (по умолчанию text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt или it
 too long	слишком длинная

@@ -1,13 +1,15 @@
-//! Macros of the devices of a plan: all symbols of a device that stand beside each other are one, however often the plan
-//! draws it, and so are devices wired to each other alone, such as the breaker, contactor and motor of a branch, that it
-//! draws again. The project keeps them, no library is changed.
+//! Macros of the devices of a plan: all symbols of a device that stand beside each other are one, however often the
+//! plan draws it, and so are devices wired to each other alone, such as the breaker, contactor and motor of a branch,
+//! that it draws again. The project keeps them, no library is changed.
 //!
 //! A device of which something is not recognised is no macro. In a macro is nothing of its plan: no structure, numbers,
 //! texts or conductors to other devices. Its name comes from all of its drawing: the same drawing has one name in every
-//! plan, and one of that name in the library is used in place of it. Drawings that differ by more than a trace have different ones.
+//! plan, and one of that name in the library is used in place of it. Drawings that differ by more than a trace have
+//! different ones.
 //!
-//! A net of two connections ties its devices together, one of three or more is a rail and divides. The same symbols wired
-//! the same way are one assembly, however long the conductors are. Two devices are one when several conductors join them. One with a device without a tag is no macro.
+//! A net of two connections ties its devices together, one of three or more is a rail and divides. The same symbols
+//! wired the same way are one assembly, however long the conductors are. Two devices are one when several conductors
+//! join them. One with a device without a tag is no macro.
 
 use crate::source::{form, near};
 use device::{Kind, Sheet, Times};

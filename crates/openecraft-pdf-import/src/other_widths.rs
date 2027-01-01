@@ -1,7 +1,8 @@
-//! Conductors in other line widths than most: main circuits drawn thicker than control circuits, or each potential in its
-//! own width. A width proves nothing, as outlines, walls and dimensions have widths too. So each net counts for itself, by
-//! what is at its ends: every one of them leads to a terminal, a plug, a contact or a reference, there are two at least, and
-//! not all of them are contacts. Hoses lead from port to port in the same way; a text at them tells.
+//! Conductors in other line widths than most: main circuits drawn thicker than control circuits, or each potential in
+//! its own width. A width proves nothing, as outlines, walls and dimensions have widths too. So each net counts for
+//! itself, by what is at its ends: every one of them leads to a terminal, a plug, a fuse, a contact or a reference,
+//! there are two at least, and not all of them are contacts. Hoses lead from port to port in the same way; a text at
+//! them tells.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 

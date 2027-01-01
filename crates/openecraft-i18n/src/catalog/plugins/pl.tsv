@@ -1773,7 +1773,7 @@ scale, scale_round or keep	scale, scale_round lub keep
 sequential, page_column, potential or format	sequential, page_column, potential lub format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium lub plastic
 source, target or none	source (źródło), target (cel) lub none (brak)
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: funkcja (klucz lub nazwa z list_function_definitions, np. fn.coil); tag: oznaczenie urządzenia; number: numer przewodu; connection: joined lub not_joined; continuation: identyfikator końca, na którym przewód biegnie dalej, lub all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: funkcja (klucz lub nazwa z list_function_definitions, np. fn.coil); tag: oznaczenie urządzenia; number: numer przewodu; connection: joined lub not_joined; continuation: identyfikator końca, na którym przewód biegnie dalej, lub all; bundle: pary końców, które należą do siebie, np. 12=34, oddzielone spacjami
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link lub quantity (domyślnie text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt lub it
 too long	za długa

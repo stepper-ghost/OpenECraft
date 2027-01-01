@@ -1,7 +1,8 @@
 //! Prepares the wires and symbols of a page for the project, which joins them by their places alone.
 //!
-//! The wires of a net become runs from joint to joint, their ends on one point where they meet. What
-//! would be joined in the project although the drawing keeps it apart stays a drawing.
+//! The wires of a net become runs from joint to joint, their ends on one point where they meet. What would be joined in
+//! the project although the drawing keeps it apart stays a drawing; connections its lines join for sure are connected
+//! without wires.
 
 use crate::page::{dist, Path, Point, Segment};
 use crate::symbols::Drawing;

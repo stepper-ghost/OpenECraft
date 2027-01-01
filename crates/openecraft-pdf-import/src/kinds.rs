@@ -1,10 +1,10 @@
 //! Tells the pages with circuits from lists, terminal diagrams and layouts: only circuits have wires.
 //!
-//! One page alone often does not say it, three straight wires look like a table. So the whole document
-//! decides: wires cross or meet in dots on the sheets of a circuit or go on at another place and hardly ever
-//! on others, and a section of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form.
-//! A page shows it alone when many devices with a name each stand in line with conductors and it names a potential, or
-//! when some of them show what they are: names of two connections that belong together, the blade of a contact, a terminal.
+//! One page alone often does not say it, three straight wires look like a table. So the whole document decides: wires
+//! cross or meet in dots on the sheets of a circuit or go on at another place and hardly ever on others, and a section
+//! of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form. A page
+//! shows it alone when many devices with a name each stand in line with conductors and it names a potential, or when
+//! some of them show what they are: names of two connections that belong together, the blade of a contact, a terminal.
 //! Where the bookmarks list every device with the places of its connections, they tell the sheets of the circuit.
 
 pub(crate) mod device_tree;

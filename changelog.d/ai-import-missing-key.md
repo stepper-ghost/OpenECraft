@@ -1,1 +1,0 @@
-- **A missing key shows in the import window:** when the connected AI service needs a key and none was entered, the window of a PDF import says so and *Let the AI assistant analyse the open questions* cannot be ticked; before, the service refused the pictures after the import.

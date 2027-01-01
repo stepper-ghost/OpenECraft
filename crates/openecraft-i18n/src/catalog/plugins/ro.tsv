@@ -1769,7 +1769,7 @@ scale, scale_round or keep	scale, scale_round sau keep
 sequential, page_column, potential or format	sequential, page_column, potential sau format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium sau plastic
 source, target or none	source (sursă), target (destinație) sau none (niciunul)
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: o funcție (cheie sau nume din list_function_definitions, de ex. fn.coil); tag: identificatorul de dispozitiv; number: numărul de conductor; connection: joined sau not_joined; continuation: ID-ul capătului la care continuă conductorul, sau all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: o funcție (cheie sau nume din list_function_definitions, de ex. fn.coil); tag: identificatorul de dispozitiv; number: numărul de conductor; connection: joined sau not_joined; continuation: ID-ul capătului la care continuă conductorul, sau all; bundle: perechile de capete care aparțin împreună, de ex. 12=34, separate prin spații
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link sau quantity (implicit text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt sau it
 too long	prea lung

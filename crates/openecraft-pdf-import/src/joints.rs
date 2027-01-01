@@ -185,8 +185,8 @@ pub fn taps(page: &mut Page) {
                 }
                 // A short line that leads from the corner to the circle of a terminal is no bar of a contact.
                 let to_terminal = || past <= TOUCH && around.at(end).map(|i| &all[i]).any(|(i, l)| from_line(end, l.0, l.1) <= TOUCH && page.paths[*i].fill.is_none() && terminal_circle(&page.paths[*i]).is_some());
-                // What else ends on the way would be joined. With a line on the other side the corner is a crossing, or the bar that
-                // of a contact that opens.
+                // What else ends on the way would be joined. With a line on the other side the corner is a crossing, or
+                // the bar that of a contact that opens.
                 let beside = |p: Point| from_line(p, corner, start) <= TOUCH && dist(p, corner) > TOUCH && dist(p, start) > TOUCH;
                 let other = |l: &Line| l.path != k && l.path != of && l.axis == along && from_line(corner, l.at.0, l.at.1) <= TOUCH;
                 if cells.at(corner).chain(cells.at(start)).any(|i| !t.lines.contains(&i) && lines[i].path != k && lines[i].path != of && (beside(lines[i].at.0) || beside(lines[i].at.1)) || other(&lines[i]) && (past > TOUCH || long <= TRUNK && !to_terminal())) {

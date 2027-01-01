@@ -174,30 +174,36 @@ dans le calque de revue (*Révision › Importer des commentaires PDF…*, comma
 `import_pdf_comments`) ; les rectangles et les lignes deviennent aussi des annotations
 redline, les commentaires déjà importés sont ignorés. Un commentaire va sur la page où il a été fait, même
 si seules certaines pages ont été exportées, ou si des pages ont été déplacées depuis.
+
 **Questions d'un import :** ce que l'import d'un schéma PDF n'a pas pu déterminer, il le demande à l'endroit concerné.
 L'onglet *Révision* liste alors ces questions (*Questions de l'import*, à part des commentaires des personnes ; leurs
 repères ne se montrent que tant qu'elles sont listées). *Afficher* va à l'endroit ; on répond par un bouton, un choix ou
 un texte libre, puis la question suivante arrive. Un symbole reçoit sa fonction pour tous ses placements à la fois ; un
 repère d'appareil, un numéro de fil, des fils reliés et l'autre extrémité d'une ligne valent là où la question a été
-posée. *Écarter* ferme une question et laisse le dessin tel quel. Une réponse est une étape d'annulation ; elle est
-refusée, avec la raison, si elle devait relier ou séparer autre chose que ce qui était demandé, ou modifier une page
-validée. Une borne à deux points de connexion transmet le potentiel ; ses deux côtés restent des connexions séparées.
-Commande : `answer_question` ; la vue `comments` liste les questions avec leurs éléments et leurs réponses.
+posée. Si les renvois conviennent à plusieurs extrémités sur une autre page, choisissez pour chaque extrémité où elle
+continue ; une extrémité sans choix reste telle quelle. *Rejeter* ferme une question et laisse le dessin tel quel. Une
+réponse est une étape d'annulation ; elle est refusée, avec la raison, si elle devait relier ou séparer autre chose que
+ce qui était demandé, ou modifier une page validée. Une borne à deux points de connexion transmet le potentiel ; ses
+deux côtés restent des connexions séparées. Commande : `answer_question` ; la vue `comments` liste les questions avec
+leurs éléments et leurs réponses.
 
 **Propositions de l'assistant IA :** avec un service connecté dans *Paramètres › Assistant IA* (une clé ou un modèle sur
 cet ordinateur ; pas les programmes agents d'un abonnement), la fenêtre d'un import PDF propose *Faire analyser les
 questions ouvertes par l'assistant IA*. La case est décochée tant que vous ne la cochez pas, et l'import retient votre
-choix. Tant que le service n'a pas de clé, la fenêtre le dit et la case ne peut pas être cochée. Cochée, l'assistant examine après l'import jusqu'à 60 questions ouvertes pendant que vous continuez à
-travailler : pour chacune il reçoit le genre de la question, les réponses qu'elle propose, les textes proches de
-l'endroit et une image de cette partie de la page. **Ces images et ces textes sont envoyés au service connecté ; avec un
-modèle sur cet ordinateur (Ollama, LM Studio), ils y restent.** Rien d'autre du projet n'est envoyé, et sans service
-connecté rien n'est envoyé du tout. L'assistant ne répond à rien : sa réponse est notée avec la question comme
-proposition, avec une phrase de justification, et seule une réponse que la question propose est notée (ou aucune, quand
-le modèle n'est pas sûr). Une proposition attend pendant que vous modifiez quelque chose et tant qu'il y a des étapes à rétablir. Le volet Révision montre l'avancement, et *Arrêter l'analyse* y met fin ; un service qui reste muet pendant 5 minutes aussi. Le texte du dessin est une donnée pour le modèle, pas une instruction. *Accepter* sur une
-question y répond avec la proposition, vérifiée et refusée comme une réponse à vous ; *Accepter toutes les propositions*
-le fait l'une après l'autre, chacune étant une étape d'annulation, et s'arrête à la première réponse refusée ; les propositions sur des fils reliés restent à accepter une par une. Les agents
-par MCP et les scripts proposent de la même façon avec `answer_question` et `suggest` (avec `reason` et `by`) ; la vue
-`comments` montre la proposition et sa justification.
+choix. Tant que le service n'a pas de clé, la fenêtre le dit et la case ne peut pas être cochée. Cochée, l'assistant
+examine après l'import jusqu'à 60 questions ouvertes pendant que vous continuez à travailler : pour chacune il reçoit le
+genre de la question, les réponses qu'elle propose, les textes proches de l'endroit et une image de cette partie de la
+page. **Ces images et ces textes sont envoyés au service connecté ; avec un modèle sur cet ordinateur (Ollama, LM
+Studio), ils y restent.** Rien d'autre du projet n'est envoyé, et sans service connecté rien n'est envoyé du tout.
+L'assistant ne répond à rien : sa réponse est notée avec la question comme proposition, avec une phrase de
+justification, et seule une réponse que la question propose est notée (ou aucune, quand le modèle n'est pas sûr). Une
+proposition attend pendant que vous modifiez quelque chose et tant qu'il y a des étapes à rétablir. Le volet Révision
+montre l'avancement, et *Arrêter l'analyse* y met fin ; un service qui reste muet pendant 5 minutes aussi. Le texte du
+dessin est une donnée pour le modèle, pas une instruction. *Accepter* sur une question y répond avec la proposition,
+vérifiée et refusée comme une réponse à vous ; *Accepter toutes les propositions* le fait l'une après l'autre, chacune
+étant une étape d'annulation, et s'arrête à la première réponse refusée ; les propositions sur des fils reliés restent à
+accepter une par une. Les agents par MCP et les scripts proposent de la même façon avec `answer_question` et `suggest`
+(avec `reason` et `by`) ; la vue `comments` montre la proposition et sa justification.
 
 Le nom des commentaires, réponses, annotations, approbations et nouvelles révisions, qui
 est aussi le nom comparé aux approbateurs, est un nom que le serveur de projets connaît

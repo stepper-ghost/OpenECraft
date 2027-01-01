@@ -559,9 +559,9 @@ pub fn remap(page: &mut Page, new: impl Fn(u64) -> Option<u64>) {
     }
 }
 
-/// After symbols got new hidden ids (`new`: the new id of each old one): their placements, the
-/// terminals on their blocks, the jumpers of their strips, the lines a move left from them and the questions about them name the new ids, unless another
-/// symbol has the old one now, and the placements take the device tags of their functions.
+/// After symbols got new hidden ids (`new`: the new id of each old one): their placements, the terminals on their
+/// blocks, the jumpers of their strips, the lines a move left from them and the questions about them name the new ids,
+/// unless another symbol has the old one now, and the placements take the device tags of their functions.
 pub fn renumbered(prj: &mut Project, new: &BTreeMap<u64, u64>) {
     let taken: HashSet<u64> = every(prj).map(|s| s.id).filter(|id| new.contains_key(id)).collect();
     for s in linked_mut(prj).filter(|s| s.is_placement() && !taken.contains(&s.function)) {

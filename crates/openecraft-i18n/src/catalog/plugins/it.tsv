@@ -1770,7 +1770,7 @@ scale, scale_round or keep	scale, scale_round o keep
 sequential, page_column, potential or format	sequential, page_column, potential o format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium o plastic
 source, target or none	source (fonte), target (destinazione) o none (nessuna)
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: una funzione (chiave o nome di list_function_definitions, ad es. fn.coil); tag: la sigla dispositivo; number: il numero conduttore; connection: joined o not_joined; continuation: l'ID dell'estremità in cui il conduttore prosegue, oppure all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: una funzione (chiave o nome di list_function_definitions, ad es. fn.coil); tag: la sigla dispositivo; number: il numero conduttore; connection: joined o not_joined; continuation: l'ID dell'estremità in cui il conduttore prosegue, oppure all; bundle: le coppie di estremità che vanno insieme, ad es. 12=34, separate da spazi
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link o quantity (predefinito text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt o it
 too long	troppo lungo

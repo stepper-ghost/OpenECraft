@@ -1769,7 +1769,7 @@ scale, scale_round or keep	scale, scale_round vagy keep
 sequential, page_column, potential or format	sequential, page_column, potential vagy format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium vagy plastic
 source, target or none	source (forrás), target (cél) vagy none (nincs)
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: egy funkció (a list_function_definitions kulcsa vagy neve, pl. fn.coil); tag: a készülékazonosító; number: a vezetékszám; connection: joined vagy not_joined; continuation: annak a végnek az azonosítója, ahol a vezeték folytatódik, vagy all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: egy funkció (a list_function_definitions kulcsa vagy neve, pl. fn.coil); tag: a készülékazonosító; number: a vezetékszám; connection: joined vagy not_joined; continuation: annak a végnek az azonosítója, ahol a vezeték folytatódik, vagy all; bundle: az összetartozó végek párjai, pl. 12=34, szóközökkel elválasztva
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link vagy quantity (alapértelmezés: text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt vagy it
 too long	túl hosszú

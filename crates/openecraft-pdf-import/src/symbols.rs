@@ -1,10 +1,15 @@
 //! Finds the symbols on a page and where conductors meet them, and tells the lines of symbols from
 //! the conductors.
 //!
-//! CAD programs draw a symbol as a row of shapes, one after the other, and conductors as paths of
-//! their own. So paths that follow each other, touch and stay small together make a symbol when some
-//! of them cannot be a conductor, when they are three or more, or when they are a closed outline.
-//! A line of a symbol that joins two of its connections is reported and connects nothing.
+//! CAD programs draw a symbol as a row of shapes, one after the other, and conductors as paths of their own. So paths
+//! that follow each other, touch and stay small together make a symbol when some of them cannot be a conductor, when
+//! they are three or more, or when they are a closed outline. Parts that do not touch or are drawn apart are put
+//! together by their form: two bars with their leads, the circles at both sides of a fuse, the rings of a transformer,
+//! the cross and the blade of a breaker.
+//!
+//! A line of a symbol that joins two of its connections is reported and connects nothing. A net is taken over when its
+//! layer says that it is one, or when one of its ends leads to a symbol or goes on at a reference and nothing shows a
+//! line of a symbol, a device, a linkage or the form. The others stay graphics.
 
 use crate::labels::{self, from_line, Line};
 use crate::layers::Role;
@@ -110,17 +115,17 @@ const BLADE: f64 = 5.0;
 const BLADE_TIP: f64 = 1.0;
 /// How long a blade is, how far before its tip a conductor on the same line ends, and one that turns towards it.
 const BLADE_LONG: std::ops::RangeInclusive<f64> = 2.0..=15.0;
+const BLADE_NEAR: f64 = 0.7;
+const THROW: f64 = 4.0;
 /// The longest blade with a bar across that it rests on.
 const BLADE_BARRED: f64 = 6.5;
 /// The bar and the leg of the fixed side of a switch, and how far the blade goes at least along them from there to its leg.
 const FIXED_BAR: std::ops::RangeInclusive<f64> = 0.8..=3.0;
 const FIXED_LEG: std::ops::RangeInclusive<f64> = 0.5..=3.0;
 const FIXED_ON: f64 = 2.0;
-const BLADE_NEAR: f64 = 0.7;
 /// How far from its root the connection is where a blade is held by more than a leg, as by the heater of a motor
 /// protection switch.
 const BLADE_HELD: f64 = 13.0;
-const THROW: f64 = 4.0;
 /// The two throws of a changeover contact drawn as hooks that face each other: how long the hooks are and how far they are
 /// apart, and its longest blade.
 const THROW_HOOK: std::ops::RangeInclusive<f64> = 0.7..=2.7;

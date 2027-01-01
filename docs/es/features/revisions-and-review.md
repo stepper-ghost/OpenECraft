@@ -169,29 +169,35 @@ comentarios (*Comentarios › Importar comentarios PDF…*, comando `import_pdf_
 los rectángulos y las líneas se convierten además en marcado redline, y los comentarios
 importados anteriormente se omiten. Un comentario va a la página en la que se hizo, también si solo se
 exportaron algunas páginas, o si desde entonces se movieron páginas.
-**Preguntas de una importación:** lo que la importación de un esquema PDF no pudo determinar, lo pregunta en el lugar. La
-pestaña *Comentarios* lista entonces esas preguntas (*Preguntas de la importación*, aparte de los comentarios de personas;
-sus marcas solo se ven mientras están listadas). *Mostrar* salta al lugar; se responde con un botón, una opción o un texto
-propio, y sigue la pregunta siguiente. Un símbolo recibe su función para todas sus colocaciones a la vez; una designación,
-un número de hilo, unos cables unidos y el otro extremo de una línea valen donde se preguntó. *Descartar* cierra una
-pregunta y deja el dibujo como está. Una respuesta es un paso de deshacer y se rechaza, con el motivo, si conectara o
-separara algo por lo que no se preguntó, o si cambiara una página aprobada. Un borne con dos puntos de conexión
-transmite el potencial; sus dos lados siguen siendo conexiones separadas. Comando: `answer_question`; la vista `comments`
-lista las preguntas con sus elementos y respuestas.
+
+**Preguntas de una importación:** lo que la importación de un esquema PDF no pudo determinar, lo pregunta en el lugar.
+La pestaña *Comentarios* lista entonces esas preguntas (*Preguntas de la importación*, aparte de los comentarios de
+personas; sus marcas solo se ven mientras están listadas). *Mostrar* salta al lugar; se responde con un botón, una
+opción o un texto propio, y sigue la pregunta siguiente. Un símbolo recibe su función para todas sus colocaciones a la
+vez; una designación, un número de hilo, unos hilos conectados y el otro extremo de una línea valen donde se preguntó.
+Si las referencias encajan con varios extremos de otra página, elija para cada extremo dónde sigue; un extremo sin
+elección queda como está. *Descartar* cierra una pregunta y deja el dibujo como está. Una respuesta es un paso de
+deshacer y se rechaza, con el motivo, si conectara o separara algo por lo que no se preguntó, o si cambiara una página
+aprobada. Un borne con dos puntos de conexión transmite el potencial; sus dos lados siguen siendo conexiones separadas.
+Comando: `answer_question`; la vista `comments` lista las preguntas con sus elementos y respuestas.
 
 **Propuestas del asistente de IA:** con un servicio conectado en *Ajustes › Asistente de IA* (una clave o un modelo en
 este equipo; no los programas agente de una suscripción), la ventana de una importación de PDF ofrece *Dejar que el
 asistente de IA analice las preguntas abiertas*. Está desactivada hasta que usted la marque, y la importación recuerda
-su elección. Mientras el servicio no tenga clave, la ventana lo dice y la casilla no se puede marcar. Marcada, el asistente examina después de la importación hasta 60 preguntas abiertas mientras usted sigue
-trabajando: de cada una recibe el tipo de pregunta, las respuestas que la pregunta ofrece, los textos cercanos al lugar
-y una imagen de esa parte de la página. **Estas imágenes y textos se envían al servicio conectado; con un modelo en este
-equipo (Ollama, LM Studio) se quedan en él.** No se envía nada más del proyecto, y sin un servicio conectado no se envía
-nada. El asistente no responde nada: su respuesta se anota con la pregunta como propuesta, con una frase de motivo, y
-solo se anota una respuesta que la pregunta ofrece (o ninguna, si el modelo no está seguro). Una propuesta espera mientras usted edita y mientras haya pasos por rehacer. El panel Comentarios muestra el avance, y *Detener el análisis* le pone fin; también un servicio que no envía nada durante 5 minutos. El texto del dibujo es un
-dato para el modelo, no una instrucción. *Aceptar* en una pregunta la responde con la propuesta, comprobada y rechazada
-como una respuesta propia; *Aceptar todas las propuestas* lo hace una tras otra, cada una como un paso de deshacer, y se
-detiene en la primera respuesta rechazada; las propuestas sobre hilos conectados quedan para aceptarlas una por una. Los agentes por MCP y los scripts proponen del mismo modo con
-`answer_question` y `suggest` (con `reason` y `by`); la vista `comments` muestra la propuesta y su motivo.
+su elección. Mientras el servicio no tenga clave, la ventana lo dice y la casilla no se puede marcar. Marcada, el
+asistente examina después de la importación hasta 60 preguntas abiertas mientras usted sigue trabajando: de cada una
+recibe el tipo de pregunta, las respuestas que la pregunta ofrece, los textos cercanos al lugar y una imagen de esa
+parte de la página. **Estas imágenes y textos se envían al servicio conectado; con un modelo en este equipo (Ollama, LM
+Studio) se quedan en él.** No se envía nada más del proyecto, y sin un servicio conectado no se envía nada. El asistente
+no responde nada: su respuesta se anota con la pregunta como propuesta, con una frase de motivo, y solo se anota una
+respuesta que la pregunta ofrece (o ninguna, si el modelo no está seguro). Una propuesta espera mientras usted edita y
+mientras haya pasos por rehacer. El panel Comentarios muestra el avance, y *Detener el análisis* le pone fin; también un
+servicio que no envía nada durante 5 minutos. El texto del dibujo es un dato para el modelo, no una instrucción.
+*Aceptar* en una pregunta la responde con la propuesta, comprobada y rechazada como una respuesta propia; *Aceptar todas
+las propuestas* lo hace una tras otra, cada una como un paso de deshacer, y se detiene en la primera respuesta
+rechazada; las propuestas sobre hilos conectados quedan para aceptarlas una por una. Los agentes por MCP y los scripts
+proponen del mismo modo con `answer_question` y `suggest` (con `reason` y `by`); la vista `comments` muestra la
+propuesta y su motivo.
 
 El nombre de los comentarios, respuestas, marcas, aprobaciones y revisiones nuevas, que
 también se compara con los aprobadores, es un nombre que el servidor de proyectos conoce

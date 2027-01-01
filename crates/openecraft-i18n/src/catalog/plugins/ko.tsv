@@ -1744,7 +1744,7 @@ scale, scale_round or keep	scale, scale_round 또는 keep
 sequential, page_column, potential or format	sequential, page_column, potential 또는 format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium 또는 plastic
 source, target or none	source(원본), target(대상) 또는 none(없음)
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: 기능(list_function_definitions의 키 또는 이름, 예: fn.coil), tag: 장치 태그, number: 전선 번호, connection: joined 또는 not_joined, continuation: 전선이 이어지는 끝의 ID 또는 all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: 기능(list_function_definitions의 키 또는 이름, 예: fn.coil), tag: 장치 태그, number: 전선 번호, connection: joined 또는 not_joined, continuation: 전선이 이어지는 끝의 ID 또는 all, bundle: 서로 이어지는 끝의 쌍(예: 12=34), 공백으로 구분
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link 또는 quantity(기본값 text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt 또는 it
 too long	너무 김

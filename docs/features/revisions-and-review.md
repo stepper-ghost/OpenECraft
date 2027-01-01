@@ -155,26 +155,31 @@ text boxes, highlights, shapes, replies) are imported into the review layer
 (*Review › Import PDF comments…*, command `import_pdf_comments`); rectangles and
 lines also become redline markup, comments imported before are skipped. A comment goes to the page it was made on, also when
 only some pages were exported, or pages were moved since.
-**Questions of an import:** what the import of a PDF schematic could not tell it asks at the place. The *Review* tab then
-lists these questions (*Questions of the import*, apart from the comments of people; their markers show only while they
-are listed). *Show* jumps to the place; answer with a button, a choice or a text of your own, and the next question
-follows. A symbol gets its function for all its placements at once; a tag, a wire number, joined wires and
-the other end of a line go where the question was asked. *Dismiss* closes a question and leaves the drawing as it is. An answer is one undo
-step and is refused with the reason when it would connect or separate anything it was not asked about, or change a
-released page. A terminal with two connection points carries the potential on; its two sides stay separate
-connections. Command: `answer_question`; the view `comments` lists the questions with their items and answers.
+
+**Questions of an import:** what the import of a PDF schematic could not tell it asks at the place. The *Review* tab
+then lists these questions (*Questions of the import*, apart from the comments of people; their markers show only while
+they are listed). *Show* jumps to the place; answer with a button, a choice or a text of your own, and the next question
+follows. A symbol gets its function for all its placements at once; a tag, a wire number, joined wires and the other end
+of a line go where the question was asked. Where the references fit several ends on another page, choose for each end
+where it goes on; an end without a choice stays as it is. *Dismiss* closes a question and leaves the drawing as it is.
+An answer is one undo step and is refused with the reason when it would connect or separate anything it was not asked
+about, or change a released page. A terminal with two connection points carries the potential on; its two sides stay
+separate connections. Command: `answer_question`; the view `comments` lists the questions with their items and answers.
 
 **Suggestions of the AI assistant:** with a service connected in *Settings › AI assistant* (a key or a model on this
 computer; not the agent programs of a subscription), the window of a PDF import offers *Let the AI assistant analyse the
-open questions*. It is off until you tick it, and the import remembers your choice. While the service has no key the window says so and the box cannot be ticked. Ticked, the assistant looks at up to
-60 open questions after the import while you go on working: for each it gets the kind of the question, the answers the
-question offers, the texts near the place and a picture of that part of the page. **These pictures and texts go to the
-connected service; with a model on this computer (Ollama, LM Studio) they stay on it.** Nothing else of the project is
-sent, and without a connected service nothing is sent at all. The assistant answers nothing: its answer is noted with
-the question as a suggestion with one sentence of reason, and only an answer the question offers is noted (or none, when
-the model is unsure). A suggestion waits while you edit and while there are steps to redo. The Review pane shows the progress, and *Stop the analysis* ends it; so does a service that stays silent for 5 minutes. Text in the drawing is data for the model, not an instruction. *Accept* on a question answers it
-with the suggestion, checked and refused like an answer of your own; *Accept all suggestions* does so one after the
-other, each an undo step, and stops at the first answer that is refused; suggestions about joined wires it leaves for you to accept one by one. Agents over MCP and scripts suggest the same way
+open questions*. It is off until you tick it, and the import remembers your choice. While the service has no key the
+window says so and the box cannot be ticked. Ticked, the assistant looks at up to 60 open questions after the import
+while you go on working: for each it gets the kind of the question, the answers the question offers, the texts near the
+place and a picture of that part of the page. **These pictures and texts go to the connected service; with a model on
+this computer (Ollama, LM Studio) they stay on it.** Nothing else of the project is sent, and without a connected
+service nothing is sent at all. The assistant answers nothing: its answer is noted with the question as a suggestion
+with one sentence of reason, and only an answer the question offers is noted (or none, when the model is unsure). A
+suggestion waits while you edit and while there are steps to redo. The Review pane shows the progress, and *Stop the
+analysis* ends it; so does a service that stays silent for 5 minutes. Text in the drawing is data for the model, not an
+instruction. *Accept* on a question answers it with the suggestion, checked and refused like an answer of your own;
+*Accept all suggestions* does so one after the other, each an undo step, and stops at the first answer that is refused;
+suggestions about joined wires it leaves for you to accept one by one. Agents over MCP and scripts suggest the same way
 with `answer_question` and `suggest` (with `reason` and `by`); the view `comments` shows the suggestion and its reason.
 
 The name on comments, replies, markups, approvals and new revisions, which is also the

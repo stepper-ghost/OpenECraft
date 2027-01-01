@@ -173,31 +173,36 @@ Kommentarebene importiert (*Kommentare › PDF-Kommentare importieren…*, Befeh
 `import_pdf_comments`); Rechtecke und Linien werden zusätzlich zu Redline-Markierungen,
 bereits importierte Kommentare werden übersprungen. Ein Kommentar kommt auf die Seite, auf der er
 gemacht wurde, auch wenn nur einige Seiten exportiert oder Seiten seither verschoben wurden.
+
 **Fragen eines Imports:** Was der Import eines PDF-Stromlaufplans nicht erkennen konnte, fragt er an der Stelle. Der
 Reiter *Kommentare* listet dann diese Fragen (*Fragen des Imports*, getrennt von den Kommentaren der Personen; ihre
-Marken erscheinen nur, solange sie gelistet sind). *Anzeigen* springt zur Stelle; beantwortet wird mit einer Schaltfläche,
-einer Auswahl oder einem eigenen Text, danach folgt die nächste Frage. Ein Symbol erhält seine Funktion für alle
-Platzierungen auf einmal; ein Kennzeichen, eine Leitungsnummer, verbundene Leitungen und das andere Ende einer Leitung
-gelten dort, wo gefragt wurde. *Verwerfen* schließt eine Frage und lässt die Zeichnung, wie sie ist. Eine Antwort ist
-ein Schritt im Rückgängig und wird mit Begründung abgelehnt, wenn sie etwas verbinden oder trennen würde, wonach nicht
-gefragt war, oder eine freigegebene Seite ändern würde. Eine Klemme mit zwei Anschlüssen führt das Potential weiter; ihre
-beiden Seiten bleiben getrennte Verbindungen. Befehl: `answer_question`; die Ansicht `comments` listet die Fragen mit
-ihren Objekten und Antworten.
+Marken erscheinen nur, solange sie gelistet sind). *Anzeigen* springt zur Stelle; beantwortet wird mit einer
+Schaltfläche, einer Auswahl oder einem eigenen Text, danach folgt die nächste Frage. Ein Symbol erhält seine Funktion
+für alle Platzierungen auf einmal; ein Kennzeichen, eine Leitungsnummer, verbundene Leitungen und das andere Ende einer
+Leitung gelten dort, wo gefragt wurde. Passen die Verweise auf mehrere Enden auf einer anderen Seite, wählen Sie für
+jedes Ende, wo es weitergeht; ein Ende ohne Auswahl bleibt, wie es ist. *Verwerfen* schließt eine Frage und lässt die
+Zeichnung, wie sie ist. Eine Antwort ist ein Schritt im Rückgängig und wird mit Begründung abgelehnt, wenn sie etwas
+verbinden oder trennen würde, wonach nicht gefragt war, oder eine freigegebene Seite ändern würde. Eine Klemme mit zwei
+Anschlüssen führt das Potential weiter; ihre beiden Seiten bleiben getrennte Verbindungen. Befehl: `answer_question`;
+die Ansicht `comments` listet die Fragen mit ihren Objekten und Antworten.
 
 **Vorschläge des KI-Assistenten:** Ist in *Einstellungen › KI-Assistent* ein Dienst verbunden (ein Schlüssel oder ein
 Modell auf diesem Computer; nicht die Agentenprogramme eines Abonnements), bietet das Fenster eines PDF-Imports *Offene
 Fragen vom KI-Assistenten analysieren lassen* an. Es ist aus, bis Sie es ankreuzen, und der Import merkt sich Ihre Wahl.
-Solange der Dienst keinen Schlüssel hat, sagt das Fenster es und das Kästchen lässt sich nicht ankreuzen.
-Angekreuzt sieht sich der Assistent nach dem Import bis zu 60 offene Fragen an, während Sie weiterarbeiten: Zu jeder
-erhält er die Art der Frage, die Antworten, die die Frage anbietet, die Texte in der Nähe der Stelle und ein Bild dieses
-Teils der Seite. **Diese Bilder und Texte gehen an den verbundenen Dienst; bei einem Modell auf diesem Computer (Ollama,
-LM Studio) bleiben sie auf ihm.** Sonst wird nichts vom Projekt gesendet, und ohne verbundenen Dienst gar nichts. Der
+Solange der Dienst keinen Schlüssel hat, sagt das Fenster es und das Kästchen lässt sich nicht ankreuzen. Angekreuzt
+sieht sich der Assistent nach dem Import bis zu 60 offene Fragen an, während Sie weiterarbeiten: Zu jeder erhält er die
+Art der Frage, die Antworten, die die Frage anbietet, die Texte in der Nähe der Stelle und ein Bild dieses Teils der
+Seite. **Diese Bilder und Texte gehen an den verbundenen Dienst; bei einem Modell auf diesem Computer (Ollama, LM
+Studio) bleiben sie auf ihm.** Sonst wird nichts vom Projekt gesendet, und ohne verbundenen Dienst gar nichts. Der
 Assistent beantwortet nichts: Seine Antwort wird bei der Frage als Vorschlag mit einem Satz Begründung vermerkt, und nur
-eine Antwort, die die Frage anbietet (oder keine, wenn das Modell unsicher ist). Ein Vorschlag wartet, während Sie etwas bearbeiten und solange es Schritte zum Wiederholen gibt. Der Bereich Kommentare zeigt den Fortschritt, und *Analyse anhalten* beendet sie, ebenso ein Dienst, der 5 Minuten lang nichts sendet. Text in der Zeichnung ist für das Modell
+eine Antwort, die die Frage anbietet (oder keine, wenn das Modell unsicher ist). Ein Vorschlag wartet, während Sie etwas
+bearbeiten und solange es Schritte zum Wiederholen gibt. Der Bereich Kommentare zeigt den Fortschritt, und *Analyse
+anhalten* beendet sie, ebenso ein Dienst, der 5 Minuten lang nichts sendet. Text in der Zeichnung ist für das Modell
 Daten, keine Anweisung. *Übernehmen* an einer Frage beantwortet sie mit dem Vorschlag, geprüft und abgelehnt wie eine
 eigene Antwort; *Alle Vorschläge übernehmen* tut das nacheinander, jede als Schritt im Rückgängig, und hält bei der
-ersten Antwort an, die abgelehnt wird; Vorschläge zu verbundenen Leitungen lässt es aus, sie werden einzeln übernommen. Agenten über MCP und Skripte schlagen genauso vor, mit `answer_question` und
-`suggest` (mit `reason` und `by`); die Ansicht `comments` zeigt den Vorschlag und seine Begründung.
+ersten Antwort an, die abgelehnt wird; Vorschläge zu verbundenen Leitungen lässt es aus, sie werden einzeln übernommen.
+Agenten über MCP und Skripte schlagen genauso vor, mit `answer_question` und `suggest` (mit `reason` und `by`); die
+Ansicht `comments` zeigt den Vorschlag und seine Begründung.
 
 Der Name an Kommentaren, Antworten, Markierungen, Freigaben und neuen Revisionen, der
 auch mit den Freigebenden verglichen wird, ist ein Name, den der Projektserver kennt

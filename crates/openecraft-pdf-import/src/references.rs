@@ -1,10 +1,12 @@
 //! Joins the conductors that go on on another sheet.
 //!
-//! An end is joined with one on another sheet only when both refer to each other: the same name, a
-//! reference to the sheet of the other one and to the column it stands in, and arrows of opposite
-//! directions, or of the same one when no other end can be meant. Where a name is missing, the row must fit too and no other text on the two sheets may refer to the same
-//! place; of references without a row both ends must have the only one. Links of the file must not say otherwise, and two ends whose links show exactly each other need no more than
-//! names that agree. All other ends stay without a name.
+//! An end is joined with one on another sheet only when both refer to each other: the same name, a reference to the
+//! sheet of the other one and to the column it stands in, and arrows of opposite directions, or of the same one when no
+//! other end can be meant. Where a name is missing, the row must fit too and no other text on the two sheets may refer
+//! to the same place; of references without a row both ends must have the only one. In a ladder diagram that counts its
+//! lines through all sheets each end names the line of the other one instead. Links of the file must not say otherwise,
+//! and two ends whose links show exactly each other need no more than names that agree. All other ends stay without a
+//! name; those that may belong together are told, for the questions of the import.
 
 use crate::kinds::Kind;
 use crate::labels::{before_row, is_voltage, ladder_line, lines};
@@ -27,13 +29,13 @@ const FIELD_EDGE: f64 = 1.0;
 /// Numbers of sheets at one place of the title blocks: how close they are, their longest, and how many pairs of
 /// references prove them.
 const SPOT: f64 = 1.0;
+const SHEET_DIGITS: usize = 4;
+const PROOF: usize = 3;
 /// Words before the number of a sheet, and those between it and the number of all sheets.
 const SHEET_WORDS: [&str; 11] = ["blatt", "bl", "seite", "sheet", "page", "folio", "foglio", "folha", "hoja", "pagina", "página"];
 const OF: [&str; 6] = ["von", "v", "of", "de", "sur", "di"];
 /// The longest name in front of a reference in one text with it.
 const NAME_LENGTH: usize = 20;
-const SHEET_DIGITS: usize = 4;
-const PROOF: usize = 3;
 /// The middle of the target of a link from the other end.
 const LINK_TARGET: f64 = 3.0;
 /// How close to the edge of the sheet the frame of a link ends that was moved or cut to stay on it.
@@ -754,10 +756,10 @@ fn bundles(doc: &Document, ends: &[End], pairs: &[(usize, usize)], grids: &[Grid
 /// How often the references of sheets with these numbers lead to each other, and which do.
 type Way = (usize, BTreeSet<(usize, usize)>, HashMap<usize, Sheet>);
 
-/// The numbers of the sheets where no bookmark and no title block with clear cells tells them: numbers that stand at one
-/// place of the title blocks or behind one word there, or the order of the pages; each of them also as the number within
-/// the structure the title block names, where numbers may repeat. Only those are right with which the references of the sheets lead to each other,
-/// more often than with all others.
+/// The numbers of the sheets where no bookmark and no title block with clear cells tells them: numbers that stand at
+/// one place of the title blocks or behind one word there, or the order of the pages; each of them also as the number
+/// within the structure the title block names, where numbers may repeat. Only those are right with which the references
+/// of the sheets lead to each other, more often than with all others.
 fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &[Grid], circuits: &[usize]) -> HashMap<usize, Sheet> {
     let mut found: BTreeMap<(i64, i64), BTreeMap<usize, String>> = BTreeMap::new();
     let mut words: BTreeMap<String, BTreeMap<usize, BTreeSet<String>>> = BTreeMap::new();

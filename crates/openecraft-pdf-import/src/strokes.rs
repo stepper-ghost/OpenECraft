@@ -432,10 +432,11 @@ fn open_run(p: &Path) -> Option<Vec<Stretch>> {
     (single || dist(first.0, last.1) > TOUCH && lines.windows(2).all(|w| dist(w[0].1, w[1].0) <= SKEW) && lines.iter().all(|l| dist(l.0, l.1) > SKEW)).then_some(lines)
 }
 
-/// A neutral or protective conductor in dashes and dots, with its corners in one path or each stretch a path of its own, is
-/// a conductor as any other one where every free end of the whole run leads to something: the line of a symbol goes on there, or it ends at the circle
-/// of a terminal or in an arrow. Boxes around devices, lines that part a sheet, middles of holes, linkages and the
-/// rulings of lists have ends that lead to nothing or none at all; they stay as they are.
+/// A neutral or protective conductor in dashes and dots, with its corners in one path or each stretch a path of its
+/// own, is a conductor as any other one where every free end of the whole run leads to something: the line of a symbol
+/// goes on there, or it ends at the circle of a terminal or in an arrow. Boxes around devices, lines that part a sheet,
+/// middles of holes, linkages and the rulings of lists have ends that lead to nothing or none at all; they stay as they
+/// are.
 fn dots_and_dashes(page: &mut Page) {
     let dotted: Vec<(usize, Vec<Stretch>)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.role != Role::Apart && p.stroke.as_ref().is_some_and(|s| s.dash.len() >= DOTTED)).filter_map(|(i, p)| Some((i, open_run(p)?))).collect();
     if dotted.is_empty() || dotted.len() > DOTTED_MOST {

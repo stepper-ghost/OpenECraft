@@ -1,9 +1,10 @@
-//! Recognises the conductors on a page: which upright lines are drawn as conductors and where they
-//! are joined.
+//! Recognises the conductors on a page: which upright lines are drawn as conductors, where they are joined and which
+//! numbers they have.
 //!
-//! Conductors touching with an end are joined, those crossing without a dot are not. Lines closed to
-//! boxes and tables are no conductors. What the drawing leaves open is reported and not joined: a
-//! wrong connection is worse than a missing one.
+//! Conductors touching with an end are joined, also those that touch only as wide as they are printed. Those crossing
+//! without a dot are not, and neither are the cores of a cable that run into one line. Lines closed to boxes and tables
+//! are no conductors unless dots join them. What the drawing leaves open is reported and not joined: a wrong connection
+//! is worse than a missing one.
 
 use crate::layers::Role;
 use crate::page::{dist, round_to, within, Page, Path, Point, Rect, Rgb, Segment, Text};

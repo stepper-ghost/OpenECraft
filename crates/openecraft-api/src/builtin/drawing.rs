@@ -126,7 +126,7 @@ pub static CTX_COMMANDS: &[CtxSpec] = &[
         help: tr_const!("Answers a question an import asked in a comment and resolves it; run_view of the view comments lists them with their items and possible answers. What a symbol is holds for all its placements. An answer that would connect or separate anything else is refused"),
         params: &[
             param("id", Kind::Int, tr_const!("Id of the comment")),
-            optional("answer", Kind::Str, tr_const!("symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all")),
+            optional("answer", Kind::Str, tr_const!("symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces")),
             optional("dismiss", Kind::Bool, tr_const!("Close the question without an answer: the drawing stays as it is")),
             optional("suggest", Kind::Bool, tr_const!("Note the answer as a suggestion instead of answering: the question stays open and nothing else changes until a person accepts it. Only an answer the question offers is taken, for a symbol the key of a function")),
             optional("reason", Kind::Str, tr_const!("With suggest: one sentence that says why, shown with the suggestion")),

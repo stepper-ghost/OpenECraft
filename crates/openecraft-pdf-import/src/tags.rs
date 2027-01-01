@@ -1,10 +1,15 @@
 //! Reads the tags of the devices and the names of their connections from the texts of a page.
 //!
-//! Plans write the tag of a device beside its symbol: at its left, above or below it, the place (`+S1`)
-//! and the function (`=A1`) on lines of their own above the device (`-K1`), or left out where they are
-//! those of the sheet. A tag at the right counts where it is clearly that of one symbol. Only what stands there is read: with two different tags equally close a symbol
-//! gets none, and a name of a connection is taken only when it and the connection are nearest to each
-//! other. A wrong tag or name would join what is apart in the plan, a missing one does not.
+//! Plans write the tag of a device beside its symbol: at its left, above or below it, the place (`+S1`) and the
+//! function (`=A1`) on lines of their own above the device (`-K1`), or left out where they are those of the sheet. At
+//! the right of a symbol, in it or at its upper left corner a tag counts where it is clearly that of one symbol, or
+//! where the page has the tags of most symbols of its kind at that place (`places`). A tag before a row of terminals is
+//! that of all of them (`rows`). What is drawn in the box of a device gets the tag of the box. Tags without a sign are
+//! told apart in `bare`, those above or below that are of something else in `columns`.
+//!
+//! Only what stands there is read: with two different tags equally close a symbol gets none, and a name of a connection
+//! is taken only when it and the connection are nearest to each other or the names of most connections of a side stand
+//! at one place. A wrong tag or name would join what is apart in the plan, a missing one does not.
 
 use crate::page::{dist, holds, within, Page, Point, Rect, Segment, Text};
 use crate::symbols::{Drawing, Group, Pin};
@@ -1841,8 +1846,9 @@ fn of_cable(tag: &str) -> bool {
     tag.rsplit_once('-').is_some_and(|t| t.1.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('W'))
 }
 
-/// What is drawn in the box of a device or connected at its edge gets its tag. A connector written smaller than that tag is the plug of the
-/// connection beside it, one as large has a tag of its own. The `names` of connections in it are no other devices.
+/// What is drawn in the box of a device or connected at its edge gets its tag. A connector written smaller than that
+/// tag is the plug of the connection beside it, one as large has a tag of its own. The `names` of connections in it are
+/// no other devices.
 fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], names: &[Rect], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) {
     if sheet.unsigned {
         return;

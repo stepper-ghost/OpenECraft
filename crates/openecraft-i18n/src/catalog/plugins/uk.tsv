@@ -1769,7 +1769,7 @@ scale, scale_round or keep	scale, scale_round або keep
 sequential, page_column, potential or format	sequential, page_column, potential або format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel, stainless_steel, aluminium або plastic
 source, target or none	source (джерело), target (ціль) або none (немає)
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: функція (ключ або назва з list_function_definitions, напр. fn.coil); tag: позначення пристрою; number: номер проводу; connection: joined або not_joined; continuation: ідентифікатор кінця, на якому провід продовжується, або all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: функція (ключ або назва з list_function_definitions, напр. fn.coil); tag: позначення пристрою; number: номер проводу; connection: joined або not_joined; continuation: ідентифікатор кінця, на якому провід продовжується, або all; bundle: пари кінців, що належать один до одного, напр. 12=34, через пробіл
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text, multiline, integer, number, bool, choice, date, link або quantity (за замовчуванням text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s, tn_c, tn_c_s, tt або it
 too long	задовга

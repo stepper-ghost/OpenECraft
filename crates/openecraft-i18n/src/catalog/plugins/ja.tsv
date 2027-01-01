@@ -1744,7 +1744,7 @@ scale, scale_round or keep	scale、scale_round または keep
 sequential, page_column, potential or format	sequential、page_column、potential または format
 sheet_steel, stainless_steel, aluminium or plastic	sheet_steel、stainless_steel、aluminium、または plastic
 source, target or none	source（ソース）、target（接続先）または none（なし）
-symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all	symbol: 機能 (list_function_definitions のキーまたは名前、例: fn.coil)、tag: デバイスタグ、number: 電線番号、connection: joined または not_joined、continuation: 電線が続く端の ID、または all
+symbol: a function (key or name of list_function_definitions, e.g. fn.coil); tag: the device tag; number: the wire number; connection: joined or not_joined; continuation: the id of the end the line goes on at, or all; bundle: the pairs of ends that belong together, such as 12=34, separated by spaces	symbol: 機能 (list_function_definitions のキーまたは名前、例: fn.coil)、tag: デバイスタグ、number: 電線番号、connection: joined または not_joined、continuation: 電線が続く端の ID、または all、bundle: 対になる端の組 (例: 12=34)、スペース区切り
 text, multiline, integer, number, bool, choice, date, link or quantity (default text)	text、multiline、integer、number、bool、choice、date、link、または quantity (既定は text)
 tn_s, tn_c, tn_c_s, tt or it	tn_s、tn_c、tn_c_s、tt、または it
 too long	長すぎます

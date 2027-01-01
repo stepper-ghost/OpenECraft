@@ -1,1 +1,0 @@
-- **PDF import: many joined potentials no longer push out the questions:** at most 100 remarks on joined potentials stand before the questions in the list of 200, the others follow them; the report of the import counts the ones left out.

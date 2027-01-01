@@ -1,5 +1,6 @@
-//! What a symbol is in its device: a coil, a contact, a terminal. Names of its connections and its lines have to say
-//! the same, and a contact needs another symbol of its device it belongs to; everything else is a device of its own.
+//! What a symbol is in its device: a coil, a contact or the device itself. The names of its connections and its drawing
+//! tell it. A contact needs another symbol of its device it belongs to, and names and drawing that say different kinds
+//! make none; only the half circle of a main contact counts whatever the names say.
 
 mod blade;
 
