@@ -897,3 +897,27 @@ fn the_device_tree_adds_no_sign_in_a_plan_that_names_devices_by_the_sheet() {
     let tags: Vec<&str> = src.pages[0].placements.iter().map(|p| p.tag.as_str()).collect();
     assert!(tags.contains(&"XM1") && !tags.contains(&"-XM1"), "{tags:?}");
 }
+
+#[test]
+fn a_terminal_keeps_its_number_where_ends_name_it_as_their_target() {
+    use crate::symbols::{Drawing, Group, Pin};
+    use crate::tags::Tagged;
+    // Places on a sheet each, with so many connections, all written `-X1:7`.
+    let numbers = |connections: &[usize]| -> Vec<String> {
+        let mut sheets: Vec<_> = connections.iter().map(|n| {
+            let pins = (0..*n).map(|k| Pin { at: [50.0, 50.0 + k as f64], wire: None, dir: None }).collect();
+            let drawing = Drawing { groups: vec![Group { pins, ..Group::default() }], ..Drawing::default() };
+            let plan = crate::plan::Plan { symbols: vec![true], ..crate::plan::Plan::default() };
+            let tagged = Tagged { tag: "-X1".into(), number: "7".into(), ..Tagged::default() };
+            Some(super::Sheet { drawing, plan, tags: std::collections::BTreeMap::from([(0, tagged)]) })
+        }).collect();
+        let mut report = super::Report { names: vec![String::new(); sheets.len()], losses: Vec::new() };
+        super::clear_conflicts(&mut sheets, &mut report);
+        sheets.iter().flatten().map(|s| s.tags[&0].number.clone()).collect()
+    };
+    assert_eq!(numbers(&[2, 1]), ["7", ""]);
+    assert_eq!(numbers(&[1, 2, 1]), ["", "7", ""]);
+    // Two terminals of one number, and nothing but ends: none is the right one.
+    assert_eq!(numbers(&[2, 1, 2]), ["", "", ""]);
+    assert_eq!(numbers(&[1, 1]), ["", ""]);
+}

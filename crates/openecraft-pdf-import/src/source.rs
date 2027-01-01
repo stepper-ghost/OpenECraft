@@ -94,6 +94,13 @@ type Named = ((usize, usize, usize), Option<usize>);
 /// A terminal by its page and group, and the net it is in.
 type Numbered = (usize, usize, Option<usize>);
 
+/// Which of the places with one number lose it: where a single one of them has a conductor on both sides, it is the
+/// terminal itself, and the others are ends that say where they lead.
+fn cleared(list: &[Numbered], through: impl Fn(&Numbered) -> bool) -> Vec<Numbered> {
+    let whole = list.iter().filter(|n| through(n)).count() == 1;
+    list.iter().filter(|n| !whole || !through(n)).copied().collect()
+}
+
 /// Takes names away that would join connections of different nets: a project joins equal names of one device.
 fn clear_conflicts(sheets: &mut [Option<Sheet>], report: &mut Report) {
     let mut by: BTreeMap<(String, String), Vec<(Named, bool)>> = BTreeMap::new();
@@ -116,6 +123,7 @@ fn clear_conflicts(sheets: &mut [Option<Sheet>], report: &mut Report) {
         if first.2.is_some() && list.iter().all(|n| (n.0, n.2) == (first.0, first.2)) {
             continue;
         }
+        let list = cleared(&list, |n| sheets[n.0].as_ref().is_some_and(|s| s.drawing.groups[n.1].pins.len() > 1));
         report.add(LossKind::Ambiguous, "number of a terminal at several places in different nets, left out", list.len(), first.0);
         for (p, g, _) in list {
             if let Some(t) = sheets[p].as_mut().and_then(|s| s.tags.get_mut(&g)) {
