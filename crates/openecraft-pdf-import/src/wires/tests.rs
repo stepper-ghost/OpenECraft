@@ -1769,27 +1769,6 @@ fn rails_between_two_upright_lines_are_no_row_of_cells_when_a_conductor_branches
 }
 
 #[test]
-fn the_sides_of_a_strip_may_be_drawn_in_pieces_and_its_body_joins_nothing() {
-    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
-    let levels = [20.0, 30.0, 40.0, 50.0, 60.0, 80.0];
-    let sides = |ends: &[f64]| -> Vec<Path> { [10.0, 40.0].iter().flat_map(|x| ends.windows(2).map(move |e| line([*x, e[0]], [*x, e[1]]))).collect() };
-    // A conductor ends at each side of each cell.
-    let strip = |ends: &[f64]| [sides(ends), levels.iter().map(|y| line([10.0, *y], [40.0, *y])).collect(), levels.windows(2).flat_map(|y| [[[1.0, 0.0], [10.0, 0.0]], [[40.0, 0.0], [49.0, 0.0]]].map(|l| line([l[0][0], (y[0] + y[1]) / 2.0], [l[1][0], (y[0] + y[1]) / 2.0]))).collect::<Vec<_>>()].concat();
-    let nets = |all: &[Path]| wiring(all).net_of.iter().collect::<HashSet<_>>().len();
-    assert_eq!((nets(&strip(&[20.0, 80.0])), nets(&strip(&[20.0, 30.0, 80.0]))), (10, 10));
-    // Its body stands out above and below; the two lines that are left there belong to nothing.
-    let body = [line([20.0, 12.0], [20.0, 35.0]), line([20.0, 35.0], [20.0, 90.0]), line([30.0, 12.0], [30.0, 90.0]), line([20.0, 12.0], [30.0, 12.0]), line([20.0, 90.0], [30.0, 90.0])];
-    let w = wiring(&[strip(&[20.0, 30.0, 80.0]), body.to_vec()].concat());
-    assert!(!w.wires.iter().any(|w| w.a[1] != w.b[1]));
-    // Two rails with a conductor through a symbol in each rung: the pieces make no line from one to the other.
-    let pieces = |rung: &[[f64; 2]]| {
-        let all: Vec<Path> = [sides(&[20.0, 80.0]), [20.0, 80.0].map(|y| line([10.0, y], [40.0, y])).to_vec(), [30.0, 40.0, 50.0].iter().flat_map(|y| rung.iter().map(move |x| line([x[0], *y], [x[1], *y]))).collect()].concat();
-        rows_of_cells(&candidates(&all.iter().enumerate().collect::<Vec<_>>()).0, |_| true, |_| false).len()
-    };
-    assert_eq!((pieces(&[[10.0, 40.0]]), pieces(&[[10.0, 20.0], [20.0, 30.0], [30.0, 40.0]])), (1, 0));
-}
-
-#[test]
 fn many_rows_of_cells_are_one_finding() {
     let all: Vec<Path> = (0..5).flat_map(|k| row_of_cells(10.0 + 40.0 * f64::from(k), &[30.0, 40.0, 50.0])).collect();
     let w = wiring(&all);

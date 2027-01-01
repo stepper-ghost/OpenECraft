@@ -1418,11 +1418,7 @@ fn divides(p: &Piece, r: Rect) -> bool {
 /// another one as long, and both are closed at their ends. Some programs draw each of them a pen width short of the next,
 /// where conductors that lead on from a cell meet its side as well. `other`: lines that no symbol has.
 /// The `form` alone makes no row: conductors may lead from one side of it to the other.
-/// A side may be drawn in pieces one after the other; a line between the sides may not, for a conductor through a symbol is.
 fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn(&Piece) -> bool) -> Vec<Vec<usize>> {
-    let drawn = pieces.len();
-    let (whole, parts) = end_to_end(pieces);
-    let pieces = &[pieces, &whole[..]].concat()[..];
     let reach = |p: &Piece| TOUCH + p.width as f64 / 1000.0;
     let mut at: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
     for (k, p) in pieces.iter().enumerate().filter(|p| p.1.dash.is_empty()) {
@@ -1431,7 +1427,7 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
     let beside = |level: bool, v: f64, r: f64| -> Vec<usize> { (-1..=1).filter_map(|d| at.get(&(level, v.floor() as i64 + d))).flatten().copied().filter(|k| (pieces[*k].at - v).abs() <= r).collect() };
     let alike = |a: &Piece, b: &Piece, r: f64| (a.from - b.from).abs() <= r && (a.to - b.to).abs() <= r;
     let mut between: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
-    for (k, p) in pieces.iter().enumerate().take(drawn).filter(|p| p.1.dash.is_empty() && other(p.1)) {
+    for (k, p) in pieces.iter().enumerate().filter(|p| p.1.dash.is_empty() && other(p.1)) {
         let [first, last] = [p.from, p.to].map(|end| beside(!p.level, end, reach(p)).into_iter().filter(|s| pieces[*s].from + TOUCH < p.at && p.at < pieces[*s].to - TOUCH).collect::<Vec<_>>());
         for a in first {
             for b in last.iter().filter(|b| **b != a && alike(&pieces[a], &pieces[**b], reach(p))) {
@@ -1468,39 +1464,9 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
         // A longer line at the end is of something else, a line from end to end divides the cells.
         let own = ends.into_iter().flatten().filter(|k| (pieces[*k].from - from).abs() <= r && (pieces[*k].to - to).abs() <= r);
         let across = (0..pieces.len()).filter(|k| pieces[*k].dash.is_empty() && pieces[*k].level == p.level && from + TOUCH < pieces[*k].at && pieces[*k].at < to - TOUCH && alike(p, &pieces[*k], r));
-        // The body of a strip, a box that stands out at both ends of the row, joins the terminals no more than the cells do.
-        let through: Vec<usize> = (0..pieces.len()).filter(|k| !parts.contains(k) && pieces[*k].dash.is_empty() && pieces[*k].level == p.level && from + TOUCH < pieces[*k].at && pieces[*k].at < to - TOUCH && pieces[*k].from <= p.from + r && pieces[*k].to >= p.to - r).collect();
-        let closed = |k: usize, j: usize| {
-            let (s, t) = (&pieces[k], &pieces[j]);
-            let (low, high) = (s.at.min(t.at), s.at.max(t.at));
-            high - low > TOUCH && alike(s, t, r) && [s.from, s.to].iter().all(|v| beside(!s.level, *v, r).iter().any(|c| (pieces[*c].from - low).abs() <= r && (pieces[*c].to - high).abs() <= r))
-        };
-        let body: Vec<usize> = through.iter().copied().filter(|k| through.iter().any(|j| closed(*k, *j))).collect();
-        out.push([a, b].into_iter().chain(cells).chain(own).chain(across).chain(body).flat_map(|k| pieces[k].paths.iter().copied()).collect());
+        out.push([a, b].into_iter().chain(cells).chain(own).chain(across).flat_map(|k| pieces[k].paths.iter().copied()).collect());
     }
     out
-}
-
-/// Solid lines drawn in several pieces that each begin where the one before ends, as one, and the places of these pieces.
-fn end_to_end(pieces: &[Piece]) -> (Vec<Piece>, HashSet<usize>) {
-    let row = |k: usize| (pieces[k].level, pieces[k].row(), pieces[k].width);
-    let mut order: Vec<usize> = (0..pieces.len()).filter(|k| pieces[*k].dash.is_empty()).collect();
-    order.sort_by(|a, b| row(*a).cmp(&row(*b)).then(pieces[*a].from.total_cmp(&pieces[*b].from)));
-    let mut lines: Vec<(Piece, Vec<usize>)> = Vec::new();
-    for k in order {
-        let p = &pieces[k];
-        match lines.last_mut() {
-            Some((l, of)) if row(of[0]) == row(k) && p.from <= l.to + TOUCH => {
-                l.to = l.to.max(p.to);
-                l.paths.extend(&p.paths);
-                of.push(k);
-            }
-            _ => lines.push((p.clone(), vec![k])),
-        }
-    }
-    lines.retain(|l| l.1.len() > 1);
-    let parts = lines.iter().flat_map(|l| l.1.iter().copied()).collect();
-    (lines.into_iter().map(|l| l.0).collect(), parts)
 }
 
 /// The pieces that make a closed rectangle four by four.
