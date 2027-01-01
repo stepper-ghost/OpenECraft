@@ -32,6 +32,7 @@ const AXIS_DISTANCE: f64 = 5.0;
 /// A reference right beyond the open end of a conductor that has no arrow: how far from the end it begins, and how far its
 /// middle is off the line of the conductor.
 const BEYOND_END: std::ops::RangeInclusive<f64> = -0.2..=2.5;
+const BEYOND_BAR: std::ops::RangeInclusive<f64> = -0.2..=4.0;
 const OFF_LINE: f64 = 0.35;
 /// A name that stands on a level conductor: how far from its end, and how far its baseline is above it, in sizes of the
 /// text. The reference beyond the arrow: how far from the end it begins, and how far its middle is off the conductor.
@@ -393,6 +394,33 @@ pub fn beyond_end(p: Point, lines: &[Line], texts: &[Text], dir: Point) -> Optio
         along && BEYOND_END.contains(&gap) && on_line(t, k, p[1 - k])
     }))?;
     at_arrow(p, lines, texts, p, dir).filter(|l| l.target.trim() == t.text.trim())
+}
+
+/// `=A1.B1/4`: a sheet without a column.
+fn to_sheet(s: &str) -> bool {
+    s.split_once('/').is_some_and(|(head, n)| is_structure(head) && digits(n))
+}
+
+/// A name with its reference, or that alone, in the line of a conductor beyond the short bar across its end `p`, as some
+/// programs draw in place of an arrow. `dir` leads from the end into the conductor.
+pub fn beyond_bar(p: Point, lines: &[Line], texts: &[Text], dir: Point) -> Option<Label> {
+    let k = usize::from(dir[0].abs() < dir[1].abs());
+    let t = single(lines.iter().filter(|t| {
+        let s = t.text.trim();
+        if !is_reference(s) && !s.split_once('/').is_some_and(|(name, to)| name.chars().count() <= NAME_LENGTH && (is_reference(to) || to_sheet(to))) {
+            return false;
+        }
+        let Some(r) = t.ids.iter().map(|i| texts[*i].bounds()).reduce(crate::page::union) else { return false };
+        let gap = if dir[k] < 0.0 { r[k] - p[k] } else { p[k] - r[k + 2] };
+        let along = r[k + 2] - r[k] > r[3 - k] - r[1 - k];
+        along && BEYOND_BAR.contains(&gap) && ((r[1 - k] + r[3 - k]) / 2.0 - p[1 - k]).abs() <= t.size / 2.0
+    }))?;
+    let s = t.text.trim();
+    if let Some((name, to)) = s.split_once('/').filter(|(name, to)| !name.is_empty() && to_sheet(to)) {
+        return Some(Label { target: to.to_string(), more: Vec::new(), name: Some(name.to_string()), ids: t.ids.clone() });
+    }
+    // A name before it is taken off where the ends are joined.
+    Some(Label { target: s.to_string(), more: Vec::new(), name: None, ids: t.ids.clone() })
 }
 
 /// The middle of the letters of an upright text is at this place across the axis `k` along which it is written.

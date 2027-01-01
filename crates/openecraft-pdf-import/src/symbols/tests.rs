@@ -1919,6 +1919,35 @@ fn the_page_of_a_contact_shown_again_beside_a_coil_is_no_interruption() {
 }
 
 #[test]
+fn a_bar_across_the_end_of_a_conductor_with_a_reference_is_an_arrow() {
+    let text = |s: &str, x: f64, y: f64| crate::page::Text { text: s.into(), at: [x, y], width: 20.0, size: 2.5, sure: true, ..Default::default() };
+    // A conductor from the left that ends at a bar of this length, a text and another line.
+    let of = |long: f64, t: crate::page::Text, more: Option<Stretch>| {
+        let mut paths = vec![line(0, [20.0, 50.0], [60.0, 50.0]), line(1, [60.0, 50.0 - long / 2.0], [60.0, 50.0 + long / 2.0])];
+        paths.extend(more.map(|(a, b)| line(50, a, b)));
+        paths.extend((0..4).map(|k| line(400 + 20 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 45.0])));
+        paths.push(line(520, [100.0, 5.0], [130.0, 5.0]));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, texts: vec![t], ..Page::default() });
+        let bar = d.wiring.wires.iter().any(|w| w.paths.contains(&1));
+        (d.interruptions.iter().map(|i| (i.at, i.target.clone(), i.path)).collect::<Vec<_>>(), bar)
+    };
+    for s in ["24V/=.E1/1.2", "N/3.2", "/3.2"] {
+        assert_eq!(of(2.6, text(s, 61.5, 51.2), None), (vec![([60.0, 50.0], s.to_string(), 1)], false));
+    }
+    // A sheet without a column is taken off the name already here.
+    assert_eq!(of(2.6, text("OUT 1/=A1.E1/4", 61.5, 51.2), None), (vec![([60.0, 50.0], "=A1.E1/4".to_string(), 1)], false));
+    // No reference, one in another line, a longer bar, and a conductor that goes on from it.
+    for (long, t, more) in [
+        (2.6, text("24V", 61.5, 51.2), None),
+        (2.6, text("24V/=.E1/1.2", 61.5, 56.0), None),
+        (8.0, text("24V/=.E1/1.2", 61.5, 51.2), None),
+        (2.6, text("24V/=.E1/1.2", 61.5, 51.2), Some(([60.0, 51.3], [60.0, 80.0]))),
+    ] {
+        assert!(of(long, t, more).1);
+    }
+}
+
+#[test]
 fn a_contact_in_a_circuit_keeps_its_interruption() {
     // A conductor leads on from the other leg, or starts far before the contact.
     assert_eq!(shown_again(|p, _| p.push(line(40, [32.0, 50.0], [32.0, 80.0]))), 1);

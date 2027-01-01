@@ -3192,12 +3192,50 @@ fn not_at_the_edge(groups: &mut [Group], boxes: &[Rect], w: &Wiring) {
     }
 }
 
+/// The bar across the end of a conductor that goes on elsewhere, millimetres.
+const CROSS_BAR: std::ops::RangeInclusive<f64> = 1.5..=5.0;
+
+/// Short bars across the end of a conductor with a reference beyond them: an arrow drawn another way. Nothing else is at
+/// them. Each with its middle, where the conductor ends.
+fn end_bars(page: &Page) -> BTreeMap<usize, Point> {
+    let lines = labels::lines(&page.texts);
+    let plain = |p: &Path| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    let bars = page.paths.iter().enumerate().filter_map(|(i, p)| {
+        let (a, b) = only_line(p).filter(|l| plain(p) && CROSS_BAR.contains(&dist(l.0, l.1)))?;
+        let k = axis((a, b))?;
+        let c = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let text = |away: f64| {
+            let mut dir = [0.0, 0.0];
+            dir[1 - k] = away;
+            labels::beyond_bar(c, &lines, &page.texts, dir).map(|_| dir)
+        };
+        let dir = text(1.0).or_else(|| text(-1.0))?;
+        let near = |r: Rect| (0..2).all(|k| r[k] - TOUCH <= a[k].max(b[k]) && a[k].min(b[k]) <= r[k + 2] + TOUCH);
+        let mut ends = 0;
+        for (_, o) in page.paths.iter().enumerate().filter(|(j, o)| *j != i && o.bounds().is_some_and(near)) {
+            for (u, v) in all_stretches(o) {
+                if between(a, b, u, v) > TOUCH {
+                    continue;
+                }
+                let into = |u: Point, v: Point| dist(u, c) <= TOUCH && (v[1 - k] - c[1 - k]) * dir[1 - k] > TOUCH && (v[k] - c[k]).abs() <= SKEW;
+                if !into(u, v) && !into(v, u) {
+                    return None;
+                }
+                ends += 1;
+            }
+        }
+        (ends > 0).then_some((i, c))
+    });
+    bars.collect()
+}
+
 /// Recognises the symbols of a page and the conductors between them.
 pub fn recognise(page: &Page) -> Drawing {
-    let paths: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let bars = end_bars(page);
+    let paths: Vec<(usize, &Path)> = page.paths.iter().enumerate().filter(|p| !bars.contains_key(&p.0)).collect();
     let mut widths = if page.counted_widths.is_empty() { wires::widths(&paths, &page.symbol_widths) } else { page.counted_widths.iter().copied().collect() };
     widths.extend(&page.wire_widths);
-    let sheet = Sheet { page, frames: page.paths.iter().map(Path::bounds).collect(), paths, widths: &widths };
+    let sheet = Sheet { page, frames: page.paths.iter().enumerate().map(|(i, p)| p.bounds().filter(|_| !bars.contains_key(&i))).collect(), paths, widths: &widths };
     let (mut symbols, dashes) = sheet.symbols();
     let mut w = sheet.wires(&excluded(&symbols));
     let mut doubtful = sheet.inner_nets(&mut symbols, &mut w);
@@ -3467,6 +3505,7 @@ fn is_drawing(w: &Wiring, groups: &[Group], net: usize, open: usize, details: &[
 /// or an arrow with a reference, and that are no part of a symbol. The others stay graphics. `contacts`: conductors that
 /// end at a contact drawn as its blade alone.
 fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &HashSet<usize>) {
+    let bars = end_bars(page);
     let w = &mut d.wiring;
     let used: HashSet<usize> = w.wires.iter().flat_map(|l| l.paths.iter().copied()).collect();
     let mut marks: Vec<Mark> = Vec::new();
@@ -3555,6 +3594,12 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
             held.insert(k);
             goes_on.insert(net);
             d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves, path: broken.map_or(*path, |b| b.paths[0]), texts: label.ids });
+            continue;
+        }
+        if let Some((label, path)) = bars.iter().find(|b| dist(*b.1, p) <= TOUCH).and_then(|b| Some((labels::beyond_bar(p, &lines, &page.texts, dir)?, *b.0))) {
+            held.insert(k);
+            goes_on.insert(net);
+            d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves: true, path, texts: label.ids });
             continue;
         }
         let along = |q: Point| (q[0] - p[0]) * dir[0] + (q[1] - p[1]) * dir[1];
