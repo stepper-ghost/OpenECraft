@@ -235,7 +235,9 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         held.extend(group.pins.iter().map(|p| point(place(p.at))));
         let terminal = terminals::is_terminal(page, group, &t.tag) || one;
         let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names) || terminals::runs_through(page, group, &s.drawing.wiring);
-        let bridges = if terminal || joined { (1..pins.len()).map(|j| (0, j)).collect() } else { Vec::new() };
+        let across = if terminal { terminals::dashes_across(page, group, &s.drawing.wiring) } else { Vec::new() };
+        let mut one_potential = (0..pins.len()).filter(|i| !across.contains(i));
+        let bridges = if terminal || joined { one_potential.next().map(|i| one_potential.map(|j| (i, j)).collect()).unwrap_or_default() } else { Vec::new() };
         let function = if terminal && !t.tag.is_empty() || joined && tags::is_strip(&t.tag) { Function::Terminal } else { symbols.devices.function(page, group, t) };
         // The project takes the connections of a changeover contact in one order: common, opening, closing.
         let drawn = changeover::drawn(page, group, &t.names).filter(|_| function == Function::Main && symbols.devices.has_coil(&t.tag));

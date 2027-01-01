@@ -83,6 +83,22 @@ pub fn is_terminal(page: &Page, g: &Group, tag: &str) -> bool {
     g.pins.len() >= 2 && (is_strip(tag) || g.pins.len() > 2 && !boxed()) && is_circle(page, g)
 }
 
+/// The connections of a terminal where a dashed line ends in the middle of its circle, across the conductor that leads
+/// through it. Such a line shows which terminals belong together: with it, all their conductors would be one.
+pub fn dashes_across(page: &Page, g: &Group, w: &Wiring) -> Vec<usize> {
+    let Some((circles, _)) = parts(page, g) else { return Vec::new() };
+    let way = |i: usize| g.pins[i].wire.and_then(|k| axis(&(w.wires[k].a, w.wires[k].b)));
+    (0..g.pins.len())
+        .filter(|i| {
+            let (at, Some(k)) = (g.pins[*i].at, way(*i)) else { return false };
+            let others: Vec<Point> = (0..g.pins.len()).filter(|j| j != i && way(*j) == Some(1 - k)).map(|j| g.pins[j].at).collect();
+            // Connections on both sides of it, in one row with the middle.
+            let through = [-1.0, 1.0].iter().all(|s| others.iter().any(|p| (p[k] - at[k]).abs() <= MIDDLE && (p[1 - k] - at[1 - k]) * s > MIDDLE));
+            through && g.pins[*i].wire.is_some_and(|k| w.wires[k].dashed) && circles.iter().any(|c| dist(c.0, at) <= MIDDLE)
+        })
+        .collect()
+}
+
 /// A conductor ends at a terminal of a strip whose other side is not connected. `number`: what is written beside it; the
 /// address of a card is no terminal, nor is a circle on the edge of a box, which inverts an input.
 pub fn ends_at(page: &Page, g: &Group, tag: &str, number: &str) -> bool {

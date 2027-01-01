@@ -251,3 +251,18 @@ fn a_terminal_that_can_be_opened_has_a_slanted_line_across_its_circle() {
     assert!(!leads(vec![slant(30.3)]) && !leads(vec![line(3, [29.5, 30.4], [30.5, 29.6])]));
     assert!(!leads(vec![slant(30.0), line(4, [29.0, 29.2], [31.0, 30.8])]));
 }
+
+#[test]
+fn a_dashed_line_from_terminal_to_terminal_is_none_of_their_conductors() {
+    let page = Page { width: 200.0, height: 100.0, paths: vec![path(0, vec![Segment::Circle { c: [50.0, 30.0], r: 0.6 }]), line(1, [50.0, 27.5], [50.0, 29.4]), line(2, [50.0, 30.6], [50.0, 32.5])], ..Page::default() };
+    let g = group(3, &[([50.0, 27.5], 0, Dir::Up), ([50.0, 30.0], 1, Dir::Right), ([50.0, 32.5], 2, Dir::Down)]);
+    let wiring = |dashed: bool| {
+        let wire = |a: Point, b: Point, dashed: bool| crate::wires::Wire { a, b, width: 250, color: [0; 3], dashed, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+        Wiring { wires: vec![wire([50.0, 10.0], [50.0, 27.5], false), wire([50.0, 30.0], [70.0, 30.0], dashed), wire([50.0, 32.5], [50.0, 60.0], false)], ..Wiring::default() }
+    };
+    assert_eq!(dashes_across(&page, &g, &wiring(true)), [1]);
+    // A solid line is a branch, and a dashed conductor may end at the terminal where no other goes on.
+    assert!(dashes_across(&page, &g, &wiring(false)).is_empty());
+    let end = group(3, &[([50.0, 27.5], 0, Dir::Up), ([50.0, 30.0], 1, Dir::Right)]);
+    assert!(dashes_across(&page, &end, &wiring(true)).is_empty());
+}
