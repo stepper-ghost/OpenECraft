@@ -1,0 +1,1 @@
+- **PDF import recognises more device tags** when contacts carry their full names, a drawing repeats short labels at the corners of boxes, or a space separates the location from the device name.
