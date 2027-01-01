@@ -1713,3 +1713,5 @@ fn symbols_in_a_wider_pen_do_not_hide_the_conductors() {
         }
     }
 }
+
+mod parts;

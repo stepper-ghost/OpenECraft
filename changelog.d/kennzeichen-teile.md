@@ -1,0 +1,1 @@
+- **PDF import recognises multi-pole contact labels** from matching line and load designations and the printed cross-reference.
