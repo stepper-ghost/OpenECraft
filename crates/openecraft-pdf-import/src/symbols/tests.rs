@@ -1287,6 +1287,8 @@ fn filled_dashes_across_the_blades_of_contacts_hold_them_together() {
     assert!(together([([24.5, 27.5], [22.5, 22.5]), ([33.5, 27.5], [31.5, 22.5])]));
     // Slanted lines beside it are moved by nothing.
     assert!(!together([([24.5, 34.5], [22.5, 29.5]), ([33.5, 34.5], [31.5, 29.5])]));
+    // The row ends before the second one.
+    assert!(!together([([24.5, 27.5], [22.5, 22.5]), ([43.5, 27.5], [41.5, 22.5])]));
 }
 
 /// A pole that is only a blade from (30, 30) to (28.5, 25.2) with a dash of its linkage over it, drawn as one symbol, and the

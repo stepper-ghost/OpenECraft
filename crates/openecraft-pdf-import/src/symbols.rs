@@ -350,6 +350,21 @@ fn is_filled_row(p: &Path) -> bool {
     dashes.len() >= FILLED_DASHES && dashes.iter().all(|d| thick(r) - thick(*d) <= SKEW) && dashes.windows(2).all(|d| d[1][k] - d[0][k + 2] <= FILLED_GAP)
 }
 
+/// A blade leads across the line of a row of filled dashes, at most `beyond` past its ends.
+fn is_moved_by(p: &Path, row: &Path, beyond: f64) -> bool {
+    let Some(r) = row.bounds().filter(|_| p.fill.is_none()) else { return false };
+    let k = usize::from(r[3] - r[1] > r[2] - r[0]);
+    let at = (r[1 - k] + r[3 - k]) / 2.0;
+    p.segments.iter().filter_map(is_line).any(|(a, b)| {
+        let (from, to, along) = (a[1 - k] - at, b[1 - k] - at, b[k] - a[k]);
+        if axis((a, b)).is_some() || !BLADE_LONG.contains(&dist(a, b)) || from * to >= 0.0 || (from - to).abs() <= along.abs() {
+            return false;
+        }
+        let cut = a[k] + along * from / (from - to);
+        r[k] - beyond <= cut && cut <= r[k + 2] + beyond
+    })
+}
+
 /// An open run with level and upright parts: so CAD programs draw conductors. On their layer any line is one.
 fn is_run(p: &Path, widths: &BTreeSet<Width>) -> bool {
     could_be_wire(p, widths) && (p.role == Role::Conductor || !is_outline(p) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[1] - b[1]).abs() <= SKEW) && p.segments.iter().filter_map(is_line).any(|(a, b)| (a[0] - b[0]).abs() <= SKEW))
@@ -1155,18 +1170,7 @@ impl Sheet<'_> {
     /// connected with it.
     /// The linkage of contacts, which leads across their blades, holds these together.
     fn is_housing(&self, p: &Path) -> bool {
-        let Some(r) = p.bounds().filter(|_| is_filled_row(p)) else { return false };
-        let k = usize::from(r[3] - r[1] > r[2] - r[0]);
-        let at = (r[1 - k] + r[3 - k]) / 2.0;
-        let moved = |(a, b): Stretch| {
-            let (from, to, along) = (a[1 - k] - at, b[1 - k] - at, b[k] - a[k]);
-            if axis((a, b)).is_some() || !BLADE_LONG.contains(&dist(a, b)) || from * to >= 0.0 || (from - to).abs() <= along.abs() {
-                return false;
-            }
-            let cut = a[k] + along * from / (from - to);
-            r[k] - FILLED_GAP <= cut && cut <= r[k + 2] + FILLED_GAP
-        };
-        !self.page.paths.iter().filter(|q| q.fill.is_none()).flat_map(|q| q.segments.iter().filter_map(is_line)).any(moved)
+        is_filled_row(p) && !self.page.paths.iter().any(|q| is_moved_by(q, p, FILLED_GAP))
     }
 
     /// Paths that follow each other and touch, in the drawing order.
@@ -1176,6 +1180,9 @@ impl Sheet<'_> {
         let path = |k: usize| &self.page.paths[ids[k]];
         let frame = |k: usize| self.frames[ids[k]].unwrap_or_default();
         let alone: Vec<bool> = (0..ids.len()).map(|k| is_run(path(k), self.widths) || wires::is_dot(path(k)) || self.is_housing(path(k))).collect();
+        let rows: Vec<bool> = (0..ids.len()).map(|k| !alone[k] && is_filled_row(path(k))).collect();
+        // A blade goes through a dash of its linkage anywhere, not only at the ends of the dash.
+        let moved = |i: usize, j: usize| rows[j] && is_moved_by(path(i), path(j), TOUCH);
         let plain: Vec<bool> = (0..ids.len()).map(|k| could_be_wire(path(k), self.widths)).collect();
         let graphics: Vec<Vec<Stretch>> = (0..ids.len()).map(|k| all_stretches(path(k))).collect();
         let frames: Vec<Rect> = (0..ids.len()).map(frame).collect();
@@ -1208,7 +1215,7 @@ impl Sheet<'_> {
                 if a[0] - slack > b[2] || b[0] - slack > a[2] || a[1] - slack > b[3] || b[1] - slack > a[3] {
                     continue;
                 }
-                if goes_on(path(i), path(j)) || goes_on(path(j), path(i)) || ends_in_arrow(path(i), path(j), self.widths) || ends_in_arrow(path(j), path(i), self.widths) || !touching(&graphics[i], &graphics[j], slack) {
+                if goes_on(path(i), path(j)) || goes_on(path(j), path(i)) || ends_in_arrow(path(i), path(j), self.widths) || ends_in_arrow(path(j), path(i), self.widths) || !(touching(&graphics[i], &graphics[j], slack) || moved(i, j) || moved(j, i)) {
                     continue;
                 }
                 same.join(ri, rj);
