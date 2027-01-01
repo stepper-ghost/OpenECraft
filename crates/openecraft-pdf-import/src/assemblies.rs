@@ -279,7 +279,7 @@ fn devices(prj: &Project, src: &Source) -> (Vec<Vec<Device>>, Vec<Assembly>) {
     all.sort_by_key(|d| std::cmp::Reverse(d.told));
     let mut kinds: Vec<Vec<Device>> = Vec::new();
     for d in all {
-        match kinds.iter_mut().find(|k| class(&k[0].tag) == class(&d.tag) && k[0].look.alike(&d.look)) {
+        match kinds.iter_mut().find(|k| k[0].look.alike(&d.look)) {
             Some(k) => k.push(d),
             None => kinds.push(vec![d]),
         }

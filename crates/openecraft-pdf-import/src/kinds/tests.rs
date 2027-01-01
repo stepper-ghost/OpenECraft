@@ -476,3 +476,15 @@ fn a_few_named_devices_make_a_circuit_beside_another_one() {
     assert_eq!(beside(few(["-B7", "-B8", "-B9"], "")), Kind::Other);
     assert_eq!(kinds(vec![few(["-B7", "-B8", "-B9"], "24VDC"), list()], Vec::new())[0], Kind::Other);
 }
+
+#[test]
+fn a_ring_around_a_conductor_is_no_terminal_in_it() {
+    let count = |nets: [usize; 2]| {
+        let mut s = Sheet::default();
+        s.path(Segment::Circle { c: [40.0, 70.0], r: 0.7 }, false);
+        let pins = [69.3, 70.7].iter().enumerate().map(|(k, y)| Pin { at: [40.0, *y], wire: Some(k), dir: None }).collect();
+        let groups = vec![Group { paths: vec![0], pins, ..Group::default() }];
+        devices(&s.0, &Drawing { groups, wiring: Wiring { net_of: nets.to_vec(), ..Wiring::default() }, ..Drawing::default() })
+    };
+    assert_eq!((count([0, 1]), count([0, 0])), (1, 0));
+}

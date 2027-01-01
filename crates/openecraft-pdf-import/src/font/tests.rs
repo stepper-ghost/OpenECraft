@@ -102,3 +102,10 @@ fn letters_with_even_gaps_are_one_word() {
     assert_eq!(of(&[(5.0, "K"), (5.0, "1"), (7.0, "K"), (5.0, "2")]), "K1 K2");
     assert_eq!(of(&[(5.0, "A"), (7.0, "B")]), "A B");
 }
+
+#[test]
+fn a_text_does_not_go_on_in_another_typeface() {
+    let of = |second: &str| texts(&format!("/F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /{second} >>"), &[], "BT /F1 10 Tf 10 50 Td (AB) Tj /F2 10 Tf (CD) Tj ET").into_iter().map(|t| t.0).collect::<Vec<_>>();
+    assert_eq!(of("Helvetica"), ["ABCD"]);
+    assert_eq!(of("Helvetica-Bold"), ["AB", "CD"]);
+}

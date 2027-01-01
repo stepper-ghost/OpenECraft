@@ -1363,3 +1363,85 @@ fn the_last_side_of_a_symbol_of_three_lines_does_not_join_the_conductors_at_it()
     // It goes on beyond the corner: a conductor.
     assert!(joined([45.0, 24.0]));
 }
+
+#[test]
+fn a_circle_away_from_the_body_is_no_side_of_it() {
+    // The box touches the left circle and ends in the middle between both.
+    let c = [[30.5, 29.7], [33.6, 28.3], [34.0, 29.6], [31.0, 30.9], [30.5, 29.7]];
+    let body = vec![Path { segments: c.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(12, c[0], c[1]) }];
+    assert!(!between_two_circles(body, [10, 11], true).contains(&(2, 2)));
+}
+
+#[test]
+fn a_line_drawn_elsewhere_over_a_box_is_no_leg_of_a_fuse() {
+    let paths = |z: usize| {
+        let mut all = fuse(1.1, 25.1, 34.9);
+        all[1].z = z;
+        all.extend([24.4, 35.6].map(|y| Path { segments: vec![Segment::Circle { c: [30.0, y], r: 0.6 }], ..line(100, [30.0, y], [30.0, y]) }));
+        let mut page = Page { width: 200.0, height: 100.0, paths: all, ..Page::default() };
+        part_fuses(&mut page);
+        page.paths.len()
+    };
+    assert_eq!((paths(1), paths(50)), (6, 4));
+}
+
+#[test]
+fn a_line_through_a_square_drawn_a_little_earlier_may_be_a_conductor() {
+    // As long as wide it is no fuse for sure.
+    let joined = |half: f64| {
+        let c = [[28.6, 30.0 - half], [31.4, 30.0 - half], [31.4, 30.0 + half], [28.6, 30.0 + half]];
+        let (top, low) = (28.6 - half, 31.4 + half);
+        let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), fill: Some([0, 190, 255]), ..line(100, c[0], c[1]) };
+        let side = |z: usize, y: f64, to: f64| Path { segments: vec![Segment::Line([26.0, to], [26.0, y]), Segment::Line([26.0, y], [34.0, y]), Segment::Line([34.0, y], [34.0, to])], ..line(z, c[0], c[1]) };
+        let mut paths = vec![body, line(107, [30.0, top], [30.0, low]), side(140, top, 5.0), side(180, low, 60.0)];
+        paths.extend((0..4).map(|k| line(220 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+        let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+        let net = |y: f64| d.wiring.wires.iter().position(|l| l.a[0] == 26.0 && l.b[0] == 26.0 && l.a[1].min(l.b[1]) <= y && y <= l.a[1].max(l.b[1])).map(|k| d.wiring.net_of[k]).unwrap();
+        net(10.0) == net(50.0)
+    };
+    assert_eq!((joined(4.2), joined(1.4)), (false, true));
+}
+
+/// What is recognised with lines of the width of conductors beside it.
+fn beside_conductors(mut paths: Vec<Path>, texts: &[(&str, Point)]) -> Drawing {
+    paths.extend((0..4).map(|k| line(400 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(500, [60.0, 5.0], [90.0, 5.0]));
+    let texts = texts.iter().map(|(s, at)| crate::page::Text { text: s.to_string(), at: *at, width: 1.2 * s.len() as f64, size: 2.0, sure: true, ..Default::default() }).collect();
+    recognise(&Page { width: 200.0, height: 150.0, paths, texts, ..Page::default() })
+}
+
+#[test]
+fn a_bridge_above_a_device_stays_a_conductor() {
+    let run = |z: usize, points: &[Point]| Path { segments: points.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, points[0], points[1]) };
+    let body = run(0, &[[20.0, 40.0], [40.0, 40.0], [40.0, 50.0], [20.0, 50.0], [20.0, 40.0]]);
+    let bridge = run(100, &[[25.0, 37.5], [25.0, 32.5], [35.0, 32.5], [35.0, 37.5]]);
+    let d = beside_conductors(vec![body, line(1, [25.0, 40.0], [25.0, 37.5]), line(2, [35.0, 40.0], [35.0, 37.5]), bridge], &[]);
+    assert!(d.wiring.wires.iter().zip(&d.wiring.net_of).any(|(w, n)| w.paths.contains(&3) && d.wiring.nets[*n].real));
+}
+
+#[test]
+fn a_line_of_a_ladder_stands_at_a_free_end_only() {
+    let targets = |more: Vec<Path>| {
+        let paths = [more, vec![line(100, [30.0, 17.5], [30.0, 37.5]), line(150, [30.0, 17.5], [50.0, 17.5])]].concat();
+        beside_conductors(paths, &[("to 1201", [31.0, 38.0]), ("from 1105", [120.0, 80.0])]).interruptions.into_iter().map(|i| i.target).collect::<Vec<_>>()
+    };
+    assert_eq!(targets(Vec::new()), ["to 1201"]);
+    let coil = Path { segments: vec![Segment::Rect([25.0, 40.0], [35.0, 45.0])], ..line(1, [0.0; 2], [0.0; 2]) };
+    assert!(targets(vec![coil, line(2, [30.0, 40.0], [30.0, 37.5])]).is_empty());
+}
+
+#[test]
+fn a_line_of_a_ladder_may_stand_farther_from_a_wave() {
+    let half = |z: usize, x: f64, down: bool| {
+        let (c, start) = if down { ([x, 39.4], 36.87) } else { ([x, 40.6], 216.87) };
+        let (from, to) = ([x - 0.8, 40.0], [x + 0.8, 40.0]);
+        let (a, b) = if down { (to, from) } else { (from, to) };
+        Path { segments: vec![Segment::Arc { c, a, b, r: 1.0, start, end: start + 106.26 }], ..line(z, a, b) }
+    };
+    let targets = |more: Vec<Path>| {
+        let paths = [more, vec![line(100, [30.0, 20.0], [30.0, 40.0]), line(150, [30.0, 20.0], [50.0, 20.0])]].concat();
+        beside_conductors(paths, &[("to 1201", [33.0, 42.0]), ("from 1105", [120.0, 80.0])]).interruptions.into_iter().map(|i| i.target).collect::<Vec<_>>()
+    };
+    assert_eq!(targets(vec![half(101, 29.2, false), half(102, 30.8, true)]), ["to 1201"]);
+    assert!(targets(Vec::new()).is_empty());
+}

@@ -392,6 +392,7 @@ fn by_blade(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> (HashSet<
 /// Devices in line with their conductors that have a name beside them.
 fn named_devices(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     let names = names_of(page, is_device);
+    // Only saves time: fewer names are fewer devices than any use asks for.
     if names.len() < SOME_NAMED {
         return 0;
     }
@@ -409,6 +410,7 @@ fn electrical(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     let in_line: HashSet<usize> = lines.iter().map(|l| l.0).chain(contacts.iter().copied()).collect();
     // The fixed side of a contact is no shape of its own.
     let shapes = wired - fixed.difference(&in_line).count();
+    // The first condition only saves time: what is counted below is in line.
     if in_line.len() < ELECTRICAL || (in_line.len() as f64) < IN_LINE_SHARE * shapes as f64 {
         return 0;
     }

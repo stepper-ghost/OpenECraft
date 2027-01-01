@@ -378,3 +378,40 @@ fn an_end_whose_line_does_not_lead_back_stays_open() {
     // Two ends that fit without names.
     assert_eq!(on_lines(1201, [&[(1105.0, "", "to 1201")], &[(1201.0, "", "from 1105"), (1201.0, "", "from 1105")]]), [None, None, None]);
 }
+
+#[test]
+fn a_link_counts_more_than_the_line_a_text_names() {
+    // By its text the end goes on at line 1201, by its link at line 1210, where another end refers back as well.
+    let sheet = |first: u32| Page { width: 420.0, height: 297.0, texts: (0..20).map(|k| Text { text: (first + k).to_string(), at: [10.0, 21.0 + 10.0 * f64::from(k)], width: 8.0, size: 2.0, ..Text::default() }).collect(), ..Page::default() };
+    let (from, by_text, by_link) = ([200.0, 60.0], [200.0, 20.0], [200.0, 110.0]);
+    let names = |linked: bool| {
+        let mut doc = Document { pages: vec![sheet(1101), sheet(1201)], ..Document::default() };
+        if linked {
+            let link = |[x, y]: Point, page: usize, to: Point| Link { bounds: [x - 2.0, y - 2.0, x + 2.0, y + 2.0], page: Some(page), frame: Some(around(to)), ..Link::default() };
+            doc.pages[0].links = vec![link(from, 1, by_link)];
+            doc.pages[1].links = vec![link(by_link, 0, from)];
+        }
+        let end = |at: Point, net: usize, target: &str| Interruption { at, target: target.into(), more: Vec::new(), name: None, net, leaves: target.starts_with("to"), path: 0, texts: Vec::new() };
+        let drawings = [Some(Drawing { interruptions: vec![end(from, 0, "to 1201")], ..Drawing::default() }), Some(Drawing { interruptions: vec![end(by_text, 0, "from 1105"), end(by_link, 1, "from 1105")], ..Drawing::default() })];
+        join(&doc, &drawings, &[Kind::Circuit, Kind::Circuit]).names.into_keys().collect::<BTreeSet<_>>()
+    };
+    assert_eq!(names(false), BTreeSet::from([(0, 0), (1, 0)]));
+    assert_eq!(names(true), BTreeSet::from([(0, 0), (1, 1)]));
+}
+
+#[test]
+fn the_number_behind_a_word_is_that_of_the_sheet_wherever_it_stands() {
+    // No bookmark; the numbers stand at another place on each sheet and are not the order of the pages.
+    let names = |titles: [&str; 2]| {
+        let page = |k: usize| {
+            let head = (0..10).map(|k| Text { text: k.to_string(), at: [20.0 + 40.0 * f64::from(k), 5.0], width: 1.0, size: 2.0, ..Text::default() });
+            let title = Text { text: titles[k].into(), at: [300.0 + 40.0 * k as f64, 285.0 - 6.0 * k as f64], width: 10.0, size: 2.0, ..Text::default() };
+            Page { width: 420.0, height: 297.0, texts: head.chain([title]).collect(), ..Page::default() }
+        };
+        let doc = Document { pages: vec![page(0), page(1)], ..Document::default() };
+        let ends = |x: f64, to: &str, leaves: bool| Some(Drawing { interruptions: ["L1", "L2", "L3"].iter().enumerate().map(|(net, name)| Interruption { at: [x, 50.0 + 20.0 * net as f64], target: to.into(), more: Vec::new(), name: Some(name.to_string()), net, leaves, path: 0, texts: Vec::new() }).collect(), ..Drawing::default() });
+        join(&doc, &[ends(380.0, "9.0", true), ends(20.0, "7.9", false)], &[Kind::Circuit, Kind::Circuit]).names.len()
+    };
+    assert_eq!(names(["Sheet 7", "Sheet 9"]), 6);
+    assert_eq!(names(["Sheet 7", "Sheet 8"]), 0);
+}

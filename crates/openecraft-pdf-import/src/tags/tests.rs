@@ -784,3 +784,16 @@ fn a_connection_on_the_edge_of_a_box_is_that_of_its_device() {
     assert_ne!(tag(&[("-X1", [78.0, 38.0])], [80.0, 50.0], [80.0, 43.0]), "-U1");
     assert_ne!(tag(&[("-K1", [78.0, 38.0])], [80.0, 46.0], [80.0, 43.0]), "-U1");
 }
+
+#[test]
+fn a_name_in_a_row_stays_when_a_circle_in_the_box_took_it_for_its_tag() {
+    let group = |frame: Rect, pins: &[Point]| Group { frame, pins: pins.iter().map(|at| Pin { at: *at, wire: None, dir: None }).collect(), ..Group::default() };
+    let names = |texts: &[(&str, f64)]| {
+        let texts = texts.iter().map(|(s, x)| Text { text: s.to_string(), at: [*x, 98.0], width: 3.0, size: 2.0, ..Text::default() }).collect();
+        let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+        let groups = vec![group([60.0, 50.0, 120.0, 100.0], &[[71.0, 100.0], [91.0, 100.0], [111.0, 100.0]]), group([74.0, 95.0, 75.5, 96.5], &[[74.7, 96.5]])];
+        let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::Bare);
+        (found[&1].tag.clone(), found[&0].names.clone())
+    };
+    assert_eq!(names(&[("T1", 70.0), ("T2", 90.0), ("T3", 110.0)]), ("-T1".to_string(), ["T1", "T2", "T3"].map(String::from).to_vec()));
+}

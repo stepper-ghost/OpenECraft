@@ -873,3 +873,27 @@ fn a_linkage_drawn_to_the_blade_is_no_connection_of_the_contact() {
     let contacts: Vec<_> = shown(s).0.into_iter().filter(|p| p.0 == "-S1").collect();
     assert_eq!(contacts, [("-S1".to_owned(), 2)]);
 }
+
+#[test]
+fn a_conductor_drawn_through_a_circle_goes_on_there() {
+    let mut s = circuit();
+    s.line((200.0, 40.0), (230.0, 40.0)).line((230.0, 40.0), (230.0, 115.0)).line((230.0, 125.0), (230.0, 160.0)).line((200.0, 160.0), (230.0, 160.0));
+    s.device(230.0, 120.0, "-K4", ["A1", "A2"]).circle((230.0, 60.0), 0.9, "S").text((214.0, 60.8), "-S5");
+    let src = read(&file(&[s], None), "").unwrap();
+    let bridges: Vec<_> = src.pages[0].placements.iter().filter(|p| p.tag == "-S5").map(|p| src.definitions[&p.definition].bridges.clone()).collect();
+    assert_eq!(bridges, [[(0, 1)]]);
+}
+
+#[test]
+fn the_device_tree_adds_no_sign_in_a_plan_that_names_devices_by_the_sheet() {
+    use crate::page::Bookmark;
+    let mut doc = crate::document::read(&file(&printed(1), None)).unwrap();
+    for k in 0..24 {
+        for (level, title) in ["-XM1".to_string(), "Mehrpolig".into(), format!("7    =S1+A1/1.{}:B", 1 + k / 8)].into_iter().enumerate() {
+            doc.bookmarks.push(Bookmark { title, page: Some(0), level });
+        }
+    }
+    let src = crate::source::with_doubts(&doc, "").0;
+    let tags: Vec<&str> = src.pages[0].placements.iter().map(|p| p.tag.as_str()).collect();
+    assert!(tags.contains(&"XM1") && !tags.contains(&"-XM1"), "{tags:?}");
+}

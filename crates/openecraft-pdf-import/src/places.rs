@@ -136,3 +136,6 @@ pub fn assign(d: &Drawing, groups: &[usize], blocks: &[Block], sure: usize) -> B
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

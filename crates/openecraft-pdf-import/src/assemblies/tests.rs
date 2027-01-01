@@ -228,3 +228,129 @@ fn an_assembly_keeps_the_handles_of_its_devices_alone() {
     ends.sort_by(f32::total_cmp);
     assert!(ends.len() == 2 && ends.iter().all(|x| (x - 3.0).abs() < 0.01), "{ends:?}");
 }
+
+/// A function, a place, a tag and names.
+type Upright<'a> = (openecraft_import::model::Function, (f64, f64), &'a str, [&'a str; 2]);
+
+/// The macros of these upright symbols.
+fn mixed(all: &[Upright]) -> usize {
+    let mut src = Source::default();
+    let mut page = Sheet::default();
+    for (k, &(function, (x, y), tag, names)) in all.iter().enumerate() {
+        let key = format!("a.{function:?}");
+        let pins = vec![Pin { at: (0.0, 0.0), ..Pin::default() }, Pin { at: (0.0, 10.0), ..Pin::default() }];
+        let graphics = vec![Graphic::Circle { center: (0.0, 5.0), radius: 1.0, filled: false, color: None }];
+        src.definitions.insert(key.clone(), Definition { key: key.clone(), name: key.clone(), function, pins, graphics, ..Definition::default() });
+        page.placements.push(Placement { id: format!("p{k}"), definition: key, at: (x, y), tag: tag.into(), pin_names: names.map(String::from).to_vec(), ..Placement::default() });
+        page.wires.extend([(y - 20.0, y), (y + 10.0, y + 30.0)].map(|(a, b)| Wire { id: format!("w{k}{a}"), points: vec![(x, a), (x, b)], ..Wire::default() }));
+    }
+    src.pages.push(page);
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src)
+}
+
+#[test]
+fn a_part_of_a_device_or_a_wrong_name_is_no_macro() {
+    use openecraft_core::symbols::ContactKind;
+    use openecraft_import::model::Function;
+    let (main, aux) = (Function::Contact(ContactKind::MainNo), Function::Contact(ContactKind::No));
+    // One main contact alone, and one with an auxiliary contact elsewhere.
+    let pole = (main, (100.0, 60.0), "-Q1", ["1", "2"]);
+    assert_eq!((mixed(&[pole]), mixed(&[pole, (aux, (200.0, 60.0), "-Q1", ["13", "14"])])), (1, 0));
+    // The coil is a macro, two auxiliary contacts beside each other are none.
+    let coil = (Function::Coil, (100.0, 60.0), "-K1", ["A1", "A2"]);
+    assert_eq!(mixed(&[coil]), 1);
+    assert_eq!(mixed(&[coil, (aux, (200.0, 60.0), "-K1", ["13", "14"]), (aux, (210.0, 60.0), "-K1", ["23", "24"])]), 1);
+    // Two poles with the same names: one of them is read wrongly.
+    let two = |names| mixed(&[pole, (main, (110.0, 60.0), "-Q1", names)]);
+    assert_eq!((two(["3", "4"]), two(["1", "2"])), (1, 0));
+}
+
+#[test]
+fn a_terminal_is_no_macro() {
+    use openecraft_import::model::Function;
+    let alone = |function, tag| mixed(&[(function, (100.0, 60.0), tag, ["1", "2"])]);
+    assert_eq!((alone(Function::Main, "-A1"), alone(Function::Main, "-X1"), alone(Function::Terminal, "-A1")), (1, 0, 0));
+    // One without a tag beside a pole does not make the device unclear, a second pole does.
+    let pole = Function::Contact(openecraft_core::symbols::ContactKind::MainNo);
+    let with = |other| mixed(&[(pole, (100.0, 60.0), "-Q1", ["1", "2"]), (other, (110.0, 60.0), "", ["", ""])]);
+    assert_eq!((with(Function::Terminal), with(pole)), (1, 0));
+}
+
+/// The macros of a box of this size with a connection above and one below, wired and with these names, and lines of the page.
+fn sized(size: (f64, f64), names: [&str; 2], bridged: bool, lines: &[[(f64, f64); 2]]) -> Vec<(Vec<String>, usize)> {
+    let pins = [0.0, size.1].iter().map(|y| Pin { at: (0.0, *y), ..Pin::default() }).collect();
+    let half = size.0 / 2.0;
+    let path = |points: Vec<(f64, f64)>, closed| Graphic::Path { points, closed, filled: false, dashed: false, width: 0.25, color: None };
+    let graphics = vec![path(vec![(-half, 0.0), (half, 0.0), (half, size.1), (-half, size.1)], true), path(vec![(-half, 0.0), (half, size.1)], false)];
+    let bridges = if bridged { vec![(0, 1)] } else { Vec::new() };
+    let mut src = Source::default();
+    src.definitions.insert("a.box".into(), Definition { key: "a.box".into(), name: "a.box".into(), pins, graphics, bridges, ..Definition::default() });
+    let mut page = Sheet::default();
+    page.placements.push(Placement { id: "q".into(), definition: "a.box".into(), at: (200.0, 60.0), tag: "-Q1".into(), pin_names: names.map(String::from).to_vec(), ..Placement::default() });
+    page.wires = [(40.0, 60.0), (60.0 + size.1, 80.0 + size.1)].map(|(a, b)| Wire { id: format!("w{a}"), points: vec![(200.0, a), (200.0, b)], ..Wire::default() }).to_vec();
+    page.shapes = lines.iter().map(|l| Shape { kind: "Line".into(), points: l.to_vec(), width: 0.25, ..Shape::default() }).collect();
+    src.pages.push(page);
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src);
+    prj.component_classes.iter().map(|m| (m.clip.symbols[0].pins.clone(), m.clip.shapes.len())).collect()
+}
+
+#[test]
+fn a_device_is_neither_tiny_nor_a_sheet_nor_a_bridge() {
+    let kept = |size, bridged| sized(size, ["1", "2"], bridged, &[]).len();
+    assert_eq!(kept((10.0, 10.0), false), 1);
+    assert_eq!(kept((10.0, 10.0), true), 0);
+    assert_eq!((kept((2.0, 2.0), false), kept((2.0, 4.0), false)), (0, 1));
+    assert_eq!((kept((260.0, 180.0), false), kept((240.0, 180.0), false)), (0, 1));
+}
+
+#[test]
+fn the_tag_read_for_a_connection_is_no_name_of_a_macro() {
+    assert_eq!(sized((10.0, 10.0), ["Q1", "2"], false, &[]), [(vec![String::new(), "2".into()], 0)]);
+}
+
+#[test]
+fn a_line_belongs_to_a_device_when_it_crosses_or_touches_it() {
+    let shapes = |line: [(f64, f64); 2]| sized((20.0, 20.0), ["1", "2"], false, &[line]).iter().map(|m| m.1).collect::<Vec<_>>();
+    // Over the right side of the box, far from its ends, and between the sides and the slanted line without a touch.
+    assert_eq!(shapes([(208.0, 64.0), (213.0, 64.0)]), [1]);
+    assert_eq!(shapes([(203.0, 64.0), (205.0, 66.0)]), [0]);
+}
+
+#[test]
+fn a_contact_image_without_conductors_is_no_part_of_the_device_beside_it() {
+    let kept = |image: bool| {
+        let (_, mut src) = plan(&[(60.0, 120.0)]);
+        if image {
+            src.pages[0].placements.push(Placement { id: "i".into(), definition: "a.breaker".into(), at: (70.0, 60.0), tag: "-Q1".into(), pin_names: vec!["13".into(), "14".into()], ..Placement::default() });
+        }
+        // Another pole, so that the breaker is not one symbol alone.
+        src.pages[0].placements.push(Placement { id: "p".into(), definition: "a.breaker".into(), at: (50.0, 60.0), tag: "-Q1".into(), pin_names: vec!["3".into(), "4".into()], ..Placement::default() });
+        src.pages[0].wires.extend([(40.0, 60.0), (70.0, 90.0)].map(|(a, b)| Wire { id: format!("p{a}"), points: vec![(50.0, a), (50.0, b)], ..Wire::default() }));
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        prj.component_classes.iter().filter(|m| m.description.starts_with('Q')).map(|m| m.clip.symbols.len()).collect::<Vec<_>>()
+    };
+    assert_eq!((kept(false), kept(true)), (vec![2], vec![2]));
+}
+
+#[test]
+fn an_assembly_has_three_devices_at_least() {
+    let several = |tag: &str| {
+        let (_, mut src) = plan(&[(60.0, 74.0), (100.0, 74.0), (140.0, 74.0)]);
+        for (k, p) in src.pages[0].placements.iter_mut().enumerate().filter(|p| p.1.id.starts_with('K')) {
+            p.tag = format!("-{tag}{}", k / 3 + 1);
+            p.pin_names = vec!["3".into(), "4".into()];
+        }
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        kept(&prj).0.len()
+    };
+    assert_eq!((several("K"), several("Q")), (1, 0));
+}
+
+#[test]
+fn words_at_the_edge_of_a_box_are_no_connections_of_it() {
+    assert_eq!(boxed(&["Drive", "PLC"]), 1);
+}

@@ -492,3 +492,27 @@ fn points_joined_with_those_the_solution_does_not_have_are_told_apart() {
     let r = compare(&plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0)), &plan(&out, &wires(&[BELOW, more]), 1.0, (0.0, 0.0))).unwrap();
     assert_eq!((r.unknown, r.unknown_joined, r.unknown_with_known, r.sheets.wrong), (2, 1, 1, 0));
 }
+
+#[test]
+fn a_page_stays_with_its_number_when_another_one_has_hardly_more() {
+    let page = |count: usize| -> Vec<Line> { (0..count).map(|h| ((0.0, 5.0 * h as f64), (20.0, 5.0 * h as f64))).collect() };
+    let fit = Fit { scale: 1.0, offset: (0.0, 0.0) };
+    let ours = [Vec::new(), page(25)];
+    assert_eq!(matching(fit, &ours, &[page(25), page(24)], &[]), [None, Some((0.96, 1))]);
+    assert_eq!(matching(fit, &ours, &[page(25), page(20)], &[]), [None, Some((1.0, 0))]);
+}
+
+#[test]
+fn a_page_in_a_scale_of_its_own_is_found_by_its_points() {
+    let (devices, ways) = rows();
+    let first = || plan_of(&devices, &ways, 1.0, (0.0, 0.0));
+    // The reader of the solution made up ways round something; the print has straight lines and is smaller.
+    let places: Vec<(f64, f64, f64)> = [20.0, 37.0, 50.0, 69.0, 80.0, 101.0].into_iter().enumerate().map(|(k, x)| (x, 30.0 + k as f64, 60.0 + 2.0 * k as f64)).collect();
+    let pairs: Vec<(&str, f64, f64)> = places.iter().flat_map(|(x, a, b)| [("", *x, a - 10.0), ("", *x, *b)]).collect();
+    let round: Vec<Vec<Point>> = places.iter().map(|&(x, a, b)| vec![(x, a), (x, a + 3.0), (x + 6.0, a + 3.0), (x + 6.0, b - 3.0), (x, b - 3.0), (x, b)]).collect();
+    let solution = book(&[first(), plan_of(&pairs, &round, 1.0, (0.0, 0.0))]);
+    let straight: Vec<Vec<Point>> = places.iter().map(|&(x, a, b)| vec![(x, a), (x, b)]).collect();
+    let r = compare(&solution, &book(&[first(), plan_of(&[], &straight, 0.7, (7.0, 5.0))])).unwrap();
+    assert_eq!(r.pages[1].count.map(|c| c.right + c.missing), Some(6));
+    assert_eq!(r.left, Left::default());
+}

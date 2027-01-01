@@ -1239,3 +1239,55 @@ fn a_conductor_goes_on_in_the_leg_of_a_symbol_of_another_colour() {
     assert!(!joined([38.0, 42.0], &[line([30.0, 42.0], [32.0, 42.0], blue)]));
     assert!(!joined([38.0, 48.0], &[bar(48.0, blue)]));
 }
+
+#[test]
+fn a_line_beside_the_one_that_leads_on_may_be_another_core() {
+    let four = [20.0, 25.0, 30.0, 35.0];
+    let beside = |x: f64| {
+        let mut drawn = fan(&four, &[25.0], "4G1.5");
+        drawn.0.push(path(vec![Segment::Line([x, 45.0], [x, 75.0])], [0; 3]));
+        let paths: Vec<(usize, &Path)> = drawn.0.iter().enumerate().collect();
+        let w = recognise(&paths, &drawn.1, &BTreeSet::from([250, 350]), &HashSet::new());
+        w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).count()
+    };
+    assert_eq!((beside(22.0), beside(45.0)), (0, 1));
+}
+
+#[test]
+fn letters_at_cores_do_not_make_a_line_beside_them_their_cable() {
+    // The type of another cable stands far away.
+    let mut drawn = lettered_cores(&["M", "B", "J", "V"], &[29.0], 6.0, false);
+    drawn.1.push(Text { text: "7G1.5".into(), at: [150.0, 200.0], width: 8.0, size: 2.0, sure: true, ..Text::default() });
+    assert_eq!(apart(&drawn), (4, 4, 1));
+    drawn.0[5].segments = vec![Segment::Line([29.0, 15.0], [29.0, 39.5])];
+    assert_eq!(apart(&drawn), (1, 0, 0));
+}
+
+#[test]
+fn a_heater_on_a_layer_of_conductors_is_none() {
+    let way = [[30.0, 5.0], [30.0, 30.0], [31.5, 30.0], [31.5, 33.0], [30.0, 33.0], [30.0, 70.0]];
+    let mut all: Vec<Path> = way.windows(2).map(|w| path(vec![Segment::Line(w[0], w[1])], [0; 3])).collect();
+    assert_eq!(wiring(&all).heaters.len(), 1);
+    all[2].role = Role::Conductor;
+    assert!(wiring(&all).heaters.is_empty());
+}
+
+#[test]
+fn a_conductor_that_ends_on_the_one_with_the_dot_is_joined_with_it() {
+    let way = |points: &[Point]| path(points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
+    let dot = Path { segments: vec![Segment::Circle { c: [40.0, 20.0], r: 0.4 }], fill: Some([0; 3]), ..Path::default() };
+    let joined = |from: Point| {
+        let w = wiring(&[way(&[[10.0, 25.0], [20.0, 25.0], [20.0, 20.0], [40.0, 20.0], [40.0, 23.0]]), dot.clone(), way(&[from, [80.0, 20.0]])]);
+        let of = |p: Point| w.wires.iter().position(|l| l.a == p || l.b == p).map(|k| w.net_of[k]).unwrap();
+        of([10.0, 25.0]) == of([80.0, 20.0])
+    };
+    // From the middle of it, and one that lies on it from before its corner on.
+    assert_eq!((joined([25.0, 20.0]), joined([10.0, 20.0])), (true, false));
+}
+
+#[test]
+fn a_conductor_drawn_beyond_its_end_and_back_ends_at_the_last_point() {
+    let drawn = |points: &[Point]| runs(&points.windows(2).map(|w| Segment::Line(w[0], w[1])).collect::<Vec<_>>());
+    assert_eq!(drawn(&[[10.0, 20.0], [40.0, 20.0], [38.0, 20.0]]), [[[10.0, 20.0], [38.0, 20.0]]]);
+    assert_eq!(drawn(&[[12.0, 20.0], [10.0, 20.0], [40.0, 20.0]]), [[[12.0, 20.0], [40.0, 20.0]]]);
+}

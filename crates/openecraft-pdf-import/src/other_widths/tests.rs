@@ -153,3 +153,30 @@ fn conductors_are_found_where_only_the_form_has_lines_that_meet() {
     assert!(page.form_widths.is_empty() && page.wire_widths.is_empty() && !unknown(&page));
     assert!(page.paths[18].role == Role::Conductor && page.paths[24].role == Role::Open);
 }
+
+#[test]
+fn an_open_arrow_with_a_name_is_a_reference() {
+    let head = |x: f64| [line([x, 20.0], [x - 3.0, 21.0]), line([x, 20.0], [x - 3.0, 19.0])];
+    let paths = |both: bool| [vec![line([31.0, 20.0], [60.0, 20.0]), ring(30.0, 20.0)], head(60.0)[..if both { 2 } else { 1 }].to_vec()].concat();
+    assert!(taken_with(paths(true), vec![name(61.0)])[0]);
+    // Half a head, and no name.
+    assert!(!taken_with(paths(false), vec![name(61.0)])[0]);
+    assert!(!taken(paths(true))[0]);
+}
+
+#[test]
+fn a_triangle_in_a_gap_is_no_contact() {
+    let with = |blades: &[Path]| taken([&[line([30.0, 21.0], [30.0, 40.0]), line([30.0, 48.0], [30.0, 60.0]), ring(30.0, 20.0), ring(30.0, 61.0)], blades].concat())[0];
+    let (left, right) = (line([30.0, 40.0], [27.0, 49.0]), line([30.0, 40.0], [33.0, 49.0]));
+    assert!(with(std::slice::from_ref(&left)));
+    assert!(!with(&[left, right]));
+}
+
+#[test]
+fn three_lines_at_the_edge_of_a_device_are_a_square_terminal() {
+    // The square at (30, 20) is open to the left, where the device is; the conductor goes to a circle.
+    let square = |k: usize| [line([29.2, 19.2], [30.8, 19.2]), line([30.8, 19.2], [30.8, 20.8]), line([30.8, 20.8], [29.2, 20.8])][..k].to_vec();
+    let with = |k: usize| taken([vec![line([30.8, 20.0], [59.0, 20.0]), ring(60.0, 20.0)], square(k)].concat())[0];
+    assert!(with(3));
+    assert!(!with(2));
+}
