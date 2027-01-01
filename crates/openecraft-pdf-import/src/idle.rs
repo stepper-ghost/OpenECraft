@@ -16,6 +16,8 @@ const ON_AXIS: f64 = 0.1;
 /// contact.
 const DRIVE: std::ops::RangeInclusive<f64> = 1.0..=6.0;
 const COUPLING: f64 = 2.5;
+/// The longest line from such a drive down to the trips of its breaker, with what leads from it to them.
+const TRIPS: f64 = 20.0;
 /// The form around a drawing: the longer side of a sheet at least, the part of its width or height a frame takes that all
 /// of the drawing is in, and the least side of that one.
 const SHEET: f64 = 200.0;
@@ -155,12 +157,51 @@ pub fn leave_drives(page: &Page, d: &mut Drawing) {
         let bare = |k: &usize| w.wires[*k].number.is_none() && !texts.contains(k);
         w.nets[*n].real && !held.contains(n) && wires.iter().all(bare) && wires.iter().any(|k| is_drive(page, w, &d.groups, &squares, *k, wires))
     }).collect();
-    for n in axes {
-        d.wiring.nets[n].real = false;
-        for k in d.wiring.nets[n].wires.clone() {
-            d.wiring.wires[k].graphic = true;
-        }
+    let trips: Vec<(usize, usize)> = (0..w.nets.len()).filter(|n| w.nets[*n].real && !d.interruptions.iter().any(|i| i.net == *n)).filter_map(|n| Some((n, trips_of(w, &d.groups, &squares, n)?))).collect();
+    for (n, g) in trips {
+        // Of two lines to the trips one may be no conductor already.
+        let w = &d.wiring;
+        let coupled = |l: &Wire| w.nets[n].wires.iter().map(|k| &w.wires[*k]).any(|o| from_line(l.a, o.a, o.b).min(from_line(l.b, o.a, o.b)) <= TOUCH);
+        d.groups[g].pins.retain(|p| p.wire.is_none_or(|k| w.net_of[k] != n && (w.nets[w.net_of[k]].real || !coupled(&w.wires[k]))));
+        leave(&mut d.wiring, n);
     }
+    for n in axes {
+        leave(&mut d.wiring, n);
+    }
+}
+
+fn leave(w: &mut Wiring, net: usize) {
+    w.nets[net].real = false;
+    for k in w.nets[net].wires.clone() {
+        w.wires[k].graphic = true;
+    }
+}
+
+/// The breaker that a net couples with its drive by hand: a line from the square of the drive, through its middle and open
+/// right behind it, with lines from it to one side of the breaker, which has its connections elsewhere. It would be a
+/// connection of the breaker otherwise.
+fn trips_of(w: &Wiring, groups: &[Group], squares: &[Rect], n: usize) -> Option<usize> {
+    let wires: Vec<&Wire> = w.nets[n].wires.iter().map(|k| &w.wires[*k]).collect();
+    if wires.iter().any(|l| l.number.is_some()) || wires.iter().map(|l| dist(l.a, l.b)).sum::<f64>() > TRIPS {
+        return None;
+    }
+    let at: Vec<(usize, Point)> = groups.iter().enumerate().flat_map(|(g, o)| o.pins.iter().filter(|p| p.wire.is_some_and(|k| w.net_of[k] == n)).map(move |p| (g, p.at))).collect();
+    let (g, first) = *at.first()?;
+    if at.iter().any(|p| p.0 != g) || groups[g].pins.len() < at.len() + 2 {
+        return None;
+    }
+    let coupled = |r: &Rect| (0..2).any(|k| {
+        let middle = (r[1 - k] + r[3 - k]) / 2.0;
+        let on = |p: Point| (p[1 - k] - middle).abs() <= TOUCH;
+        // Along the line, or from it straight to the side of the breaker.
+        let fits = |l: &&Wire| on(l.a) && on(l.b) || (l.a[k] - l.b[k]).abs() <= SKEW && (on(l.a) || on(l.b)) && at.iter().any(|(_, p)| dist(*p, l.a).min(dist(*p, l.b)) <= TOUCH);
+        let ends: Vec<f64> = wires.iter().flat_map(|l| [l.a, l.b]).map(|p| p[k]).collect();
+        let (low, high) = (ends.iter().copied().fold(f64::MAX, f64::min), ends.iter().copied().fold(f64::MIN, f64::max));
+        let before = (0.0..=COUPLING).contains(&(r[k] - low)) && at.iter().all(|(_, p)| p[k] > r[k + 2]);
+        let behind = (0.0..=COUPLING).contains(&(high - r[k + 2])) && at.iter().all(|(_, p)| p[k] < r[k]);
+        at.iter().all(|(_, p)| (p[1 - k] - first[1 - k]).abs() <= ON_AXIS && !on(*p)) && wires.iter().all(fits) && (before || behind)
+    });
+    squares.iter().any(coupled).then_some(g)
 }
 
 /// The square of a drive by hand, drawn in one path.

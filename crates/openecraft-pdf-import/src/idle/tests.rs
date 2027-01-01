@@ -180,3 +180,49 @@ fn a_dash_that_does_not_lead_to_a_contact_in_line_with_it_makes_no_drive() {
     // The same from the other end of the line.
     assert!(!driven(|_, d| { let w = &mut d.wiring.wires[2]; std::mem::swap(&mut w.a, &mut w.b); }));
 }
+
+/// A breaker from x = 20 to 30 with two connections above and below and the trips at y = 30 and 33, and a line at x = 15 from
+/// y = 19 on, through the square of a drive, with a line to each trip. Whether it stays a conductor when that is changed, and
+/// how many connections the breaker has then.
+fn tripped(change: impl Fn(&mut Page, &mut Drawing)) -> (bool, usize) {
+    let wire = |a: Point, b: Point| Wire { a, b, width: Default::default(), color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+    let net = |wires: Vec<usize>| Net { wires, ends: Vec::new(), real: true };
+    let wiring = Wiring {
+        wires: vec![wire([25.0, 5.0], [25.0, 20.0]), wire([25.0, 35.0], [25.0, 50.0]), wire([15.0, 19.0], [15.0, 30.0]), wire([15.0, 30.0], [15.0, 33.0]), wire([15.0, 30.0], [20.0, 30.0]), wire([15.0, 33.0], [20.0, 33.0])],
+        nets: vec![net(vec![0]), net(vec![1]), net(vec![2, 3, 4, 5])],
+        net_of: vec![0, 1, 2, 2, 2, 2],
+        ..Wiring::default()
+    };
+    let square = Path { segments: vec![Segment::Rect([13.5, 20.0], [16.5, 23.0])], ..Path::default() };
+    let mut page = Page { width: 420.0, height: 297.0, paths: vec![square], ..Page::default() };
+    let pins = vec![pin([25.0, 20.0], 0), pin([20.0, 30.0], 4), pin([20.0, 33.0], 5), pin([25.0, 35.0], 1)];
+    let mut d = Drawing { groups: vec![group([20.0, 20.0, 30.0, 35.0], pins)], wiring, ..Drawing::default() };
+    change(&mut page, &mut d);
+    leave_drives(&page, &mut d);
+    assert!(d.wiring.nets[0].real && d.wiring.nets[1].real);
+    assert!(d.wiring.nets[2].wires.iter().all(|k| d.wiring.wires[*k].graphic != d.wiring.nets[2].real));
+    (d.wiring.nets[2].real, d.groups[0].pins.len())
+}
+
+#[test]
+fn the_line_from_a_drive_to_the_trips_of_its_breaker_is_no_conductor() {
+    assert_eq!(tripped(|_, _| {}), (false, 2));
+    // The line to the upper trip is none already.
+    let apart = |_: &mut Page, d: &mut Drawing| {
+        d.wiring.nets[2].wires = vec![2, 3, 5];
+        d.wiring.nets.push(Net { wires: vec![4], ends: Vec::new(), real: false });
+        (d.wiring.net_of[4], d.wiring.wires[4].graphic) = (3, true);
+    };
+    assert_eq!(tripped(apart), (false, 2));
+    let stays = (true, 4);
+    // No square, one beside the line, and one far from its open end.
+    assert_eq!(tripped(|page, _| page.paths.clear()), stays);
+    assert_eq!(tripped(|page, _| page.paths[0].segments = vec![Segment::Rect([14.5, 20.0], [17.5, 23.0])]), stays);
+    assert_eq!(tripped(|page, _| page.paths[0].segments = vec![Segment::Rect([13.5, 24.0], [16.5, 27.0])]), stays);
+    // A number on it, another device at it, and a conductor to somewhere else.
+    assert_eq!(tripped(|_, d| d.wiring.wires[2].number = Some("7".into())), stays);
+    assert_eq!(tripped(|_, d| d.groups.push(group([13.0, 10.0, 17.0, 19.0], vec![pin([15.0, 19.0], 2)]))), stays);
+    assert_eq!(tripped(|_, d| d.wiring.wires[5].b = [5.0, 33.0]), stays);
+    // A bridge between two connections of a device that has no others.
+    assert_eq!(tripped(|_, d| { d.groups[0].pins.pop(); }), (true, 3));
+}
