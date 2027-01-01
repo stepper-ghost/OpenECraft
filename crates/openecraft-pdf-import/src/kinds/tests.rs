@@ -517,11 +517,12 @@ fn a_single_sheet_with_two_coils_needs_one_crossing() {
 #[test]
 fn a_sheet_with_coils_is_a_circuit_only_with_all_its_signs() {
     let circuit = |change: fn(&mut Signs)| {
-        let mut s = Signs { wires: 5, crossings: 0, dots: 1, tables: 0, references: 0, names: None, devices: 2, named_devices: 0, electrical: 0, shown: 0, motors: 0, potentials: 0, potential: true, ruled: false, idle: false };
+        let mut s = Signs { wires: 5, crossings: 0, dots: 1, tables: 0, references: 0, names: None, devices: 2, coils: 0, named_devices: 0, electrical: 0, shown: 0, motors: 0, potentials: 0, potential: true, ruled: false, idle: false };
         change(&mut s);
         s.circuit_by_coils()
     };
     assert!(circuit(|_| {}) && circuit(|s| (s.crossings, s.dots) = (1, 0)));
+    assert!(circuit(|s| (s.dots, s.coils) = (0, ELECTRICAL)) && !circuit(|s| (s.dots, s.coils) = (0, ELECTRICAL - 1)));
     assert!(!circuit(|s| s.dots = 0) && !circuit(|s| s.devices = 1) && !circuit(|s| s.potential = false));
     assert!(!circuit(|s| s.tables = TABLES) && !circuit(|s| s.wires = 0));
 }

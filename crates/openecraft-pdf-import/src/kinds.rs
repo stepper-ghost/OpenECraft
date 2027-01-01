@@ -208,6 +208,8 @@ struct Signs {
     names: Option<usize>,
     /// Coils by the names of their connections, and terminals within a conductor.
     devices: usize,
+    /// Coils by the names of their connections, each of these at a conductor of its own.
+    coils: usize,
     /// Devices in line with their conductors, each with a name of its own beside it.
     named_devices: usize,
     /// Devices in line with their conductors that show by themselves what they are, if enough of all are in line, or conductors
@@ -247,6 +249,20 @@ fn devices(page: &Page, d: &Drawing) -> usize {
     let count = |name: &str| page.texts.iter().filter(|t| t.text.trim() == name).count();
     let within = |g: &&Group| matches!(&g.pins[..], [a, b] if a.wire.is_some() && b.wire.is_some() && (0..2).any(|k| (a.at[k] - b.at[k]).abs() < IN_LINE));
     count("A1").min(count("A2")) + d.groups.iter().filter(within).filter(|g| is_circle(page, g) && !on_one_net(g, &d.wiring)).count()
+}
+
+/// Symbols with a conductor at `A1` and another one at `A2`.
+fn coils(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+    let named = |name: &str| -> Vec<(f64, Rect)> { page.texts.iter().filter(|t| t.size > 0.0 && t.text.trim() == name).map(|t| (t.size, t.bounds())).collect() };
+    let [first, second] = ["A1", "A2"].map(named);
+    if first.is_empty() || second.is_empty() {
+        return 0;
+    }
+    let at = |names: &[(f64, Rect)], p: Point| names.iter().any(|t| gap([p[0], p[1], p[0], p[1]], t.1) <= AT_PIN * t.0);
+    d.groups.iter().filter(|g| {
+        let ends: Vec<(Point, usize)> = g.pins.iter().filter_map(|p| Some((p.at, d.wiring.net_of[p.wire?]))).filter(|e| real(e.1)).collect();
+        ends.iter().filter(|a| at(&first, a.0)).any(|a| ends.iter().any(|b| b.1 != a.1 && at(&second, b.0)))
+    }).count()
 }
 
 /// `-K1`, `Q101`: letters and a number, nothing else.
@@ -638,6 +654,7 @@ impl Signs {
         Signs {
             names: (page.texts.len() >= TEXTS).then_some(names.len()),
             devices: devices(page, d),
+            coils: coils(page, d, real),
             named_devices: named_devices(page, d, real),
             electrical: if enough { shown.max(conductors) } else { conductors },
             shown: shown.max(conductors),
@@ -674,9 +691,9 @@ impl Signs {
     }
 
     /// On a sheet that stands alone one crossing or dot is enough beside coils by the names of their connections or terminals
-    /// within conductors, and a voltage.
+    /// within conductors, and a voltage. Many coils with a conductor at both connections need none.
     fn circuit_by_coils(&self) -> bool {
-        (self.crossings > 0 || self.dots > 0) && self.devices >= DEVICES && self.potential && self.tables < TABLES && self.wires > 0
+        (self.crossings > 0 || self.dots > 0 || self.coils >= ELECTRICAL) && self.devices >= DEVICES && self.potential && self.tables < TABLES && self.wires > 0
     }
 
     /// In a section with a circuit: a sheet with a few sensors has no crossing and no dot.
