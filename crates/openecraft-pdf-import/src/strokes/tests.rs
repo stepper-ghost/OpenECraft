@@ -288,3 +288,49 @@ fn a_polygon_with_corners_off_the_circle_keeps_them() {
     let flat: Vec<Point> = chords(12, 2.0, 0.0, 360.0).iter().map(|p| [p[0], 30.0 + (p[1] - 30.0) * 0.9]).collect();
     assert_eq!(tidied(vec![path(&flat)])[0].segments, path(&flat).segments);
 }
+
+/// Conductors with gaps for contacts and corners cut off, all in one path, and what else the same pen drew.
+fn pen(more: &[(Point, Point)]) -> Path {
+    let conductors = [([32.0, 140.0], [148.0, 140.0]), ([149.4, 103.0], [149.4, 118.4]), ([43.4, 78.0], [43.4, 101.6]), ([43.4, 101.6], [148.0, 101.6]), ([149.4, 124.0], [149.4, 139.0])];
+    Path { segments: conductors.iter().chain(more).map(|l| Segment::Line(l.0, l.1)).collect(), ..path(&[]) }
+}
+
+/// The point of an arrow to the right with its foot here, and the short line through it.
+fn point_right(x: f64, y: f64) -> [(Point, Point); 4] {
+    [([x, y - 0.4], [x + 1.0, y]), ([x, y + 0.4], [x + 1.0, y]), ([x, y - 0.4], [x, y + 0.4]), ([x - 0.4, y], [x + 0.9, y])]
+}
+
+#[test]
+fn the_point_of_an_arrow_among_conductors_in_one_path_is_a_path_of_its_own() {
+    let counts = |p: Path| tidied(vec![p]).iter().map(|p| p.segments.len()).collect::<Vec<_>>();
+    let all = tidied(vec![pen(&point_right(31.6, 140.0))]);
+    assert_eq!(all.iter().map(|p| p.segments.len()).collect::<Vec<_>>(), [5, 4]);
+    assert!(crate::wires::upright(&all[0].segments));
+    // One at the end of a conductor that points away from it, and two of them.
+    assert_eq!(counts(pen(&point_right(147.5, 140.0))), [5, 4]);
+    assert_eq!(counts(pen(&[point_right(31.6, 140.0), point_right(147.5, 140.0)].concat())), [5, 4, 4]);
+}
+
+#[test]
+fn a_path_with_more_than_conductors_and_points_of_arrows_stays_whole() {
+    let whole = |more: &[(Point, Point)]| tidied(vec![pen(more)]).len() == 1;
+    let arrow = point_right(31.6, 140.0);
+    // The bar of a diode at the tip, a point amid a line, and one without a conductor.
+    assert!(whole(&[&arrow[..], &[([32.6, 139.6], [32.6, 140.4])]].concat()));
+    assert!(whole(&point_right(80.0, 140.0)));
+    assert!(whole(&point_right(80.0, 20.0)));
+    // Another slant, and a point that is open or leans to one side.
+    assert!(whole(&[&arrow[..], &[([100.0, 20.0], [104.0, 30.0])]].concat()));
+    assert!(whole(&arrow[..2]));
+    assert!(whole(&[([31.6, 139.2], [32.6, 140.0]), ([31.6, 140.4], [32.6, 140.0]), ([31.6, 139.2], [31.6, 140.4])]));
+    // The box of a device with its arrow, though the same lines make a box.
+    let sides = [([200.0, 50.0], [220.0, 50.0]), ([220.0, 50.0], [220.0, 60.0]), ([220.0, 60.0], [200.0, 60.0]), ([200.0, 60.0], [200.0, 50.0])];
+    assert!(whole(&[&arrow[..], &sides].concat()));
+    // The dashes of a housing beside one line with an arrow.
+    let dashes: Vec<(Point, Point)> = (0..12).map(|n| ([20.0, 50.0 + 5.0 * f64::from(n)], [20.0, 53.0 + 5.0 * f64::from(n)])).collect();
+    let all = [&[([32.0, 140.0], [45.0, 140.0])][..], &point_right(31.6, 140.0), &dashes].concat();
+    assert_eq!(tidied(vec![Path { segments: all.iter().map(|l| Segment::Line(l.0, l.1)).collect(), ..path(&[]) }]).len(), 1);
+    // A small symbol alone.
+    let small = Path { segments: point_right(31.6, 140.0).iter().chain(&[([32.0, 140.0], [35.0, 140.0])]).map(|l| Segment::Line(l.0, l.1)).collect(), ..path(&[]) };
+    assert_eq!(tidied(vec![small]).len(), 1);
+}

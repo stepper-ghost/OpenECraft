@@ -6,7 +6,7 @@ use crate::labels::from_line;
 use crate::layers::Role;
 use crate::page::{bounds, dist, union, within, Page, Path, Point, Rect, Segment};
 use crate::symbols::{is_line, meet, only_line, terminal_circle, Stretch};
-use crate::wires::{SKEW, TOUCH};
+use crate::wires::{Union, SKEW, TOUCH};
 
 /// A dot of rings: its largest radius and the widest gap between two of them.
 const RING: f64 = 1.0;
@@ -61,6 +61,12 @@ const DOTTED_MOST: usize = 2000;
 /// A body drawn in one stroke with its leg: its sides, and in how many lines they are drawn.
 const BODY_SIDE: std::ops::RangeInclusive<f64> = 1.0..=12.0;
 const BODY_RING: std::ops::RangeInclusive<usize> = 4..=6;
+/// All lines of one pen in one path: how many beside the points of arrows, how many of them are as long as a conductor at
+/// least, and how far the short line through such a point reaches beyond it.
+const PEN_LINES: std::ops::RangeInclusive<usize> = 3..=400;
+const PEN_LONG: f64 = 6.0;
+const PEN_CONDUCTORS: usize = 2;
+const SHAFT: f64 = 0.5;
 
 pub fn tidy(page: &mut Page) {
     open_circles(page);
@@ -72,6 +78,7 @@ pub fn tidy(page: &mut Page) {
     dots_and_dashes(page);
     over_others(page);
     branches(page);
+    arrows_apart(page);
     apart(page);
     elements(page);
     crate::contacts::join(page);
@@ -508,6 +515,90 @@ fn at_body(lines: &[Stretch]) -> Option<usize> {
     (1..lines.len()).find(|&k| {
         let (first, second) = lines.split_at(k);
         BODY_RING.contains(&second.len()) && around(second).is_some_and(|r| outside(first[k - 1].0, r)) || BODY_RING.contains(&k) && around(first).is_some_and(|r| outside(second[0].1, r))
+    })
+}
+
+/// Some programs write all lines of one pen as one path, with the points of arrows at the ends of conductors among them.
+/// For their slants all of these conductors would be parts of a symbol: each point becomes a path of its own, with the short
+/// line through it. A path with any other slant, or with lines that go round, may be a symbol and stays.
+fn arrows_apart(page: &mut Page) {
+    for p in std::mem::take(&mut page.paths) {
+        let lines: Option<Vec<Stretch>> = p.segments.iter().map(is_line).collect();
+        let Some(lines) = lines.filter(|_| p.fill.is_none() && p.stroke.is_some() && p.role != Role::Apart) else {
+            page.paths.push(p);
+            continue;
+        };
+        let Some(points) = arrow_points(&lines) else {
+            page.paths.push(p);
+            continue;
+        };
+        let rest: Vec<usize> = (0..lines.len()).filter(|n| !points.iter().any(|q| q.contains(n))).collect();
+        page.paths.extend(std::iter::once(&rest).chain(&points).map(|part| Path { segments: part.iter().map(|n| p.segments[*n].clone()).collect(), ..p.clone() }));
+    }
+}
+
+/// The lines of each point of an arrow in a path that has nothing else but conductors.
+fn arrow_points(lines: &[Stretch]) -> Option<Vec<Vec<usize>>> {
+    let slants: Vec<usize> = (0..lines.len()).filter(|n| axis(lines[*n]).is_none() && dist(lines[*n].0, lines[*n].1) > SKEW).collect();
+    let mut points: Vec<Vec<usize>> = Vec::new();
+    for (n, i) in slants.iter().enumerate() {
+        let used = |j: usize| points.iter().any(|q| q.contains(&j));
+        if !used(*i) {
+            let point = slants[n + 1..].iter().filter(|j| !used(**j)).find_map(|j| arrow_point(lines, *i, *j))?;
+            points.push(point);
+        }
+    }
+    let rest: Vec<Stretch> = (0..lines.len()).filter(|n| !points.iter().any(|q| q.contains(n))).map(|n| lines[n]).filter(|l| dist(l.0, l.1) > SKEW).collect();
+    let conductors = PEN_LINES.contains(&rest.len()) && rest.iter().filter(|l| dist(l.0, l.1) >= PEN_LONG).count() >= PEN_CONDUCTORS;
+    (!points.is_empty() && conductors && !goes_round(&rest)).then_some(points)
+}
+
+/// The lines of the point of an arrow with these two slants: a small closed triangle, even on both sides of a conductor that
+/// begins at it and leads away to one side only. Any other line at it, as the bar of a diode, makes it something else.
+fn arrow_point(lines: &[Stretch], i: usize, j: usize) -> Option<Vec<usize>> {
+    let ends = |(a, b): Stretch| [(a, b), (b, a)];
+    let (tip, foot, other) = ends(lines[i]).into_iter().find_map(|(a, b)| ends(lines[j]).into_iter().find(|e| dist(a, e.0) <= SKEW).map(|e| (a, b, e.1)))?;
+    let m = axis((foot, other))?;
+    let k = 1 - m;
+    let r = bounds([tip, foot, other])?;
+    if (foot[m] + other[m] - 2.0 * tip[m]).abs() > SKEW || r[k + 2] - r[k] <= SKEW || (r[2] - r[0]).max(r[3] - r[1]) > HEAD {
+        return None;
+    }
+    let base: Vec<usize> = (0..lines.len()).filter(|n| ends(lines[*n]).iter().any(|(a, b)| dist(*a, foot) <= SKEW && dist(*b, other) <= SKEW)).collect();
+    if base.is_empty() {
+        return None;
+    }
+    let span = |n: usize, k: usize| (lines[n].0[k].min(lines[n].1[k]), lines[n].0[k].max(lines[n].1[k]));
+    let at: Vec<usize> = (0..lines.len()).filter(|n| *n != i && *n != j && !base.contains(n) && dist(lines[*n].0, lines[*n].1) > SKEW).filter(|n| (0..2).all(|k| span(*n, k).0 <= r[k + 2] + TOUCH && span(*n, k).1 >= r[k] - TOUCH)).collect();
+    if at.iter().any(|n| axis(lines[*n]) != Some(k) || (lines[*n].0[m] - tip[m]).abs() > SKEW) {
+        return None;
+    }
+    let (shaft, on): (Vec<usize>, Vec<usize>) = at.into_iter().partition(|n| span(*n, k).0 >= r[k] - SHAFT && span(*n, k).1 <= r[k + 2] + SHAFT);
+    let before = on.iter().map(|n| r[k] - span(*n, k).0).reduce(f64::max)?;
+    let after = on.iter().map(|n| span(*n, k).1 - r[k + 2]).reduce(f64::max)?;
+    (before.min(after) <= SHAFT && before.max(after) > SHAFT).then(|| [i, j].into_iter().chain(base).chain(shaft).collect())
+}
+
+/// Upright lines that enclose something: two places on them are joined in two ways.
+fn goes_round(lines: &[Stretch]) -> bool {
+    let mut places: Vec<Point> = Vec::new();
+    for p in lines.iter().flat_map(|l| [l.0, l.1]) {
+        if !places.iter().any(|q| dist(*q, p) <= TOUCH) {
+            places.push(p);
+        }
+    }
+    let mut pieces = std::collections::BTreeSet::new();
+    for l in lines {
+        let Some(k) = axis(*l) else { continue };
+        let mut on: Vec<usize> = (0..places.len()).filter(|n| from_line(places[*n], l.0, l.1) <= TOUCH).collect();
+        on.sort_by(|a, b| places[*a][k].total_cmp(&places[*b][k]));
+        pieces.extend(on.windows(2).map(|w| (w[0].min(w[1]), w[0].max(w[1]))));
+    }
+    let mut parts = Union::new(places.len());
+    pieces.into_iter().any(|(a, b)| {
+        let joined = parts.find(a) == parts.find(b);
+        parts.join(a, b);
+        joined
     })
 }
 
