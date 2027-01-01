@@ -111,6 +111,9 @@ const FIXED_BAR: std::ops::RangeInclusive<f64> = 0.8..=3.0;
 const FIXED_LEG: std::ops::RangeInclusive<f64> = 0.5..=3.0;
 const FIXED_ON: f64 = 2.0;
 const BLADE_NEAR: f64 = 0.7;
+/// How far from its root the connection is where a blade is held by more than a leg, as by the heater of a motor
+/// protection switch.
+const BLADE_HELD: f64 = 12.0;
 const THROW: f64 = 4.0;
 /// The two throws of a changeover contact drawn as hooks that face each other: how long the hooks are and how far they are
 /// apart, and its longest blade.
@@ -2365,16 +2368,23 @@ fn is_linkage(w: &Wiring, p: &Pin, root: Point, tip: Point, k: usize) -> bool {
 
 /// The slanted lines of symbols with a free tip whose other end goes on to a connection of the symbol in line. A contact
 /// may be drawn as its blade alone, or with a dash of its linkage: then the only conductor that ends at the root goes on
-/// from it in line, away from the tip.
+/// from it in line, away from the tip. Where a line goes on from the root into a body, the connection may be farther down in
+/// line, and the blade a symbol of its own within the frame of the one with the body.
 fn blades(w: &Wiring, page: &Page, groups: &[Group], ends: &[End]) -> Vec<Blade> {
     let mut out = Vec::new();
+    // The line goes on from this point along the axis `k`.
+    let goes_on = |p: Point, k: usize, way: f64| {
+        let from = |a: Point, b: Point| dist(a, p) <= TOUCH && (b[1 - k] - a[1 - k]).abs() <= SKEW && (b[k] - a[k]) * way > TOUCH;
+        page.paths.iter().filter(|p| p.fill.is_none()).flat_map(|p| p.segments.iter().filter_map(is_line)).any(|(a, b)| from(a, b) || from(b, a))
+    };
     for (group, g) in groups.iter().enumerate().filter(|(_, g)| size(g.frame) <= SYMBOL_SIZE) {
         let lines: Vec<Stretch> = g.paths.iter().map(|i| &page.paths[*i]).filter(|p| p.fill.is_none()).flat_map(|p| p.segments.iter().filter_map(is_line)).collect();
         for (n, &(a, b)) in lines.iter().enumerate().filter(|(_, l)| axis(**l).is_none() && BLADE_LONG.contains(&dist(l.0, l.1))) {
             for (root, tip) in [(a, b), (b, a)] {
                 let k = usize::from((root[1] - tip[1]).abs() > (root[0] - tip[0]).abs());
                 let way = (root[k] - tip[k]).signum();
-                let held = g.pins.iter().any(|p| (p.at[1 - k] - root[1 - k]).abs() <= TOUCH && (-TOUCH..=*LEG.end()).contains(&((p.at[k] - root[k]) * way)));
+                let in_line = |g: &Group, far: f64| g.pins.iter().any(|p| (p.at[1 - k] - root[1 - k]).abs() <= TOUCH && (-TOUCH..=far).contains(&((p.at[k] - root[k]) * way)));
+                let held = in_line(g, *LEG.end()) || in_line(g, BLADE_HELD) && goes_on(root, k, way);
                 let free = |p: Point| lines.iter().enumerate().all(|(m, l)| m == n || from_line(p, l.0, l.1) > TOUCH);
                 let foot = || {
                     let mut at = ends.iter().filter(|e| dist(e.at, root) <= TOUCH);
@@ -2386,6 +2396,14 @@ fn blades(w: &Wiring, page: &Page, groups: &[Group], ends: &[End]) -> Vec<Blade>
                 let foot = if g.pins.iter().all(|p| is_linkage(w, p, root, tip, k)) { foot() } else { None };
                 if (held || foot.is_some()) && free(tip) {
                     out.push(Blade { group, tip, root, axis: k, way, foot });
+                } else if g.pins.is_empty() && free(tip) {
+                    let body = |(n, o): &(usize, &Group)| *n != group && size(o.frame) <= SYMBOL_SIZE && within(g.frame, o.frame, TOUCH) && in_line(o, BLADE_HELD);
+                    let mut around = groups.iter().enumerate().filter(body);
+                    if let (Some((group, _)), None) = (around.next(), around.next()) {
+                        if goes_on(root, k, way) {
+                            out.push(Blade { group, tip, root, axis: k, way, foot: None });
+                        }
+                    }
                 }
             }
         }

@@ -1623,3 +1623,27 @@ fn a_terminal_on_a_busbar_is_connected_with_it() {
     // The conductor ends at the terminal, a larger circle as that of a transformer, and one without a line of its own.
     assert!(!on_a_bar(50.0, 0.7, true) && !on_a_bar(95.0, 2.0, true) && !on_a_bar(95.0, 0.7, false));
 }
+
+/// How many connections a blade from (30, 30) to (27.5, 25) and the body of a switch around it have with a conductor that ends
+/// at the gap. `heater`: the line from the blade into the body; `pin`: the connection at the foot of the body; `top`: where the
+/// frame of the body begins.
+fn at_a_switch(heater: f64, pin: Point, top: f64) -> [usize; 2] {
+    let paths = vec![line(100, [30.0, 30.0], [27.5, 25.0]), line(101, [30.0, 30.0], [30.0, 30.0 + heater]), line(102, [22.0, 31.0], [38.0, 31.0]), line(0, [30.0, 5.0], [30.0, 25.2])];
+    let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::from([0, 1, 2]));
+    let blade = Group { frame: [27.5, 25.0, 30.0, 30.0], paths: vec![0], ..Group::default() };
+    let body = Group { frame: [22.0, top, 38.0, 37.0], paths: vec![1, 2], pins: vec![Pin { at: pin, wire: None, dir: Some(Dir::Down) }], mark: false };
+    let mut groups = vec![blade, body];
+    at_blades(&w, &ends_with_doubles(&w), &page, &mut groups);
+    [0, 1].map(|k| groups[k].pins.len())
+}
+
+#[test]
+fn a_blade_held_by_the_body_of_a_switch_connects_the_conductor_above_it() {
+    assert_eq!(at_a_switch(1.0, [30.0, 37.0], 25.0), [0, 2]);
+    // Nothing leads on from the blade, the connection is of another pole, and the body is only below the blade.
+    assert_eq!(at_a_switch(-1.0, [30.0, 37.0], 25.0), [0, 1]);
+    assert_eq!(at_a_switch(1.0, [34.0, 37.0], 25.0), [0, 1]);
+    assert_eq!(at_a_switch(1.0, [30.0, 37.0], 30.0), [0, 1]);
+}
