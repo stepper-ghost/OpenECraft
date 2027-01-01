@@ -2828,3 +2828,119 @@ fn thousands_of_conductors_that_end_at_a_bar_are_read_in_time() {
     assert_eq!(end_bars(&page).len(), 1500);
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_millis(500)), "{:?}", started.elapsed());
 }
+
+#[test]
+fn the_contacts_of_a_changeover_are_one_path_with_its_blade() {
+    let parts = |hook: [f64; 2], open: f64| {
+        let rest = Path { segments: vec![Segment::Line([27.2, 29.0], [27.2, 32.0]), Segment::Line([27.2, 32.0], [hook[0], hook[1]])], ..line(103, [0.0; 2], [0.0; 2]) };
+        let blade = Path { segments: vec![Segment::Line([30.0, 40.1], [30.0, 37.3]), Segment::Line([30.0, 37.3], [27.8, 31.7])], ..line(100, [0.0; 2], [0.0; 2]) };
+        let mut page = Page { width: 200.0, height: 150.0, paths: vec![blade, rest, line(102, [open, 29.0], [open, 31.7]), line(200, [27.2, 10.0], [27.2, 29.0])], ..Page::default() };
+        join_hooks(&mut page);
+        page.paths.iter().map(|p| p.segments.len()).collect::<Vec<_>>()
+    };
+    assert_eq!(parts([28.6, 32.0], 32.8), [5, 1]);
+    // The hook leads away from the tip, or does not reach it, and the other contact stands somewhere else.
+    for (hook, open) in [([25.8, 32.0], 32.8), ([27.6, 32.0], 32.8), ([28.6, 32.0], 34.0)] {
+        assert_eq!(parts(hook, open), [2, 2, 1, 1]);
+    }
+}
+
+/// A box with round corners, each line and curve a path of its own; the lines end `gap` before the curves.
+fn round_parts(gap: f64) -> Vec<Path> {
+    let (a, b, r) = (20.0, 50.0, 3.0);
+    let lines = [([a + r + gap, a], [b - r, a]), ([b, a + r], [b, b - r]), ([a + r, b], [b - r, b]), ([a, a + r], [a, b - r])];
+    let curves = [[[a, a + r], [a, a + 1.0], [a + 1.0, a], [a + r, a]], [[b - r, a], [b - 1.0, a], [b, a + 1.0], [b, a + r]], [[b, b - r], [b, b - 1.0], [b - 1.0, b], [b - r, b]], [[a, b - r], [a, b - 1.0], [a + 1.0, b], [a + r, b]]];
+    let curve = |(k, c): (usize, [Point; 4])| Path { segments: vec![Segment::Bezier(c)], ..line(k, c[0], c[3]) };
+    curves.into_iter().enumerate().map(curve).chain(lines.into_iter().enumerate().map(|(k, (a, b))| line(4 + k, a, b))).collect()
+}
+
+#[test]
+fn the_outline_of_a_box_with_round_corners_is_one_path() {
+    let joined = |paths: Vec<Path>| {
+        let mut page = Page { width: 200.0, height: 150.0, paths, ..Page::default() };
+        join_round_boxes(&mut page);
+        page.paths
+    };
+    for gap in [0.0, 0.2] {
+        let paths = joined(round_parts(gap));
+        assert!(paths.len() == 1 && closed(&paths[0]), "{paths:?}");
+        assert_eq!(paths[0].bounds(), Some([20.0, 20.0, 50.0, 50.0]));
+    }
+    // Too far apart, one side missing, one of another stroke, and a line that goes on from a corner.
+    assert_eq!(joined(round_parts(0.6)).len(), 8);
+    assert_eq!(joined(round_parts(0.0)[1..].to_vec()).len(), 7);
+    let mut other = round_parts(0.0);
+    other[5].stroke = Some(crate::page::Stroke { width: 0.9, ..other[5].stroke.clone().unwrap() });
+    assert_eq!(joined(other).len(), 8);
+    assert_eq!(joined([round_parts(0.0), vec![line(9, [47.0, 20.0], [47.0, 10.0])]].concat()).len(), 9);
+}
+
+#[test]
+fn a_conductor_between_the_legs_of_two_terminals_in_a_box_is_no_part_of_it() {
+    let c = [[20.0, 20.0], [60.0, 20.0], [60.0, 60.0], [20.0, 60.0]];
+    let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+    let terminal = |z: usize, y: f64| vec![line(z, [40.0, y - 2.5], [40.0, y - 0.6]), Path { segments: vec![Segment::Circle { c: [40.0, y], r: 0.6 }], ..line(z + 1, [0.0; 2], [0.0; 2]) }, line(z + 2, [40.0, y + 0.6], [40.0, y + 2.5])];
+    let thick = |z: usize, a: Point, b: Point, width: f64| {
+        let p = line(z, a, b);
+        Path { stroke: p.stroke.clone().map(|s| crate::page::Stroke { width, ..s }), ..p }
+    };
+    let wires = |width: f64| {
+        let between = thick(400, [40.0, 32.5], [40.0, 35.5], width);
+        let out = [thick(500, [40.0, 40.5], [40.0, 110.0], 0.9), thick(501, [90.0, 20.0], [90.0, 110.0], 0.9)];
+        let paths = [vec![body.clone()], terminal(100, 30.0), terminal(200, 38.0), vec![between], out.to_vec()].concat();
+        let wire_widths = crate::wires::width_of(&paths[8]).into_iter().collect();
+        let d = recognise(&Page { width: 200.0, height: 150.0, paths, wire_widths, ..Page::default() });
+        d.wiring.wires.iter().any(|w| w.paths == [7])
+    };
+    // Drawn as the conductor that leads out, and as the box itself.
+    assert!(wires(0.9) && !wires(line(0, c[0], c[1]).stroke.unwrap().width));
+}
+
+#[test]
+fn a_line_between_the_connections_at_the_edge_of_a_relay_joins_nothing() {
+    let c = [[20.0, 20.0], [60.0, 20.0], [60.0, 60.0], [20.0, 60.0]];
+    let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+    let circle = |z: usize, y: f64| Path { segments: vec![Segment::Circle { c: [40.0, y], r: 0.6 }], ..line(z, [0.0; 2], [0.0; 2]) };
+    let wide = |z: usize, a: Point, b: Point, width: f64| {
+        let p = line(z, a, b);
+        Path { stroke: p.stroke.clone().map(|s| crate::page::Stroke { width, ..s }), ..p }
+    };
+    // The circles on the sides of the relay, with their legs inside, and a line from the one to the other.
+    for width in [line(0, c[0], c[1]).stroke.unwrap().width, 0.9] {
+        let inner = wide(104, [40.0, 23.0], [40.0, 57.0], width);
+        let out = [wide(500, [40.0, 5.0], [40.0, 19.4], 0.9), wide(501, [40.0, 60.6], [40.0, 110.0], 0.9)];
+        let paths = [vec![body.clone(), circle(100, 20.0), line(101, [40.0, 20.6], [40.0, 23.0]), circle(102, 60.0), line(103, [40.0, 59.4], [40.0, 57.0]), inner], out.to_vec()].concat();
+        let wire_widths = crate::wires::width_of(&paths[6]).into_iter().collect();
+        let d = recognise(&Page { width: 200.0, height: 150.0, paths, wire_widths, ..Page::default() });
+        let net = |path: usize| d.wiring.wires.iter().position(|w| w.paths.contains(&path)).map(|k| d.wiring.net_of[k]);
+        assert!(net(6).is_some() && net(7).is_some() && net(6) != net(7), "{width}");
+        assert!(!d.wiring.wires.iter().any(|w| w.paths.contains(&5)), "{width}");
+    }
+}
+
+#[test]
+fn the_three_connections_of_a_changeover_are_three_nets() {
+    let rest = Path { segments: vec![Segment::Line([27.2, 29.0], [27.2, 32.0]), Segment::Line([27.2, 32.0], [28.6, 32.0])], ..line(3, [0.0; 2], [0.0; 2]) };
+    let blade = Path { segments: vec![Segment::Line([30.0, 40.1], [30.0, 37.3]), Segment::Line([30.0, 37.3], [27.8, 31.7])], ..line(0, [0.0; 2], [0.0; 2]) };
+    let ends = [[27.2, 29.0], [32.8, 29.0], [30.0, 40.1]];
+    let conductors = [line(200, [27.2, 10.0], ends[0]), line(220, [32.8, 10.0], ends[1]), line(240, ends[2], [30.0, 60.0])];
+    let mut page = Page { width: 200.0, height: 150.0, paths: [vec![blade, rest, line(2, [32.8, 29.0], [32.8, 31.7])], conductors.to_vec()].concat(), ..Page::default() };
+    join_hooks(&mut page);
+    assert_eq!(page.paths.len(), 4);
+    let d = beside_conductors(page.paths, &[]);
+    let symbol = d.groups.iter().find(|g| g.paths.contains(&0)).unwrap();
+    let nets: Vec<_> = ends.iter().map(|p| symbol.pins.iter().find(|q| dist(q.at, *p) <= TOUCH).and_then(|q| q.wire).map(|k| d.wiring.net_of[k])).collect();
+    assert!(nets.iter().all(Option::is_some), "{:?}", symbol.pins);
+    assert!(nets[0] != nets[1] && nets[1] != nets[2] && nets[0] != nets[2]);
+}
+
+#[test]
+fn the_half_circle_at_the_contact_of_a_contactor_leaves_the_conductor_to_its_blade() {
+    let pins = |r: f64| {
+        let arc = Path { segments: vec![Segment::Arc { c: [30.0, 30.0 - r], a: [30.0, 30.0], b: [30.0, 30.0 - 2.0 * r], r, start: 90.0, end: 270.0 }], ..line(103, [0.0; 2], [0.0; 2]) };
+        let paths = vec![line(100, [30.0, 35.0], [28.0, 29.3]), arc, line(200, [30.0, 10.0], [30.0, 30.0]), line(220, [30.0, 35.0], [30.0, 55.0])];
+        let d = beside_conductors(paths, &[]);
+        d.groups.iter().find(|g| g.paths.contains(&0)).map_or(0, |g| g.pins.len())
+    };
+    assert_eq!(pins(0.6), 2);
+}
