@@ -80,6 +80,8 @@ const MIRROR_LEG: f64 = 6.0;
 const MIRROR_GAP: std::ops::RangeInclusive<f64> = 1.0..=8.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
+/// The largest terminal or half of a plug on the outline of a device.
+const CUP: f64 = 3.0;
 /// The circles at the two sides of a device, as those of a fuse, a breaker or a switch: their radius, how far apart they
 /// are in the drawing order and in radii and on the sheet, and the gap between them and the body, in radii.
 const SIDE_CIRCLE: std::ops::RangeInclusive<f64> = 0.3..=1.25;
@@ -1686,13 +1688,30 @@ impl Sheet<'_> {
         is_filled_row(p) && !self.page.paths.iter().any(|q| is_moved_by(q, p, FILLED_GAP))
     }
 
+    /// The dashed outline of a device whose terminals or plugs are drawn on its sides. What leads from one of them to another
+    /// within it is a conductor, and the outline itself has no connections.
+    fn is_housed(&self, p: &Path) -> bool {
+        let Some(r) = wires::rectangle(p).filter(|_| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty())) else { return false };
+        let round = |p: &Path| p.fill.is_none() && !p.segments.is_empty() && p.segments.iter().all(|s| !matches!(s, Segment::Line(..)));
+        let on_side = |f: Rect| (0..2).any(|k| [r[k], r[k + 2]].iter().any(|v| f[k] + TOUCH < *v && *v < f[k + 2] - TOUCH) && r[1 - k] < f[1 - k] && f[3 - k] < r[3 - k]);
+        let mut at: Vec<Point> = Vec::new();
+        for (i, _) in self.paths.iter().filter(|q| round(q.1)) {
+            let Some(f) = self.frames[*i].filter(|f| size(*f) <= CUP && on_side(*f)) else { continue };
+            let c = [(f[0] + f[2]) / 2.0, (f[1] + f[3]) / 2.0];
+            if at.iter().all(|o| dist(*o, c) > CUP) {
+                at.push(c);
+            }
+        }
+        at.len() > 1
+    }
+
     /// Paths that follow each other and touch, in the drawing order.
     fn bundles(&self) -> Vec<Vec<usize>> {
         let mut ids: Vec<usize> = (0..self.page.paths.len()).filter(|i| self.frames[*i].is_some() && self.page.paths[*i].role != Role::Apart).collect();
         ids.sort_by_key(|i| self.z(*i));
         let path = |k: usize| &self.page.paths[ids[k]];
         let frame = |k: usize| self.frames[ids[k]].unwrap_or_default();
-        let alone: Vec<bool> = (0..ids.len()).map(|k| is_run(path(k), self.widths) || wires::is_dot(path(k)) || self.is_housing(path(k))).collect();
+        let alone: Vec<bool> = (0..ids.len()).map(|k| is_run(path(k), self.widths) || wires::is_dot(path(k)) || self.is_housing(path(k)) || self.is_housed(path(k))).collect();
         let rows: Vec<bool> = (0..ids.len()).map(|k| !alone[k] && is_filled_row(path(k))).collect();
         // A blade goes through a dash of its linkage anywhere, not only at the ends of the dash.
         let moved = |i: usize, j: usize| rows[j] && is_moved_by(path(i), path(j), TOUCH);
@@ -2371,6 +2390,7 @@ impl Sheet<'_> {
         for _ in 0..3 {
             let hulls: Vec<Rect> = symbols.iter().map(|s| self.frame(&s.paths)).map(|r| [r[0] - 0.5, r[1] - 0.5, r[2] + 0.5, r[3] + 0.5]).collect();
             let boxes: Vec<bool> = symbols.iter().map(|s| self.is_device_box(s)).collect();
+            let housed: Vec<bool> = symbols.iter().map(|s| matches!(s.paths[..], [i] if self.is_housed(&self.page.paths[i]))).collect();
             let mut without = excluded(symbols);
             let mut found = false;
             for n in &w.nets {
@@ -2379,7 +2399,7 @@ impl Sheet<'_> {
                     continue;
                 }
                 let frames: Vec<Rect> = ids.iter().filter_map(|i| self.frames[*i]).collect();
-                let k = hulls.iter().enumerate().position(|(k, h)| (size(*h) <= SYMBOL_SIZE + 1.0 || boxes[k]) && frames.iter().all(|r| within(*r, *h, 0.0)));
+                let k = hulls.iter().enumerate().position(|(k, h)| !housed[k] && (size(*h) <= SYMBOL_SIZE + 1.0 || boxes[k]) && frames.iter().all(|r| within(*r, *h, 0.0)));
                 let Some(k) = k else { continue };
                 if boxes[k] && !inner_life(n, &hulls, k, &boxes) {
                     doubtful.push(wires::extent(n, &w.wires));
@@ -3013,6 +3033,43 @@ fn on_bars(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
     }).collect()
 }
 
+/// Connections of a device at its dashed outline that a conductor runs over on its way into the device: a short line of its
+/// own from the outline outwards, as long as another one the device has and drawn with that one. The connection is at its
+/// outer end, unless there is one on the line already.
+fn run_over_legs(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
+    let w = &d.wiring;
+    let mut out = Vec::new();
+    for (n, g) in d.groups.iter().enumerate().filter(|g| !g.1.mark) {
+        let dashed = |p: &Path| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty());
+        let Some(r) = g.paths.iter().map(|i| &page.paths[*i]).filter(|p| dashed(p)).find_map(wires::rectangle) else { continue };
+        // How long a line from the outline outwards is, and its outer end.
+        let outwards = |i: usize| {
+            let p = &page.paths[i];
+            let (a, b) = only_line(p).filter(|_| p.fill.is_none() && !dashed(p))?;
+            let k = axis((a, b))?;
+            let way = |from: Point, to: Point| {
+                let side = if to[k] < from[k] { r[k] } else { r[k + 2] };
+                (from[k] - side).abs() <= TOUCH && r[1 - k] + TOUCH < from[1 - k] && from[1 - k] < r[3 - k] - TOUCH && !(r[k] < to[k] && to[k] < r[k + 2])
+            };
+            let end = if way(a, b) { b } else if way(b, a) { a } else { return None };
+            Some((dist(a, b), end))
+        };
+        let own: Vec<(f64, usize)> = g.paths.iter().filter_map(|i| Some((outwards(*i)?.0, page.paths[*i].z))).collect();
+        if own.is_empty() {
+            continue;
+        }
+        for (k, l) in w.wires.iter().enumerate() {
+            let [i] = l.paths[..] else { continue };
+            let Some((long, at)) = outwards(i).filter(|_| w.nets[w.net_of[k]].real) else { continue };
+            let like = own.iter().any(|(o, z)| (o - long).abs() <= TOUCH && page.paths[i].z.abs_diff(*z) <= ORDER);
+            if like && !d.groups.iter().flat_map(|g| &g.pins).any(|p| from_line(p.at, l.a, l.b) <= REACH) {
+                out.push((n, Pin { at: at.map(r3), wire: Some(k), dir: None }));
+            }
+        }
+    }
+    out
+}
+
 /// Conductors that end at the open side of a contact, where a gap or the tip of its blade is and no line of the symbol:
 /// the blade leads away from the other side of the gap. The connection is added to the only symbol with such a blade. A
 /// blade alone is a contact when conductors of two nets end at it, one at each side. Gives the conductors at those.
@@ -3206,7 +3263,7 @@ pub fn recognise(page: &Page) -> Drawing {
     for (g, pins) in led_over(page, &out) {
         out.groups[g].pins = pins;
     }
-    for (g, pin) in open_sides(page, &out).into_iter().chain(on_bars(page, &out)) {
+    for (g, pin) in open_sides(page, &out).into_iter().chain(on_bars(page, &out)).chain(run_over_legs(page, &out)) {
         out.groups[g].pins.push(pin);
     }
     for (g, pin) in lead_to_lead(page, &out) {

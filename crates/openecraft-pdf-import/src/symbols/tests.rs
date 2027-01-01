@@ -1845,6 +1845,61 @@ fn a_blade_held_by_the_body_of_a_switch_connects_the_conductor_above_it() {
     assert_eq!(at_a_switch(1.0, [30.0, 37.0], 30.0), [0, 1]);
 }
 
+/// The dashed outline of a device from (20, 20) to (50, 44) with a terminal on its upper side and one `off` its lower side,
+/// each with two legs, a conductor from one to the other, and one to each from outside.
+fn through_a_housing(off: f64, dashed: bool) -> Drawing {
+    let c = [[20.0, 20.0], [50.0, 20.0], [50.0, 44.0], [20.0, 44.0]];
+    let outline = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+    let mut paths = vec![if dashed { dashed_line(outline) } else { outline }];
+    for (k, y) in [20.0, 44.0 - off].into_iter().enumerate() {
+        let z = 1 + 3 * k;
+        paths.extend([line(z, [30.0, y - 2.6], [30.0, y - 0.8]), line(z + 1, [30.0, y + 0.8], [30.0, y + 2.6]), Path { segments: vec![Segment::Circle { c: [30.0, y], r: 0.8 }], ..line(z + 2, c[0], c[0]) }]);
+    }
+    let along = |z: usize, q: &[Point]| Path { segments: q.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, q[0], q[1]) };
+    paths.push(along(100, &[[30.0, 22.6], [30.0, 28.0], [40.0, 28.0], [40.0, 34.0], [30.0, 34.0], [30.0, 41.4 - off]]));
+    paths.extend([line(150, [30.0, 5.0], [30.0, 17.4]), line(200, [30.0, 46.6 - off], [30.0, 60.0])]);
+    paths.extend((0..4).map(|k| line(400 + 20 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(520, [100.0, 5.0], [130.0, 5.0]));
+    recognise(&Page { width: 297.0, height: 210.0, paths, ..Page::default() })
+}
+
+#[test]
+fn a_conductor_between_the_terminals_of_a_dashed_outline_is_none_of_its_lines() {
+    let inside = |d: &Drawing| {
+        let net = d.wiring.wires.iter().position(|l| l.a[0] == 40.0 && l.b[0] == 40.0).map(|k| d.wiring.net_of[k])?;
+        Some(d.groups.iter().flat_map(|g| &g.pins).filter(|p| p.wire.is_some_and(|k| d.wiring.net_of[k] == net)).count())
+    };
+    let d = through_a_housing(0.0, true);
+    assert_eq!(inside(&d), Some(2));
+    assert!(d.groups.iter().filter(|g| g.paths.contains(&0)).all(|g| g.paths == [0] && g.pins.is_empty()));
+    // One terminal within it, and the body of a symbol in a solid line.
+    assert_eq!(inside(&through_a_housing(6.0, true)), None);
+    assert_eq!(inside(&through_a_housing(0.0, false)), None);
+}
+
+#[test]
+fn a_conductor_over_the_leg_of_a_dashed_outline_is_connected_with_it() {
+    // A device with four legs at its upper side from y = 40 to 38; the conductor over the leg at x = 60 goes on into it to
+    // a symbol.
+    let of = |long: f64, order: usize, dashed: bool| {
+        let c = [[30.0, 40.0], [90.0, 40.0], [90.0, 80.0], [30.0, 80.0]];
+        let outline = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(1, c[0], c[1]) };
+        let mut paths = vec![if dashed { dashed_line(outline) } else { outline }];
+        paths.extend([40.0, 50.0, 70.0].iter().enumerate().map(|(k, x)| line(2 + k, [*x, 38.0], [*x, 40.0])));
+        paths.push(line(order, [60.0, 40.0 - long], [60.0, 40.0]));
+        paths.extend([40.0, 50.0, 70.0].iter().enumerate().map(|(k, x)| line(300 + 10 * k, [*x, 38.0], [*x, 10.0])));
+        let along = |z: usize, q: &[Point]| Path { segments: q.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, q[0], q[1]) };
+        paths.push(line(400, [60.0, 38.0], [60.0, 10.0]));
+        paths.push(along(410, &[[60.0, 38.0], [60.0, 60.0], [65.0, 60.0]]));
+        paths.push(along(500, &[[65.0, 57.0], [72.0, 57.0], [72.0, 63.0], [65.0, 63.0], [65.0, 57.0]]));
+        let d = recognise(&Page { width: 297.0, height: 210.0, paths, ..Page::default() });
+        d.groups.iter().filter(|g| g.paths.contains(&0)).flat_map(|g| &g.pins).filter(|p| p.at[0] == 60.0).map(|p| (p.at, p.wire.is_some())).collect::<Vec<_>>()
+    };
+    assert_eq!(of(2.0, 5, true), [([60.0, 38.0], true)]);
+    // A line of another length, one drawn long after the legs, and a solid outline.
+    assert!(of(3.0, 5, true).is_empty() && of(2.0, 200, true).is_empty() && of(2.0, 5, false).is_empty());
+}
+
 /// A contact between two level legs from x = 20 to 24 and from 28 to 32 with the reference of a page before it, as it is
 /// shown again beside a coil, and what else there is. The interruptions of the page.
 fn shown_again(change: impl Fn(&mut Vec<Path>, &mut Vec<crate::page::Text>)) -> usize {
