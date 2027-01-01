@@ -100,6 +100,10 @@ const OUTLINE_CORNER: f64 = 2.2;
 const OUTLINE_SIDES: usize = 1000;
 /// The circle around a detail drawn larger: its least radius.
 const DETAIL: f64 = 20.0;
+/// The knob of a switch, a square with its axis and its linkage through it, and the handle beside one: how long its lines
+/// are together. So short a line at no symbol is none of a circuit either.
+const KNOB: std::ops::RangeInclusive<f64> = 1.5..=5.0;
+const HANDLE: f64 = 3.0;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -3121,10 +3125,47 @@ fn details(page: &Page, w: &Wiring) -> Vec<(Point, f64)> {
     })).collect()
 }
 
-/// Whether a net lies wholly within a detail.
-fn is_drawing(w: &Wiring, net: usize, details: &[(Point, f64)]) -> bool {
+/// The knobs of switches: squares with a level and an upright line right through them.
+fn knobs(page: &Page) -> Vec<Rect> {
+    let squares: Vec<Rect> = page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).filter_map(wires::rectangle).filter(|r| KNOB.contains(&(r[2] - r[0])) && (r[2] - r[0] - r[3] + r[1]).abs() <= 2.0 * TOUCH).collect();
+    if squares.is_empty() {
+        return squares;
+    }
+    let lines: Vec<Stretch> = page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).flat_map(|p| p.segments.iter().filter_map(is_line)).collect();
+    let cells = Cells::new(lines.iter().copied());
+    squares.into_iter().filter(|r| {
+        let c = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        (0..2).all(|k| cells.at(c).any(|n| leads_through(lines[n], r, k)))
+    }).collect()
+}
+
+/// A line along the axis `k` through the middle of a square, beyond it on both sides.
+fn leads_through((a, b): Stretch, r: &Rect, k: usize) -> bool {
+    let middle = (r[1 - k] + r[3 - k]) / 2.0;
+    [a, b].iter().all(|p| (p[1 - k] - middle).abs() <= TOUCH) && a[k].min(b[k]) < r[k] - TOUCH && a[k].max(b[k]) > r[k + 2] + TOUCH
+}
+
+/// Whether a net is part of a drawing by its shape: within a detail, through a knob, the handle of a switch, or a short
+/// line at no symbol. `open`: how many of its ends are at nothing.
+fn is_drawing(w: &Wiring, groups: &[Group], net: usize, open: usize, details: &[(Point, f64)], knobs: &[Rect]) -> bool {
     let of: Vec<Stretch> = w.nets[net].wires.iter().map(|k| (w.wires[*k].a, w.wires[*k].b)).collect();
-    details.iter().any(|(c, r)| of.iter().all(|(a, b)| dist(*a, *c).max(dist(*b, *c)) <= r + TOUCH))
+    if details.iter().any(|(c, r)| of.iter().all(|(a, b)| dist(*a, *c).max(dist(*b, *c)) <= r + TOUCH)) {
+        return true;
+    }
+    let pins = groups.iter().flat_map(|g| &g.pins).filter(|p| p.wire.is_some_and(|k| w.net_of[k] == net)).count();
+    if pins > 1 {
+        return false;
+    }
+    // Its wires may end at the middle of the knob.
+    let through = |r: &Rect| (0..2).any(|k| {
+        let on: Vec<&Stretch> = of.iter().filter(|(a, b)| [a, b].iter().all(|p| (p[1 - k] - (r[1 - k] + r[3 - k]) / 2.0).abs() <= TOUCH) && a[k].min(b[k]) < r[k + 2] + TOUCH && a[k].max(b[k]) > r[k] - TOUCH).collect();
+        on.iter().any(|(a, b)| a[k].min(b[k]) < r[k] - TOUCH) && on.iter().any(|(a, b)| a[k].max(b[k]) > r[k + 2] + TOUCH)
+    });
+    if knobs.iter().any(through) {
+        return true;
+    }
+    let long: f64 = of.iter().map(|(a, b)| dist(*a, *b)).sum();
+    long <= HANDLE && (pins == 0 || open > 0 && w.nets[net].ends.len() == 3)
 }
 
 /// Decides which nets are taken over: those with at least one end where something else is, a symbol
@@ -3358,7 +3399,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         parts.len() == 1
     }).collect();
     let devices = dashed_outlines(page);
-    let details = details(page, w);
+    let (details, knobs) = (details(page, w), knobs(page));
     let mut real: Vec<bool> = by.iter().enumerate().map(|(n, ends)| {
         if !sure[n] && !goes_on.contains(&n) && is_inside_device(page, &d.groups, w, n, &devices) {
             return false;
@@ -3366,7 +3407,10 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let long: f64 = w.nets[n].wires.iter().map(|k| dist(w.wires[*k].a, w.wires[*k].b)).sum();
         sure[n] || !couplings.contains(&n) && (!inner.contains(&n) || goes_on.contains(&n)) && long >= *LEG.start() && ends.iter().any(|k| held.contains(k))
     }).collect();
-    d.drawn = (0..by.len()).filter(|n| real[*n] && !sure[*n] && !goes_on.contains(n) && !w.nets[*n].wires.iter().any(|k| contacts.contains(k))).filter(|n| is_drawing(w, *n, &details)).collect();
+    d.drawn = (0..by.len()).filter(|n| real[*n] && !sure[*n] && !goes_on.contains(n) && !w.nets[*n].wires.iter().any(|k| contacts.contains(k))).filter(|n| {
+        let open = by[*n].iter().filter(|k| !held.contains(k)).count();
+        is_drawing(w, &d.groups, *n, open, &details, &knobs)
+    }).collect();
     d.drawn.iter().for_each(|n| real[*n] = false);
     // What may still be a line of a form: no arrow with a reference and no contact at its ends.
     let (may, others): (Vec<usize>, Vec<usize>) = (0..by.len()).filter(|n| real[*n]).partition(|n| !sure[*n] && !goes_on.contains(n) && !by[*n].iter().any(|k| contacts.contains(&w.ends[*k].wire)));

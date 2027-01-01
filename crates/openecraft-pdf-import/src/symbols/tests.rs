@@ -390,25 +390,49 @@ fn a_conductor_along_the_side_of_a_coil_with_open_legs_ends_at_both_sides_of_it(
     assert_eq!(drawn(Vec::new(), 30.0, 51.5).len(), 1);
 }
 
-/// Whether the net of the first of the lines is a drawing.
-fn drawing(lines: &[Stretch], others: Vec<Path>) -> bool {
+/// Whether the net of the first of the lines is a drawing, with a pin at these places.
+fn drawing(lines: &[Stretch], others: Vec<Path>, pins: &[Point], open: usize) -> bool {
     let paths: Vec<Path> = lines.iter().map(|l| line(0, l.0, l.1)).collect();
     let all: Vec<(usize, &Path)> = paths.iter().enumerate().collect();
     let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::new());
+    let pin = |p: &Point| Pin { at: *p, wire: w.wires.iter().position(|l| dist(l.a, *p).min(dist(l.b, *p)) <= TOUCH), dir: None };
+    let groups: Vec<Group> = pins.iter().map(|p| Group { frame: [p[0], p[1], p[0], p[1]], paths: Vec::new(), pins: vec![pin(p)], mark: false }).collect();
     let page = Page { width: 200.0, height: 150.0, paths: [paths, others].concat(), ..Page::default() };
     let first = w.wires.iter().position(|l| dist(l.a, lines[0].0) <= TOUCH).unwrap();
-    is_drawing(&w, w.net_of[first], &details(&page, &w))
+    is_drawing(&w, &groups, w.net_of[first], open, &details(&page, &w), &knobs(&page))
 }
 
 #[test]
 fn lines_in_a_detail_drawn_larger_are_no_conductors() {
     let circle = |r: f64| vec![Path { segments: vec![Segment::Circle { c: [60.0, 60.0], r }], ..line(300, [0.0; 2], [0.0; 2]) }];
     let inner = ([50.0, 60.0], [70.0, 60.0]);
-    assert!(drawing(&[inner], circle(40.0)));
+    let pins = [inner.0, inner.1];
+    assert!(drawing(&[inner], circle(40.0), &pins, 0));
     // A motor, a circle elsewhere on the line, and one that another conductor leads into.
-    assert!(!drawing(&[inner], circle(12.0)));
-    assert!(!drawing(&[([50.0, 60.0], [110.0, 60.0])], circle(40.0)));
-    assert!(!drawing(&[inner, ([60.0, 80.0], [60.0, 120.0])], circle(40.0)));
+    assert!(!drawing(&[inner], circle(12.0), &pins, 0));
+    assert!(!drawing(&[([50.0, 60.0], [110.0, 60.0])], circle(40.0), &[inner.0], 0));
+    assert!(!drawing(&[inner, ([60.0, 80.0], [60.0, 120.0])], circle(40.0), &pins, 0));
+}
+
+#[test]
+fn the_knob_and_the_handle_of_a_switch_are_no_conductors() {
+    let c = [[28.5, 28.5], [31.5, 28.5], [31.5, 31.5], [28.5, 31.5]];
+    let square = || vec![Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(300, c[0], c[1]) }];
+    let (axis, linkage) = (([24.0, 30.0], [34.0, 30.0]), ([30.0, 27.0], [30.0, 38.0]));
+    let across = || [square(), vec![line(301, axis.0, axis.1)]].concat();
+    assert!(drawing(&[linkage], across(), &[linkage.1], 1) && drawing(&[linkage], across(), &[], 2));
+    // Between two symbols it may be one, and without the axis the square is none of a switch.
+    assert!(!drawing(&[linkage], across(), &[linkage.0, linkage.1], 0));
+    assert!(!drawing(&[linkage], square(), &[linkage.1], 1));
+    // A handle, the same one as large as a branch, and a short conductor between two symbols.
+    let handle = |by: f64| [([30.0 - by, 20.0], [30.0 + by, 20.0]), ([30.0, 20.0], [30.0, 20.0 + 2.0 * by])];
+    assert!(drawing(&handle(0.7), Vec::new(), &[[30.0, 21.4]], 2) && drawing(&handle(0.7), Vec::new(), &[[30.0, 21.4]], 1));
+    assert!(!drawing(&handle(0.7), Vec::new(), &[[30.0, 21.4], [29.3, 20.0]], 1));
+    assert!(!drawing(&handle(5.0), Vec::new(), &[[30.0, 30.0]], 2));
+    let short = ([30.0, 20.0], [30.0, 22.0]);
+    assert!(!drawing(&[short], Vec::new(), &[short.0, short.1], 0) && !drawing(&[short], Vec::new(), &[short.0], 1));
+    assert!(drawing(&[short], Vec::new(), &[], 2));
+    assert!(!drawing(&[([30.0, 20.0], [30.0, 30.0])], Vec::new(), &[], 2));
 }
 
 /// A line of dashes of 2 mm; one CAD program begins and ends it with a short one.
