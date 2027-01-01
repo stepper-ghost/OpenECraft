@@ -432,6 +432,25 @@ fn a_conductor_that_goes_on_a_little_aslant_behind_a_crossing_is_not_joined_ther
 }
 
 #[test]
+fn a_dot_a_little_beside_a_joint_joins_what_it_covers() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let round = |c: Point| Path { segments: vec![Segment::Circle { c, r: 0.7 }], fill: Some([0; 3]), ..Path::default() };
+    let joined = |upright: [f64; 2], more: &[Path]| {
+        let w = wiring(&[&[line([10.0, 40.0], [70.0, 40.0]), line([30.0, upright[0]], [30.0, upright[1]])][..], more].concat());
+        let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+        of(0) == of(1)
+    };
+    let (cross, short) = ([10.0, 70.0], [10.0, 39.7]);
+    assert!(joined(cross, &[round([30.0, 40.3])]) && joined(cross, &[round([30.3, 40.0])]) && joined(short, &[round([30.0, 39.8])]));
+    // Without a dot, with one that only touches the lines, and with one over two lines side by side.
+    assert!(!joined(cross, &[]) && !joined(short, &[]) && !joined(cross, &[round([30.0, 40.6])]));
+    assert!(!joined(cross, &[round([30.0, 40.2]), line([10.0, 40.3], [70.0, 40.3])]));
+    // A dot of two curves, the points of which lie far beside it.
+    let half = |way: f64| Segment::Bezier([[30.0 - 0.7 * way, 40.0], [30.0 - 0.7 * way, 40.0 - 0.93 * way], [30.0 + 0.7 * way, 40.0 - 0.93 * way], [30.0 + 0.7 * way, 40.0]]);
+    assert!(joined(cross, &[Path { segments: vec![half(1.0), half(-1.0)], fill: Some([0; 3]), ..Path::default() }]));
+}
+
+#[test]
 fn a_dot_drawn_in_pieces_is_no_crossing() {
     let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
     let lines = [line([10.0, 20.0], [50.0, 20.0]), line([30.0, 5.0], [30.0, 20.0]), line([30.0, 20.0], [30.0, 25.0])];

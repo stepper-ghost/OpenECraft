@@ -39,6 +39,8 @@ const DASH_GAP: f64 = 1.5;
 const DASH: f64 = 4.0;
 const DASH_EQUAL: f64 = 0.3;
 const DASH_SPREAD: f64 = 0.4;
+/// How far from its middle a dot covers a joint and the ends of conductors, as a part of its width.
+const DOT_BESIDE: f64 = 0.3;
 /// Lines of dashes and dots: the longest dot, the dashes, and how far beside such a line the name of a conductor stands.
 const DOT_LONG: f64 = 1.5;
 const DOT_DASH: std::ops::RangeInclusive<f64> = 1.5..=15.0;
@@ -292,11 +294,61 @@ impl Ends {
 
 /// The dots joining conductors.
 fn dot(p: &Path) -> Option<Point> {
+    ink(p).map(|i| i.0)
+}
+
+/// The middle and the width of such a dot as it is printed: the points that lead a curve lie beside it.
+fn ink(p: &Path) -> Option<(Point, f64)> {
     p.fill?;
-    let b = p.bounds()?;
+    let on = |s: &Segment| match s {
+        Segment::Bezier(q) => (0..=8).map(|k| {
+            let t = f64::from(k) / 8.0;
+            let u = 1.0 - t;
+            [0, 1].map(|i| u * u * u * q[0][i] + 3.0 * u * u * t * q[1][i] + 3.0 * u * t * t * q[2][i] + t * t * t * q[3][i])
+        }).collect::<Vec<Point>>(),
+        _ => {
+            let b = s.bounds();
+            vec![[b[0], b[1]], [b[2], b[3]]]
+        }
+    };
+    let b = crate::page::bounds(p.segments.iter().flat_map(on))?;
     let (w, h) = (b[2] - b[0], b[3] - b[1]);
     let round = p.segments.iter().any(|s| matches!(s, Segment::Circle { .. } | Segment::Bezier(_) | Segment::Arc { .. }));
-    (round && DOT.contains(&w) && (w - h).abs() <= 0.2 * w.max(h)).then(|| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0])
+    (round && DOT.contains(&w) && (w - h).abs() <= 0.2 * w.max(h)).then(|| ([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], w))
+}
+
+/// Some programs draw a dot a little beside the joint it covers, and the conductors up to its ink only. It goes to the one
+/// joint it covers, and the conductors that end in it go on to there. Where it covers two lines side by side it stays.
+fn settle(dots: &mut [(Point, usize)], width: &HashMap<usize, f64>, pieces: &mut [Piece], used: impl Fn(&Piece) -> bool) {
+    let mut rows: [Vec<(f64, usize)>; 2] = Default::default();
+    for (k, p) in pieces.iter().enumerate().filter(|p| used(p.1)) {
+        rows[usize::from(p.level)].push((p.at, k));
+    }
+    rows.iter_mut().for_each(|r| r.sort_by(|a, b| a.0.total_cmp(&b.0)));
+    for (at, id) in dots {
+        let middle = *at;
+        let reach = width.get(id).map_or(0.0, |w| w * DOT_BESIDE);
+        let row = |level: bool| {
+            let (along, across) = if level { (middle[0], middle[1]) } else { (middle[1], middle[0]) };
+            let lines = &rows[usize::from(level)];
+            let from = lines.partition_point(|l| l.0 < across - reach);
+            let on: Vec<usize> = lines[from..].iter().take_while(|l| l.0 <= across + reach).map(|l| l.1).filter(|k| pieces[*k].from - reach <= along && along <= pieces[*k].to + reach).collect();
+            let place = pieces[*on.first()?].at;
+            on.iter().all(|k| (pieces[*k].at - place).abs() <= SKEW).then_some((place, on))
+        };
+        let (Some((y, level)), Some((x, upright))) = (row(true), row(false)) else { continue };
+        let short = |on: &[usize], to: f64| on.iter().any(|k| pieces[*k].from - to > TOUCH || to - pieces[*k].to > TOUCH);
+        if dist(middle, [x, y]) <= TOUCH && !short(&level, x) && !short(&upright, y) {
+            continue;
+        }
+        *at = [x, y];
+        for (on, to) in [(level, x), (upright, y)] {
+            for k in on {
+                pieces[k].from = pieces[k].from.min(to);
+                pieces[k].to = pieces[k].to.max(to);
+            }
+        }
+    }
 }
 
 pub fn is_dot(p: &Path) -> bool {
@@ -2179,6 +2231,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let round = round_outlines(all, &dots);
         raw.retain(|p| sure(p) || !(round.contains(&p.paths[0]) || bends(p.a(), p.b()) && bends(p.b(), p.a()) && !broken(p)));
     }
+    let width: HashMap<usize, f64> = all.iter().filter_map(|(id, p)| Some((*id, ink(p)?.1))).collect();
+    settle(&mut dots, &width, &mut raw, |p| p.dash.len() < 4 && (widths.contains(&p.width) || sure(p)));
     let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| (widths.contains(&p.width) || sure(p)) && p.dash.len() < 4).cloned().collect() };
     let (marks, mut open) = (Marks::of(all, texts), Vec::new());
     let short = if marks.earth.is_empty() {
