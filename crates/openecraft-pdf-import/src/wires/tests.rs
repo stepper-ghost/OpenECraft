@@ -1594,7 +1594,7 @@ fn lines_that_overlap_go_on_in_each_other_only_when_both_are_single_and_solid() 
         change(a, b);
         let pieces: Vec<Piece> = [(s, 0), (t, 1)].iter().map(|(y, k)| Piece::new([30.0, y[0]], [30.0, y[1]], false, &all[*k], *k)).collect();
         let by_id = all.iter().enumerate().collect::<HashMap<usize, &Path>>();
-        goes_on_in(&pieces[0], &pieces[1], &pieces, &by_id, &[])
+        goes_on_in(&pieces[0], &pieces[1], &pieces, &by_id, &Tips::of(all.iter()), &[])
     };
     assert!(goes_on([10.0, 40.0], [38.0, 42.0], |_, _| {}));
     // One in the other at either end.
@@ -2018,4 +2018,42 @@ fn a_core_in_line_with_its_cable_is_no_part_of_it() {
         assert_eq!(in_line(lamps, false, one, 0.25), (2, 0, false));
         assert_eq!(in_line(["L1", "L2", "L3", "N"], true, one, 0.25), (2, 0, false));
     }
+}
+
+#[test]
+fn thousands_of_lines_over_each_other_are_read_in_time() {
+    let line = |x: f64, y: f64| Segment::Line([x, y], [x + 2.5, y]);
+    // 50 rows of 200 lines, each row a path of its own and each line half a millimetre over the next one, and 40,000 circles.
+    let mut all: Vec<Path> = (0..50).map(|r| path((0..200).map(|k| line(10.0 + f64::from(k) * 2.0, 10.0 + f64::from(r) * 3.0)).collect(), [0; 3])).collect();
+    all.extend((0..40_000).map(|k| path(vec![Segment::Circle { c: [10.0 + f64::from(k % 200) * 2.0, 200.0 + f64::from(k / 200)], r: 0.3 }], [0; 3])));
+    let started = std::time::Instant::now();
+    wiring(&all);
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(2)), "{:?}", started.elapsed());
+}
+
+#[test]
+fn thousands_of_boxes_and_conductors_are_told_apart_in_time() {
+    // 80 rows of 75 symbols, each a box, and a conductor beside each.
+    let places = || (0..6000).map(|k| [10.0 + f64::from(k % 75) * 5.0, 10.0 + f64::from(k / 75) * 5.0]);
+    let side = |a: Point, b: Point| Segment::Line(a, b);
+    let mut all: Vec<Path> = places().map(|[x, y]| path(vec![side([x, y], [x + 3.0, y]), side([x + 3.0, y], [x + 3.0, y + 3.0]), side([x + 3.0, y + 3.0], [x, y + 3.0]), side([x, y + 3.0], [x, y])], [0; 3])).collect();
+    all.extend(places().map(|[x, y]| path(vec![side([x + 4.0, y], [x + 4.0, y + 3.0])], [0; 3])));
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let started = std::time::Instant::now();
+    assert_eq!(recognise(&paths, &[], &BTreeSet::from([250]), &(0..6000).collect()).wires.len(), 6000);
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(4)), "{:?}", started.elapsed());
+}
+
+#[test]
+fn thousands_of_short_lines_in_a_heap_are_read_in_time() {
+    // As a logo is drawn by a plotter: as many level as upright strokes, at places without an order.
+    let mut seed = 1_u32;
+    let mut at = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        10.0 + f64::from(seed >> 16) / 65_536.0 * 20.0
+    };
+    let all: Vec<Path> = (0..2500).map(|_| [at(), at()]).flat_map(|[x, y]| [[x + 1.8, y], [x, y + 1.8]].map(|b| path(vec![Segment::Line([x, y], b)], [0; 3]))).collect();
+    let started = std::time::Instant::now();
+    wiring(&all);
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(8)), "{:?}", started.elapsed());
 }

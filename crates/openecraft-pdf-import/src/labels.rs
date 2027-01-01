@@ -409,14 +409,13 @@ fn to_sheet(s: &str) -> bool {
 pub fn beyond_bar(p: Point, lines: &[Line], texts: &[Text], dir: Point) -> Option<Label> {
     let k = usize::from(dir[0].abs() < dir[1].abs());
     let t = single(lines.iter().filter(|t| {
-        let s = t.text.trim();
-        if !is_reference(s) && !s.split_once('/').is_some_and(|(name, to)| name.chars().count() <= NAME_LENGTH && (is_reference(to) || to_sheet(to))) {
-            return false;
-        }
         let Some(r) = t.ids.iter().map(|i| texts[*i].bounds()).reduce(crate::page::union) else { return false };
         let gap = if dir[k] < 0.0 { r[k] - p[k] } else { p[k] - r[k + 2] };
         let along = r[k + 2] - r[k] > r[3 - k] - r[1 - k];
+        // Its words last: a page has thousands of bars and texts, and few of these are near each other.
+        let s = t.text.trim();
         along && BEYOND_BAR.contains(&gap) && ((r[1 - k] + r[3 - k]) / 2.0 - p[1 - k]).abs() <= t.size / 2.0
+            && (is_reference(s) || s.split_once('/').is_some_and(|(name, to)| name.chars().count() <= NAME_LENGTH && (is_reference(to) || to_sheet(to))))
     }))?;
     let s = t.text.trim();
     if let Some((name, to)) = s.split_once('/').filter(|(name, to)| !name.is_empty() && to_sheet(to)) {

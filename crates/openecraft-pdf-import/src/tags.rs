@@ -1351,9 +1351,8 @@ impl Naming<'_> {
         for (k, at, j) in nearest {
             let (name, r, t) = texts[j];
             // Connections at one point are one place.
-            let mut d: Vec<(f64, (usize, usize))> = pins.iter().filter(|(q, p)| (*q == k || (p.at[0] - at[0]).abs() > 0.01 || (p.at[1] - at[1]).abs() > 0.01) && may(q, p, t)).map(|(q, p)| (from_frame(p.at, r), *q)).collect();
-            d.sort_by(|a, b| a.0.total_cmp(&b.0));
-            if d.first().is_none_or(|d| d.1 != k) || d.len() > 1 && d[1].0 - d[0].0 <= 0.2 {
+            let own = from_frame(at, r);
+            if pins.iter().any(|(q, p)| ((p.at[0] - at[0]).abs() > 0.01 || (p.at[1] - at[1]).abs() > 0.01) && from_frame(p.at, r) - own <= 0.2 && *q != k && may(q, p, t)) {
                 continue;
             }
             let g = &all[k.0];

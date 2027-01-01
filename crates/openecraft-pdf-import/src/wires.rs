@@ -1246,8 +1246,10 @@ type Meetings = Vec<Vec<(usize, Point)>>;
 /// else holds, `counts` which others do.
 fn trimmed(ids: &[usize], pieces: &[Piece], meet: &Meetings, held: &[[bool; 2]], fixed: impl Fn(usize) -> bool, counts: impl Fn(usize, usize) -> bool) -> BTreeSet<usize> {
     let mut live: BTreeSet<usize> = ids.iter().copied().collect();
+    // Only what met the pieces taken away can have a loose end after them.
+    let mut beside = live.clone();
     loop {
-        let loose: Vec<usize> = live
+        let loose: Vec<usize> = beside
             .iter()
             .copied()
             .filter(|&i| !fixed(i))
@@ -1256,9 +1258,10 @@ fn trimmed(ids: &[usize], pieces: &[Piece], meet: &Meetings, held: &[[bool; 2]],
         if loose.is_empty() {
             return live;
         }
-        for i in loose {
-            live.remove(&i);
+        for i in &loose {
+            live.remove(i);
         }
+        beside = loose.iter().flat_map(|i| &meet[*i]).map(|m| m.0).filter(|j| live.contains(j)).collect();
     }
 }
 
@@ -1317,7 +1320,7 @@ fn meshes(live: &BTreeSet<usize>, pieces: &[Piece], meet: &Meetings) -> Vec<Vec<
 /// Which ways the pieces go on from a place: left, right, up and down.
 fn ways(at: Point, pieces: &[Piece], grid: &Grid, counts: impl Fn(usize) -> bool) -> [bool; 4] {
     let mut out = [false; 4];
-    for p in grid.at(at).iter().filter(|k| counts(**k)).map(|k| &pieces[*k]).filter(|p| p.holds(at)) {
+    for p in grid.at(at).iter().filter(|k| pieces[**k].holds(at) && counts(**k)).map(|k| &pieces[*k]) {
         let (q, k) = (p.along(at).0, if p.level { 0 } else { 2 });
         out[k] |= q - p.from > TOUCH;
         out[k + 1] |= p.to - q > TOUCH;
@@ -1336,7 +1339,7 @@ fn crossing(at: Point, pieces: &[Piece], grid: &Grid, dots: &[(Point, usize)]) -
 fn without_crossings(mut live: BTreeSet<usize>, pieces: &[Piece], meet: &mut Meetings, held: &[[bool; 2]], dots: &[(Point, usize)]) -> BTreeSet<usize> {
     let grid = Grid::new(pieces);
     let mut known: HashSet<(i64, i64)> = HashSet::new();
-    // Where lines went, only the ends of those beside them can be new corners.
+    // Where lines went, only the ends on them can be new corners.
     let mut changed: BTreeSet<usize> = live.clone();
     loop {
         let corner = |at: Point| {
@@ -1352,7 +1355,7 @@ fn without_crossings(mut live: BTreeSet<usize>, pieces: &[Piece], meet: &mut Mee
         }
         known.extend(here);
         let left = trimmed(&live.iter().copied().collect::<Vec<_>>(), pieces, meet, held, |_| false, |_, _| true);
-        changed = live.difference(&left).flat_map(|i| grid.near(&pieces[*i])).collect();
+        changed = live.difference(&left).map(|i| &pieces[*i]).flat_map(|p| grid.near(p).into_iter().filter(|j| p.holds(pieces[*j].a()) || p.holds(pieces[*j].b()))).collect();
         live = left;
     }
 }
@@ -1473,6 +1476,12 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
             }
         }
     }
+    // Where the lines begin and end, with their other end and their place: a heap of short lines has thousands of rows.
+    let mut tips: BTreeMap<(bool, i64), Vec<[f64; 3]>> = BTreeMap::new();
+    for p in pieces.iter().filter(|p| p.dash.is_empty()) {
+        tips.entry((p.level, p.from.floor() as i64)).or_default().push([p.from, p.to, p.at]);
+        tips.entry((p.level, p.to.floor() as i64)).or_default().push([p.to, p.from, p.at]);
+    }
     let mut out = Vec::new();
     for ((a, b), cells) in between.into_iter().filter(|n| n.1.len() >= CELLS && !(form(&pieces[n.0 .0]) && form(&pieces[n.0 .1]))) {
         let (p, r) = (&pieces[a], reach(&pieces[a]));
@@ -1495,8 +1504,8 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
         // A line that begins at a side of a cell ends within the row; one that leads out of it is a branch of a conductor.
         let sides: Vec<f64> = cells.iter().map(|k| pieces[*k].at).chain([p.from, p.to]).collect();
         let on = |v: f64| sides.iter().any(|s| (s - v).abs() <= r);
-        let begins = |q: &Piece, v: f64| cells.iter().any(|k| (pieces[*k].at - v).abs() <= r) && from + r < q.at && q.at < to - r;
-        if pieces.iter().filter(|q| q.level == p.level && q.dash.is_empty()).any(|q| begins(q, q.from) && !on(q.to) || begins(q, q.to) && !on(q.from)) {
+        let begin = |v: f64| tips.range((p.level, (v - r).floor() as i64)..=(p.level, (v + r).floor() as i64)).flat_map(|t| t.1).filter(move |t| (t[0] - v).abs() <= r);
+        if cells.iter().flat_map(|k| begin(pieces[*k].at)).any(|[_, end, at]| from + r < *at && *at < to - r && !on(*end)) {
             continue;
         }
         // A longer line at the end is of something else, a line from end to end divides the cells.
@@ -1695,7 +1704,7 @@ fn leads_to_symbol(p: &Piece, end: Point, by_id: &HashMap<usize, &Path>) -> bool
 /// its conductor. They look the same, or one of them leads to a symbol. A third one that ends there may belong to either.
 /// They overlap farther as the core of a cable, where one of them ends at the line of the cable with the stroke that marks
 /// the core: one of the `marks`.
-fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>, marks: &[Point]) -> bool {
+fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>, tips: &Tips, marks: &[Point]) -> bool {
     let single = |p: &Piece| matches!(p.paths[..], [q] if by_id.get(&q).is_some_and(|q| q.segments.len() == 1));
     let (from, to) = (t.from, s.to);
     let over = |e: Point| {
@@ -1708,7 +1717,7 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
     if !((both_single || alone(s) && alone(t)) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > CORE_OVERLAP {
         return false;
     }
-    if ends_of_their_own(s, t, &by_id.values().copied().collect::<Vec<_>>()) {
+    if ends_of_their_own(s, t, tips) {
         return false;
     }
     // With a mark at both ends, or another one between them, they are the cores of two cables.
@@ -1720,18 +1729,48 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
     (s.color == t.color || both_single && (leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id))) && !pieces.iter().any(|p| there(p) && p.paths != s.paths && p.paths != t.paths)
 }
 
-/// Of two lines that overlap in a row each ends at something of its own: the tip of an arrow, a terminal or the box of a symbol.
-fn ends_of_their_own(s: &Piece, t: &Piece, all: &[&Path]) -> bool {
-    let own = |e: Point| all.iter().flat_map(|q| &q.segments).any(|q| match q {
-        Segment::Line(a, b) => (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW && (dist(*a, e) <= TOUCH || dist(*b, e) <= TOUCH),
-        Segment::Circle { c, r, .. } => (dist(*c, e) - r).abs() <= TOUCH,
-        Segment::Rect(a, b) => {
-            let k = usize::from(!s.level);
-            (a[k] - e[k]).abs().min((b[k] - e[k]).abs()) <= TOUCH && a[1 - k].min(b[1 - k]) < e[1 - k] && e[1 - k] < a[1 - k].max(b[1 - k])
+/// What a line may end at, by its place: the tips of arrows, terminals and the sides of boxes.
+struct Tips {
+    slants: HashMap<(i64, i64), Vec<Point>>,
+    /// By the square their middle is in, the larger ones apart.
+    circles: HashMap<(i64, i64), Vec<(Point, f64)>>,
+    large: Vec<(Point, f64)>,
+    /// By their axis and the millimetre they lie in: where each lies, and from where to where it goes.
+    sides: HashMap<(usize, i64), Vec<[f64; 3]>>,
+}
+
+impl Tips {
+    fn of<'a>(paths: impl Iterator<Item = &'a Path>) -> Tips {
+        let mut out = Tips { slants: HashMap::new(), circles: HashMap::new(), large: Vec::new(), sides: HashMap::new() };
+        for s in paths.flat_map(|p| &p.segments) {
+            match s {
+                Segment::Line(a, b) if (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW => [*a, *b].into_iter().for_each(|p| out.slants.entry(cell(p)).or_default().push(p)),
+                Segment::Circle { c, r, .. } if *r < CELL - TOUCH => out.circles.entry(Tips::square(*c)).or_default().push((*c, *r)),
+                Segment::Circle { c, r, .. } => out.large.push((*c, *r)),
+                Segment::Rect(a, b) => (0..2).flat_map(|k| [(k, a), (k, b)]).for_each(|(k, p)| out.sides.entry((k, p[k].floor() as i64)).or_default().push([p[k], a[1 - k].min(b[1 - k]), a[1 - k].max(b[1 - k])])),
+                _ => {}
+            }
         }
-        _ => false,
-    });
-    s.from < t.from - TOUCH && t.from < s.to - TOUCH && s.to < t.to - TOUCH && own(s.b()) && own(t.a())
+        out
+    }
+
+    fn square(p: Point) -> (i64, i64) {
+        ((p[0] / CELL).floor() as i64, (p[1] / CELL).floor() as i64)
+    }
+
+    /// A line, level or upright, ends at one of them.
+    fn has(&self, e: Point, level: bool) -> bool {
+        let k = usize::from(!level);
+        let on = |(c, r): &(Point, f64)| (dist(*c, e) - r).abs() <= TOUCH;
+        around(cell(e)).filter_map(|c| self.slants.get(&c)).flatten().any(|p| dist(*p, e) <= TOUCH)
+            || around(Tips::square(e)).filter_map(|c| self.circles.get(&c)).flatten().chain(&self.large).any(on)
+            || (-1..=1).filter_map(|d| self.sides.get(&(k, e[k].floor() as i64 + d))).flatten().any(|[at, from, to]| (at - e[k]).abs() <= TOUCH && *from < e[1 - k] && e[1 - k] < *to)
+    }
+}
+
+/// Of two lines that overlap in a row each ends at something of its own: the tip of an arrow, a terminal or the box of a symbol.
+fn ends_of_their_own(s: &Piece, t: &Piece, tips: &Tips) -> bool {
+    s.from < t.from - TOUCH && t.from < s.to - TOUCH && s.to < t.to - TOUCH && tips.has(s.b(), s.level) && tips.has(t.a(), s.level)
 }
 
 /// Pairs of paths that overlap in a row and have a different number or name each, beside the part that is theirs alone.
@@ -1770,6 +1809,7 @@ fn named_apart(pieces: &[Piece], texts: &[Text]) -> HashSet<(usize, usize)> {
 
 /// Pairs of paths running on top of each other for a while: the drawing does not show which goes where.
 fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>, marks: &[Point]) -> HashSet<(usize, usize)> {
+    let tips = Tips::of(by_id.values().copied());
     let mut rows: HashMap<(bool, i64), Vec<&Piece>> = HashMap::new();
     for p in pieces {
         rows.entry((p.level, p.row())).or_default().push(p);
@@ -1779,7 +1819,7 @@ fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>, marks: &[Point]) ->
         row.sort_by(|a, b| a.from.total_cmp(&b.from));
         for (k, s) in row.iter().enumerate() {
             for t in row[k + 1..].iter().take_while(|t| t.from < s.to - TOUCH) {
-                if s.paths.iter().any(|p| t.paths.contains(p)) || (s.at - t.at).abs() > SKEW || goes_on_in(s, t, pieces, by_id, marks) {
+                if s.paths.iter().any(|p| t.paths.contains(p)) || (s.at - t.at).abs() > SKEW || goes_on_in(s, t, pieces, by_id, &tips, marks) {
                     continue;
                 }
                 for &a in &s.paths {
@@ -2539,8 +2579,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let plain = |list: &[Piece]| -> Vec<Piece> { list.iter().filter(|p| (widths.contains(&p.width) || sure(p)) && p.dash.len() < 4).cloned().collect() };
     let (marks, mut open) = (Marks { joints: joints.to_vec(), ..Marks::of(all, texts) }, Vec::new());
     let short = short_dots(all, &raw, without, &marks);
-    let drawings: Vec<&Path> = all.iter().map(|p| p.1).collect();
-    let lines = dashed(with_short_dots(merged_but(raw.clone(), &|s, t| ends_of_their_own(s, t, &drawings)), short, &marks), &marks, &mut open);
+    let tips = Tips::of(all.iter().map(|p| p.1));
+    let lines = dashed(with_short_dots(merged_but(raw.clone(), &|s, t| ends_of_their_own(s, t, &tips)), short, &marks), &marks, &mut open);
     // A line drawn a trace beside the others may fill the gap.
     let filled = |at: Point| lines.iter().any(|l| crate::labels::from_line(at, l.a(), l.b()) <= SKEW);
     for (at, _) in open.iter().filter(|o| widths.contains(&o.1) && !filled(o.0)) {
@@ -2564,7 +2604,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }).collect();
     let form: Vec<(usize, Path)> = all.iter().filter(|p| p.1.form).map(|(i, p)| (*i, Path { role: Role::Open, segments: lines_of(p), ..(*p).clone() })).collect();
     let rim = merged(candidates(&form.iter().map(|(i, p)| (*i, p)).collect::<Vec<_>>()).0);
-    let cells = rows_of_cells(&merged([every.clone(), rim.clone()].concat()), |p| p.paths.iter().any(|i| !without.contains(i)), |p| p.paths.iter().any(|i| form.iter().any(|f| f.0 == *i)));
+    let of_form: HashSet<usize> = form.iter().map(|f| f.0).collect();
+    let cells = rows_of_cells(&merged([every.clone(), rim.clone()].concat()), |p| p.paths.iter().any(|i| !without.contains(i)), |p| p.paths.iter().any(|i| of_form.contains(i)));
     let mut grids = if without.is_empty() {
         tables(&[st.clone(), plain(&rim)].concat(), &[lines.clone(), rim].concat(), &dots)
     } else {
@@ -2572,7 +2613,17 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         // solid lines. A dashed one across a device parts what is in it.
         let whole = merged([every.clone(), rim.clone()].concat());
         let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
-        let undivided = |r: &Rect| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r));
+        // The lines that divide a box, looked up by where they begin and end.
+        let mut spans: HashMap<(bool, (i64, i64)), Vec<&Piece>> = HashMap::new();
+        for p in &whole {
+            spans.entry((p.level, cell([p.from, p.to]))).or_default().push(p);
+        }
+        let dividing = |r: &Rect| -> Vec<&Piece> {
+            let spans = &spans;
+            let of = |level: bool| around(cell([r[usize::from(!level)], r[usize::from(!level) + 2]])).filter_map(move |c| spans.get(&(level, c)));
+            of(true).chain(of(false)).flatten().copied().filter(|p| divides(p, *r)).collect()
+        };
+        let undivided = |r: &Rect| !dividing(r).iter().any(|p| p.dash.is_empty() && other(p));
         let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(undivided).collect();
         let whole_box = |p: &Path| if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { rectangle(p) };
         let own: Vec<Piece> = whole.iter().filter(|p| p.dash.is_empty() && !other(p)).cloned().collect();
@@ -2587,16 +2638,25 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let sheet = form.iter().filter_map(|p| p.1.bounds()).reduce(crate::page::union);
         // Cells of a table have a whole side in common.
         let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
-        let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
+        let mut met: HashMap<(i64, i64), Vec<&Rect>> = HashMap::new();
+        for r in &outlines {
+            corners(r).iter().for_each(|p| met.entry(cell(*p)).or_default().push(r));
+        }
+        let in_common = |r: &Rect, o: &Rect| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count();
+        let of_table = |r: &Rect| corners(r).iter().flat_map(|p| around(cell(*p))).filter_map(|c| met.get(&c)).flatten().any(|o| in_common(r, o) == 2);
+        let mut sides: HashMap<(usize, (i64, i64)), Vec<&Rect>> = HashMap::new();
+        for (k, r) in boxes.iter().flat_map(|r| [(0, r), (1, r)]) {
+            sides.entry((k, cell([r[k], r[k + 2]]))).or_default().push(r);
+        }
         // The boxes of a list: many in a row, a few with others beside them in two more rows at least, or one that several
         // lines divide.
         let listed: Vec<Rect> = boxes.iter().filter(|r| {
-            let alike = |k: usize| boxes.iter().filter(|o| (r[k] - o[k]).abs() <= TOUCH && (r[k + 2] - o[k + 2]).abs() <= TOUCH).collect::<Vec<_>>();
+            let alike = |k: usize| around(cell([r[k], r[k + 2]])).filter_map(|c| sides.get(&(k, c))).flatten().filter(|o| (r[k] - o[k]).abs() <= TOUCH && (r[k + 2] - o[k + 2]).abs() <= TOUCH).collect::<Vec<_>>();
             let in_row = (0..2).any(|k| {
                 let row = alike(1 - k);
                 row.iter().any(|o| (o[k] - r[k + 2]).abs().min((o[k + 2] - r[k]).abs()) <= TOUCH) && (row.len() >= LIST_LONG || row.len() >= LIST && alike(k).len() > 2)
             });
-            let across: Vec<&Piece> = whole.iter().filter(|p| divides(p, **r)).collect();
+            let across = dividing(r);
             in_row || across.len() > 2 || across.iter().filter(|p| other(p)).count() > 1
         }).copied().collect();
         // From the boxes of devices conductors lead away, to something that is no side of another one; the lines at a list
@@ -2604,7 +2664,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let solid: Vec<Piece> = whole.iter().filter(|p| p.dash.is_empty()).cloned().collect();
         let closed: Vec<Rect> = rings(&solid).into_iter().map(|[i, j, ..]| [solid[i].from, solid[i].at.min(solid[j].at), solid[i].to, solid[i].at.max(solid[j].at)]).chain(listed.iter().copied()).collect();
         let on_side = |p: Point, r: &Rect| (0..2).all(|k| r[k] - TOUCH <= p[k] && p[k] <= r[k + 2] + TOUCH) && (0..2).any(|k| (p[k] - r[k]).abs().min((p[k] - r[k + 2]).abs()) <= TOUCH);
-        let led: Vec<Rect> = listed.iter().filter(|r| whole.iter().filter(other).filter(|p| !p.paths.iter().any(|i| form.iter().any(|f| f.0 == *i))).any(|p| {
+        let conductors: Vec<&Piece> = whole.iter().filter(other).filter(|p| !p.paths.iter().any(|i| form.iter().any(|f| f.0 == *i))).collect();
+        let led: Vec<Rect> = listed.iter().filter(|r| conductors.iter().any(|p| {
             let k = usize::from(!p.level);
             let beyond = |from: f64, to: f64| r[k] - TOUCH <= from && from <= r[k + 2] + TOUCH && !(r[k] - TOUCH..=r[k + 2] + TOUCH).contains(&to);
             let free = |to: Point| !closed.iter().any(|o| on_side(to, o) && !(on_side(p.a(), o) && on_side(p.b(), o)));
@@ -2615,7 +2676,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             3 * row(&led) >= row(&listed)
         })).copied().collect();
         let listed: Vec<Rect> = listed.into_iter().filter(|r| !of_devices.iter().any(|o| within(*r, *o, TOUCH))).collect();
-        let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
+        let outlines: Vec<Rect> = outlines.iter().filter(|r| !of_table(r)).copied().collect();
         st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
         // Lines of symbols close no area on the sheet either, or conductors between two symbols would be a table with them.
         let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| {
@@ -2739,7 +2800,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }
     for (i, s) in st.iter().enumerate() {
         let row = (-1..=1).filter_map(|d| rows.get(&(s.level, &s.paths[..], s.row() + d))).flatten().copied();
-        split.extend(row.filter(|j| (s.at - st[*j].at).abs() <= SKEW && ends_of_their_own(s, &st[*j], &drawings)).flat_map(|j| [(i, j), (j, i)]));
+        split.extend(row.filter(|j| (s.at - st[*j].at).abs() <= SKEW && ends_of_their_own(s, &st[*j], &tips)).flat_map(|j| [(i, j), (j, i)]));
     }
     let mut by_line: Vec<Vec<usize>> = vec![Vec::new(); st.len()];
     for k in (0..halves.len()).filter(|k| in_bundle[*k]) {

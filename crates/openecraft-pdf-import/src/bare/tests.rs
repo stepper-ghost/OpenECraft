@@ -100,3 +100,15 @@ fn a_name_some_way_off_a_device_and_the_terminal_at_it_is_of_neither() {
     };
     assert_eq!((found(0.0), found(8.0)), (vec![0], vec![]));
 }
+
+#[test]
+fn a_page_of_thousands_of_poles_gets_its_tags_in_time() {
+    // 30 rows of 50 poles, with a tag at the first of each.
+    let frames: Vec<Rect> = (0..1500).map(|k| [50.0 + f64::from(k % 50) * 10.0, 50.0 + f64::from(k / 50) * 30.0]).map(|[x, y]| [x, y, x + 4.0, y + 10.0]).collect();
+    let names: Vec<String> = (0..30).map(|k| format!("K{k}")).collect();
+    let tags: Vec<(&str, Rect)> = names.iter().enumerate().map(|(k, s)| (s.as_str(), 53.0 + k as f64 * 30.0)).map(|(s, y)| (s, [42.0, y, 47.0, y + 3.0])).collect();
+    let started = std::time::Instant::now();
+    let found = found(&frames, &tags);
+    assert!(found.len() == 1500 && found.iter().all(|(g, t)| *t == names[g / 50]), "{} tags", found.len());
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(3)), "{:?}", started.elapsed());
+}

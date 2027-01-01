@@ -1115,3 +1115,27 @@ fn thousands_of_tags_are_read_in_time() {
     assert_eq!((blocks.len(), cable_tags(&page, &Wiring::default(), &blocks).len()), (10_000, 0));
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(3)), "{:?}", started.elapsed());
 }
+
+#[test]
+fn thousands_of_symbols_with_a_tag_each_find_their_place_in_time() {
+    // Two sizes of symbols by turns, each with its tag at the left.
+    let frames = (0..3000).map(|k| [50.0 + f64::from(k % 50) * 30.0, 50.0 + f64::from(k / 50) * 30.0, 8.0 + f64::from(k % 2) * 4.0]);
+    let groups: Vec<Group> = frames.clone().map(|[x, y, w]| Group { frame: [x, y, x + w, y + 8.0], ..Group::default() }).collect();
+    let blocks: Vec<Block> = frames.enumerate().map(|(k, [x, y, _])| Block { text: format!("-K{k}"), frame: [x - 8.0, y + 2.0, x - 2.0, y + 5.0], terminal: false }).collect();
+    let started = std::time::Instant::now();
+    let found = crate::places::assign(&Drawing { groups, ..Drawing::default() }, &(0..3000).collect::<Vec<_>>(), &blocks, 3000);
+    assert!(found.len() == 3000 && found.iter().all(|(g, k)| g == k), "{} tags", found.len());
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(4)), "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_text_beside_thousands_of_connections_is_the_name_of_none() {
+    let text = Text { text: "13".into(), at: [111.0, 104.0], width: 2.4, size: 2.0, ..Text::default() };
+    let page = Page { width: 420.0, height: 297.0, texts: vec![text], ..Page::default() };
+    let pin = |k: u32| Pin { at: [109.0 + f64::from(k % 100) * 0.015, 103.0 + f64::from(k / 100) * 0.015], wire: None, dir: None };
+    let d = Drawing { groups: (0..10_000).map(|k| Group { frame: [100.0, 100.0, 110.0, 110.0], pins: vec![pin(k)], ..Group::default() }).collect(), ..Drawing::default() };
+    let mut naming = Naming { page: &page, drawing: &d, unclear: Vec::new(), second: Vec::new() };
+    let started = std::time::Instant::now();
+    assert!(naming.names(&(0..10_000).collect::<Vec<_>>(), &(0..10_000).map(|g| (g, "X1".to_string())).collect()).is_empty());
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(1)), "{:?}", started.elapsed());
+}

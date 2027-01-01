@@ -2804,3 +2804,15 @@ fn an_arrow_with_the_first_piece_of_its_conductor_leads_on() {
     assert_eq!(found(0.27), ["/15.16"]);
     assert!(found(1.5).is_empty());
 }
+
+#[test]
+fn thousands_of_conductors_that_end_at_a_bar_are_read_in_time() {
+    // 75 rows of 20 conductors, each with a short bar across its end and a reference beyond it.
+    let places = || (0..1500).map(|k| [5.0 + f64::from(k % 20) * 20.0, 5.0 + f64::from(k / 20) * 3.5]);
+    let paths: Vec<Path> = places().enumerate().flat_map(|(k, [x, y])| [line(20 * k, [x, y], [x + 6.0, y]), line(20 * k + 1, [x + 6.0, y - 1.3], [x + 6.0, y + 1.3])]).collect();
+    let texts = places().map(|[x, y]| crate::page::Text { text: "L1/3.2".into(), at: [x + 7.0, y + 0.8], width: 8.0, size: 2.0, sure: true, ..Default::default() }).collect();
+    let page = Page { width: 420.0, height: 297.0, paths, texts, ..Page::default() };
+    let started = std::time::Instant::now();
+    assert_eq!(end_bars(&page).len(), 1500);
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_millis(500)), "{:?}", started.elapsed());
+}

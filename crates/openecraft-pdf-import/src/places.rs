@@ -61,12 +61,19 @@ type Near = (usize, usize, [f64; 3], f64);
 /// What each place gives: the symbols with one tag there, each tag once.
 fn given(near: &[Near]) -> Vec<BTreeMap<usize, usize>> {
     let mut found = Vec::new();
+    // Most texts of a place find the same ones there.
+    let mut known: HashSet<Vec<usize>> = HashSet::new();
     for (_, _, x, y) in near {
         for (m, x) in x.iter().enumerate() {
-            let mut here: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-            for n in near.iter().filter(|n| (n.2[m] - x).abs() <= EVEN && (n.3 - y).abs() <= EVEN) {
-                here.entry(n.0).or_default().push(n.1);
+            let at: Vec<usize> = (0..near.len()).filter(|i| (near[*i].2[m] - x).abs() <= EVEN && (near[*i].3 - y).abs() <= EVEN).collect();
+            if known.contains(&at) {
+                continue;
             }
+            let mut here: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+            for i in &at {
+                here.entry(near[*i].0).or_default().push(near[*i].1);
+            }
+            known.insert(at);
             let one: BTreeMap<usize, usize> = here.into_iter().filter(|h| h.1.len() == 1).map(|(g, k)| (g, k[0])).collect();
             if one.values().collect::<BTreeSet<_>>().len() == one.len() {
                 found.push(one);
@@ -110,10 +117,11 @@ pub fn assign(d: &Drawing, groups: &[usize], blocks: &[Block], sure: usize) -> B
         let (mut near, mut numbers): (Vec<Near>, Vec<Near>) = Default::default();
         for &k in &tags {
             let t = blocks[k].frame;
-            let other = groups.iter().filter(|g| !kind.contains(g)).map(|g| between(t, frame(*g))).fold(f64::INFINITY, f64::min);
-            for &g in kind {
-                let far = between(t, frame(g));
-                if far <= REACH && other >= far - NEARER {
+            let here: Vec<(usize, f64)> = kind.iter().map(|g| (*g, between(t, frame(*g)))).filter(|g| g.1 <= REACH).collect();
+            let Some(most) = here.iter().map(|g| g.1).reduce(f64::max) else { continue };
+            let other = groups.iter().map(|g| (between(t, frame(*g)), g)).filter(|(far, g)| *far < most - NEARER && !kind.contains(g)).map(|g| g.0).fold(f64::INFINITY, f64::min);
+            for (g, far) in here {
+                if other >= far - NEARER {
                     let (x, y) = place(t, frame(g));
                     let list = if beyond(t, &d.groups[g], &d.wiring) { &mut numbers } else { &mut near };
                     list.push((g, k, x, y));

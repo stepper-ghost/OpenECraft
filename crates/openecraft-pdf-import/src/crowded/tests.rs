@@ -18,4 +18,6 @@ fn only_lines_over_each_other_crowd_a_page() {
     assert!(is_crowded(&page((0..5000).map(|_| ([10.0, 10.0], [60.0, 10.0])))));
     // A logo drawn as strokes, all in the same square.
     assert!(!is_crowded(&page((0..20_000).map(|k| [11.0 + f64::from(k % 100) * 0.05, 11.0 + f64::from(k / 100) * 0.03]).map(|[x, y]| ([x, y], [x + 0.5, y])))));
+    // The same short line again and again.
+    assert!(is_crowded(&page((0..20_000).map(|_| ([10.5, 10.5], [11.5, 10.5])))));
 }

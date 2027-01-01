@@ -76,10 +76,13 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
             }
         }
     }
-    let far = |k: usize, device: usize| (0..groups.len()).filter(|i| of[*i] == device).map(|i| cost(blocks[k].frame, frame(groups[i]))).fold(f64::INFINITY, f64::min);
-    let mut devices = of.clone();
-    devices.sort_unstable();
-    devices.dedup();
+    let mut parts: BTreeMap<usize, Vec<Rect>> = BTreeMap::new();
+    for (g, device) in groups.iter().zip(&of) {
+        parts.entry(*device).or_default().push(frame(*g));
+    }
+    let far = |k: usize, device: usize| parts[&device].iter().map(|r| cost(blocks[k].frame, *r)).fold(f64::INFINITY, f64::min);
+    let devices: Vec<usize> = parts.keys().copied().collect();
+    let whole: BTreeMap<usize, Rect> = parts.iter().filter_map(|(v, r)| Some((*v, r.iter().copied().reduce(union)?))).collect();
     let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
     for k in (0..blocks.len()).filter(|k| names.binary_search(k).is_err()) {
         pairs.extend(devices.iter().map(|v| (far(k, *v), k, *v)).filter(|p| p.0 <= REACH));
@@ -87,7 +90,7 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
     // Where a terminal is drawn right at a device, a tag right at both is that of the terminal if it names a strip, any other
     // that of the device.
     let terminals: BTreeSet<usize> = (0..groups.len()).filter(|i| crate::terminals::is_circle(page, &d.groups[groups[*i]])).map(|i| of[i]).collect();
-    let meet = |a: usize, b: usize| (0..groups.len()).filter(|i| of[*i] == a).any(|i| (0..groups.len()).filter(|j| of[*j] == b).any(|j| between(frame(groups[i]), frame(groups[j])) <= MEET));
+    let meet = |a: usize, b: usize| parts[&a].iter().any(|r| parts[&b].iter().any(|s| between(*r, *s) <= MEET));
     let fits = |p: &(f64, usize, usize)| terminals.contains(&p.2) == is_strip(&blocks[p.1].text);
     let others: Vec<bool> = pairs.iter().map(|p| p.0 <= AT_PIN && !fits(p) && pairs.iter().any(|q| q.1 == p.1 && q.2 != p.2 && (q.0 - p.0).abs() < UNCLEAR && fits(q) && meet(p.2, q.2))).collect();
     let mut other = others.into_iter();
@@ -102,7 +105,7 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
         }
     }
     while let Some(&(c, k, v)) = pairs.first() {
-        let rival = |p: &&(f64, usize, usize)| p.0 - c < UNCLEAR && (p.2 == v && blocks[p.1].text != blocks[k].text || p.1 == k && p.2 != v && apart(d, groups, &of, p.2, v).is_none());
+        let rival = |p: &&(f64, usize, usize)| p.0 - c < UNCLEAR && (p.2 == v && blocks[p.1].text != blocks[k].text || p.1 == k && p.2 != v && apart(whole[&p.2], whole[&v]).is_none());
         if let Some(&(_, other, device)) = pairs.iter().find(rival) {
             // Neither is clear, nor what either could be of.
             pairs.retain(|p| p.1 != k && p.1 != other && p.2 != v && p.2 != device);
@@ -112,10 +115,10 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
         pairs.retain(|p| p.1 != k && p.2 != v);
     }
     // The other poles of a device stand beside it in a row; the closest first.
+    let poles: Vec<(usize, Vec<(f64, usize)>)> = devices.iter().filter(|v| !found.contains_key(v)).map(|v| (*v, devices.iter().filter(|o| *o != v).filter_map(|o| Some((apart(whole[o], whole[v])?, *o))).collect())).collect();
     loop {
-        let mut near: Vec<(f64, usize, usize)> = devices.iter().filter(|v| !found.contains_key(v)).flat_map(|v| found.iter().filter_map(|(o, k)| Some((apart(d, groups, &of, *o, *v)?, *v, *k))).collect::<Vec<_>>()).collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let Some(&(far, v, k)) = near.first() else { break };
+        let near: Vec<(f64, usize, usize)> = poles.iter().filter(|(v, _)| !found.contains_key(v)).flat_map(|(v, others)| others.iter().filter_map(|(far, o)| Some((*far, *v, *found.get(o)?)))).collect();
+        let Some(&(far, v, k)) = near.iter().min_by(|a, b| a.0.total_cmp(&b.0)) else { break };
         if near.iter().any(|n| n.1 == v && n.0 - far <= EQUAL && blocks[n.2].text != blocks[k].text) {
             break;
         }
@@ -125,9 +128,7 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
 }
 
 /// How far two devices of the same shape stand side by side, as poles are drawn.
-fn apart(d: &Drawing, groups: &[usize], of: &[usize], a: usize, b: usize) -> Option<f64> {
-    let whole = |v: usize| (0..groups.len()).filter(|i| of[*i] == v).map(|i| d.groups[groups[i]].frame).reduce(union);
-    let (r, s) = (whole(a)?, whole(b)?);
+fn apart(r: Rect, s: Rect) -> Option<f64> {
     let equal = [1, 3].iter().all(|k| (r[*k] - s[*k]).abs() <= EQUAL) && (r[2] - r[0] - s[2] + s[0]).abs() <= EQUAL;
     // Terminals have a tag each.
     let terminal = r[2] - r[0] <= SMALL && r[3] - r[1] <= SMALL;

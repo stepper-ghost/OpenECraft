@@ -3346,6 +3346,7 @@ const CROSS_BAR: std::ops::RangeInclusive<f64> = 1.5..=5.0;
 fn end_bars(page: &Page) -> BTreeMap<usize, Point> {
     let lines = labels::lines(&page.texts);
     let plain = |p: &Path| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    let frames: Vec<Option<Rect>> = page.paths.iter().map(Path::bounds).collect();
     let bars = page.paths.iter().enumerate().filter_map(|(i, p)| {
         let (a, b) = only_line(p).filter(|l| plain(p) && CROSS_BAR.contains(&dist(l.0, l.1)))?;
         let k = axis((a, b))?;
@@ -3358,7 +3359,7 @@ fn end_bars(page: &Page) -> BTreeMap<usize, Point> {
         let dir = text(1.0).or_else(|| text(-1.0))?;
         let near = |r: Rect| (0..2).all(|k| r[k] - TOUCH <= a[k].max(b[k]) && a[k].min(b[k]) <= r[k + 2] + TOUCH);
         let mut ends = 0;
-        for (_, o) in page.paths.iter().enumerate().filter(|(j, o)| *j != i && o.bounds().is_some_and(near)) {
+        for (_, o) in page.paths.iter().enumerate().filter(|(j, _)| *j != i && frames[*j].is_some_and(near)) {
             for (u, v) in all_stretches(o) {
                 if between(a, b, u, v) > TOUCH {
                     continue;
