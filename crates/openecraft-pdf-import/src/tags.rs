@@ -1731,7 +1731,11 @@ fn poles(d: &Drawing, groups: &[usize], out: &BTreeMap<usize, Tagged>) -> Vec<(u
     }).collect()
 }
 
-/// What is drawn in the box of a device gets its tag. A connector written smaller than that tag is the plug of the
+fn of_cable(tag: &str) -> bool {
+    tag.rsplit_once('-').is_some_and(|t| t.1.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('W'))
+}
+
+/// What is drawn in the box of a device or connected at its edge gets its tag. A connector written smaller than that tag is the plug of the
 /// connection beside it, one as large has a tag of its own. The `names` of connections in it are no other devices.
 fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], names: &[Rect], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) {
     if sheet.unsigned {
@@ -1739,10 +1743,15 @@ fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], nam
     }
     let high = |r: Rect| r[3] - r[1];
     let blocks: Vec<Block> = sheet.blocks.iter().filter(|b| !names.contains(&b.frame)).cloned().collect();
+    // The tag of a cable below the box says nothing about the box.
+    let cables: Vec<Rect> = blocks.iter().filter(|b| of_cable(&b.text)).map(|b| b.frame).chain(names.iter().copied()).collect();
     for b in device_boxes(page, &blocks) {
-        let Some(tag) = sheet.tag(b.frame, false, names).filter(|t| t.block.is_some_and(|o| o.0 == b.tag)) else { continue };
-        for &g in groups.iter().filter(|g| within(d.groups[**g].frame, b.frame, 0.3)) {
-            if in_plug.contains_key(&g) {
+        let Some(tag) = sheet.tag(b.frame, false, if cables.contains(&b.tag) { names } else { &cables[..] }).filter(|t| t.block.is_some_and(|o| o.0 == b.tag)) else { continue };
+        for &g in groups {
+            let inside = within(d.groups[g].frame, b.frame, 0.3);
+            // A terminal of a strip may stand on the edge as well.
+            let at_edge = || terminals::on_side_of(page, &d.groups[g], b.frame) && !out.get(&g).is_some_and(|t| is_strip(&t.tag));
+            if in_plug.contains_key(&g) || !inside && !at_edge() {
                 continue;
             }
             let plug = out.get(&g).filter(|t| is_connector(&t.tag)).and_then(|t| Some((t.block?.0, t.tag.rsplit_once('-')?.1.to_string()))).filter(|p| holds(b.frame, middle(p.0), 0.0));
@@ -1765,13 +1774,12 @@ fn parts_of_devices(page: &Page, d: &Drawing, groups: &[usize], out: &mut BTreeM
     };
     let hosts: Vec<usize> = groups.iter().copied().filter(|g| host(d.groups[*g].frame)).collect();
     let devices: Vec<(&str, Point)> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), middle(t.bounds()))).filter(|(s, _)| whole_tag(s) && !is_connector(s)).collect();
-    let cable = |tag: &str| tag.rsplit_once('-').is_some_and(|t| t.1.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('W'));
     let mut found = Vec::new();
     for g in groups.iter().copied().filter(|g| !in_plug.contains_key(g) && out.get(g).is_none_or(|t| t.tag.is_empty() && !t.plug_unclear)) {
         let r = d.groups[g].frame;
         let around = hosts.iter().copied().filter(|h| *h != g && within(r, d.groups[*h].frame, 0.3) && area(d.groups[*h].frame) > HOST_LARGER * area(r));
         let Some(h) = around.min_by(|a, b| area(d.groups[*a].frame).total_cmp(&area(d.groups[*b].frame))) else { continue };
-        let Some(t) = out.get(&h).filter(|t| !t.tag.is_empty() && !is_connector(&t.tag) && !cable(&t.tag)) else { continue };
+        let Some(t) = out.get(&h).filter(|t| !t.tag.is_empty() && !is_connector(&t.tag) && !of_cable(&t.tag)) else { continue };
         if !devices.iter().any(|(s, at)| holds(d.groups[h].frame, *at, 0.0) && !t.tag.ends_with(*s)) {
             found.push((g, Tagged { tag: t.tag.clone(), block: t.block, place_box: t.place_box, place_unclear: t.place_unclear, ..Tagged::default() }));
         }

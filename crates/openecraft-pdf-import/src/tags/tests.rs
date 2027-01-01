@@ -763,3 +763,24 @@ fn a_tag_named_by_its_sheet_right_behind_a_symbol_is_its_own() {
     let found = in_a_column(&[frames[0], [61.0, 60.0, 67.0, 71.0]], &[("13K2", [53.5, 66.0])], Style::BySheet);
     assert_ne!(found[0], "13K2");
 }
+
+#[test]
+fn a_connection_on_the_edge_of_a_box_is_that_of_its_device() {
+    // The box of a device, a circle with a line from there to `end`, and another tag nearer to these.
+    let tag = |near: &[(&str, Point)], c: Point, end: Point| {
+        let mut page = drawn_page(&sides([60.0, 50.0, 120.0, 90.0]), &[&[("-U1", [47.0, 54.0])][..], near].concat());
+        let n = page.paths.len();
+        let from = [c[0], c[1] + 0.5 * (end[1] - c[1]).signum()];
+        page.paths.push(crate::page::Path { segments: vec![Segment::Circle { c, r: 0.5 }], ..Default::default() });
+        page.paths.push(crate::page::Path { segments: vec![Segment::Line(from, end)], ..Default::default() });
+        let frame = [c[0] - 0.5, (c[1] - 0.5).min(end[1]), c[0] + 0.5, (c[1] + 0.5).max(end[1])];
+        let groups = vec![Group { frame, paths: vec![n, n + 1], pins: vec![Pin { at: end, wire: None, dir: None }], ..Group::default() }];
+        read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed).get(&0).map_or(String::new(), |t| t.tag.clone())
+    };
+    assert_eq!(tag(&[("-K1", [78.0, 38.0])], [80.0, 50.0], [80.0, 43.0]), "-U1");
+    // At the lower edge, with the tag of the cable there.
+    assert_eq!(tag(&[("-W1", [58.0, 94.5])], [80.0, 90.0], [80.0, 97.0]), "-U1");
+    // A terminal of a strip, and a circle off the edge.
+    assert_ne!(tag(&[("-X1", [78.0, 38.0])], [80.0, 50.0], [80.0, 43.0]), "-U1");
+    assert_ne!(tag(&[("-K1", [78.0, 38.0])], [80.0, 46.0], [80.0, 43.0]), "-U1");
+}

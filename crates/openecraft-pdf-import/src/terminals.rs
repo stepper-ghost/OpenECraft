@@ -18,6 +18,8 @@ const ROUNDED: f64 = 0.01;
 const RING: f64 = 0.05;
 const BEFORE: f64 = 0.35;
 const MIDDLE: f64 = 0.15;
+/// How far the circle of a connection is from the edge of its device.
+const ON_SIDE: f64 = 0.3;
 /// The half circle of a socket: how wide it is, and how much its depth differs from half of that.
 const SOCKET: std::ops::RangeInclusive<f64> = 1.0..=4.0;
 const SOCKET_DEPTH: f64 = 0.15;
@@ -85,6 +87,16 @@ pub fn is_terminal(page: &Page, g: &Group, tag: &str) -> bool {
 /// address of a card is no terminal, nor is a circle on the edge of a box, which inverts an input.
 pub fn ends_at(page: &Page, g: &Group, tag: &str, number: &str) -> bool {
     g.pins.len() == 1 && is_strip(tag) && !is_address(number) && is_circle(page, g) && !on_edge(page, g)
+}
+
+/// The connection of a device at the edge `r` of its box: a circle on the edge, and one line from it to the outside, where
+/// the conductor ends.
+pub fn on_side_of(page: &Page, g: &Group, r: Rect) -> bool {
+    let ([pin], Some((circles, free))) = (&g.pins[..], parts(page, g)) else { return false };
+    let ([(c, _)], [(end, start)]) = (&circles[..], &free[..]) else { return false };
+    let Some(k) = axis(&(*end, *start)) else { return false };
+    let side = if end[k] < start[k] { r[k] } else { r[k + 2] };
+    from_line(pin.at, *end, *start) <= BEFORE && (c[k] - side).abs() <= ON_SIDE && r[1 - k] < c[1 - k] && c[1 - k] < r[3 - k]
 }
 
 /// The connection of a terminal across from its only conductor: the end of its other line, in one row with the circles
