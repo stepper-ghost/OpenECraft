@@ -183,6 +183,30 @@ fn ticks_between_the_lines_of_a_frame_are_no_conductors() {
 }
 
 #[test]
+fn a_frame_with_rounded_corners_is_one() {
+    // Within the outer frame four sides that stop before their corners, and ticks between both.
+    let (r, [x0, y0, x1, y1]) = (5.0, [10.0, 10.0, 410.0, 287.0]);
+    let sides = [([x0 + r, y0], [x1 - r, y0]), ([x0 + r, y1], [x1 - r, y1]), ([x0, y0 + r], [x0, y1 - r]), ([x1, y0 + r], [x1, y1 - r])];
+    let arc = |c: Point, a: Point, b: Point, start: f64| Segment::Arc { c, a, b, r, start, end: start + 90.0 };
+    let arcs = [
+        arc([x0 + r, y0 + r], [x0, y0 + r], [x0 + r, y0], 180.0),
+        arc([x1 - r, y0 + r], [x1 - r, y0], [x1, y0 + r], 270.0),
+        arc([x1 - r, y1 - r], [x1, y1 - r], [x1 - r, y1], 0.0),
+        arc([x0 + r, y1 - r], [x0 + r, y1], [x0, y1 - r], 90.0),
+    ];
+    let ticks = [([60.0, 5.0], [60.0, 10.0]), ([5.0, 100.0], [10.0, 100.0]), ([300.0, 270.0], [300.0, 287.0]), ([300.0, 270.0], [410.0, 270.0])];
+    let outer = || path(&boxed([5.0, 5.0, 415.0, 292.0]));
+    let round = |s: &Segment| Path { segments: vec![s.clone()], ..path(&[]) };
+    let apart: Vec<Path> = [vec![outer()], sides.iter().map(|l| path(&[*l])).collect(), arcs.iter().map(round).collect()].concat();
+    assert_eq!(found(apart.clone(), &ticks), [0, 1, 2, 3]);
+    let whole = Path { segments: sides.iter().map(|l| Segment::Line(l.0, l.1)).chain(arcs).collect(), ..path(&[]) };
+    assert_eq!(found(vec![outer(), whole], &ticks), [0, 1, 2, 3]);
+    // Without the corners the lines are no frame, and a conductor between two symbols stays one.
+    assert!(!found(apart[..5].to_vec(), &ticks).contains(&2));
+    assert!(found([apart, symbols()].concat(), &NETS[3..]).is_empty());
+}
+
+#[test]
 fn a_line_lies_along_another_with_its_greater_part() {
     let side = ([10.0, 10.0], [410.0, 10.0]);
     assert!(lies_along(&([5.0, 10.0], [174.0, 10.0]), &side) && lies_along(&([174.0, 10.0], [5.0, 10.0]), &side));

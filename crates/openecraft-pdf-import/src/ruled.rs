@@ -15,6 +15,8 @@ const SHEET: f64 = 150.0;
 const NESTED: std::ops::RangeInclusive<f64> = -1.0..=20.0;
 /// Four lines that make a frame meet at its corners.
 const MEET: f64 = 0.3;
+/// Or a quarter of a circle of this radius at most joins two of them.
+const ROUNDED: f64 = 15.0;
 /// The sides of a frame that goes on beyond its corners: how far the upper three are from the edges of the sheet.
 const RIM: f64 = 5.0;
 /// A line of a table drawn by hand, a little askew: how far off its axis at most for its length. It is as long as a box
@@ -79,8 +81,10 @@ pub fn lines(page: &Page, used: &HashSet<usize>, runs: &[Run], others: &[Point])
         return HashSet::new();
     }
     let drawn: Vec<(usize, Vec<Stretch>)> = page.paths.iter().enumerate().filter_map(|(i, p)| Some((i, level_lines(p)?))).collect();
-    let frame = frames(page, &drawn);
-    let start: Vec<Stretch> = drawn.iter().filter(|(i, _)| frame.contains(i)).flat_map(|(_, l)| l.iter().copied()).collect();
+    let squared = squared(page, &drawn);
+    let whole = squared.as_ref().unwrap_or(&drawn);
+    let frame = frames(page, whole);
+    let start: Vec<Stretch> = whole.iter().filter(|(i, _)| frame.contains(i)).flat_map(|(_, l)| l.iter().copied()).collect();
     // What runs along the frame is a part of it, whatever is at its ends.
     let in_frame = |l: &Stretch| dist(l.0, l.1) > MEET && start.iter().any(|f| lies_along(l, f));
     let sheet: HashSet<usize> = runs.iter().filter(|r| r.lines.iter().any(in_frame)).map(|r| r.net).collect();
@@ -233,6 +237,37 @@ fn closed(lines: &[Stretch]) -> Option<Rect> {
         lines.iter().any(|l| lies(l, side) && (l.0[across] - l.1[across]).abs() > 0.9 * (r[across + 2] - r[across]))
     };
     (lines.iter().all(|l| (0..4).any(|s| lies(l, s))) && (0..4).all(whole)).then_some(r)
+}
+
+/// The same lines drawn on to the corners that quarters of circles round off, and those of paths with such corners. None
+/// without one of them.
+fn squared(page: &Page, drawn: &[(usize, Vec<Stretch>)]) -> Option<Vec<(usize, Vec<Stretch>)>> {
+    let near = |a: f64, b: f64| (a - b).abs() <= LEVEL;
+    // Where the arc ends, and the corner.
+    let corner = |s: &Segment| {
+        let Segment::Arc { c, a, b, r, .. } = s else { return None };
+        let at = if near(c[0], a[0]) && near(c[1], b[1]) { [b[0], a[1]] } else if near(c[1], a[1]) && near(c[0], b[0]) { [a[0], b[1]] } else { return None };
+        (*r <= ROUNDED && dist(*a, *b) > MEET && dist(*a, *b) < 1.5 * r).then_some([(*a, at), (*b, at)])
+    };
+    let stroked = || page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some());
+    let corners: Vec<(Point, Point)> = stroked().flat_map(|(_, p)| p.segments.iter().filter_map(corner)).flatten().collect();
+    if corners.is_empty() {
+        return None;
+    }
+    let round = stroked().filter(|(_, p)| p.segments.len() <= 2 * 4 + 1).filter_map(|(i, p)| {
+        let (arcs, lines): (Vec<&Segment>, Vec<&Segment>) = p.segments.iter().partition(|s| corner(s).is_some());
+        let lines: Option<Vec<Stretch>> = lines.into_iter().map(|s| Segment::ends(s).filter(|(a, b)| near(a[0], b[0]) || near(a[1], b[1]))).collect();
+        lines.filter(|_| !arcs.is_empty()).map(|l| (i, l))
+    });
+    let drawn_on = |(a, b): &Stretch| {
+        let k = usize::from(near(a[0], b[0]));
+        if dist(*a, *b) < BOX_LONG {
+            return (*a, *b);
+        }
+        let to = |p: Point, from: Point| corners.iter().find(|(e, c)| dist(*e, p) <= MEET && (c[1 - k] - p[1 - k]).abs() <= MEET && (c[k] - p[k]) * (p[k] - from[k]) > 0.0).map_or(p, |c| c.1);
+        (to(*a, *b), to(*b, *a))
+    };
+    Some(drawn.iter().cloned().chain(round).map(|(i, l)| (i, l.iter().map(drawn_on).collect())).collect())
 }
 
 /// The paths that are the frame of a sheet: one around most of the page, or two in each other, or four lines from
