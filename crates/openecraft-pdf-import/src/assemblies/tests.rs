@@ -625,3 +625,46 @@ fn two_symbols_with_the_same_names_beside_them_are_no_device() {
     };
     assert_eq!((with(["1", "2"]), with(["3", "4"])), (0, 1));
 }
+
+#[test]
+fn a_stroke_on_a_conductor_is_no_part_of_the_device_at_its_end() {
+    let with = |lines: &[[(f64, f64); 2]]| sized((10.0, 10.0), ["1", "2"], false, lines).len();
+    // The conductor goes up from the device; a stub at its end, dashes over it, one beside it that leads away.
+    let free = with(&[]);
+    assert_eq!(free, 1);
+    assert_eq!(with(&[[(200.0, 60.0), (200.0, 59.9)]]), 1);
+    assert_eq!(with(&[[(200.0, 60.0), (200.0, 58.0)], [(200.0, 57.0), (200.0, 55.0)]]), 1);
+    assert_eq!(with(&[[(200.0, 60.0), (220.0, 59.0)]]), 0);
+}
+
+#[test]
+fn a_box_below_contacts_without_a_tag_is_no_macro() {
+    // A box with three connections above and three below, with contacts on conductors of 5 mm, or 20 mm, above it.
+    let with = |poles: usize, way: f64, tag: &str| {
+        let mut src = Source::default();
+        let graphics = vec![Graphic::Path { points: vec![(-5.0, 0.0), (15.0, 0.0), (15.0, 5.0), (-5.0, 5.0)], closed: true, filled: false, dashed: false, width: 0.25, color: None }];
+        let pins = (0..6).map(|k| Pin { name: format!("{}", k + 1), at: (5.0 * (k % 3) as f64, 5.0 * (k / 3) as f64), ..Pin::default() }).collect();
+        src.definitions.insert("a.trips".into(), Definition { key: "a.trips".into(), name: "a.trips".into(), pins, graphics, ..Definition::default() });
+        let pins = vec![Pin { at: (0.0, 0.0), ..Pin::default() }, Pin { at: (0.0, 5.0), ..Pin::default() }];
+        let graphics = vec![Graphic::Path { points: vec![(-2.0, 0.0), (0.0, 5.0)], closed: false, filled: false, dashed: false, width: 0.25, color: None }];
+        src.definitions.insert("a.pole".into(), Definition { key: "a.pole".into(), name: "a.pole".into(), pins, graphics, ..Definition::default() });
+        let mut page = Sheet::default();
+        page.placements.push(Placement { id: "b".into(), definition: "a.trips".into(), at: (100.0, 100.0), tag: "-F1".into(), ..Placement::default() });
+        let wire = |id: String, x: f64, a: f64, b: f64| Wire { id, points: vec![(x, a), (x, b)], ..Wire::default() };
+        for k in 0..3 {
+            let x = 100.0 + 5.0 * k as f64;
+            page.wires.extend([wire(format!("a{k}"), x, 100.0 - way, 100.0), wire(format!("b{k}"), x, 105.0, 130.0)]);
+            if k < poles {
+                page.placements.push(Placement { id: format!("p{k}"), definition: "a.pole".into(), at: (x, 95.0 - way), tag: tag.into(), ..Placement::default() });
+                page.wires.push(wire(format!("c{k}"), x, 60.0, 95.0 - way));
+            }
+        }
+        src.pages.push(page);
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        kept(&prj).1.iter().filter(|m| m.clip.symbols.iter().any(|s| s.pins.len() == 6)).count()
+    };
+    assert_eq!(with(3, 5.0, ""), 0);
+    // Contacts of another device, far away, and a single one.
+    assert_eq!((with(3, 5.0, "-Q1"), with(3, 20.0, ""), with(1, 5.0, "")), (1, 1, 1));
+}

@@ -198,11 +198,14 @@ impl<'a> Sheet<'a> {
                 marks: marks(d),
             })
         }).collect();
+        let conductors: Vec<Stroke> = page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect();
+        // The dashes of a conductor and a stroke drawn over it once more say nothing of a device.
+        let conducts = |s: &[Stroke]| s.iter().all(|[a, b]| conductors.iter().any(|c| off(*a, *c) <= ON && off(*b, *c) <= ON));
         // A filled shape is a mark of the page or a watermark.
         let lines = page.graphics().shapes().iter().filter(|s| !s.fill).map(|s| {
             let strokes = of_shape(s);
             Line { id: s.id, frame: frame(strokes.iter().flatten().copied()), strokes, straight: s.kind == ShapeKind::Line }
-        }).filter(|l| !l.strokes.is_empty()).collect();
+        }).filter(|l| !l.strokes.is_empty() && !conducts(&l.strokes)).collect();
         // The middle of `count` letters of a text, `before` letters behind its start.
         let middle = |t: &TextItem, before: usize, count: usize| {
             let (at, size) = (spot(t.pos), f64::from(t.size));
@@ -217,7 +220,7 @@ impl<'a> Sheet<'a> {
         let poles: HashSet<Option<&str>> = page.texts.iter().map(|o| o.text.trim().strip_prefix('+')).collect();
         let pole = |s: &str| poles.contains(&s.strip_prefix('-'));
         let tags = page.texts.iter().map(|t| (t, t.text.trim())).filter(|(_, s)| numbered(s) && tags::whole_tag(s) && !pole(s)).map(|(t, s)| (middle(t, 0, s.chars().count()), s)).collect();
-        Sheet { symbols, lines, conductors: page.wires.iter().map(|w| [spot(w.a), spot(w.b)]).collect(), names, tags }
+        Sheet { symbols, lines, conductors, names, tags }
     }
 
     fn of(&self, group: &[usize]) -> Vec<&Symbol<'a>> {
@@ -281,6 +284,7 @@ impl<'a> Sheet<'a> {
             || self.has_tag(&own)
             || self.touches(group, &own)
             || self.others_at(group, &own, room)
+            || self.contacts_before(&own)
             || self.contact_beside(group, room)
         {
             return Kind::Unclear;
@@ -358,6 +362,23 @@ impl<'a> Sheet<'a> {
             s.drawn != Func::Interruption && overlap(s.frame, inner)
                 || s.is_device() && s.tag.is_empty() && !s.pins.is_empty() && own.iter().any(pole)
                 || s.tag == own[0].tag && s.wired.contains(&true) && matches!(s.drawn, Func::Main { mirror: false } | Func::Aux(ContactKind::MainNo)) && own.iter().any(|o| !o.is_coil())
+        })
+    }
+
+    /// Conductors of the same length lead from a box straight to symbols of two connections without a tag, side by side: the
+    /// contacts of a breaker above its trips.
+    fn contacts_before(&self, own: &[&Symbol]) -> bool {
+        let poles: Vec<&Symbol> = self.symbols.iter().flatten().filter(|s| s.is_device() && s.tag.is_empty() && s.pins.len() == 2).collect();
+        own.iter().filter(|s| s.pins.len() > 2).any(|s| {
+            let ways: Vec<(Spot, Spot)> = s.pins.iter().filter_map(|p| {
+                let of = |q: Spot| poles.iter().any(|o| o.pins.iter().any(|e| dist(*e, q) <= ON));
+                let far = self.conductors.iter().filter_map(|[a, b]| if dist(*a, *p) <= ON { Some(*b) } else if dist(*b, *p) <= ON { Some(*a) } else { None }).chain([*p]).find(|q| of(*q))?;
+                (dist(far, *p) <= ROOM[0]).then_some((*p, far))
+            }).collect();
+            ways.iter().enumerate().any(|(k, (p, e))| ways[..k].iter().any(|(q, f)| {
+                let beside = |a: Spot, b: Spot| (0..2).any(|k| (a[k] - b[k]).abs() <= ON && (a[1 - k] - b[1 - k]).abs() <= ROOM[0]);
+                beside(*p, *q) && beside(*e, *f) && (0..2).all(|k| ((e[k] - p[k]) - (f[k] - q[k])).abs() <= ON)
+            }))
         })
     }
 
