@@ -1643,6 +1643,9 @@ fn at_a_switch(heater: f64, pin: Point, top: f64) -> [usize; 2] {
 #[test]
 fn a_blade_held_by_the_body_of_a_switch_connects_the_conductor_above_it() {
     assert_eq!(at_a_switch(1.0, [30.0, 37.0], 25.0), [0, 2]);
+    // The cross of a breaker is as far from its connection; what is farther off holds no blade.
+    assert_eq!(at_a_switch(1.0, [30.0, 42.5], 25.0), [0, 2]);
+    assert_eq!(at_a_switch(1.0, [30.0, 43.5], 25.0), [0, 1]);
     // Nothing leads on from the blade, the connection is of another pole, and the body is only below the blade.
     assert_eq!(at_a_switch(-1.0, [30.0, 37.0], 25.0), [0, 1]);
     assert_eq!(at_a_switch(1.0, [34.0, 37.0], 25.0), [0, 1]);

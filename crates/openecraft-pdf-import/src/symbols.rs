@@ -116,7 +116,7 @@ const FIXED_ON: f64 = 2.0;
 const BLADE_NEAR: f64 = 0.7;
 /// How far from its root the connection is where a blade is held by more than a leg, as by the heater of a motor
 /// protection switch.
-const BLADE_HELD: f64 = 12.0;
+const BLADE_HELD: f64 = 13.0;
 const THROW: f64 = 4.0;
 /// The two throws of a changeover contact drawn as hooks that face each other: how long the hooks are and how far they are
 /// apart, and its longest blade.
