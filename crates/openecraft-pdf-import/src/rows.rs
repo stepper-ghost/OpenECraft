@@ -113,3 +113,6 @@ fn numbers_at<'a>(row: &[(usize, Rect)], texts: &[(&'a str, Rect)]) -> (BTreeMap
     }
     (best, clear)
 }
+
+#[cfg(test)]
+mod tests;

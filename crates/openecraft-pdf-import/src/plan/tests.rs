@@ -82,3 +82,18 @@ fn nets_that_touch_are_apart_and_those_that_were_none_are_not() {
     assert_eq!((out.runs.len(), out.touching, out.apart.len()), (1, 0, 0));
     assert!(out.at_wire([30.0, 20.0]) && !out.at_wire([30.0, 21.0]));
 }
+
+#[test]
+fn the_lines_of_one_path_are_joined_at_their_ends_only() {
+    let lines = |l: &[(Point, Point)]| Path { segments: l.iter().map(|l| Segment::Line(l.0, l.1)).collect(), ..Path::default() };
+    let found = |paths: &[Path], at: &[Point]| proved(&paths.iter().collect::<Vec<_>>(), at).len();
+    let (a, b) = ([10.0, 20.0], [30.0, 25.0]);
+    // Two lines to one corner, drawn in any direction.
+    for two in [[(a, [20.0, 20.0]), (b, [20.0, 20.0])], [([20.0, 20.0], a), ([20.0, 20.0], b)], [(a, [20.0, 20.0]), ([20.0, 20.0], b)], [([20.0, 20.0], a), (b, [20.0, 20.0])]] {
+        assert_eq!(found(&[lines(&two)], &[a, b]), 1, "{two:?}");
+    }
+    // A point of the pen at the end is no line.
+    assert_eq!(found(&[lines(&[(a, a), (a, b)])], &[a, b]), 1);
+    // One that ends on the corner of another path may belong to what lies there.
+    assert_eq!(found(&[lines(&[(a, [20.0, 20.0]), ([20.0, 20.0], b)]), lines(&[([20.0, 20.0], [20.0, 40.0])])], &[a, [20.0, 40.0]]), 0);
+}

@@ -2039,3 +2039,68 @@ fn a_conductor_ends_at_the_outer_edge_of_the_line_around_a_motor() {
     // A thick line does not reach farther and farther.
     assert!(!meets_rim([45.0, y - 0.5], Dir::Up, &motor(2.0)));
 }
+
+/// A switch with a fuse in its blade whose paths are changed: the conductors 0 and 1, the bar 2 with its leg 8, the leg 3 of
+/// the blade 9. Whether the symbol of the blade has the bar.
+fn with_its_bar(change: impl Fn(&mut Vec<Path>)) -> bool {
+    let c = [[27.4, 21.9], [29.4, 21.3], [30.7, 26.1], [28.8, 26.7]];
+    let mut paths = vec![line(0, [30.0, 5.0], [30.0, 19.0]), line(20, [30.0, 29.0], [30.0, 60.0]), line(300, [29.0, 20.0], [31.0, 20.0]), line(301, [30.0, 28.0], [30.0, 29.0])];
+    paths.extend((0..4).map(|k| line(302 + k, c[k], c[(k + 1) % 4])));
+    paths.extend([line(306, [30.0, 19.0], [30.0, 20.0]), line(307, [27.5, 19.5], [30.0, 28.0])]);
+    change(&mut paths);
+    beside_conductors(paths, &[]).groups.iter().any(|g| g.paths.contains(&9) && g.paths.contains(&2))
+}
+
+#[test]
+fn the_fixed_side_of_a_switch_is_a_short_bar_across_its_leg() {
+    let set = |k: usize, a: Point, b: Point| move |p: &mut Vec<Path>| p[k] = line(p[k].z, a, b);
+    assert!(with_its_bar(|_| {}) && with_its_bar(set(8, [30.0, 20.0], [30.0, 19.0])));
+    // A filled bar, a slanted one, a long one, and a long leg.
+    assert!(!with_its_bar(|p| p[2].fill = Some(Default::default())));
+    assert!(!with_its_bar(set(2, [29.0, 19.7], [31.0, 20.3])));
+    assert!(!with_its_bar(set(2, [28.2, 20.0], [31.8, 20.0])));
+    assert!(!with_its_bar(|p| { p[8] = line(306, [30.0, 16.0], [30.0, 20.0]); p[0] = line(0, [30.0, 5.0], [30.0, 16.0]); }));
+}
+
+#[test]
+fn the_blade_of_a_switch_stands_on_its_leg_in_line_with_the_bar() {
+    let blade = |tip: Point, root: Point, leg: [Point; 2]| with_its_bar(|p| {
+        p[9] = line(307, tip, root);
+        p[3] = line(301, leg[0], leg[1]);
+        p[1] = line(20, leg[1], [leg[1][0], 60.0]);
+    });
+    let (tip, root, leg) = ([27.5, 19.5], [30.0, 28.0], [[30.0, 28.0], [30.0, 29.0]]);
+    assert!(blade(tip, root, leg));
+    // Its tip too far beside the bar, and right above it.
+    assert!(!blade([24.5, 19.5], root, leg) && !blade([29.1, 19.3], root, leg));
+    // Its foot beside the line of the leg, and too close to the bar.
+    assert!(!blade(tip, [30.6, 28.0], [[30.6, 28.0], [30.6, 29.0]]));
+    assert!(!blade(tip, [30.0, 21.5], [[30.0, 21.5], [30.0, 22.5]]));
+    // No leg goes on from its foot: one to the side, one back to the bar, and one farther down.
+    assert!(!blade(tip, root, [root, [31.0, 28.0]]) && !blade(tip, root, [root, [30.0, 27.0]]) && !blade(tip, root, [[30.0, 30.0], [30.0, 31.0]]));
+}
+
+#[test]
+fn a_bar_between_two_blades_belongs_to_none() {
+    assert!(!with_its_bar(|p| p.extend([line(308, [32.5, 19.5], [30.0, 33.0]), line(309, [30.0, 33.0], [30.0, 34.0])])));
+}
+
+#[test]
+fn a_loose_piece_of_a_linkage_has_its_next_dash_right_before_it() {
+    // A hook left of a device and the dash that leads on to it, both changed.
+    let real = |piece: &[Stretch], dash: Stretch, width: f64| {
+        let mut paths: Vec<Path> = piece.iter().enumerate().map(|(k, l)| line(200 + k, l.0, l.1)).collect();
+        let c = [[24.0, 21.0], [30.0, 21.0], [30.0, 27.0], [24.0, 27.0]];
+        paths.push(Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(310, c[0], c[1]) });
+        let mut next = line(311, dash.0, dash.1);
+        next.stroke.iter_mut().for_each(|s| s.width = width);
+        paths.extend([next, line(0, [27.0, 5.0], [27.0, 21.0]), line(20, [27.0, 27.0], [27.0, 60.0])]);
+        let d = beside_conductors(paths, &[]);
+        d.wiring.wires.iter().enumerate().any(|(k, l)| from_line([20.5, 24.0], l.a, l.b) <= TOUCH && d.wiring.nets[d.wiring.net_of[k]].real)
+    };
+    let hook: [Stretch; 2] = [([20.0, 21.0], [20.0, 24.0]), ([20.0, 24.0], [21.0, 24.0])];
+    let dash = ([21.7, 24.0], [24.0, 24.0]);
+    assert!(!real(&hook, dash, 0.25));
+    // One of another width, and one farther away than the gaps of a dashed line.
+    assert!(real(&hook, dash, 0.5) && real(&hook, ([22.8, 24.0], [24.0, 24.0]), 0.25));
+}
