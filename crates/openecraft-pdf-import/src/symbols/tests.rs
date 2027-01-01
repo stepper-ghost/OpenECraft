@@ -2464,3 +2464,37 @@ fn a_core_number_beside_a_slant_is_no_potential() {
         assert!(!potential(name), "{name}");
     }
 }
+
+#[test]
+fn a_conductor_goes_on_at_a_large_narrow_arrow() {
+    // Arms of 3.35 mm, each a path of its own, at the end of a conductor from a device, with a reference above it.
+    let sheet = |half: f64, width: f64| {
+        let c = [[20.0, 15.0], [30.0, 15.0], [30.0, 25.0], [20.0, 25.0]];
+        let mut paths = vec![Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) }];
+        paths.extend([line(50, [30.0, 20.0], [90.0, 20.0]), line(51, [87.0, 20.0 - half], [90.0, 20.0]), line(52, [90.0, 20.0], [87.0, 20.0 + half])]);
+        paths.extend((0..4).map(|k| line(100 + 30 * k, [100.0 + 10.0 * k as f64, 45.0], [100.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(300, [100.0, 45.0], [130.0, 45.0]));
+        let mut page = Page { width: 200.0, height: 100.0, paths, texts: vec![crate::page::Text { text: "7 /2.3".into(), at: [80.0, 18.0], size: 2.5, width: 8.0, sure: true, ..Default::default() }], ..Page::default() };
+        page.paths.iter_mut().filter_map(|p| p.stroke.as_mut()).for_each(|s| s.width = width);
+        join_arrows(&mut page);
+        recognise(&page).interruptions.len()
+    };
+    assert_eq!(sheet(1.5, 0.25), 1);
+    // The corner of a triangle with even sides.
+    assert_eq!(sheet(1.9, 0.25), 0);
+    // The arrow of a bus.
+    assert_eq!(sheet(1.5, 0.76), 0);
+}
+
+#[test]
+fn an_arrow_into_a_device_is_no_interruption_named_by_its_connection() {
+    let c = [[20.0, 30.0], [60.0, 30.0], [60.0, 60.0], [20.0, 60.0]];
+    let mut paths = vec![Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) }];
+    paths.extend([line(50, [40.0, 10.0], [40.0, 30.0]), line(51, [38.5, 27.5], [40.0, 30.0]), line(52, [40.0, 30.0], [41.5, 27.5])]);
+    paths.extend((0..4).map(|k| line(100 + 30 * k, [100.0 + 10.0 * k as f64, 45.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(300, [100.0, 45.0], [130.0, 45.0]));
+    let text = |text: &str, at| crate::page::Text { text: text.into(), at, size: 2.5, width: 2.0, sure: true, ..Default::default() };
+    let mut page = Page { width: 200.0, height: 100.0, paths, texts: vec![text("L", [39.0, 34.0])], ..Page::default() };
+    join_arrows(&mut page);
+    assert!(recognise(&page).interruptions.is_empty());
+}

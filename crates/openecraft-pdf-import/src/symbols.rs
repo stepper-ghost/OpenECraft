@@ -44,6 +44,11 @@ const BEYOND: f64 = 0.6;
 /// Arms of an open arrow, the largest filled one, and the shortest line an arrow ends. On a grid of 2.5 mm the arms are up
 /// to 2.6 mm long; the sides of the triangles of pneumatics are longer.
 const ARROW: std::ops::RangeInclusive<f64> = 0.4..=2.65;
+/// Arms this long are those of an arrow where its point is narrower than a corner of such a triangle and on its axis.
+const LONG_ARROW: f64 = 3.4;
+const NARROW_POINT: f64 = 0.56;
+/// The line of such a long arrow is at most this thick, thicker ones end the bars of buses.
+const THIN_ARROW: f64 = 0.5;
 /// How far the arms of an arrow made of two paths are from being mirror images.
 const ARM_SKEW: f64 = 0.1;
 /// The sides of a box made of four paths are at most this many apart in the drawing order.
@@ -441,7 +446,9 @@ fn arrow(p: &Path) -> Option<(Point, [Point; 2])> {
     let (x, o1, o2) = [(a1, b1, a2, b2), (a1, b1, b2, a2), (b1, a1, a2, b2), (b1, a1, b2, a2)].into_iter().find(|(x, _, y, _)| dist(*x, *y) <= TOUCH).map(|(x, o1, _, o2)| (x, o1, o2))?;
     let (l1, l2) = (dist(x, o1), dist(x, o2));
     let cos = ((o1[0] - x[0]) * (o2[0] - x[0]) + (o1[1] - x[1]) * (o2[1] - x[1])) / (l1 * l2);
-    (ARROW.contains(&l1) && ARROW.contains(&l2) && (l1 - l2).abs() <= 0.2 * l1.max(l2) && (-0.2..=0.97).contains(&cos)).then_some((x, [o1, o2]))
+    let even = || (0..2).any(|k| (o1[k] - o2[k]).abs() <= ARM_SKEW && (o1[1 - k] + o2[1 - k] - 2.0 * x[1 - k]).abs() <= ARM_SKEW);
+    let fits = ARROW.contains(&l1) && ARROW.contains(&l2) || ARROW.start() <= &l1.min(l2) && l1.max(l2) <= LONG_ARROW && cos >= NARROW_POINT && p.stroke.as_ref().is_some_and(|s| s.width <= THIN_ARROW) && even();
+    (fits && (l1 - l2).abs() <= 0.2 * l1.max(l2) && (-0.2..=0.97).contains(&cos)).then_some((x, [o1, o2]))
 }
 
 /// Makes one path of the arms of an open arrow drawn one after the other as paths of their own, as some printers write
@@ -3452,7 +3459,9 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let at_arrow = |h: (Point, usize, bool)| labels::at_arrow(p, &lines, &page.texts, h.0, dir).map(|l| (l, h));
         // A symbol with a leg may be anything, only the reference makes it an arrow.
         let on_leg = || leads.iter().find(|(_, root, tip, _)| dist(*root, p) <= REACH && along(*tip) < 0.0 && ((tip[0] - p[0]) * dir[1] - (tip[1] - p[1]) * dir[0]).abs() <= REACH).map(|(i, _, tip, leaves)| (*tip, *i, *leaves));
-        if let Some((label, (_, path, leaves))) = head.and_then(at_arrow).or_else(|| on_leg().and_then(label).filter(|l| !l.0.target.is_empty())) {
+        // An arrow into a symbol shows the way of the supply, a name without a page is that of the connection there.
+        let into = |path: usize| symbol_at(e).is_some_and(|g| behind(e, g) && !d.groups[g].paths.contains(&path));
+        if let Some((label, (_, path, leaves))) = head.and_then(at_arrow).filter(|(l, h)| !l.target.is_empty() || !into(h.1)).or_else(|| on_leg().and_then(label).filter(|l| !l.0.target.is_empty())) {
             held.insert(k);
             goes_on.insert(net);
             d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves, path, texts: label.ids });
