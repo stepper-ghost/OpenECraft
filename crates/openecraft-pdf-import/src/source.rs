@@ -119,8 +119,15 @@ fn cleared(list: &[Numbered], through: impl Fn(&Numbered) -> bool) -> Vec<Number
     list.iter().filter(|n| !whole || !through(n)).copied().collect()
 }
 
-/// Takes names away that would join connections of different nets: a project joins equal names of one device.
-fn clear_conflicts(sheets: &mut [Option<Sheet>], report: &mut Report) {
+/// Takes names away that would join connections of different nets: a project joins equal names of one device. Nets of
+/// several sheets are one where an interruption of each has the same name in `joined`.
+fn clear_conflicts(sheets: &mut [Option<Sheet>], joined: &BTreeMap<(usize, usize), String>, report: &mut Report) {
+    let mut reached: BTreeMap<(usize, usize), BTreeSet<&str>> = BTreeMap::new();
+    for ((p, k), name) in joined {
+        if let Some(i) = sheets.get(*p).and_then(|s| s.as_ref()?.drawing.interruptions.get(*k)) {
+            reached.entry((*p, i.net)).or_default().insert(name);
+        }
+    }
     let mut by: BTreeMap<(String, String), Vec<(Named, bool)>> = BTreeMap::new();
     let mut numbers: BTreeMap<(String, String), Vec<Numbered>> = BTreeMap::new();
     for (p, s) in sheets.iter().enumerate().filter_map(|(p, s)| Some((p, s.as_ref()?))) {
@@ -154,6 +161,10 @@ fn clear_conflicts(sheets: &mut [Option<Sheet>], report: &mut Report) {
         let drawn: Vec<&Named> = list.iter().filter(|n| !n.1).map(|n| &n.0).collect();
         let Some(first) = drawn.first() else { continue };
         if drawn.len() < 2 || first.1.is_some() && drawn.iter().all(|n| n.0 .0 == first.0 .0 && n.1 == first.1) {
+            continue;
+        }
+        let names = |n: &Named| n.1.and_then(|net| reached.get(&(n.0 .0, net)));
+        if names(first).is_some_and(|all| all.iter().any(|name| drawn.iter().all(|n| names(n).is_some_and(|o| o.contains(name))))) {
             continue;
         }
         let at = first.0 .0;
@@ -478,7 +489,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             s.plan.runs = plan(&mut s.drawing, *kind == Kind::Circuit).runs;
         }
     }
-    clear_conflicts(&mut sheets, &mut report);
+    clear_conflicts(&mut sheets, &joined.names, &mut report);
     let pages = sheets.iter().zip(&doc.pages).zip(&kinds).map(|((s, page), kind)| match s {
         Some(s) if *kind == Kind::Circuit => questions::of_page(page, &s.drawing, &s.plan, &s.tags, style),
         Some(s) => questions::OfPage { maybe: s.drawing.maybe.first().map(|at| (*at, s.drawing.maybe.len())), ..questions::OfPage::default() },
