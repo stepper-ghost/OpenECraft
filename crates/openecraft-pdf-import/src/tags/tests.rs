@@ -1139,3 +1139,21 @@ fn a_text_beside_thousands_of_connections_is_the_name_of_none() {
     assert!(naming.names(&(0..10_000).collect::<Vec<_>>(), &(0..10_000).map(|g| (g, "X1".to_string())).collect()).is_empty());
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(1)), "{:?}", started.elapsed());
 }
+
+#[test]
+fn symbols_right_above_each_other_have_the_tags_on_their_level() {
+    let symbols = [(0, [100.0, 50.0, 101.4, 54.7]), (1, [100.0, 54.7, 101.4, 59.4])];
+    let block = |text: &str, x: f64, y: f64| Block { text: text.into(), frame: [x, y, x + 6.0, y + 2.5], terminal: false };
+    let of = |blocks: &[Block], strips: &[Strip]| own(&symbols, blocks, strips).0.into_iter().collect::<Vec<_>>();
+    let both = [block("2P1", 103.0, 51.2), block("2A1", 104.0, 56.5)];
+    assert_eq!(of(&both, &[]), [(0, 0), (1, 1)]);
+    // Too far away, another tag at the left, the text of a strip there, and one symbol more beside the tag.
+    assert_eq!(of(&[block("2P1", 105.0, 51.2), both[1].clone()], &[]), [(1, 1)]);
+    assert_eq!(of(&[both[0].clone(), both[1].clone(), block("4P1", 92.0, 51.2)], &[]), [(1, 1)]);
+    assert_eq!(of(&both, &[strip("-X1:7", [92.0, 51.2, 98.0, 53.6], true)]), [(1, 1)]);
+    let beside = [symbols[0], symbols[1], (2, [110.0, 50.0, 111.4, 54.7])];
+    assert!(!own(&beside, &both, &[]).0.contains_key(&0));
+    // A fuse below its tag, nearer than the bend of a conductor on the level of the text.
+    let fuse = [(0, [100.0, 50.0, 101.4, 54.7]), (1, [103.0, 55.0, 109.0, 58.0])];
+    assert!(!own(&fuse, &[block("F2", 103.2, 51.2)], &[]).0.contains_key(&0));
+}

@@ -1057,6 +1057,11 @@ fn own(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> (BTreeM
             tags.insert(g, k);
         }
     }
+    for (g, k) in on_its_level(&single, blocks, strips) {
+        if !tags.contains_key(&g) && !tags.values().any(|o| *o == k) {
+            tags.insert(g, k);
+        }
+    }
     for (k, t) in strips.iter().enumerate() {
         let Some((d, g, r)) = nearest(t.frame, &small, STRIP_TEXT) else { continue };
         // An upright text that runs past the symbol belongs to one at its end, if it does not stand at its middle.
@@ -1068,6 +1073,24 @@ fn own(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> (BTreeM
     let more = at_the_same_place(symbols, strips, &numbers);
     numbers.extend(more);
     (tags, numbers)
+}
+
+/// The tags at the right of symbols that stand right above each other: on the level of each tag is its symbol alone, which
+/// is also the nearest, and on that of the symbol no other tag.
+fn on_its_level(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> Vec<(usize, usize)> {
+    // The middle of the text is as high as the symbol, and nothing but a little room is between them.
+    let meets = |text: Rect, r: Rect| (r[1]..=r[3]).contains(&middle(text)[1]) && text[0] - r[2] <= RIGHT + UNCLEAR && r[0] - text[2] <= RIGHT + UNCLEAR;
+    let mut out = Vec::new();
+    for (k, b) in blocks.iter().enumerate().filter(|b| !b.1.text.is_empty()) {
+        let mut there = symbols.iter().filter(|s| meets(b.frame, s.1));
+        let (Some(&(g, r)), None) = (there.next(), there.next()) else { continue };
+        let another = blocks.iter().any(|o| o.text != b.text && meets(o.frame, r)) || strips.iter().any(|s| meets(s.frame, r));
+        let nearer = symbols.iter().any(|s| between(b.frame, s.1) < between(b.frame, r));
+        if (-RIGHT_OVERLAP..=RIGHT).contains(&(b.frame[0] - r[2])) && !another && !nearer {
+            out.push((g, k));
+        }
+    }
+    out
 }
 
 /// Further texts of small symbols: a plan writes them at the same place beside each. A place that several clear ones
