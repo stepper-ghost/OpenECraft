@@ -1022,3 +1022,56 @@ fn rails_that_reach_the_frame_of_the_sheet_join_their_branches() {
     assert!(whole.contains(&vec!["-F1:1".to_string(), "-F2:1".to_string(), "-F3:1".to_string()]));
     assert_eq!(found(10.0, 410.0), whole);
 }
+
+/// A sheet with two frames in each other, drawn as one rectangle each or as lines, and two branches between rails.
+fn framed(whole: bool, rails: (f64, f64)) -> Sheet {
+    let mut s = Sheet::default();
+    for (a, size) in [((5.0, 5.0), (410.0, 287.0)), ((10.0, 10.0), (400.0, 277.0))] {
+        if whole {
+            s.rect(a, size);
+        } else {
+            s.sides(a, size);
+        }
+    }
+    for y in [40.0, 160.0] {
+        s.line((rails.0, y), (rails.1, y));
+    }
+    for (k, x) in [(1, 65.0), (2, 105.0), (3, 155.0)] {
+        s.line((x, 40.0), (x, 65.0)).line((x, 75.0), (x, 115.0)).line((x, 125.0), (x, 160.0)).dot((x, 40.0)).dot((x, 160.0));
+        s.device(x, 70.0, &format!("-F{k}"), ["1", "2"]).device(x, 120.0, &format!("-K{k}"), ["A1", "A2"]);
+    }
+    s.text((22.0, 38.0), "L1").text((22.0, 158.0), "N").text((40.0, 38.0), "24VDC");
+    s
+}
+
+#[test]
+fn a_table_at_the_frame_of_the_sheet_joins_no_conductors_that_touch_it() {
+    for whole in [false, true] {
+        // A title block, and a parts list at the right side; two conductors end at the upper line of each.
+        for (rows, columns, from, to, at) in [([262.0, 270.0, 278.0], [90.0, 180.0, 300.0], 10.0, 287.0, [250.0, 330.0]), ([200.0, 208.0, 216.0], [300.0, 340.0, 370.0], 300.0, 216.0, [320.0, 390.0])] {
+            let mut s = framed(whole, (20.0, 230.0));
+            for y in rows {
+                s.line((from, y), (410.0, y));
+            }
+            for x in columns {
+                s.line((x, rows[0]), (x, to));
+            }
+            for (k, x) in [(8, at[0]), (9, at[1])] {
+                s.device(x, 100.0, &format!("-F{k}"), ["1", "2"]).device(x, 130.0, &format!("-K{k}"), ["A1", "A2"]).line((x, 105.0), (x, 125.0)).line((x, 135.0), (x, rows[0]));
+            }
+            let nets = nets(&read(&file(&[s], None), "").unwrap());
+            assert!(nets.contains(&vec!["-F8:2".to_string(), "-K8:A1".to_string()]), "{nets:?}");
+            assert!(!nets.iter().flatten().any(|p| p == "-K8:A2" || p == "-K9:A2"), "{nets:?}");
+        }
+    }
+}
+
+#[test]
+fn rails_with_dots_stay_when_a_conductor_leads_from_one_to_the_other() {
+    for whole in [false, true] {
+        let mut s = framed(whole, (10.0, 410.0));
+        s.line((300.0, 40.0), (300.0, 160.0));
+        let nets = nets(&read(&file(&[s], None), "").unwrap());
+        assert!(nets.contains(&["-F1:1", "-F2:1", "-F3:1", "-K1:A2", "-K2:A2", "-K3:A2"].map(String::from).to_vec()), "{nets:?}");
+    }
+}

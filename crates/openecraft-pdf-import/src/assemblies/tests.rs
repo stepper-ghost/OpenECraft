@@ -549,3 +549,41 @@ fn a_device_with_single_connections_elsewhere_on_the_page_is_no_macro() {
     };
     assert_eq!((kept("-Q9", true), kept("-Q1", false), kept("-Q1", true)), (1, 1, 0));
 }
+
+#[test]
+fn a_device_of_a_macro_has_one_main_symbol_of_its_own() {
+    // The tag, the number of connections and whether the symbol leads to the one of its device.
+    let main = |all: &[(&str, usize, bool)]| {
+        let symbols = all.iter().enumerate().map(|(k, s)| SymbolInst { id: k as u64 + 1, tag: s.0.into(), pins: vec![String::new(); s.1], auxiliary: s.2, ..SymbolInst::default() }).collect();
+        let clip = clean(Clip { symbols, ..Clip::default() }, &BTreeSet::new());
+        clip.symbols.iter().map(|s| !s.auxiliary).collect::<Vec<_>>()
+    };
+    // The contactor has its coil on another sheet: its larger symbol is the main one, also beside a breaker that has one.
+    assert_eq!(main(&[("-K7", 2, true), ("-K7", 6, true)]), [false, true]);
+    assert_eq!(main(&[("-Q3", 2, false), ("-K7", 6, true), ("-K7", 2, true)]), [true, true, false]);
+    // One that is there stays the only one.
+    assert_eq!(main(&[("-K7", 2, false), ("-K7", 6, true)]), [true, false]);
+}
+
+#[test]
+fn a_whole_circuit_is_no_assembly() {
+    // Two rows alike of so many devices, each wired to the next one.
+    let assemblies = |count: usize| {
+        let (_, mut src) = plan(&[(60.0, 120.0)]);
+        let mut page = Sheet::default();
+        for row in 0..2 {
+            let x = 60.0 + 60.0 * row as f64;
+            for k in 0..count {
+                let y = 20.0 * k as f64;
+                page.placements.push(Placement { id: format!("q{row}-{k}"), definition: "a.breaker".into(), at: (x, y), tag: format!("-Q{}", 100 * (row + 1) + k), ..Placement::default() });
+                page.wires.push(Wire { id: format!("w{row}-{k}"), points: vec![(x, y + 10.0), (x, y + 20.0)], ..Wire::default() });
+            }
+        }
+        src.pages = vec![page];
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src);
+        kept(&prj).0.iter().map(|m| m.clip.symbols.len()).collect::<Vec<_>>()
+    };
+    assert_eq!(assemblies(24), [24]);
+    assert!(assemblies(25).is_empty());
+}

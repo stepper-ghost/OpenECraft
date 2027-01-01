@@ -2070,8 +2070,15 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             drawn.entry(cell(e)).or_default()[usize::from(p.level)] = true;
         }
     }
-    // The lines of the form close the tables that end at them.
-    let form: Vec<(usize, Path)> = all.iter().filter(|p| p.1.form).map(|(i, p)| (*i, Path { role: Role::Open, ..(*p).clone() })).collect();
+    // The lines of the form close the tables that end at them, also those of a frame that is one rectangle.
+    let lines_of = |p: &Path| p.segments.iter().flat_map(|s| match s {
+        Segment::Rect(a, b) => {
+            let c = [*a, [b[0], a[1]], *b, [a[0], b[1]]];
+            (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect()
+        }
+        s => vec![s.clone()],
+    }).collect();
+    let form: Vec<(usize, Path)> = all.iter().filter(|p| p.1.form).map(|(i, p)| (*i, Path { role: Role::Open, segments: lines_of(p), ..(*p).clone() })).collect();
     let rim = merged(candidates(&form.iter().map(|(i, p)| (*i, p)).collect::<Vec<_>>()).0);
     let grids = if without.is_empty() {
         tables(&[st.clone(), plain(&rim)].concat(), &[lines.clone(), rim].concat(), &dots)
@@ -2097,7 +2104,10 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let closed = paths.iter().any(|i| form.iter().any(|f| f.0 == *i));
         let mut paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i) && form.iter().all(|f| f.0 != *i)).collect();
         if closed {
-            // A conductor may lead from one side of the form to the other: a line of a table meets others of it.
+            // A conductor may lead from one side of the form to the other: a line with a dot is one, and a line of a table
+            // meets others of it.
+            let dotted: HashSet<usize> = st.iter().filter(|p| dots.iter().any(|d| p.holds(d.0))).flat_map(|p| p.paths.iter().copied()).collect();
+            paths.retain(|i| !dotted.contains(i));
             let on: Vec<&Piece> = st.iter().filter(|p| p.paths.iter().any(|q| paths.contains(q))).collect();
             let alone = on.iter().enumerate().filter(|(k, p)| !on.iter().enumerate().any(|(j, q)| j != *k && meeting(p, q).is_some()));
             let alone: HashSet<usize> = alone.flat_map(|(_, p)| p.paths.iter().copied()).collect();

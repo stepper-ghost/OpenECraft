@@ -545,3 +545,27 @@ fn lines_that_cross_make_no_circuit_where_nothing_is_electrical() {
     }
     assert!(!none.is_electrical() && !Signs { shown: ELECTRICAL - 1, dots: DOTS - 1, ..none }.is_electrical());
 }
+
+#[test]
+fn a_page_without_conductors_does_not_show_what_the_lines_of_another_one_are() {
+    // A plan whose lines cross, beside a page with a voltage in a text.
+    let plan = |wired: bool| {
+        let page = |texts: &[&str]| {
+            let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+            for (k, text) in texts.iter().enumerate() {
+                s.text([20.0 + 20.0 * (k % 12) as f64, 170.0 + 5.0 * (k / 12) as f64], text);
+            }
+            s.0
+        };
+        let crossed = || {
+            let mut d = drawn(&[], &[[[30.0, 40.0], [240.0, 40.0]], [[30.0, 90.0], [240.0, 90.0]], [[47.0, 25.0], [47.0, 158.0]], [[99.0, 25.0], [99.0, 158.0]]]);
+            d.wiring.crossings = vec![([47.0, 40.0], vec![0, 2]), ([99.0, 40.0], vec![0, 3]), ([47.0, 90.0], vec![1, 2]), ([99.0, 90.0], vec![1, 3])];
+            d
+        };
+        let rooms: Vec<String> = (0..14).map(|k| format!("R{k}")).collect();
+        let rooms: Vec<&str> = rooms.iter().map(String::as_str).collect();
+        let other = if wired { crossed() } else { Drawing::default() };
+        decide(&Document { pages: vec![page(&rooms), page(&[&rooms[..], &["24VDC"]].concat())], ..Document::default() }, &mut [Some(crossed()), Some(other)])[0]
+    };
+    assert_eq!((plan(true), plan(false)), (Kind::Circuit, Kind::Unclear));
+}

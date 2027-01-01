@@ -1665,3 +1665,16 @@ fn a_table_within_the_form_is_none_of_the_devices_there() {
     };
     assert_eq!((count(true), count(false)), (1, 4));
 }
+
+#[test]
+fn a_corner_drawn_as_a_joint_stays_one_before_the_legs_of_symbols() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let all = [line([10.0, 20.0], [30.0, 20.0]), line([30.0, 5.0], [30.0, 20.0]), line([30.0, 20.0], [32.0, 20.0]), line([30.0, 20.0], [30.0, 22.0])];
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let joined = |joints: &[Point]| {
+        let w = with_joints(&paths, &[], &BTreeSet::from([250]), &HashSet::from([2, 3]), joints);
+        let of = |p: Point| w.wires.iter().position(|w| w.a == p || w.b == p).map(|k| w.net_of[k]).unwrap();
+        of([10.0, 20.0]) == of([30.0, 5.0])
+    };
+    assert!(joined(&[[30.0, 20.0]]) && !joined(&[]) && !joined(&[[10.0, 20.0]]));
+}
