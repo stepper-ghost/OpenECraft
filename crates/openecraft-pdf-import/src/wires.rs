@@ -1461,12 +1461,16 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
     let (whole, parts) = end_to_end(pieces);
     let pieces = &[pieces, &whole[..]].concat()[..];
     let reach = |p: &Piece| TOUCH + p.width as f64 / 1000.0;
-    let mut at: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
+    let mut at: BTreeMap<(bool, i64), Vec<usize>> = BTreeMap::new();
     for (k, p) in pieces.iter().enumerate().filter(|p| p.1.dash.is_empty()) {
         at.entry((p.level, p.at.floor() as i64)).or_default().push(k);
     }
     let beside = |level: bool, v: f64, r: f64| -> Vec<usize> { (-1..=1).filter_map(|d| at.get(&(level, v.floor() as i64 + d))).flatten().copied().filter(|k| (pieces[*k].at - v).abs() <= r).collect() };
     let alike = |a: &Piece, b: &Piece, r: f64| (a.from - b.from).abs() <= r && (a.to - b.to).abs() <= r;
+    let mut begun: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
+    for (k, p) in pieces.iter().enumerate() {
+        begun.entry((p.level, p.from.floor() as i64)).or_default().push(k);
+    }
     let mut between: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     for (k, p) in pieces.iter().enumerate().take(drawn).filter(|p| p.1.dash.is_empty() && other(p.1)) {
         let [first, last] = [p.from, p.to].map(|end| beside(!p.level, end, reach(p)).into_iter().filter(|s| pieces[*s].from + TOUCH < p.at && p.at < pieces[*s].to - TOUCH).collect::<Vec<_>>());
@@ -1496,7 +1500,8 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
             let a = &pieces[k];
             let out = |c: &Piece| (c.at - a.at) * (a.at - other_side) > 0.0 && (c.at - a.at).abs() > TOUCH;
             let closed = |c: &Piece| [a.from, a.to].iter().all(|v| beside(!a.level, *v, r).iter().any(|k| pieces[*k].from <= a.at.min(c.at) + r && pieces[*k].to >= a.at.max(c.at) - r));
-            !other(a) && pieces.iter().any(|c| c.level == a.level && !other(c) && out(c) && alike(a, c, r) && closed(c))
+            let mut like = ((a.from - r).floor() as i64..=(a.from + r).floor() as i64).filter_map(|v| begun.get(&(a.level, v))).flatten().map(|k| &pieces[*k]).filter(|c| alike(a, c, r));
+            !other(a) && like.any(|c| out(c) && !other(c) && closed(c))
         };
         if boxed(a, pieces[b].at) && boxed(b, p.at) {
             continue;
@@ -1510,9 +1515,10 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
         }
         // A longer line at the end is of something else, a line from end to end divides the cells.
         let own = ends.into_iter().flatten().filter(|k| (pieces[*k].from - from).abs() <= r && (pieces[*k].to - to).abs() <= r);
-        let across = (0..pieces.len()).filter(|k| pieces[*k].dash.is_empty() && pieces[*k].level == p.level && from + TOUCH < pieces[*k].at && pieces[*k].at < to - TOUCH && alike(p, &pieces[*k], r));
+        let amid: Vec<usize> = at.range((p.level, from.floor() as i64)..=(p.level, to.floor() as i64)).flat_map(|a| a.1).copied().filter(|k| from + TOUCH < pieces[*k].at && pieces[*k].at < to - TOUCH).collect();
+        let across = amid.iter().copied().filter(|k| alike(p, &pieces[*k], r));
         // The body of a strip, a box that stands out at both ends of the row, joins the terminals no more than the cells do.
-        let through: Vec<usize> = (0..pieces.len()).filter(|k| !parts.contains(k) && pieces[*k].dash.is_empty() && pieces[*k].level == p.level && from + TOUCH < pieces[*k].at && pieces[*k].at < to - TOUCH && pieces[*k].from <= p.from + r && pieces[*k].to >= p.to - r).collect();
+        let through: Vec<usize> = amid.iter().copied().filter(|k| !parts.contains(k) && pieces[*k].from <= p.from + r && pieces[*k].to >= p.to - r).collect();
         let closed = |k: usize, j: usize| {
             let (s, t) = (&pieces[k], &pieces[j]);
             let (low, high) = (s.at.min(t.at), s.at.max(t.at));
@@ -2690,15 +2696,21 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     // What is taken away as a table or a box may have gone on from the rest.
     let mut lost: Vec<Piece> = Vec::new();
     let mut dotted: HashSet<usize> = HashSet::new();
+    let mut of_path: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (k, p) in st.iter().enumerate() {
+        p.paths.iter().for_each(|i| of_path.entry(*i).or_default().push(k));
+    }
+    let mut left = vec![true; st.len()];
     for (n, paths) in grids.into_iter().enumerate() {
-        let closed = paths.iter().any(|i| form.iter().any(|f| f.0 == *i));
-        let mut paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i) && form.iter().all(|f| f.0 != *i)).collect();
+        let closed = paths.iter().any(|i| of_form.contains(i));
+        let mut paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i) && !of_form.contains(i)).collect();
         if closed {
             // A conductor may lead from one side of the form to the other: a line with a dot is one, and a line of a table
             // meets others of it.
-            let dotted: HashSet<usize> = st.iter().filter(|p| dots.iter().any(|d| p.holds(d.0))).flat_map(|p| p.paths.iter().copied()).collect();
+            let still = || st.iter().zip(&left).filter(|p| *p.1).map(|p| p.0);
+            let dotted: HashSet<usize> = still().filter(|p| dots.iter().any(|d| p.holds(d.0))).flat_map(|p| p.paths.iter().copied()).collect();
             paths.retain(|i| !dotted.contains(i));
-            let on: Vec<&Piece> = st.iter().filter(|p| p.paths.iter().any(|q| paths.contains(q))).collect();
+            let on: Vec<&Piece> = still().filter(|p| p.paths.iter().any(|q| paths.contains(q))).collect();
             let alone = on.iter().enumerate().filter(|(k, p)| !on.iter().enumerate().any(|(j, q)| j != *k && meeting(p, q).is_some()));
             let alone: HashSet<usize> = alone.flat_map(|(_, p)| p.paths.iter().copied()).collect();
             paths.retain(|i| !alone.contains(i));
@@ -2706,20 +2718,25 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         if paths.is_empty() {
             continue;
         }
-        let part: Vec<Piece> = st.iter().filter(|p| p.paths.iter().any(|q| paths.contains(q))).cloned().collect();
+        let here: BTreeSet<usize> = paths.iter().filter_map(|i| of_path.get(i)).flatten().copied().filter(|k| left[*k]).collect();
+        let part: Vec<Piece> = here.iter().map(|k| st[*k].clone()).collect();
         if joined_by_dots(&part, &dots) {
             dotted.extend(paths);
             continue;
         }
-        let at = all.iter().filter(|p| paths.contains(&p.0)).filter_map(|p| p.1.bounds()).reduce(crate::page::union).unwrap_or_default();
-        lost.extend(st.iter().filter(|p| !sure(p) && p.paths.iter().any(|q| paths.contains(q))).cloned());
-        st.retain(|p| sure(p) || !p.paths.iter().any(|q| paths.contains(q)));
+        for k in here.into_iter().filter(|k| !sure(&st[*k])) {
+            left[k] = false;
+            lost.push(st[k].clone());
+        }
         // Strips and devices with such rows stand in circuits: all of them do not make the page one of tables.
         if n >= meshes && out.findings.iter().any(|f| f.doubt == Doubt::Table) {
             continue;
         }
+        let at = all.iter().filter(|p| paths.contains(&p.0)).filter_map(|p| p.1.bounds()).reduce(crate::page::union).unwrap_or_default();
         out.findings.push(Finding { doubt: Doubt::Table, at: [r3(at[0]), r3(at[1])], text: "Lines as wide as conductors enclosing several areas (a table, frame or strip) are not taken over as conductors".to_string() });
     }
+    let mut left = left.into_iter();
+    st.retain(|_| left.next().unwrap_or(true));
     let thick = side_by_side(&st);
     if let Some(p) = thick.iter().next().map(|k| &st[*k]) {
         out.findings.push(Finding { doubt: Doubt::Connection, at: p.a().map(r3), text: "Lines drawn side by side as one thick line may be a cable; they join nothing".to_string() });

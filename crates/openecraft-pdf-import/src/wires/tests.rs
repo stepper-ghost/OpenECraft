@@ -2057,3 +2057,17 @@ fn thousands_of_short_lines_in_a_heap_are_read_in_time() {
     wiring(&all);
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(8)), "{:?}", started.elapsed());
 }
+
+#[test]
+fn a_logo_of_thousands_of_strokes_is_read_in_time() {
+    // Level and upright strokes of 0.4 to 1 mm in a square of 9 mm, as real plans have them in the title block.
+    let mut seed = 1_u32;
+    let mut next = |most: f64| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 16) / 65_536.0 * most
+    };
+    let all: Vec<Path> = (0..6000).map(|k| (k % 2 == 0, 10.0 + next(9.0), 10.0 + next(9.0), 0.4 + next(0.6))).map(|(level, x, y, l)| path(vec![Segment::Line([x, y], if level { [x + l, y] } else { [x, y + l] })], [0; 3])).collect();
+    let started = std::time::Instant::now();
+    wiring(&all);
+    assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(12)), "{:?}", started.elapsed());
+}
