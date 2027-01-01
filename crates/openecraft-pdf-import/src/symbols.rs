@@ -714,7 +714,8 @@ pub fn join_broken_rings(page: &mut Page) {
     let mut gone: HashSet<usize> = HashSet::new();
     for ring in rings {
         gone.extend(ring[1..].iter().map(|r| lines[r.0].0));
-        page.paths[lines[ring[0].0].0].segments = ring.into_iter().map(|(_, (a, b))| Segment::Line(a, b)).collect();
+        let first = lines[ring[0].0].0;
+        page.paths[first].segments = ring.into_iter().map(|(_, (a, b))| Segment::Line(a, b)).collect();
     }
     let mut k = 0;
     page.paths.retain(|_| {
