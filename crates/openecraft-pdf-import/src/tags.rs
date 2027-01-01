@@ -107,7 +107,7 @@ const STRIP_PLACES: usize = 2;
 const ROW_EVEN: f64 = 0.3;
 const ROW_TAGS: f64 = 1.0;
 /// What takes so much of the width and of the height of a sheet is its frame.
-const SHEET_FRAME: f64 = 0.85;
+pub const SHEET_FRAME: f64 = 0.85;
 /// The box of a place: its shortest side, and how far its text is from the corner.
 const PLACE_SIDE: f64 = 15.0;
 const PLACE_CORNER: f64 = 5.0;

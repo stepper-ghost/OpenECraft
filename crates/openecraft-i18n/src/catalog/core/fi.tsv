@@ -4330,6 +4330,7 @@ used: colour of the wire or core	käytössä: johtimen tai kaapelijohtimen väri
 via cable ducts	johtokourujen kautta
 violet	violetti
 white	valkoinen
+wire drawn only, as it is at the same place on many pages like a line of the form	johdin vain piirretty, koska se on monella sivulla samassa paikassa kuin lomakkeen viiva
 wire {} on page {}	johto {} sivulla {}
 working	työ
 yellow	keltainen

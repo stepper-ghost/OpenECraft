@@ -2,12 +2,14 @@
 //!
 //! One page alone often does not say it, three straight wires look like a table. So the whole document decides: wires
 //! cross or meet in dots on the sheets of a circuit or go on at another place and hardly ever on others, and a section
-//! of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form. A page
+//! of the bookmarks holds sheets of one kind. Lines at the same place on half of the pages belong to the form, unless they
+//! are the conductors of sheets drawn alike (`form`). A page
 //! shows it alone when many devices with a name each stand in line with conductors and it names a potential, or when
 //! some of them show what they are: names of two connections that belong together, the blade of a contact, a terminal.
 //! Where the bookmarks list every device with the places of its connections, they tell the sheets of the circuit.
 
 pub(crate) mod device_tree;
+pub(crate) mod form;
 mod reports;
 
 use crate::page::{dist, Document, Page, Point, Rect, Segment};
@@ -64,6 +66,8 @@ const SECTION_SHARE: f64 = 0.15;
 /// A line of the form: on how many pages it stands at one place.
 const FORM_SHARE: f64 = 0.5;
 const FORM_LEAST: usize = 5;
+/// On this share of them it leads to what a circuit has: then it is a conductor.
+const LEADS_SHARE: f64 = 0.5;
 const SAME_SHEET: f64 = 5.0;
 const DEPTH: usize = 8;
 /// The conductors of a page that are too few to make it a circuit when they join nothing, and connections at one place.
@@ -160,21 +164,28 @@ fn places(w: &Wiring, net: usize) -> Vec<Place> {
     w.nets[net].wires.iter().map(place).collect()
 }
 
-/// The nets of each page that are lines of the form only, of those that `counts`.
-fn form_nets(drawings: &[Option<Drawing>], counts: impl Fn(&Drawing, usize) -> bool) -> Vec<HashSet<usize>> {
+/// The nets of each page that are lines of the form only, of those that `counts`. `leads`: what the nets of each page lead to.
+fn form_nets(drawings: &[Option<Drawing>], leads: &[form::Nets], counts: impl Fn(&Drawing, usize) -> bool) -> Vec<HashSet<usize>> {
     let (pages, counts) = (drawings.iter().flatten().count(), &counts);
     let nets: Vec<Vec<(usize, Vec<Place>)>> = drawings.iter().map(|d| d.iter().flat_map(|d| (0..d.wiring.nets.len()).filter(move |n| counts(d, *n)).map(|n| (n, places(&d.wiring, n)))).collect()).collect();
     if pages < FORM_LEAST {
         return vec![HashSet::new(); drawings.len()];
     }
-    let mut count: HashMap<Place, usize> = HashMap::new();
-    for page in &nets {
+    // On how many pages something is there, and on how many it is a conductor.
+    let mut count: HashMap<Place, (usize, usize)> = HashMap::new();
+    for (page, leads) in nets.iter().zip(leads) {
+        let conductors: HashSet<Place> = page.iter().filter(|n| leads.conductors.contains(&n.0)).flat_map(|n| &n.1).copied().collect();
         for p in page.iter().flat_map(|n| &n.1).collect::<HashSet<_>>() {
-            *count.entry(*p).or_default() += 1;
+            let c = count.entry(*p).or_default();
+            *c = (c.0 + 1, c.1 + usize::from(conductors.contains(p)));
         }
     }
     let least = (FORM_SHARE * pages as f64).max(FORM_LEAST as f64);
-    nets.into_iter().map(|page| page.into_iter().filter(|(_, places)| places.iter().all(|p| count[p] as f64 >= least)).map(|n| n.0).collect()).collect()
+    let conducts = |p: &Place| count[p].1 as f64 >= LEADS_SHARE * count[p].0 as f64;
+    nets.into_iter().zip(leads).map(|(page, leads)| {
+        let form = |(n, places): &(usize, Vec<Place>)| places.iter().all(|p| count[p].0 as f64 >= least) && !leads.conductors.contains(n) && !places.iter().any(conducts);
+        page.into_iter().filter(form).map(|n| n.0).collect()
+    }).collect()
 }
 
 #[derive(Clone, Copy, Default)]
@@ -611,9 +622,10 @@ fn named(all: &[Signs]) -> bool {
 
 /// Decides for each page and takes the wires away from those without a circuit, and those of the form.
 pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
-    let form = form_nets(drawings, shows);
+    let leads: Vec<form::Nets> = doc.pages.iter().zip(drawings.iter()).map(|(p, d)| d.as_ref().map(|d| form::nets(p, d)).unwrap_or_default()).collect();
+    let form = form_nets(drawings, &leads, shows);
     // Lists with lines like conductors tell as much about the other pages as before their lines were known to be ruled.
-    let of_all = form_nets(drawings, |d, n| shows(d, n) || d.ruled.contains(&n));
+    let of_all = form_nets(drawings, &leads, |d, n| shows(d, n) || d.ruled.contains(&n));
     let ruled: Vec<bool> = drawings.iter().zip(&of_all).map(|(d, f)| d.as_ref().is_some_and(|d| d.ruled.iter().any(|n| !f.contains(n)))).collect();
     let signs: Vec<Option<Signs>> = doc.pages.iter().zip(drawings.iter().zip(&form)).zip(&ruled).map(|((p, (d, f)), ruled)| d.as_ref().map(|d| Signs { ruled: *ruled, ..Signs::of(p, d, f) })).collect();
     let mut sections = sections(doc);
@@ -696,6 +708,11 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             if d.maybe.len() < JOINING {
                 d.maybe.clear();
             }
+        }
+        // On another page a few of them are lines of a list or a picture.
+        let repeated: Vec<usize> = form[p].iter().copied().filter(|n| d.wiring.nets[*n].real && leads[p].attached.contains(n)).collect();
+        if *kind == Kind::Circuit || repeated.len() >= JOINING && s.tables < TABLES && !reports::is_report(doc, p) {
+            d.repeated = repeated.into_iter().map(|n| d.wiring.nets[n].wires.len()).sum();
         }
         let w = &mut d.wiring;
         for n in 0..w.nets.len() {

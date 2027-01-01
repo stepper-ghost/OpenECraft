@@ -377,6 +377,7 @@ fn findings(number: usize, s: &Sheet, kind: Kind, report: &mut Report) {
         report.add(LossKind::Ambiguous, "wire with several texts that may be its number, left without one", count(Doubt::Number), number);
         report.add(LossKind::Ambiguous, "line in the box of a device that may be a wire, drawn only", count(Doubt::InBox), number);
     }
+    report.add(LossKind::Ambiguous, "wire drawn only, as it is at the same place on many pages like a line of the form", s.drawing.repeated, number);
     report.add(LossKind::Ambiguous, "page that may be a circuit, its wires are drawn only", usize::from(kind == Kind::Unclear), number);
 }
 

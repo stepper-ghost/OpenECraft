@@ -1805,7 +1805,7 @@ fn on_a_bar(to: f64, r: f64, along: bool) -> bool {
     assert!(own.is_some());
     let pins = vec![Pin { at: [50.0, 33.0], wire: own, dir: Some(Dir::Down) }];
     let groups = vec![Group { frame: [49.0, 30.0 - r, 51.0, 33.0], paths: (0..n).collect(), pins, mark: false }];
-    let d = Drawing { groups, wiring: w, interruptions: Vec::new(), findings: Vec::new(), dropped: 0, ruled: Vec::new(), drawn: Vec::new(), maybe: Vec::new() };
+    let d = Drawing { groups, wiring: w, interruptions: Vec::new(), findings: Vec::new(), dropped: 0, repeated: 0, ruled: Vec::new(), drawn: Vec::new(), maybe: Vec::new() };
     let found = on_bars(&page, &d);
     assert!(found.iter().all(|(g, p)| *g == 0 && p.at == [50.0, 30.0] && p.wire.map(|k| d.wiring.net_of[k]) != own.map(|k| d.wiring.net_of[k])));
     !found.is_empty()

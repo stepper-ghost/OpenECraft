@@ -230,6 +230,8 @@ pub struct Drawing {
     pub findings: Vec<Finding>,
     /// Recognised wires that are not taken over, as the page shows no circuit.
     pub dropped: usize,
+    /// Those that lead to a symbol, but stand at the same place on many pages and show no circuit: lines of the form.
+    pub repeated: usize,
     /// Nets that would be conductors but are lines of a form or of an outline.
     pub ruled: Vec<usize>,
     /// Nets that would be conductors but are part of a drawing. What they show about the page counts all the same.
@@ -3295,7 +3297,7 @@ pub fn recognise(page: &Page) -> Drawing {
     plugs.extend(crate::tags::device_boxes(page, &crate::tags::blocks(page, crate::tags::Style::Signed)).into_iter().map(|b| b.frame));
     inner_first(&mut groups, &plugs);
     not_at_the_edge(&mut groups, &plugs, &w);
-    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, ruled: Vec::new(), drawn: Vec::new(), maybe: Vec::new() };
+    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, repeated: 0, ruled: Vec::new(), drawn: Vec::new(), maybe: Vec::new() };
     take_over(&mut out, page, &dashes, &contacts);
     // Last, as they say nothing about what is a conductor.
     for (g, pins) in led_over(page, &out) {

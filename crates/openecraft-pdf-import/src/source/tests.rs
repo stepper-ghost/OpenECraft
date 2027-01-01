@@ -1506,3 +1506,163 @@ fn one_run_of_equal_width_designations_requires_the_same_pitch_as_the_devices() 
         assert_eq!(tags.len(), if pitch < 6.0 { 4 } else { 0 });
     }
 }
+
+/// Where the drawing of `alike` ends and its title block begins.
+const BLOCK: f64 = 250.0;
+
+/// What is around the drawing of sheets that are drawn alike.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Form {
+    None,
+    /// Frames of one rectangle each, or of lines.
+    Rects,
+    Lines,
+    /// With a title block whose lines touch letters, a logo and boxes like terminals.
+    Company,
+    /// The same without a frame.
+    Block,
+}
+
+impl Sheet {
+    fn form(&mut self, form: Form) -> &mut Self {
+        let (outer, inner) = (((5.0, 5.0), (410.0, 287.0)), ((10.0, 10.0), (400.0, 277.0)));
+        match form {
+            Form::None | Form::Block => {}
+            Form::Rects => _ = self.rect(outer.0, outer.1).rect(inner.0, inner.1),
+            Form::Lines | Form::Company => _ = self.sides(outer.0, outer.1).sides(inner.0, inner.1),
+        }
+        if matches!(form, Form::Rects | Form::Lines | Form::Company) {
+            for k in 1..10 {
+                let x = 10.0 + 40.0 * f64::from(k);
+                self.line((x, 5.0), (x, 10.0)).line((x, 287.0), (x, 292.0));
+            }
+        }
+        if matches!(form, Form::Company | Form::Block) {
+            self.line((10.0, 262.0), (410.0, 262.0)).line((100.0, 270.0), (410.0, 270.0)).line((100.0, 278.0), (300.0, 278.0));
+            for x in [100.0, 180.0, 300.0] {
+                self.line((x, 262.0), (x, 287.0));
+            }
+            if form == Form::Block {
+                self.sides((10.0, 262.0), (400.0, 25.0));
+            }
+            // Boxes and rings in a line, with names like those of devices.
+            self.line((300.0, 280.0), (318.0, 280.0)).sides((318.0, 278.0), (4.0, 4.0)).line((322.0, 280.0), (340.0, 280.0)).circle((341.0, 280.0), 1.0, "S").line((342.0, 280.0), (410.0, 280.0));
+            self.text((318.0, 277.0), "E1234").text((340.0, 277.5), "X1:4").text((102.0, 268.0), "=A1").text((102.0, 276.0), "+S1");
+            // A logo and letters drawn as lines at the lines of the block.
+            self.line((20.0, 262.0), (26.0, 275.0)).line((26.0, 275.0), (32.0, 262.0)).line((32.0, 262.0), (32.0, 276.0)).circle((45.0, 268.0), 6.0, "S").line((51.0, 268.0), (100.0, 268.0));
+        }
+        self
+    }
+}
+
+/// Sheets that differ in the names of the devices and in the references only. `rails`: their potentials run from one side of
+/// the sheet to the other one without arrows.
+fn alike(pages: usize, form: Form, rails: bool) -> Vec<Sheet> {
+    (1..=pages).map(|k| {
+        let mut s = Sheet::default();
+        s.form(form);
+        for x in [80.0, 140.0] {
+            s.coil(x, 120.0, &format!("{k}K{x}/D"), 40.0).dot((x, 40.0));
+        }
+        s.coil(260.0, 120.0, &format!("{k}K3/D"), 70.0).dot((260.0, 70.0));
+        // A contact between the potential and the signal.
+        s.line((200.0, 40.0), (200.0, 51.8)).line((200.0, 55.3), (200.0, 70.0)).line((200.0, 55.3), (197.6, 51.2)).dot((200.0, 40.0)).dot((200.0, 70.0));
+        s.text((182.0, 55.0), &format!("{k}S3/B")).text((200.5, 50.5), "13").text((200.5, 59.0), "14");
+        for (y, name, row) in [(40.0, "+24", 'A'), (70.0, "S1", 'B'), (RAIL, "0V", 'E')] {
+            if rails && name != "S1" {
+                s.line((10.0, y), (410.0, y)).text((12.0, y - 1.0), name);
+                continue;
+            }
+            s.line((25.0, y), (395.0, y)).goes_on((395.0, y), name, &format!("{}.0/{row}", k + 1)).goes_on((25.0, y), name, &format!("{}.9/{row}", k - 1));
+        }
+        s
+    }).collect()
+}
+
+/// The wires of each page in the drawing and in the title block, and the placements in the drawing.
+fn counted(src: &Source) -> Vec<(usize, usize, usize)> {
+    src.pages.iter().map(|p| {
+        let below = p.wires.iter().filter(|w| w.points.iter().all(|q| q.1 > BLOCK)).count();
+        (p.wires.len() - below, below, p.placements.iter().filter(|p| p.at.1 < BLOCK).count())
+    }).collect()
+}
+
+#[test]
+fn sheets_drawn_alike_keep_their_conductors_and_leave_their_form() {
+    for rails in [false, true] {
+        // Too few sheets to tell what repeats.
+        let want = counted(&read(&file(&alike(3, Form::None, rails), None), "").unwrap())[1];
+        assert!(want.0 >= 14, "{want:?}");
+        for form in [Form::None, Form::Rects, Form::Lines, Form::Company, Form::Block] {
+            for pages in [5, 10, 40] {
+                let src = read(&file(&alike(pages, form, rails), None), "").unwrap();
+                let got = counted(&src);
+                assert!(got.iter().all(|p| *p == (want.0, 0, want.2)), "{form:?}, {pages} sheets, rails {rails}: {want:?} {got:?}");
+                assert!(!src.losses.iter().any(|l| l.text.starts_with("wire drawn only, as it is at the same place")));
+            }
+        }
+    }
+}
+
+/// A list with boxes on each sheet beside a circuit that differs.
+#[test]
+fn a_table_on_each_page_has_no_conductors() {
+    let sheets = |table: bool| -> Vec<Sheet> {
+        (0..10).map(|k| {
+            let (mut s, x) = (Sheet::default(), 20.0 + 9.0 * f64::from(k));
+            s.coil(x + 20.0, 120.0, &format!("{k}K1/D"), 40.0).coil(x + 70.0, 120.0, &format!("{k}K2/D"), 40.0).dot((x + 20.0, 40.0)).dot((x + 70.0, 40.0));
+            s.line((x, 40.0), (x + 90.0, 40.0)).line((x, RAIL), (x + 90.0, RAIL));
+            if table {
+                for row in 0..6 {
+                    let y = 60.0 + 8.0 * f64::from(row);
+                    s.line((250.0, y), (380.0, y));
+                    if row < 5 {
+                        s.sides((268.0, y + 2.0), (4.0, 4.0)).text((255.0, y + 6.0), &format!("K{row}")).text((290.0, y + 6.0), "Contactor");
+                    }
+                }
+                for x in [250.0, 285.0, 380.0] {
+                    s.line((x, 60.0), (x, 100.0));
+                }
+            }
+            s
+        }).collect()
+    };
+    let wires = |table| read(&file(&sheets(table), None), "").unwrap().pages.iter().map(|p| p.wires.len()).collect::<Vec<_>>();
+    let plain = wires(false);
+    assert!(plain.iter().all(|n| *n > 5));
+    assert_eq!(wires(true), plain);
+}
+
+/// Boxes without a name joined by lines on each sheet: nothing tells that they are a circuit.
+#[test]
+fn lines_left_out_as_they_repeat_are_told() {
+    let sheets: Vec<Sheet> = (0..10).map(|k| {
+        let x = 20.0 + 9.0 * f64::from(k);
+        let mut s = Sheet::default();
+        s.coil(x + 20.0, 120.0, &format!("{k}K1/D"), 40.0).coil(x + 70.0, 120.0, &format!("{k}K2/D"), 40.0).dot((x + 20.0, 40.0)).dot((x + 70.0, 40.0));
+        s.line((x, 40.0), (x + 90.0, 40.0)).line((x, RAIL), (x + 90.0, RAIL));
+        s.sides((260.0, 80.0), (10.0, 5.0)).line((270.0, 82.5), (300.0, 82.5)).sides((300.0, 80.0), (10.0, 5.0));
+        s
+    }).collect();
+    let src = read(&file(&sheets, None), "").unwrap();
+    let told = src.losses.iter().filter(|l| l.text.starts_with("wire drawn only, as it is at the same place")).map(|l| (l.count, l.place.as_str())).collect::<Vec<_>>();
+    assert_eq!(told.len(), 10, "{told:?}");
+    assert!(told.iter().all(|t| t.0 == 1));
+}
+
+/// The same sheet again and again, on which nothing tells what the boxes are.
+#[test]
+fn a_sheet_left_out_as_it_repeats_is_told() {
+    let sheets: Vec<Sheet> = (0..10).map(|_| {
+        let mut s = Sheet::default();
+        for k in 0..4 {
+            let y = 60.0 + 20.0 * f64::from(k);
+            s.sides((60.0, y), (10.0, 5.0)).line((70.0, y + 2.5), (200.0, y + 2.5)).sides((200.0, y), (10.0, 5.0));
+        }
+        s
+    }).collect();
+    let src = read(&file(&sheets, None), "").unwrap();
+    assert!(src.pages.iter().all(|p| p.wires.is_empty()));
+    let told = src.losses.iter().filter(|l| l.text.starts_with("wire drawn only, as it is at the same place")).map(|l| l.count).collect::<Vec<_>>();
+    assert_eq!(told, [4; 10]);
+}

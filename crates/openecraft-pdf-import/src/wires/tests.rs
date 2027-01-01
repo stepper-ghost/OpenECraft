@@ -371,6 +371,16 @@ fn symbols_thicker_than_the_conductors_are_no_conductors() {
 }
 
 #[test]
+fn symbols_thicker_than_the_conductors_are_told_on_sheets_drawn_alike() {
+    for sheets in [5, 10, 40] {
+        let mut pages = vec![boxed(1, 0.25, 0.5).remove(0); sheets];
+        mark_symbol_widths(&mut pages);
+        let paths: Vec<(usize, &Path)> = pages[0].paths.iter().enumerate().collect();
+        assert_eq!(widths(&paths, &pages[0].symbol_widths), BTreeSet::from([250]), "{sheets}");
+    }
+}
+
+#[test]
 fn conductors_on_top_of_each_other_from_one_end_on_have_one_end() {
     // Both begin at one place; one goes on, the other turns off.
     let line = |p: &[Point]| path(p.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);

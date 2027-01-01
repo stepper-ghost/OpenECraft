@@ -6,6 +6,7 @@
 //! are no conductors unless dots join them. What the drawing leaves open is reported and not joined: a wrong connection
 //! is worse than a missing one.
 
+use crate::kinds::form::{area, Area};
 use crate::layers::Role;
 use crate::page::{dist, round_to, within, Page, Path, Point, Rect, Rgb, Segment, Text};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -148,6 +149,8 @@ const SYMBOL_FREE: f64 = 0.3;
 /// A line of the form: on how many sheets it stands at one place, and on what share of them.
 const FORM_LEAST: usize = 5;
 const FORM_SHARE: f64 = 0.25;
+/// So many dots on a line make it a conductor, though it is at one place on many sheets.
+const MET: usize = 2;
 
 pub fn r3(v: f64) -> f64 {
     round_to(v, 3)
@@ -661,27 +664,49 @@ impl Use {
 }
 
 /// Symbols drawn thicker than the conductors meet more often than these do. All sheets together tell them apart: the ends
-/// of conductors lead to others or to lines of the other width and are hardly ever free. The lines of the form do not count.
+/// of conductors lead to others or to lines of the other width and are hardly ever free. The lines of the form do not count:
+/// they are at the same place on many sheets. Where that leaves no conductors the sheets are drawn alike, and only what is
+/// in the frame or the title block is the form.
 pub fn mark_symbol_widths(pages: &mut [Page]) {
-    let sheets: Vec<Vec<Piece>> = pages.iter().filter(|p| !p.scan && !p.crowded).map(|page| merged(candidates(&page.paths.iter().enumerate().collect::<Vec<_>>()).0)).collect();
+    let (sheets, dots): (Vec<Vec<Piece>>, Vec<Vec<Point>>) = pages.iter().filter(|p| !p.scan && !p.crowded).map(|page| {
+        let (pieces, dots) = candidates(&page.paths.iter().enumerate().collect::<Vec<_>>());
+        (merged(pieces), dots.into_iter().map(|d| d.0).collect())
+    }).unzip();
     let place = |p: &Piece| (p.level, p.width, [p.at, p.from, p.to].map(|v| v.round_ties_even() as i64));
     let mut same: HashMap<_, usize> = HashMap::new();
     for p in sheets.iter().flat_map(|s| s.iter().filter(|p| p.length() >= LONG).map(place).collect::<HashSet<_>>()) {
         *same.entry(p).or_default() += 1;
     }
     let form = |p: &Piece| same.get(&place(p)).is_some_and(|n| *n >= FORM_LEAST && *n as f64 >= FORM_SHARE * sheets.len() as f64);
-    for (page, pieces) in pages.iter_mut().filter(|p| !p.scan && !p.crowded).zip(&sheets) {
+    for (page, (pieces, dots)) in pages.iter_mut().filter(|p| !p.scan && !p.crowded).zip(sheets.iter().zip(&dots)) {
         let (ours, others): (Vec<&Piece>, Vec<&Piece>) = pieces.iter().filter(|p| p.length() >= LONG).partition(|p| form(p));
-        let used: BTreeSet<Width> = others.into_iter().map(|p| p.width).collect();
+        // Conductors meet in dots, whatever other pages have there.
+        let met = |p: &&Piece| dots.iter().filter(|d| p.holds(**d)).count() >= MET;
+        let used: BTreeSet<Width> = others.into_iter().chain(ours.iter().copied().filter(met)).map(|p| p.width).collect();
         page.form_widths = ours.into_iter().map(|p| p.width).collect::<BTreeSet<Width>>().difference(&used).copied().collect();
     }
+    let symbols = symbol_widths(&sheets, |_, p| form(p)).or_else(|| {
+        let long = || sheets.iter().flatten().filter(|p| p.length() >= LONG);
+        if 2 * long().filter(|p| form(p)).count() <= long().count() {
+            return None;
+        }
+        let areas: Vec<Area> = pages.iter().filter(|p| !p.scan && !p.crowded).zip(&dots).map(|(page, dots)| area(page, dots, &[])).collect();
+        symbol_widths(&sheets, |sheet, p| form(p) && areas[sheet].holds([p.a()[0], p.a()[1], p.b()[0], p.b()[1]]))
+    });
+    for page in pages {
+        page.symbol_widths = symbols.clone().unwrap_or_default();
+    }
+}
+
+/// The widths of the symbols; none where no width is that of conductors. `form`: a line of the form on one of the sheets.
+fn symbol_widths(sheets: &[Vec<Piece>], form: impl Fn(usize, &Piece) -> bool) -> Option<Vec<Width>> {
     let mut all: BTreeMap<Width, Use> = BTreeMap::new();
-    for pieces in &sheets {
+    for (sheet, pieces) in sheets.iter().enumerate() {
         let sides = boxes(pieces);
         let grid = Grid::new(pieces);
         for (k, p) in pieces.iter().enumerate() {
             let u = all.entry(p.width).or_default();
-            if p.length() >= LONG && (sides.contains(&k) || form(p)) {
+            if p.length() >= LONG && (sides.contains(&k) || form(sheet, p)) {
                 continue;
             }
             u.lines += 1;
@@ -698,15 +723,12 @@ pub fn mark_symbol_widths(pages: &mut [Page]) {
     }
     let symbol = |u: &Use| u.long >= LONG_LEAST && u.of_ends(u.free) >= SYMBOL_FREE;
     // The conductors have more long lines than anything else but the symbols, and the symbols are thicker.
-    let Some((&width, _)) = all.iter().filter(|(_, u)| !symbol(u)).max_by_key(|(_, u)| u.long).filter(|(_, u)| u.conductors()) else { return };
+    let (&width, _) = all.iter().filter(|(_, u)| !symbol(u)).max_by_key(|(_, u)| u.long).filter(|(_, u)| u.conductors())?;
     let thicker: Vec<Width> = all.iter().filter(|(w, u)| **w > width + 1 && symbol(u)).map(|(w, _)| *w).collect();
     if thicker.is_empty() {
-        return;
+        return Some(Vec::new());
     }
-    let symbols: Vec<Width> = all.keys().copied().filter(|w| *w < width - 1).chain(thicker).collect();
-    for page in pages {
-        page.symbol_widths = symbols.clone();
-    }
+    Some(all.keys().copied().filter(|w| *w < width - 1).chain(thicker).collect())
 }
 
 /// What may stand between two pieces in a row, by its cells.
