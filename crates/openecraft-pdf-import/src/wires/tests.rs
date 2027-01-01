@@ -1314,3 +1314,131 @@ fn a_conductor_from_one_circle_to_another_is_no_side_of_an_outline() {
     // The same curves drawn as lines are the corners of an outline.
     assert_eq!(conductors(vec![left], vec![right], &|p| p), 0);
 }
+
+/// A line in the color `color`, dashed by its pattern or not.
+fn colored(a: Point, b: Point, color: Rgb, dash: &[f64]) -> Path {
+    Path { segments: vec![Segment::Line(a, b)], stroke: Some(Stroke { color, width: 0.25, dash: dash.to_vec() }), ..Path::default() }
+}
+
+fn dot_at(c: Point) -> Path {
+    Path { segments: vec![Segment::Circle { c, r: 0.5 }], fill: Some([0; 3]), ..Path::default() }
+}
+
+#[test]
+fn conductors_in_pieces_that_enclose_an_area_with_their_crossings_are_no_table() {
+    const BLUE: Rgb = [0, 0, 255];
+    const GREEN: Rgb = [0, 160, 0];
+    let way = |points: &[Point], color: Rgb, dash: &[f64]| -> Vec<Path> { points.windows(2).map(|p| colored(p[0], p[1], color, dash)).collect() };
+    let (none, dashed): (&[f64], &[f64]) = (&[], &[2.0, 1.0]);
+    for dash in [none, dashed] {
+        for upright in [BLUE, GREEN] {
+            // Two level ones, each line cut where another one crosses it, one straight down and one with a step.
+            let level = [[10.0, 20.0], [30.0, 20.0], [45.0, 20.0], [60.0, 20.0]];
+            let mut all = way(&level, BLUE, dash);
+            all.extend(way(&[[10.0, 40.0], [35.0, 40.0], [45.0, 40.0], [60.0, 40.0]], BLUE, dash));
+            all.extend(way(&[[45.0, 5.0], [45.0, 20.0], [45.0, 40.0], [45.0, 55.0]], upright, dash));
+            all.extend(way(&[[30.0, 5.0], [30.0, 20.0], [30.0, 30.0], [35.0, 30.0], [35.0, 40.0], [35.0, 55.0]], upright, dash));
+            // The first is drawn in two colors, one on top of the other.
+            all.extend(way(&level, GREEN, &[]));
+            let w = wiring(&all);
+            assert!(!w.findings.iter().any(|f| f.doubt == Doubt::Table), "{:?}", w.findings);
+            assert_eq!((w.wires.len(), w.nets.len()), (17, 4), "{upright:?} {dash:?}");
+            // A dot joins two of them, the others cross as before.
+            all.push(dot_at([30.0, 20.0]));
+            let w = wiring(&all);
+            assert_eq!((w.wires.len(), w.nets.len()), (17, 3), "{upright:?} {dash:?}");
+        }
+    }
+}
+
+#[test]
+fn what_is_left_around_a_box_is_not_joined_at_its_corners() {
+    // Four lines in pieces that cross each other: those between the crossings are drawn like a box.
+    let mut all = Vec::new();
+    for (k, color) in [[0; 3], [0, 160, 0]].into_iter().enumerate() {
+        let (x, y) = ([30.0, 45.0][k], [20.0, 40.0][k]);
+        for w in [10.0, 30.0, 45.0, 60.0].windows(2) {
+            all.push(colored([w[0], y], [w[1], y], [0; 3], &[]));
+        }
+        for w in [5.0, 20.0, 40.0, 55.0].windows(2) {
+            all.push(colored([x, w[0]], [x, w[1]], color, &[]));
+        }
+    }
+    let w = wiring(&all);
+    assert_eq!((w.wires.len(), w.nets.len()), (8, 8));
+    all.push(dot_at([30.0, 20.0]));
+    assert_eq!(wiring(&all).nets.len(), 7);
+}
+
+#[test]
+fn a_box_and_a_table_in_pieces_stay_drawing() {
+    let line = |a: Point, b: Point| colored(a, b, [0; 3], &[]);
+    let ring = [line([10.0, 10.0], [50.0, 10.0]), line([10.0, 50.0], [50.0, 50.0]), line([10.0, 10.0], [10.0, 50.0]), line([50.0, 10.0], [50.0, 50.0])];
+    assert!(wiring(&ring).wires.is_empty());
+    // Every line cut where another one meets it: the one in the middle has four ways.
+    let at = [10.0, 30.0, 50.0];
+    let mut table: Vec<Path> = at.iter().flat_map(|v| at.windows(2).flat_map(move |w| [line([w[0], *v], [w[1], *v]), line([*v, w[0]], [*v, w[1]])])).collect();
+    let w = wiring(&table);
+    assert!(w.wires.is_empty() && w.findings.iter().any(|f| f.doubt == Doubt::Table), "{:?}", w.wires);
+    // Conductors end in the line of its middle one: now that one has four ways at both ends too.
+    table.extend([line([30.0, 2.0], [30.0, 10.0]), line([30.0, 50.0], [30.0, 58.0])]);
+    let w = wiring(&table);
+    assert_eq!((w.wires.len(), w.nets.len()), (2, 2), "{:?}", w.wires);
+}
+
+#[test]
+fn dashes_that_end_right_at_a_crossing_join_nothing() {
+    let dashes = |level: Rgb, upright: Rgb| -> Vec<Path> {
+        // A level dash ends and an upright one begins at the crossing.
+        let from = |v: f64| (0..12).map(move |k| v + 3.0 * f64::from(k));
+        from(10.0).map(|x| colored([x, 20.0], [x + 2.0, 20.0], level, &[])).chain(from(5.0).map(|y| colored([30.0, y], [30.0, y + 2.0], upright, &[]))).collect()
+    };
+    for upright in [[0; 3], [0, 160, 0]] {
+        let mut all = dashes([0; 3], upright);
+        let w = wiring(&all);
+        assert_eq!((w.nets.len(), w.wires.iter().all(|w| w.dashed)), (2, true), "{upright:?}");
+        all.push(dot_at([30.0, 20.0]));
+        assert_eq!(wiring(&all).nets.len(), 1, "{upright:?}");
+    }
+}
+
+#[test]
+fn two_conductors_that_go_on_as_legs_of_symbols_behind_their_crossing_are_no_corner() {
+    let widths = BTreeSet::from([250]);
+    let nets = |all: &[Path], symbols: &[usize]| {
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let w = recognise(&paths, &[], &widths, &symbols.iter().copied().collect());
+        let of = |p: Point| w.wires.iter().position(|w| w.a == p || w.b == p).map(|k| w.net_of[k]).unwrap();
+        (of([10.0, 20.0]) == of([30.0, 5.0]), w.ends.iter().map(|e| (e.at, e.dir)).collect::<Vec<_>>())
+    };
+    let none: &[f64] = &[];
+    let dashed: &[f64] = &[2.0, 1.0];
+    for (upright, dash) in [([0; 3], none), ([0, 160, 0], none), ([0; 3], dashed), ([0, 160, 0], dashed)] {
+        let mut all = vec![colored([10.0, 20.0], [30.0, 20.0], [0; 3], dash), colored([30.0, 5.0], [30.0, 20.0], upright, dash)];
+        // Alone they are a corner.
+        assert!(nets(&all, &[]).0);
+        all.extend([colored([30.0, 20.0], [32.0, 20.0], [0; 3], &[]), colored([30.0, 20.0], [30.0, 22.0], [0; 3], &[])]);
+        let (joined, ends) = nets(&all, &[2, 3]);
+        assert!(!joined && ends.contains(&([30.8, 20.0], Dir::Left)) && ends.contains(&([30.0, 20.8], Dir::Up)), "{ends:?}");
+        // The outline of a device in another width is no leg, as at the bar that joins two of its connections.
+        let mut thin = all.clone();
+        thin[3].stroke = Some(Stroke { color: [0; 3], width: 0.1, dash: Vec::new() });
+        assert!(nets(&thin, &[2, 3]).0);
+        // With one leg alone they turn into it.
+        assert!(nets(&all[..3], &[2]).0);
+        all.push(dot_at([30.0, 20.0]));
+        assert!(nets(&all, &[2, 3]).0);
+    }
+}
+
+#[test]
+fn a_short_leg_behind_a_conductor_of_another_color_is_enough() {
+    let nets = |across: Rgb| {
+        let all = [colored([50.0, 20.0], [30.0, 20.0], [0; 3], &[]), colored([30.0, 5.0], [30.0, 40.0], across, &[]), colored([30.0, 20.0], [29.1, 20.0], [0; 3], &[])];
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        recognise(&paths, &[], &BTreeSet::from([250]), &HashSet::from([2])).nets.len()
+    };
+    assert_eq!(nets([0, 160, 0]), 2);
+    // In one color it may as well be a part of the line across.
+    assert_eq!(nets([0; 3]), 1);
+}
