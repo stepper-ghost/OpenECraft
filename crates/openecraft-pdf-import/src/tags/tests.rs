@@ -656,6 +656,35 @@ fn a_voltage_with_a_number_is_no_place_but_in_a_whole_tag() {
     assert_eq!(of("+24V1-K1", "+24V1", [200.0, 285.0]), "+24V1-K1");
 }
 
+/// The tag of the symbol in the middle of a sheet with a frame from 40, 60 to 160, 160 and a text with its box.
+fn in_frame(dash: &[f64], place: &str, angle: f64, left: f64, top: f64) -> String {
+    let stroke = Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: dash.to_vec() });
+    let mut page = drawn_page(&[], &[("-K1", [88.0, 104.0])]);
+    let c = [[40.0, 60.0], [160.0, 60.0], [160.0, 160.0], [40.0, 160.0]];
+    page.paths = (0..4).map(|k| Path { segments: vec![Segment::Line(c[k], c[(k + 1) % 4])], stroke: stroke.clone(), ..Path::default() }).collect();
+    let mut text = Text { text: place.into(), at: [100.0, 100.0], width: 17.0, size: 2.5, angle, ..Text::default() };
+    let r = text.bounds();
+    text.at = [100.0 + left - r[0], 100.0 + top - r[1]];
+    page.texts.push(text);
+    let group = Group { frame: [100.0, 100.0, 104.0, 108.0], pins: vec![Pin { at: [102.0, 100.0], wire: None, dir: None }, Pin { at: [102.0, 108.0], wire: None, dir: None }], ..Group::default() };
+    read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed).get(&0).map_or(String::new(), |t| t.tag.clone())
+}
+
+#[test]
+fn the_name_of_a_place_above_or_upright_beside_a_frame_of_dashes_holds_in_it() {
+    let dash = [4.0, 1.0, 1.0, 1.0];
+    assert_eq!(in_frame(&dash, "+DOOR", 0.0, 40.0, 55.0), "+DOOR-K1");
+    for angle in [90.0, -90.0] {
+        assert_eq!(in_frame(&dash, "+DOOR", angle, 35.0, 60.0), "+DOOR-K1", "{angle}");
+    }
+    // At a frame drawn through only the text left of the corner counts.
+    assert_eq!([in_frame(&[], "+DOOR", 0.0, 40.0, 55.0), in_frame(&[], "+DOOR", -90.0, 35.0, 60.0)], ["-K1", "-K1"]);
+    // Farther along the sides, farther away, in the frame, and a voltage.
+    for (place, angle, left, top) in [("+DOOR", 0.0, 70.0, 55.0), ("+DOOR", 0.0, 40.0, 48.0), ("+DOOR", 0.0, 41.0, 61.5), ("+DOOR", -90.0, 35.0, 90.0), ("+DOOR", -90.0, 28.0, 60.0), ("+DOOR", -90.0, 41.5, 60.0), ("+24V1", 0.0, 40.0, 55.0)] {
+        assert_eq!(in_frame(&dash, place, angle, left, top), "-K1", "{place} {angle} {left} {top}");
+    }
+}
+
 /// Coils 10 mm wide with a conductor above and below, and their tags 8 mm at the right as in the middle between two.
 fn coils(at: &[f64], tags: &[(&str, f64)], style: Style) -> Vec<String> {
     let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };

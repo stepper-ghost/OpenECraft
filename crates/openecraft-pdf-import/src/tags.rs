@@ -117,6 +117,7 @@ pub const SHEET_FRAME: f64 = 0.85;
 /// The box of a place: its shortest side, and how far its text is from the corner.
 const PLACE_SIDE: f64 = 15.0;
 const PLACE_CORNER: f64 = 5.0;
+const PLACE_EDGE: f64 = 1.5;
 /// Units that some plans write as a text of their own, and how much wider than high the wave of `3~` is at least.
 const UNITS: [&str; 5] = ["A", "mA", "kA", "kW", "VA"];
 const WAVE: f64 = 1.8;
@@ -873,14 +874,18 @@ struct PlaceBox {
     frame: Rect,
 }
 
-/// The boxes of places: all in them is at the place written at their upper left corner.
+/// The boxes of places: all in them is at the place written at their upper left corner. At a frame of dashes it may also stand
+/// above the corner, or upright beside it.
 fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
-    let places: Vec<(&str, Rect)> = page.texts.iter().filter(|t| level(t) && is_place(t.text.trim())).map(|t| (t.text.trim(), t.bounds())).collect();
+    let upright_text = |t: &Text| (t.angle.rem_euclid(180.0) - 90.0).abs() < 0.5;
+    let places: Vec<(&str, Rect, bool)> = page.texts.iter().filter(|t| (level(t) || upright_text(t)) && is_place(t.text.trim())).map(|t| (t.text.trim(), t.bounds(), level(t))).collect();
     if places.is_empty() {
         return Vec::new();
     }
     let [rows, columns] = edges(page.paths.iter(), PLACE_SIDE, |_, _| false);
+    let broken = edges(page.paths.iter().filter(|p| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty())), PLACE_SIDE, |_, _| false);
     let same = |a: f64, b: f64| (a - b).abs() <= BOX_TOUCH;
+    let dashed = |k: usize, from: f64, to: f64, across: f64| broken[k].iter().any(|l| same(l[0], from) && same(l[1], to) && same(l[2], across));
     let upright = |x: f64, y0: f64, y1: f64| columns.iter().any(|v| same(v[2], x) && same(v[0], y0) && same(v[1], y1));
     let (mut out, mut seen) = (Vec::new(), HashSet::new());
     for &[x0, x1, y0] in &rows {
@@ -891,13 +896,37 @@ fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
             if !seen.insert([x0, y0, x1, y1].map(|v| (v * 10.0).round() as i64)) {
                 continue;
             }
-            let at_corner = |r: &Rect| x0 - PLACE_CORNER <= r[2] && r[2] <= x0 + 0.5 && r[1] - PLACE_CORNER <= y0 && y0 <= r[3] + 0.5;
+            let of_dashes = dashed(0, x0, x1, y0) && dashed(0, x0, x1, y1) && dashed(1, y0, y1, x0) && dashed(1, y0, y1, x1);
+            let at_corner = |r: &Rect, level: bool| {
+                let beside = x0 - PLACE_CORNER <= r[2] && r[2] <= x0 + 0.5;
+                let above = y0 - PLACE_CORNER <= r[3] && r[3] <= y0 + 0.5 && (r[0] - x0).abs() <= PLACE_EDGE;
+                if level { beside && r[1] - PLACE_CORNER <= y0 && y0 <= r[3] + 0.5 || of_dashes && above } else { of_dashes && beside && (r[1] - y0).abs() <= PLACE_EDGE }
+            };
             // A line of a tag is no place of a box.
             let of_tag = |s: &str, r: Rect| blocks.iter().any(|b| b.text != s && within(r, b.frame, 0.1));
-            let found: BTreeSet<&str> = places.iter().filter(|(s, r)| at_corner(r) && !of_tag(s, *r)).map(|p| p.0).collect();
+            let found: BTreeSet<&str> = places.iter().filter(|(s, r, level)| at_corner(r, *level) && !of_tag(s, *r)).map(|p| p.0).collect();
             if let Some(first) = found.first() {
                 out.push(PlaceBox { place: if found.len() == 1 { first.to_string() } else { String::new() }, frame: [x0, y0, x1, y1] });
             }
+        }
+    }
+    out
+}
+
+/// The closed boxes with the tag of a device, written alone, left of the upper end of their left side.
+pub(crate) fn closed_boxes(page: &Page) -> Vec<(DeviceBox, &str)> {
+    let named: Vec<(&str, Rect)> = page.texts.iter().filter(|t| level(t)).map(|t| (t.text.trim(), t.bounds())).filter(|(s, _)| s.strip_prefix('-').is_some_and(|d| word(d) && device(d)) && !is_connector(s)).collect();
+    if named.is_empty() {
+        return Vec::new();
+    }
+    let [rows, columns] = edges(page.paths.iter(), DEVICE_SIDE, |_, _| false);
+    let same = |a: f64, b: f64| (a - b).abs() <= BOX_TOUCH;
+    let side = |x: f64, from: f64, to: f64| columns.iter().any(|c| same(c[2], x) && same(c[0], from) && same(c[1], to));
+    let mut out = Vec::new();
+    for (name, tag) in named {
+        for top in rows.iter().filter(|r| (-0.5..=DEVICE_TAG).contains(&(r[0] - tag[2])) && tag[1] - DEVICE_TAG <= r[2] && r[2] <= tag[3]) {
+            let bottom = rows.iter().filter(|b| b[2] > top[2] + DEVICE_SIDE && same(b[0], top[0]) && same(b[1], top[1]) && side(top[0], top[2], b[2]) && side(top[1], top[2], b[2]));
+            out.extend(bottom.map(|b| (DeviceBox { tag, frame: [top[0], top[2], top[1], b[2]] }, name)));
         }
     }
     out

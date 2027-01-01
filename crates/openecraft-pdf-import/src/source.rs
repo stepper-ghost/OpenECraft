@@ -485,6 +485,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     if style == Style::Signed {
         let mut shown: Vec<_> = sheets.iter_mut().zip(&kinds).map(|(s, k)| s.as_mut().filter(|_| *k == Kind::Circuit).map(|s| (&s.drawing, &mut s.tags))).collect();
         crate::plants::assign(doc, &mut shown);
+        crate::nested::assign(doc, &mut shown);
     }
     let contacts: Vec<BTreeSet<String>> = sheets.iter().map(|s| s.as_ref().map_or_else(BTreeSet::new, |s| tags::contact_names(&s.drawing, &s.tags))).collect();
     let mut shown: BTreeMap<&str, usize> = BTreeMap::new();
