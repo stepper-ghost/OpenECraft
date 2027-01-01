@@ -1186,6 +1186,13 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
         if ends.iter().any(Vec::is_empty) {
             continue;
         }
+        // A line that begins at a side of a cell ends within the row; one that leads out of it is a branch of a conductor.
+        let sides: Vec<f64> = cells.iter().map(|k| pieces[*k].at).chain([p.from, p.to]).collect();
+        let on = |v: f64| sides.iter().any(|s| (s - v).abs() <= r);
+        let begins = |q: &Piece, v: f64| cells.iter().any(|k| (pieces[*k].at - v).abs() <= r) && from + r < q.at && q.at < to - r;
+        if pieces.iter().filter(|q| q.level == p.level && q.dash.is_empty()).any(|q| begins(q, q.from) && !on(q.to) || begins(q, q.to) && !on(q.from)) {
+            continue;
+        }
         // A longer line at the end is of something else, a line from end to end divides the cells.
         let own = ends.into_iter().flatten().filter(|k| (pieces[*k].from - from).abs() <= r && (pieces[*k].to - to).abs() <= r);
         let across = (0..pieces.len()).filter(|k| pieces[*k].dash.is_empty() && pieces[*k].level == p.level && from + TOUCH < pieces[*k].at && pieces[*k].at < to - TOUCH && alike(p, &pieces[*k], r));
@@ -2189,11 +2196,12 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
+    let meshes = grids.len();
     grids.extend(cells);
     // What is taken away as a table or a box may have gone on from the rest.
     let mut lost: Vec<Piece> = Vec::new();
     let mut dotted: HashSet<usize> = HashSet::new();
-    for paths in grids {
+    for (n, paths) in grids.into_iter().enumerate() {
         let closed = paths.iter().any(|i| form.iter().any(|f| f.0 == *i));
         let mut paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i) && form.iter().all(|f| f.0 != *i)).collect();
         if closed {
@@ -2217,6 +2225,10 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let at = all.iter().filter(|p| paths.contains(&p.0)).filter_map(|p| p.1.bounds()).reduce(crate::page::union).unwrap_or_default();
         lost.extend(st.iter().filter(|p| !sure(p) && p.paths.iter().any(|q| paths.contains(q))).cloned());
         st.retain(|p| sure(p) || !p.paths.iter().any(|q| paths.contains(q)));
+        // Strips and devices with such rows stand in circuits: all of them do not make the page one of tables.
+        if n >= meshes && out.findings.iter().any(|f| f.doubt == Doubt::Table) {
+            continue;
+        }
         out.findings.push(Finding { doubt: Doubt::Table, at: [r3(at[0]), r3(at[1])], text: "Lines as wide as conductors enclosing several areas (a table, frame or strip) are not taken over as conductors".to_string() });
     }
     let thick = side_by_side(&st);

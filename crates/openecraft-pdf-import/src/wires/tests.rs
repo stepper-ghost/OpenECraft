@@ -1716,3 +1716,33 @@ fn cells_drawn_a_pen_width_short_of_each_other_are_no_conductors() {
     // Conductors between two bars that nothing closes, farther from them, and with a dot at each joint.
     assert!(left(4, 0.2, false, false) > 0 && left(4, 0.6, true, false) > 0 && left(6, 0.0, true, true) > 0);
 }
+
+/// Lines between two upright ones, each a pen width short of these, as some programs draw the terminals of a strip.
+fn row_of_cells(x: f64, levels: &[f64]) -> Vec<Path> {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let (top, bottom) = (20.0, 80.0);
+    let sides = [line([x, top], [x, bottom]), line([x + 30.0, top], [x + 30.0, bottom]), line([x + 0.25, top], [x + 29.75, top]), line([x + 0.25, bottom], [x + 29.75, bottom])];
+    sides.into_iter().chain(levels.iter().map(|y| line([x + 0.25, *y], [x + 29.75, *y]))).collect()
+}
+
+#[test]
+fn rails_between_two_upright_lines_are_no_row_of_cells_when_a_conductor_branches_off() {
+    let rows = |more: Option<[Point; 2]>| {
+        let mut all = row_of_cells(10.0, &[30.0, 40.0, 50.0]);
+        all.extend(more.map(|l| path(vec![Segment::Line(l[0], l[1])], [0; 3])));
+        let pieces = candidates(&all.iter().enumerate().collect::<Vec<_>>()).0;
+        rows_of_cells(&pieces, |_| true, |_| false).len()
+    };
+    assert_eq!(rows(None), 1);
+    // A line from one side of a cell to another one divides it.
+    assert_eq!(rows(Some([[25.0, 30.0], [25.0, 50.0]])), 1);
+    assert_eq!(rows(Some([[25.0, 30.0], [25.0, 65.0]])), 0);
+}
+
+#[test]
+fn many_rows_of_cells_are_one_finding() {
+    let all: Vec<Path> = (0..5).flat_map(|k| row_of_cells(10.0 + 40.0 * f64::from(k), &[30.0, 40.0, 50.0])).collect();
+    let w = wiring(&all);
+    assert!(w.wires.is_empty());
+    assert_eq!(w.findings.iter().filter(|f| f.doubt == Doubt::Table).count(), 1);
+}
