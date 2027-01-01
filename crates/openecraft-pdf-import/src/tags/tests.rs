@@ -829,3 +829,47 @@ fn a_hyphen_between_strip_and_number_is_read_where_no_number_stands_beside() {
     let found = upright_strips(&[50.0, 70.0], &[("X24-1", 55.0, 56.5), ("3", 49.5, 53.0), ("X24-2", 75.0, 56.5), ("4", 69.5, 53.0)], Style::Bare);
     assert!(found.iter().all(|t| !t.starts_with("-X24 ")), "{found:?}");
 }
+
+#[test]
+fn a_row_of_terminals_has_the_tag_before_the_first_one() {
+    let at = |xs: &[f64]| xs.iter().map(|x| [*x, 50.0]).collect::<Vec<_>>();
+    let tags = |xs: &[f64], texts: &[(&str, Point)], others: &[(usize, &str)]| {
+        let (page, groups) = terminal_row(&at(xs), texts);
+        let all: Vec<usize> = (0..groups.len()).collect();
+        let tagged = others.iter().map(|(g, s)| (*g, Tagged { tag: s.to_string(), ..Tagged::default() })).collect();
+        let found = crate::rows::find(&page, &Drawing { groups, ..Drawing::default() }, &all, &blocks(&page, Style::Signed), &BTreeSet::from([9]), &tagged);
+        found.into_iter().flat_map(|r| r.new).collect::<Vec<_>>()
+    };
+    let xs = [60.0, 90.0, 120.0];
+    let row = [("-X3", [50.0, 51.0]), ("2", [61.0, 53.0]), ("4", [91.0, 53.0]), ("6", [121.0, 53.0])];
+    assert_eq!(tags(&xs, &row, &[]), [0, 1, 2]);
+    assert_eq!(tags(&xs, &row, &[(0, "=A+B-X3"), (2, "-S6")]), [1, 2]);
+    // The first one is that of something else.
+    assert!(tags(&xs, &row, &[(0, "-A1")]).is_empty());
+    // One without a number ends the row, one number twice makes none.
+    assert_eq!(tags(&[60.0, 90.0, 105.0, 120.0], &row, &[]), [0, 1]);
+    assert!(tags(&xs, &[row[0], row[1], ("2", [91.0, 53.0]), row[3]], &[]).is_empty());
+    // Another strip in the row, and a tag too far before it.
+    assert_eq!(tags(&xs, &[&row[..], &[("-X4", [112.0, 51.0])]].concat(), &[]), [0, 1]);
+    assert!(tags(&xs, &[("-X3", [35.0, 51.0]), row[1], row[2], row[3]], &[]).is_empty());
+    // In the box of a device the circles are its connections.
+    let (page, mut groups) = terminal_row(&at(&xs), &row);
+    groups.push(Group { frame: [40.0, 40.0, 130.0, 60.0], ..Group::default() });
+    let found = crate::rows::find(&page, &Drawing { groups, ..Drawing::default() }, &[0, 1, 2, 3], &blocks(&page, Style::Signed), &BTreeSet::new(), &BTreeMap::new());
+    assert!(found.is_empty());
+}
+
+#[test]
+fn long_numbers_in_a_narrow_row_are_read_by_their_place() {
+    // Each begins at its terminal and ends just before the next one.
+    let of = |texts: &[(&str, Point)]| {
+        let (page, groups) = terminal_row(&[[60.0, 50.0], [65.0, 50.0], [70.0, 50.0]], texts);
+        let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed);
+        (0..3).map(|g| found.get(&g).map_or(String::new(), |t| format!("{} {}", t.tag, t.number))).collect::<Vec<_>>()
+    };
+    let row = [("-X1", [50.0, 51.0]), ("100", [60.3, 48.5]), ("101", [65.3, 48.5]), ("N12", [70.3, 48.5])];
+    assert_eq!(of(&row), ["-X1 100", "-X1 101", "-X1 N12"]);
+    // A second row of numbers below: which one is theirs is not told.
+    let below = [("7", [60.3, 53.9]), ("8", [65.3, 53.9]), ("9", [70.3, 53.9])];
+    assert!(!of(&[&row[..], &below[..]].concat()).contains(&"-X1 100".to_string()));
+}

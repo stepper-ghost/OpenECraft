@@ -29,6 +29,7 @@ mod places;
 pub mod plan;
 pub mod questions;
 pub mod references;
+mod rows;
 mod ruled;
 pub mod source;
 mod strokes;

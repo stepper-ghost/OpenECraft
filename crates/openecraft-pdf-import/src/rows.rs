@@ -1,0 +1,115 @@
+//! Rows of terminals: the tag of their strip stands before the first one, and each has its number at the same place.
+
+use crate::page::{holds, Page, Rect};
+use crate::symbols::Drawing;
+use crate::tags::{between, is_strip, middle, squarely, terminal_number, Block, Tagged, TITLE_BLOCK};
+use crate::terminals;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Farthest the tag ends before the first terminal.
+const BEFORE: f64 = 15.0;
+/// How far a number or the tag of another strip may be from its terminal.
+const BESIDE: f64 = 3.0;
+/// Terminals of one row, and the places of their numbers.
+const EVEN: f64 = 0.3;
+const SMALL: f64 = 6.0;
+/// A symbol this large is a box around the row.
+const AROUND: f64 = 100.0;
+
+fn local(tag: &str) -> &str {
+    tag.rsplit_once('-').map_or(tag, |t| t.1)
+}
+
+fn size(r: Rect) -> f64 {
+    (r[2] - r[0]).max(r[3] - r[1])
+}
+
+/// At the height of the other one.
+fn level_with(a: Rect, b: Rect) -> bool {
+    a[1] <= b[3] && a[3] >= b[1]
+}
+
+/// A row: the block with its tag, the terminals that do not have that tag yet, and the numbers of all of them, none where
+/// two places beside the terminals would do as well.
+pub struct Row {
+    pub block: usize,
+    pub new: Vec<usize>,
+    pub numbers: BTreeMap<usize, String>,
+}
+
+/// `-X24-2` is a strip with a number in its name.
+fn names_strip(s: &str) -> bool {
+    is_strip(s) || s.rsplit_once('-').is_some_and(|(a, n)| is_strip(a) && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The rows of terminals on a page. Those in `fixed` keep their tags and numbers.
+pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], fixed: &BTreeSet<usize>, tagged: &BTreeMap<usize, Tagged>) -> Vec<Row> {
+    let tag = |g: usize| tagged.get(&g).map_or("", |t| local(&t.tag));
+    let strips: Vec<(usize, &Block)> = blocks.iter().enumerate().filter(|b| is_strip(&b.1.text)).collect();
+    if strips.is_empty() {
+        return Vec::new();
+    }
+    let large: Vec<Rect> = groups.iter().map(|g| d.groups[*g].frame).filter(|r| size(*r) > SMALL).collect();
+    // A circle in a larger symbol is a connection of that one.
+    let alone = |r: Rect| !large.iter().any(|b| holds(*b, middle(r), 0.0));
+    let small: Vec<(usize, Rect)> = groups.iter().map(|g| (*g, d.groups[*g].frame)).filter(|(g, r)| size(*r) <= SMALL && alone(*r) && terminals::is_circle(page, &d.groups[*g])).collect();
+    let texts = || page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds()));
+    let numbers: Vec<(&str, Rect)> = texts().filter_map(|(s, r)| Some((terminal_number(s)?, r))).collect();
+    let names: Vec<(&str, Rect)> = texts().filter(|t| names_strip(t.0)).collect();
+    let mut out = Vec::new();
+    for &(k, b) in &strips {
+        let (own, at) = (local(&b.text), middle(b.frame)[1]);
+        let mut row: Vec<(usize, Rect)> = small.iter().copied().filter(|(_, r)| r[1] - 1.0 <= at && at <= r[3] + 1.0 && r[0] >= b.frame[2] - 1.0).collect();
+        row.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+        let Some(&(first, f)) = row.first().filter(|r| r.1[0] - b.frame[2] <= BEFORE && (tag(r.0).is_empty() || tag(r.0) == own)) else { continue };
+        // The row ends at the next tag of a strip.
+        let end = strips.iter().map(|o| o.1.frame).filter(|o| o[0] > b.frame[0] && level_with(*o, f)).map(|o| o[0]).fold(f64::INFINITY, f64::min);
+        row.retain(|(_, r)| (r[1] - f[1]).abs() <= EVEN && (r[3] - f[3]).abs() <= EVEN && r[2] <= end + 0.5);
+        let between_them = |g: usize, r: Rect| g != first && r[0] < f[0] && r[2] > b.frame[2] && level_with(r, f) && size(r) < AROUND;
+        if groups.iter().any(|g| between_them(*g, d.groups[*g].frame)) {
+            continue;
+        }
+        let (found, clear) = numbers_at(&row, &numbers);
+        let other = |r: Rect| names.iter().any(|(s, n)| local(s) != own && between(*n, r) <= BESIDE);
+        let members: Vec<usize> = row.iter().take_while(|(g, r)| found.contains_key(g) && !other(*r)).map(|r| r.0).collect();
+        if members.len() > 1 && members.iter().map(|g| found[g]).collect::<BTreeSet<_>>().len() == members.len() {
+            let free: Vec<usize> = members.into_iter().filter(|g| !fixed.contains(g)).collect();
+            let numbers = free.iter().filter(|_| clear).map(|g| (*g, found[g].to_string())).collect();
+            out.push(Row { block: k, new: free.into_iter().filter(|g| tag(*g) != own).collect(), numbers });
+        }
+    }
+    out
+}
+
+/// The numbers of the terminals at the one place beside them that gives most of them a number of its own, and
+/// that no other place gives as many.
+fn numbers_at<'a>(row: &[(usize, Rect)], texts: &[(&'a str, Rect)]) -> (BTreeMap<usize, &'a str>, bool) {
+    // Terminal and text, and from the corner of the terminal to the start, the middle and the end of the text and its height.
+    let mut spots: Vec<(usize, usize, [f64; 3], f64)> = Vec::new();
+    for (g, r) in row {
+        for (j, (_, t)) in texts.iter().enumerate().filter(|t| between(t.1 .1, *r) <= BESIDE) {
+            let c = middle(*t);
+            spots.push((*g, j, [t[0], c[0], t[2]].map(|x| x - r[0]), c[1] - r[1]));
+        }
+    }
+    let (mut best, mut clear): (BTreeMap<usize, &str>, bool) = (BTreeMap::new(), true);
+    for s in &spots {
+        for m in 0..3 {
+            let mut here: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+            for o in spots.iter().filter(|o| (o.2[m] - s.2[m]).abs() <= EVEN && (o.3 - s.3).abs() <= EVEN) {
+                here.entry(o.0).or_default().push(o.1);
+            }
+            here.retain(|_, t| t.len() == 1);
+            if here.len() < best.len() || here.values().collect::<BTreeSet<_>>().len() < here.len() {
+                continue;
+            }
+            let here: BTreeMap<usize, &str> = here.into_iter().map(|(g, t)| (g, texts[t[0]].0)).collect();
+            if here.len() > best.len() {
+                (best, clear) = (here, true);
+            } else if here.iter().any(|(g, t)| best.get(g).is_some_and(|b| b != t)) {
+                clear = false;
+            }
+        }
+    }
+    (best, clear)
+}

@@ -1371,6 +1371,12 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         out.remove(&g);
     }
     crate::columns::clear(page, d, &groups, &fixed, &mut out);
+    let rows = crate::rows::find(page, d, &groups, &sheet.blocks, &fixed, &out);
+    for (g, k) in rows.iter().flat_map(|r| r.new.iter().map(|g| (*g, r.block))) {
+        let b = &sheet.blocks[k];
+        let bare = || Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Left)), ..Tagged::default() };
+        out.insert(g, if style == Style::Bare { bare() } else { sheet.placed(&b.text, b.frame, Side::Left, d.groups[g].frame) });
+    }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
@@ -1420,6 +1426,17 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     for (g, number) in terminal_numbers(page, d, &groups, &out) {
         if let Some(t) = out.get_mut(&g) {
             t.number = number;
+        }
+    }
+    // A long number is as near to the next terminal: in a row all stand at one place, if none was read from another.
+    for row in rows {
+        let read = |g: &usize| out.get(g).map_or("", |t| t.number.as_str());
+        if row.numbers.iter().all(|(g, n)| read(g).is_empty() || read(g) == n) {
+            for (g, n) in row.numbers {
+                if let Some(t) = out.get_mut(&g).filter(|t| is_strip(&t.tag)) {
+                    t.number = n;
+                }
+            }
         }
     }
     let notes = target_notes(&numbered, &out);
@@ -1532,7 +1549,7 @@ fn terminal_numbers(page: &Page, d: &Drawing, groups: &[usize], tagged: &BTreeMa
 }
 
 /// The number in `7`, `L1`, `PE` and in `7 a`, where the letter names the connection of the terminal.
-fn terminal_number(s: &str) -> Option<&str> {
+pub(crate) fn terminal_number(s: &str) -> Option<&str> {
     let digits = |n: &str| (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
     let letter = |c: &str| c.len() == 1 && c.as_bytes()[0].is_ascii_lowercase();
     let number = s.split_once(' ').filter(|(n, c)| digits(n) && letter(c)).map_or(s, |p| p.0);
