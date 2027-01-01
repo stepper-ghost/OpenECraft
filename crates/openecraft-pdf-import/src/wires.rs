@@ -788,6 +788,59 @@ fn one_of(dashes: &[Piece]) -> Piece {
     whole
 }
 
+/// Two dashes alone between two corners are one line where a dashed line goes on from both, or where they are a side of
+/// an outline that nothing leads to: `pairs` says where the first of two stands in `lines`, `wholes` where the dashed
+/// lines do. Their gap is no wider than those of the dashed line, and no blade of a contact ends at it.
+fn round_corners(lines: Vec<Piece>, pairs: &[usize], wholes: &HashSet<usize>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> Vec<Piece> {
+    if pairs.is_empty() {
+        return lines;
+    }
+    let grid = Grid::new(&lines);
+    let turns = |from: &Piece, p: Point| -> Vec<usize> {
+        let fits = |q: &Piece| q.level != from.level && q.width == from.width && q.color == from.color && dist(q.a(), p).min(dist(q.b(), p)) <= TOUCH;
+        grid.at(p).iter().copied().filter(|k| fits(&lines[*k])).collect()
+    };
+    let goes_on = |dash: &Piece, p: Point, gap: f64| {
+        let like = |k: &usize| wholes.contains(k) && lines[*k].dash.get(1).is_some_and(|g| gap <= g + GAP_EQUAL);
+        // A single dash may reach from this corner to the next one.
+        let next = |k: &usize| {
+            let q = &lines[*k];
+            let far = if dist(q.a(), p) <= TOUCH { q.b() } else { q.a() };
+            q.length() <= DASH && turns(q, far).iter().any(like)
+        };
+        turns(dash, p).iter().any(|k| like(k) || next(k))
+    };
+    // Two sides in one piece each lead to the corners of another two dashes, and no other line meets any of them.
+    let outline = |k: usize| {
+        let meets = |i: usize| grid.near(&lines[i]).into_iter().filter(|j| *j != i && meeting(&lines[i], &lines[*j]).is_some()).count();
+        let side = |dash: &Piece, p: Point| match turns(dash, p)[..] {
+            [q] if meets(q) == 2 => Some(if dist(lines[q].a(), p) <= TOUCH { lines[q].b() } else { lines[q].a() }),
+            _ => None,
+        };
+        let (Some(e), Some(f)) = (side(&lines[k], lines[k].a()), side(&lines[k + 1], lines[k + 1].b())) else { return false };
+        let other = pairs.iter().copied().find(|m| *m != k && lines[*m].level == lines[k].level && dist(lines[*m].a(), e) <= TOUCH && dist(lines[m + 1].b(), f) <= TOUCH);
+        other.is_some_and(|m| [k, k + 1, m, m + 1].into_iter().all(|i| meets(i) == 1))
+    };
+    let blade = |p: Point| around(cell(p)).any(|c| marks.slanted.contains(&c));
+    let one = |k: &usize| {
+        let (a, b) = (&lines[*k], &lines[k + 1]);
+        let gap = b.from - a.to;
+        !blade(a.b()) && !blade(b.a()) && (goes_on(a, a.a(), gap) && goes_on(b, b.b(), gap) || outline(*k))
+    };
+    let joined: HashSet<usize> = pairs.iter().copied().filter(one).collect();
+    let mut out = Vec::new();
+    for (k, p) in lines.iter().enumerate() {
+        if joined.contains(&k) {
+            let middle = p.point((p.to + lines[k + 1].from) / 2.0);
+            open.retain(|o| o.0 != middle);
+            out.push(one_of(&lines[k..k + 2]));
+        } else if k == 0 || !joined.contains(&(k - 1)) {
+            out.push(p.clone());
+        }
+    }
+    out
+}
+
 /// Conductors drawn as single dashes, each a path of its own, as one piece. Where something stands in a gap it is
 /// none. Pieces that are no dashes for sure stay apart, with their gaps in `open`.
 fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> Vec<Piece> {
@@ -813,6 +866,7 @@ fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> 
         .push(p);
     }
     let mut out = Vec::new();
+    let (mut pairs, mut wholes) = (Vec::new(), HashSet::new());
     for key in order {
         let mut row = rows.remove(&key).unwrap_or_default();
         row.sort_by(|a, b| a.from.total_cmp(&b.from));
@@ -828,7 +882,9 @@ fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> 
         let mut finish = |chain: Vec<Piece>| {
             let mut part = if chain.len() < least { 0..0 } else { sure_dashes(&chain, least).or_else(|| dash_dots(&chain, marks, &[])).unwrap_or(0..0) };
             // Two alone with a line at both outer ends are as well the ends of two conductors at an open contact or a capacitor.
+            // Only all lines together show whether a dashed one goes on round the corners.
             if part.len() == 2 && goes_on(&chain[part.start], chain[part.start].a()) && goes_on(&chain[part.end - 1], chain[part.end - 1].b()) {
+                pairs.push(out.len() + part.start);
                 part = 0..0;
             }
             if chain.len() >= least {
@@ -836,6 +892,9 @@ fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> 
                 open.extend(gaps.map(|(_, w)| (w[0].point((w[0].to + w[1].from) / 2.0), w[0].width)));
             }
             if !part.is_empty() {
+                if part.len() >= DASHES {
+                    wholes.insert(out.len());
+                }
                 out.push(one_of(&chain[part.clone()]));
             }
             out.extend(chain.into_iter().enumerate().filter(|(k, _)| !part.contains(k)).map(|p| p.1));
@@ -848,7 +907,7 @@ fn dashed(pieces: Vec<Piece>, marks: &Marks, open: &mut Vec<(Point, Width)>) -> 
         }
         finish(chain);
     }
-    out
+    round_corners(out, &pairs, &wholes, marks, open)
 }
 
 /// Where two pieces touch or cross.

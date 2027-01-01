@@ -115,6 +115,51 @@ fn the_fixed_contacts_of_a_changeover_are_no_dashes() {
 }
 
 #[test]
+fn a_dashed_line_goes_on_round_corners_with_two_dashes_between_them() {
+    // Two narrow outlines in one row: at the top of each only two dashes, with a smaller gap than at its sides.
+    let sides = [10.0, 11.6, 30.0, 31.6];
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let top = |gap: f64| sides.chunks(2).flat_map(|s| [(s[0], s[0] + 0.8 - gap / 2.0), (s[0] + 0.8 + gap / 2.0, s[1])]).map(|(a, b)| line([a, 10.0], [b, 10.0])).collect::<Vec<_>>();
+    let dashes = |x: f64| (0..6).map(move |k| 10.0 + 1.5 * f64::from(k)).map(move |y| line([x, y], [x, y + 1.0]));
+    // How many level lines are one of dashes, and how many gaps are left open.
+    let joined = |all: &[Path]| {
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let pieces = paths.iter().filter_map(|(k, p)| match p.segments[..] {
+            [Segment::Line(a, b)] if a[0] == b[0] || a[1] == b[1] => Some(Piece::new(a, b, a[1] == b[1], p, *k)),
+            _ => None,
+        });
+        let mut open = Vec::new();
+        let out = dashed(pieces.collect(), &Marks::of(&paths, &[]), &mut open);
+        (out.iter().filter(|p| p.level && !p.dash.is_empty()).count(), open.len())
+    };
+    let outlines = |gap: f64| [top(gap), sides.iter().flat_map(|x| dashes(*x)).collect()].concat();
+    assert_eq!(joined(&outlines(0.2)), (2, 0));
+    // One dash leads from the corner to the next one, where the dashed line goes on: four more level lines.
+    let mut steps = [top(0.2), sides.iter().map(|x| line([*x, 10.0], [*x, 12.0])).collect()].concat();
+    steps.extend([5.5, 11.6, 25.5, 31.6].iter().flat_map(|from| (0..3).map(move |k| from + 1.75 * f64::from(k))).map(|x| line([x, 12.0], [x + 1.0, 12.0])));
+    assert_eq!(joined(&steps), (6, 0));
+    // Conductors without dashes lead to an open contact, and so may one on one side alone.
+    let solid = |from: usize| [top(0.2), sides[..from].iter().flat_map(|x| dashes(*x)).collect(), sides[from..].iter().map(|x| line([*x, 10.0], [*x, 40.0])).collect()].concat();
+    assert_eq!(joined(&solid(0)), (0, 2));
+    assert_eq!(joined(&solid(3)), (1, 1));
+    // A gap wider than those of the dashed line, and a blade that ends at it, are a contact in a dashed conductor.
+    assert_eq!(joined(&outlines(0.9)), (0, 2));
+    let mut blade = outlines(0.2);
+    blade.push(line([10.9, 10.0], [10.2, 11.5]));
+    assert_eq!(joined(&blade), (1, 1));
+    // Two boxes, each with a gap in the middle of its top and its bottom.
+    let mut boxes: Vec<Path> = Vec::new();
+    for x in [10.0, 24.0] {
+        boxes.extend([10.0, 14.3].iter().flat_map(|y| [line([x, *y], [x + 1.5, *y]), line([x + 2.9, *y], [x + 4.4, *y])]));
+        boxes.extend([x, x + 4.4].map(|x| line([x, 10.0], [x, 14.3])));
+    }
+    assert_eq!(joined(&boxes), (4, 0));
+    // Where a conductor leads to one of them, it may be two contacts side by side.
+    boxes.push(line([14.4, 12.0], [20.0, 12.0]));
+    assert_eq!(joined(&boxes), (2, 2));
+}
+
+#[test]
 fn the_legs_of_a_capacitor_are_no_dashes() {
     // Its legs go straight on into pieces of conductor as long as they are.
     let w = wiring(&row(&[(10.0, 11.31), (11.31, 12.62), (13.94, 15.25), (15.25, 16.56)]));
