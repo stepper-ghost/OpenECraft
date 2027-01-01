@@ -370,6 +370,7 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         crate::symbols::part_fuses(page);
         crate::symbols::part_bridges(page);
         crate::symbols::part_beside(page);
+        crate::symbols::part_diodes(page);
     }
     crate::wires::mark_symbol_widths(&mut doc.pages);
     doc.pages.iter_mut().for_each(crate::other_widths::mark);

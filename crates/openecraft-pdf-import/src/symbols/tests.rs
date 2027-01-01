@@ -397,6 +397,33 @@ fn a_conductor_drawn_on_through_a_winding_does_not_bridge_it() {
 }
 
 #[test]
+fn a_line_drawn_through_a_diode_does_not_bridge_it() {
+    // The bar at (30, 30), the triangle below it, one line through both with conductors at its ends.
+    let sheet = |bar: f64, foot: bool| {
+        let (tip, left, right) = ([30.0, 30.0], [28.5, 33.0], [31.5, 33.0]);
+        let mut sides = vec![Segment::Line(left, tip), Segment::Line(tip, right)];
+        if foot {
+            sides.push(Segment::Line(right, left));
+        }
+        let mut paths = vec![line(0, [30.0 - bar, 30.0], [30.0 + bar, 30.0]), Path { segments: sides, ..line(1, tip, left) }, line(100, [30.0, 10.0], [30.0, 60.0])];
+        paths.extend((0..4).map(|k| line(200 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+        // Conductors have corners.
+        paths.push(line(300, [60.0, 5.0], [90.0, 5.0]));
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        part_diodes(&mut page);
+        page
+    };
+    let lines = |page: &Page| page.paths[2].segments.iter().filter_map(is_line).collect::<Vec<Stretch>>();
+    let page = sheet(1.5, true);
+    assert_eq!(lines(&page), [([30.0, 10.0], [30.0, 30.0]), ([30.0, 33.0], [30.0, 60.0])]);
+    let w = recognise(&page).wiring;
+    let net = |y: f64| w.wires.iter().position(|l| l.a[0] == 30.0 && l.b[0] == 30.0 && (l.a[1] == y || l.b[1] == y)).map(|k| w.net_of[k]).unwrap();
+    assert_ne!(net(10.0), net(60.0));
+    // The head of an arrow without a foot, and one at a line that is longer than any bar.
+    assert_eq!((lines(&sheet(1.5, false)).len(), lines(&sheet(6.0, true)).len()), (1, 1));
+}
+
+#[test]
 fn a_parted_conductor_is_not_joined_with_one_that_crosses_the_tip_of_the_leg() {
     // One more conductor ends at the lower leg, and another crosses right there.
     let mut page = winding(1.1, true, &[[10.0, 20.0], [30.0, 20.0], [30.0, 40.0], [50.0, 40.0]]);

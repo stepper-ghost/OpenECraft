@@ -50,6 +50,11 @@ const ARM_SKEW: f64 = 0.1;
 const BOX_ORDER: usize = 5;
 /// The longest body of a fuse that a line runs through lengthwise in its middle.
 const BODY: f64 = 10.0;
+/// A diode: how long its bar is, the foot of its triangle as a part of that, and the height of the triangle as a part of
+/// its foot.
+const DIODE_BAR: std::ops::RangeInclusive<f64> = 0.8..=9.0;
+const DIODE_FOOT: std::ops::RangeInclusive<f64> = 0.5..=2.0;
+const DIODE_HIGH: std::ops::RangeInclusive<f64> = 0.4..=2.0;
 /// The shorter side of a body beside a conductor.
 const BODY_LEAST: f64 = 1.5;
 /// How much longer than wide it is at least: a line runs through the square knob of a drive too.
@@ -1172,6 +1177,36 @@ pub fn part_beside(page: &mut Page) {
                     page.paths[i].segments = page.paths[i].segments.iter().flat_map(|s| parted(s, k, side, tips)).collect();
                 }
             }
+        }
+    }
+}
+
+/// Ends a line drawn straight through a diode at its bar and at the foot of its triangle. As drawn it would bridge the
+/// diode, also the one within a transistor.
+pub fn part_diodes(page: &mut Page) {
+    let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_some() || p.stroke.is_some()).flat_map(|(i, p)| p.segments.iter().filter_map(is_line).map(move |l| (i, l))).collect();
+    let cells = Cells::new(lines.iter().map(|l| l.1));
+    // Along which axis a line goes through, where across, and from where to where it is no conductor.
+    let mut cuts: Vec<(usize, f64, [f64; 2], BTreeSet<usize>)> = Vec::new();
+    for &(i, bar) in &lines {
+        let Some(k) = axis(bar).filter(|_| page.paths[i].fill.is_none() && DIODE_BAR.contains(&dist(bar.0, bar.1))) else { continue };
+        let tip = [(bar.0[0] + bar.1[0]) / 2.0, (bar.0[1] + bar.1[1]) / 2.0];
+        let x = 1 - k;
+        // The far ends of the two sides that meet in the middle of the bar.
+        let far: Vec<Point> = cells.at(tip).map(|n| lines[n].1).filter(|l| axis(*l).is_none()).filter_map(|(a, b)| if dist(a, tip) <= TOUCH { Some(b) } else { (dist(b, tip) <= TOUCH).then_some(a) }).collect();
+        let foot = far.iter().filter(|u| u[k] < tip[k]).find_map(|u| {
+            let v = far.iter().find(|v| (u[x] - v[x]).abs() <= TOUCH && (u[k] + v[k] - 2.0 * tip[k]).abs() <= TOUCH)?;
+            let (wide, high) = (v[k] - u[k], (u[x] - tip[x]).abs());
+            let closed = cells.at(*u).map(|n| lines[n].1).any(|(a, b)| dist(a, *u).max(dist(b, *v)).min(dist(b, *u).max(dist(a, *v))) <= TOUCH);
+            (closed && DIODE_FOOT.contains(&(wide / dist(bar.0, bar.1))) && DIODE_HIGH.contains(&(high / wide))).then_some(u[x])
+        });
+        let Some(foot) = foot else { continue };
+        let through = cells.at(tip).map(|n| lines[n]).filter(|(j, l)| page.paths[*j].fill.is_none() && axis(*l) == Some(x) && [l.0, l.1].iter().all(|p| (p[k] - tip[k]).abs() <= SKEW)).map(|l| l.0).collect();
+        cuts.push((x, tip[k], [foot.min(tip[x]), foot.max(tip[x])], through));
+    }
+    for (x, across, ends, through) in cuts {
+        for j in through {
+            page.paths[j].segments = page.paths[j].segments.iter().flat_map(|s| parted(s, x, across, ends)).collect();
         }
     }
 }
