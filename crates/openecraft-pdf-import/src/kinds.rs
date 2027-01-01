@@ -788,13 +788,19 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
     if kinds.iter().zip(&repeats).any(|(kind, repeats)| *kind == Kind::Circuit && !repeats) {
         kinds.iter_mut().zip(&repeats).filter(|k| *k.1).for_each(|k| *k.0 = Kind::Unclear);
     }
+    // A layout or a first page is none, alone as well, unless it shows by itself that it is one.
+    for (p, kind) in kinds.iter_mut().enumerate() {
+        if *kind == Kind::Circuit && signs[p].is_some_and(|s| !s.circuit_alone()) && reports::is_picture(doc, p) {
+            *kind = Kind::Unclear;
+        }
+    }
     for (p, (d, kind)) in drawings.iter_mut().zip(&kinds).enumerate() {
         let (Some(s), Some(d)) = (&signs[p], d) else { continue };
         if *kind == Kind::Other {
             d.dropped = s.wires;
         }
         // Reports and tables say what they are.
-        if *kind != Kind::Circuit && s.tables < TABLES && !reports::is_report(doc, p) {
+        if *kind != Kind::Circuit && s.tables < TABLES && !reports::is_report(doc, p) && !reports::is_picture(doc, p) {
             d.maybe = joining(d, |n| d.wiring.nets[n].real && !form[p].contains(&n));
             if d.maybe.len() < JOINING {
                 d.maybe.clear();

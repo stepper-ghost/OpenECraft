@@ -35,9 +35,30 @@ const REPORTS: &[&str] = &[
     "verbindungsliste",
 ];
 
+/// Those that show no circuit even when nothing else is there: first pages, lists of contents and pictures of cabinets, doors
+/// and buildings. Some stand on sheets of circuits as well, as the place where a conductor is earthed.
+const PICTURES: &[&str] = &[
+    "aufbauplan", "cabinet layout", "capa", "cover page", "cover sheet", "deckblatt", "door layout", "enclosure layout", "floor plan",
+    "front view", "frontansicht", "grundriss", "inhaltsverzeichnis", "lageplan", "layout armadio", "lighting plan", "list of contents", "montageplatte",
+    "mounting panel", "mounting plate", "page de garde", "panel front view", "panel layout", "placa de montagem", "placa de montaje", "plaque de montage", "portada", "quadro de cargas",
+    "reflected ceiling plan", "schaltschrankaufbau", "schrankaufbau", "simbologia", "site plan", "strona tytulowa", "symbols legend", "tabela de conteudos",
+    "table of contents", "title page", "titelblatt", "titelseite", "vista frontale",
+];
+/// Texts that go on in one another stand so close, in heights of their letters: some programs write a name in pieces.
+const PIECES: f64 = 0.2;
+
 /// The bookmark of the page, its title or its heading is the name of such a page.
 pub(super) fn is_report(doc: &Document, p: usize) -> bool {
-    if doc.bookmarks.iter().any(|b| b.page == Some(p) && names_report(&b.title)) {
+    is_named(doc, p, REPORTS)
+}
+
+/// The same for a page that shows no circuit, whatever the other pages are.
+pub(super) fn is_picture(doc: &Document, p: usize) -> bool {
+    is_named(doc, p, PICTURES)
+}
+
+fn is_named(doc: &Document, p: usize, names: &[&str]) -> bool {
+    if doc.bookmarks.iter().any(|b| b.page == Some(p) && begins_with(&b.title, names)) {
         return true;
     }
     let page = &doc.pages[p];
@@ -46,12 +67,25 @@ pub(super) fn is_report(doc: &Document, p: usize) -> bool {
     words(page).any(|t| {
         let inside = t.at[0] >= EDGE * page.width && t.at[0] <= (1.0 - EDGE) * page.width;
         let title = t.at[1] >= page.height - TITLE_BLOCK && inside || heading(t) && t.size >= LETTERS && t.size >= BIGGEST * biggest;
-        title && t.text.chars().count() <= LONGEST && names_report(&t.text) && !on_every_page(doc, t)
+        title && !on_every_page(doc, t) && {
+            let text = whole(page, t);
+            text.chars().count() <= LONGEST && begins_with(&text, names)
+        }
     })
 }
 
 fn words(page: &Page) -> impl Iterator<Item = &Text> {
     page.texts.iter().filter(|t| t.angle.abs() < 0.5 && t.text.trim().chars().count() > 3 && t.text.chars().any(char::is_alphabetic))
+}
+
+/// A text and what goes on right behind it on its line.
+fn whole(page: &Page, t: &Text) -> String {
+    let (mut text, mut end) = (t.text.clone(), t.at[0] + t.width);
+    while let Some(next) = page.texts.iter().find(|n| n.angle.abs() < 0.5 && n.at[0] > t.at[0] && (n.at[1] - t.at[1]).abs() <= 0.05 * t.size && (n.size - t.size).abs() <= 0.05 * t.size && (n.at[0] - end).abs() <= PIECES * t.size && n.at[0] + n.width > end) {
+        text.push_str(&next.text);
+        end = next.at[0] + next.width;
+    }
+    text
 }
 
 /// It belongs to the form then.
@@ -60,11 +94,11 @@ fn on_every_page(doc: &Document, t: &Text) -> bool {
     doc.pages.len() > 1 && doc.pages.iter().all(|p| p.texts.iter().any(same))
 }
 
-fn names_report(s: &str) -> bool {
+fn begins_with(s: &str, names: &[&str]) -> bool {
     let plain: String = s.to_lowercase().chars().map(plain).collect();
     let words: Vec<&str> = plain.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     let marks = words.iter().take(BEFORE).take_while(|w| w.chars().count() <= 2 || w.contains(|c: char| c.is_ascii_digit())).count();
-    REPORTS.iter().any(|r| r.split(' ').enumerate().all(|(k, w)| words.get(marks + k) == Some(&w)))
+    names.iter().any(|r| r.split(' ').enumerate().all(|(k, w)| words.get(marks + k) == Some(&w)))
 }
 
 /// Without its accent.

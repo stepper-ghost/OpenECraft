@@ -315,6 +315,33 @@ fn a_page_whose_title_names_a_report_is_no_circuit() {
 }
 
 #[test]
+fn a_first_page_and_a_layout_are_no_circuit_alone_either() {
+    // A circuit only beside another one.
+    let page = |titles: &[(f64, &str)]| {
+        let mut page = sheet(&NAMED[..4], "24VDC", BOX, NEAR, false);
+        page.texts.extend(titles.iter().map(|(x, t)| Text { text: (*t).into(), at: [*x, 190.0], size: 4.0, width: 2.0 * t.len() as f64, sure: true, ..Text::default() }));
+        page
+    };
+    let circuit = || sheet(&NAMED, "24VDC", BOX, NEAR, false);
+    let beside = |titles: &[(f64, &str)]| kinds(vec![page(titles), circuit(), circuit()], Vec::new())[0];
+    for title in ["Titelblatt", "Montageplatte +A1", "PB1 Panel Front View", "Cabinet layout"] {
+        assert_ne!(beside(&[(120.0, title)]), Kind::Circuit, "{title}");
+    }
+    assert_eq!(beside(&[(120.0, "Pump")]), Kind::Circuit);
+    // A sheet that shows by itself what it is stays one: the plate may be where a conductor is earthed.
+    let mut earthed = circuit();
+    earthed.texts.push(Text { text: "Montageplatte".into(), at: [120.0, 190.0], size: 2.5, width: 16.0, sure: true, ..Text::default() });
+    assert_eq!(kinds(vec![earthed], Vec::new()), [Kind::Circuit]);
+    // A name written in two pieces.
+    let pieces = |gap: f64| {
+        let mut page = circuit();
+        page.texts.extend([(120.0, "TB1 T", 10.0), (130.0 + gap, "erminal Bord", 24.0)].map(|(x, t, width)| Text { text: t.into(), at: [x, 190.0], size: 4.0, width, sure: true, ..Text::default() }));
+        kinds(vec![page, circuit()], Vec::new())[0]
+    };
+    assert_eq!([pieces(-0.6), pieces(5.0)], [Kind::Unclear, Kind::Circuit]);
+}
+
+#[test]
 fn names_of_devices_and_potentials_are_told_apart() {
     for s in ["24VDC", "+5 V", "132 kV", "0V", "L1", "GND"] {
         assert!(is_potential(s), "{s}");
