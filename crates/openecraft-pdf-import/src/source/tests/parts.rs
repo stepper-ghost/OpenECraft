@@ -118,3 +118,28 @@ fn a_separate_title_field_still_gives_the_sheet_its_function() {
         assert!(src.pages[0].placements.iter().any(|q| q.tag == "=B5-F1"));
     }
 }
+
+fn boxed_tag(inside: bool, mirrored: bool) -> Vec<String> {
+    let mut s = circuit();
+    for y in [208.0, 266.0] {
+        let x = 225.0;
+        s.line((x + 10.0, y - 25.0), (x + 10.0, y));
+        s.rect((x, y), (20.0, 21.0));
+        let at = if !inside && y > 260.0 { x + 24.0 } else if mirrored { x + 10.0 } else { x + 1.0 };
+        s.text((at, y + 8.0), "=B5").text((at, y + 11.0), "-A8");
+    }
+    let src = read(&file(&[s], None), "").unwrap();
+    src.pages[0].placements.iter().filter(|p| p.at.0 > 210.0 && p.at.1 > 260.0).map(|p| p.tag.clone()).collect()
+}
+
+#[test]
+fn the_repeated_designation_is_still_inside_the_box_at_the_foot_of_the_page() {
+    for mirrored in [true, false] {
+        assert_eq!(boxed_tag(true, mirrored), ["=B5-A8"]);
+    }
+}
+
+#[test]
+fn a_label_outside_the_bottom_box_is_not_its_name() {
+    assert_eq!(boxed_tag(false, false), [""]);
+}
