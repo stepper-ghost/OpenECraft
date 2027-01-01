@@ -116,27 +116,6 @@ fn a_text_at_the_end_of_a_conductor_says_where_it_goes() {
 }
 
 #[test]
-fn a_tag_of_another_style_as_near_to_the_symbol_is_a_rival() {
-    let of = |s: &str, x: f64| {
-        let text = crate::page::Text { text: s.into(), at: [x, 88.0], width: 6.0, size: 2.5, ..Default::default() };
-        let page = Page { width: 420.0, height: 297.0, texts: vec![text], ..Page::default() };
-        let d = Drawing { groups: vec![symbol(POLE)], ..Drawing::default() };
-        find(&page, &d, &[0], &[tag("3FU2", 106.0, 84.0)], &BTreeMap::new()).len()
-    };
-    // The name of a connection or a value is none, nor is one farther away.
-    assert_eq!((of("KA4", 92.0), of("A1", 92.0), of("KA4", 85.0)), (0, 1, 1));
-}
-
-#[test]
-fn a_legend_beside_a_drawing_names_no_symbol() {
-    let of = |others: &[f64]| {
-        let blocks: Vec<Block> = [84.0].iter().chain(others).enumerate().map(|(k, y)| tag(&format!("-F{k}"), 73.0, *y)).collect();
-        found(&[symbol(POLE)], &[], &blocks, &[]).len()
-    };
-    assert_eq!((of(&[60.0, 120.0]), of(&[60.0])), (0, 1));
-}
-
-#[test]
 fn an_earth_beside_the_tag_is_no_rival() {
     let mut earth = symbol([110.0, 90.0, 116.0, 95.0]);
     earth.pins.truncate(1);

@@ -2,7 +2,7 @@
 
 use crate::page::{within, Page, Point, Rect, Segment};
 use crate::symbols::{Drawing, Stretch};
-use crate::tags::{bare_tag, between, is_connector, is_strip, level, long_edges, middle, Block, Tagged};
+use crate::tags::{between, is_strip, long_edges, middle, Block, Tagged};
 use crate::terminals;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,8 +11,6 @@ const FAR: f64 = 15.0;
 const CLEAR: f64 = 2.0;
 /// Farthest off the upper left corner, where the tag may as well be that of what is at its right.
 const CORNER: f64 = 4.0;
-/// So many more tags in a column with no symbol near are a legend.
-const LEGEND: usize = 2;
 /// How much nearer to its symbol a tag is than one that is farther from there than from the symbol without.
 const SETTLED: f64 = 4.0;
 /// Farthest a leader line ends from its text.
@@ -65,14 +63,7 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], tagged
         let corner = b.frame[2] < r[0] && b.frame[3] < r[1] && far > CORNER;
         // Slanting away it is as likely the tag of something that is no symbol here.
         let off = (0..2).map(|k| (b.frame[k] - r[k + 2]).max(r[k] - b.frame[k + 2])).fold(f64::INFINITY, f64::min);
-        // `KA4` beside a symbol in a plan that writes `3FU2`.
-        let other_style = page.texts.iter().any(|t| {
-            let (s, f) = (t.text.trim(), t.bounds());
-            level(t) && bare_tag(s) && !is_connector(s) && between(f, r) > 0.0 && between(f, r) < far + CLEAR && blocks.iter().all(|o| between(o.frame, f) > 0.0)
-        });
-        let unused = |o: &Block| tagged.values().all(|t| t.block.is_none_or(|p| p.0 != o.frame)) && devices.iter().all(|g| between(o.frame, frame(*g)) > FAR);
-        let legend = || blocks.iter().filter(|o| (o.frame[0] - b.frame[0]).abs() < EVEN && o.frame != b.frame && unused(o)).count() >= LEGEND;
-        if rival || corner || other_style || legend() || off > SLANT || at_an_end(d, b.frame) || at_a_leader(page, b.frame) || parted(lines.get_or_insert_with(|| box_lines(page, d)), b.frame, r) {
+        if rival || corner || off > SLANT || at_an_end(d, b.frame) || at_a_leader(page, b.frame) || parted(lines.get_or_insert_with(|| box_lines(page, d)), b.frame, r) {
             continue;
         }
         let mut row: Vec<usize> = devices.iter().copied().filter(|o| pole(*o)).collect();

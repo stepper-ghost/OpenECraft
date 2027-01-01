@@ -410,7 +410,7 @@ pub fn style<'a>(pages: impl Iterator<Item = &'a Page>) -> Style {
 }
 
 /// `Q101`, `KM201A`, `X10`, `LSL101`: the letter of a class of devices that hardly a connection begins with, or several.
-pub(crate) fn bare_tag(s: &str) -> bool {
+fn bare_tag(s: &str) -> bool {
     let rest = s.trim_start_matches(|c: char| c.is_ascii_uppercase());
     let end = rest.trim_start_matches(|c: char| c.is_ascii_digit());
     let letters = s.len() - rest.len();
