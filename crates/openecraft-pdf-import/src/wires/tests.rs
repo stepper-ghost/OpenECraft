@@ -1577,3 +1577,23 @@ fn a_line_from_one_side_of_the_form_to_the_other_is_no_table() {
     let table = || vec![line([10.0, 60.0], [110.0, 60.0]), line([10.0, 75.0], [110.0, 75.0]), line([60.0, 60.0], [60.0, 90.0])];
     assert_eq!(wires(Vec::new(), table()), [30.0]);
 }
+
+#[test]
+fn a_table_within_the_form_is_none_of_the_devices_there() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let c = [[10.0, 10.0], [210.0, 10.0], [210.0, 190.0], [10.0, 190.0]];
+    let frame = || Path { role: Role::Apart, form: true, ..path((0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), [0; 3]) };
+    // Two lines one above the other that symbols have, three from one to the other, and a conductor; the two lines at the ends.
+    let count = |ends: bool| {
+        let mut all = vec![frame(), line([30.0, 100.0], [110.0, 100.0]), line([30.0, 140.0], [110.0, 140.0])];
+        if ends {
+            all.extend([30.0, 110.0].map(|x| line([x, 100.0], [x, 140.0])));
+        }
+        let without: HashSet<usize> = (1..all.len()).collect();
+        all.extend([50.0, 70.0, 90.0].map(|x| line([x, 100.0], [x, 140.0])));
+        all.push(line([30.0, 50.0], [110.0, 50.0]));
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        recognise(&paths, &[], &BTreeSet::from([250]), &without).wires.len()
+    };
+    assert_eq!((count(true), count(false)), (1, 4));
+}

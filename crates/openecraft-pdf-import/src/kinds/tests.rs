@@ -439,7 +439,8 @@ fn contacts(aside: f64, at_rest: bool, more: &[(Point, Point)]) -> usize {
         }
         d.groups.push(Group { frame: [x, 42.0, x + 2.0, 54.0], paths: (first..s.0.paths.len()).collect(), pins, mark: false });
     }
-    electrical(&s.0, &d, |_| true)
+    let (shown, enough) = electrical(&s.0, &d, |_| true);
+    if enough { shown } else { 0 }
 }
 
 #[test]
@@ -511,7 +512,7 @@ fn a_single_sheet_with_two_coils_needs_one_crossing() {
 #[test]
 fn a_sheet_with_coils_is_a_circuit_only_with_all_its_signs() {
     let circuit = |change: fn(&mut Signs)| {
-        let mut s = Signs { wires: 5, crossings: 0, dots: 1, tables: 0, references: 0, names: None, devices: 2, named_devices: 0, electrical: 0, motors: 0, potentials: 0, potential: true, ruled: false, idle: false };
+        let mut s = Signs { wires: 5, crossings: 0, dots: 1, tables: 0, references: 0, names: None, devices: 2, named_devices: 0, electrical: 0, shown: 0, motors: 0, potentials: 0, potential: true, ruled: false, idle: false };
         change(&mut s);
         s.circuit_by_coils()
     };

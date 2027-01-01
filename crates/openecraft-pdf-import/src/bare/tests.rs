@@ -77,12 +77,14 @@ fn a_tag_between_a_device_and_the_terminal_at_it_is_of_the_one_it_names() {
         let ring = if round { Segment::Circle { c: [52.0, top + 0.6], r: 0.6 } } else { Segment::Line([51.4, top], [52.6, top + 1.2]) };
         let stroke = Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: Vec::new() });
         let page = Page { paths: vec![crate::page::Path { segments: vec![ring], stroke, ..Default::default() }], ..Page::default() };
-        let groups = vec![Group { frame: [50.0, 50.0, 62.0, 60.0], ..Group::default() }, Group { frame: [51.4, top, 52.6, top + 1.2], paths: vec![0], ..Group::default() }];
+        let groups = vec![Group { frame: [51.0, 50.0, 63.0, 60.0], ..Group::default() }, Group { frame: [51.4, top, 52.6, top + 1.2], paths: vec![0], ..Group::default() }];
         let blocks = [Block { text: tag.into(), frame: [46.0, 59.0, 49.9, 61.5], terminal: false }];
         assign(&page, &Drawing { groups, ..Drawing::default() }, &[0, 1], &blocks).into_keys().collect::<Vec<_>>()
     };
     assert_eq!(tagged("-F3", 0.0, true), [0]);
     assert_eq!(tagged("-X3", 0.0, true), [1]);
+    // Some way off it is as near to both.
+    assert!(tagged("-F3", 0.3, true).is_empty() && tagged("-X3", 0.3, true).is_empty());
     // Two devices that meet are one.
     assert_eq!(tagged("-F3", 0.0, false), [0, 1]);
 }
