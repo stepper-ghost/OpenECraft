@@ -194,6 +194,10 @@ pub struct Page {
     pub scan: bool,
     /// Line widths the document draws symbols with, but no conductors, in thousandths of a millimetre.
     pub symbol_widths: Vec<i64>,
+    /// Line widths whose long lines on this page are all those of the form, which other pages have at the same places.
+    pub form_widths: Vec<i64>,
+    /// Line widths of conductors whose ends show what they are, on a page where only the form seemed to have any.
+    pub wire_widths: Vec<i64>,
     /// Where conductors meet that the document draws with a slant: joints on purpose.
     pub joints: Vec<Point>,
 }

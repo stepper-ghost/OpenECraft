@@ -130,3 +130,26 @@ fn what_its_layer_says_stays() {
     mark(&mut page);
     assert_eq!(page.paths[0].role, Role::Apart);
 }
+
+#[test]
+fn conductors_are_found_where_only_the_form_has_lines_that_meet() {
+    // The form in the width of most, on so many pages, and on the first one a conductor between a terminal and a contact,
+    // and one from a terminal to something unknown.
+    let first = |pages: usize| {
+        let form = || std::iter::once(drawn(MOST, &[[10.0, 80.0], [190.0, 80.0]])).chain((1..=17).map(|k| drawn(MOST, &[[10.0 * k as f64 + 5.0, 80.0], [10.0 * k as f64 + 5.0, 95.0]])));
+        let mut all: Vec<Page> = (0..pages).map(|_| Page { width: 200.0, height: 100.0, paths: form().collect(), ..Page::default() }).collect();
+        all[0].paths.extend([line([30.0, 21.0], [30.0, 40.0]), line([30.0, 48.0], [30.0, 60.0]), ring(30.0, 20.0), ring(30.0, 61.0), line([30.0, 40.0], [27.0, 49.0])]);
+        all[0].paths.extend([ring(90.0, 20.0), line([90.0, 21.0], [90.0, 40.0])]);
+        wires::mark_symbol_widths(&mut all);
+        mark(&mut all[0]);
+        all.swap_remove(0)
+    };
+    let unknown = |page: &Page| crate::symbols::recognise(page).wiring.wires.iter().any(|w| w.paths.contains(&24));
+    let page = first(6);
+    assert_eq!((&page.form_widths[..], &page.wire_widths[..]), (&[250][..], &[130][..]));
+    assert!(unknown(&page) && page.paths.iter().all(|p| p.role == Role::Open));
+    // The same lines on this page alone may be conductors: the others count each for itself.
+    let page = first(1);
+    assert!(page.form_widths.is_empty() && page.wire_widths.is_empty() && !unknown(&page));
+    assert!(page.paths[18].role == Role::Conductor && page.paths[24].role == Role::Open);
+}

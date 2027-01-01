@@ -395,17 +395,29 @@ fn may_be_wire(p: &Path) -> bool {
     })
 }
 
-/// Gives the paths of such nets the role of conductors.
+/// Gives the paths of such nets the role of conductors. Where the lines of the form alone meet as conductors do, those of
+/// the few conductors on the page are in the width of such a net, and it counts as on any other page.
 pub fn mark(page: &mut Page) {
     if page.scan {
         return;
     }
-    let known = wires::widths(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths);
-    let open: HashSet<usize> = (0..page.paths.len()).filter(|i| may_be_wire(&page.paths[*i]) && width_of(&page.paths[*i]).is_some_and(|w| !known.contains(&w))).collect();
+    let mut known = wires::widths(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths);
+    let others = |known: &BTreeSet<Width>| (0..page.paths.len()).filter(|i| may_be_wire(&page.paths[*i]) && width_of(&page.paths[*i]).is_some_and(|w| !known.contains(&w))).collect::<HashSet<usize>>();
+    let open = others(&known);
     if open.is_empty() {
         return;
     }
-    let found = nets(&Sheet::of(page), &open);
+    let sheet = Sheet::of(page);
+    let mut found = nets(&sheet, &open);
+    let mut own: BTreeSet<Width> = BTreeSet::new();
+    if !known.is_empty() && known.iter().all(|w| page.form_widths.contains(w)) {
+        own.extend(found.iter().filter_map(|i| width_of(&page.paths[*i])));
+    }
+    if !own.is_empty() {
+        known.extend(&own);
+        found = nets(&sheet, &others(&known));
+    }
+    page.wire_widths = own.into_iter().collect();
     for i in found {
         page.paths[i].role = Role::Conductor;
     }
