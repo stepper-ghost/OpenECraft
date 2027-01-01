@@ -1666,3 +1666,50 @@ fn a_sheet_left_out_as_it_repeats_is_told() {
     let told = src.losses.iter().filter(|l| l.text.starts_with("wire drawn only, as it is at the same place")).map(|l| l.count).collect::<Vec<_>>();
     assert_eq!(told, [4; 10]);
 }
+
+/// Coils between two rails, the boxes in a pen of `width` and as one path or as four lines. `arrows`: the rails go on at
+/// other sheets; else they end at the first and the last coil.
+fn coils(k: usize, one: bool, width: f64, arrows: bool) -> Sheet {
+    let mut s = Sheet::default();
+    for i in 0..5 {
+        let x = 80.0 + 40.0 * f64::from(i) + k as f64;
+        s.0 += &format!("{width} w\n");
+        if one {
+            let p = |x: f64, y: f64| format!("{:.4} {:.4}", x * MM, (HEIGHT - y) * MM);
+            s.0 += &format!("{} m {} l {} l {} l {} l S\n", p(x - 5.0, 117.5), p(x + 5.0, 117.5), p(x + 5.0, 122.5), p(x - 5.0, 122.5), p(x - 5.0, 117.5));
+        } else {
+            s.sides((x - 5.0, 117.5), (10.0, 5.0));
+        }
+        s.0 += "0.7 w\n";
+        s.line((x, 40.0), (x, 117.5)).line((x, 122.5), (x, RAIL));
+        if arrows || (1..4).contains(&i) {
+            s.dot((x, 40.0)).dot((x, RAIL));
+        }
+        s.text((x - 18.0, 121.0), &format!("{k}K{}/D", i + 1)).text((x + 0.5, 116.8), "A1").text((x + 0.5, 124.8), "A2");
+    }
+    for (y, name, row) in [(40.0, "+24", 'A'), (RAIL, "0V", 'E')] {
+        if arrows {
+            s.line((25.0, y), (395.0, y)).goes_on((395.0, y), name, &format!("{}.0/{row}", k + 1)).goes_on((25.0, y), name, &format!("{}.9/{row}", k - 1));
+        } else {
+            s.line((80.0 + k as f64, y), (240.0 + k as f64, y)).text((82.0 + k as f64, y - 1.0), name);
+        }
+    }
+    s
+}
+
+#[test]
+fn symbols_in_a_wider_pen_do_not_hide_the_conductors() {
+    for (one, arrows) in [(false, false), (false, true), (true, false), (true, true)] {
+        for pages in [1, 3, 10] {
+            let of = |width: f64| {
+                let sheets: Vec<Sheet> = (1..=pages).map(|k| coils(k, one, width, arrows)).collect();
+                read(&file(&sheets, None), "").unwrap().pages.iter().map(|p| (p.wires.len(), p.placements.len())).collect::<Vec<_>>()
+            };
+            let want = of(0.7);
+            assert!(want.iter().all(|p| p.0 >= 14 && p.1 >= 5), "{want:?}");
+            for width in [0.8, 1.4, 2.0] {
+                assert_eq!(of(width), want, "one path {one}, arrows {arrows}, {pages} sheets, {width}");
+            }
+        }
+    }
+}

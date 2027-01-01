@@ -487,6 +487,7 @@ pub fn mark(page: &mut Page) {
     let beside = wires::widths_beside_boxes(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths);
     let proven = |w: &Width| found.iter().filter(|n| n.iter().any(|i| width_of(&page.paths[*i]) == Some(*w))).count() >= PROVEN;
     own.extend(beside.into_iter().filter(|w| !known.contains(w) && proven(w)));
+    own.extend(wires::widths_in_line(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths, &known));
     page.wire_widths = own.into_iter().collect();
     for i in found.into_iter().flatten() {
         page.paths[i].role = Role::Conductor;

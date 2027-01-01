@@ -587,6 +587,8 @@ const AT_CIRCLES_SHARE: f64 = 1.0 / 3.0;
 /// Largest circle of a terminal, and how exactly a conductor ends at it.
 const CIRCLE: f64 = 1.25;
 const RIM: f64 = 0.1;
+/// So many boxes in line with lines of another width make these conductors.
+const IN_LINE: usize = 3;
 
 /// The widths above `most` whose long lines end at small open circles, on the way to their middle.
 fn widths_at_circles(paths: &Paths, pieces: &[Piece], most: Width) -> BTreeSet<Width> {
@@ -642,6 +644,38 @@ pub fn widths_beside_boxes(paths: &Paths, symbols: &[Width]) -> BTreeSet<Width> 
     let mut pieces = merged(candidates(paths).0);
     pieces.retain(|p| !symbols.contains(&p.width));
     conductor_widths(&pieces, &closed)
+}
+
+/// The widths thinner than all of `known` whose lines lead to boxes drawn in one of these and on behind them, as conductors
+/// do with devices. However such a box is written, as one path or as four lines, it has more corners than they have joints.
+pub fn widths_in_line(paths: &Paths, symbols: &[Width], known: &BTreeSet<Width>) -> BTreeSet<Width> {
+    let Some(least) = known.first().copied() else { return BTreeSet::new() };
+    let mut pieces = merged(candidates(paths).0);
+    pieces.retain(|p| !symbols.contains(&p.width));
+    let (thick, thin): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(|p| p.width >= least);
+    let place = |v: f64| v.floor() as i64;
+    // The ends of the thin lines: whether they come from above or from the left or begin there, and where.
+    let mut ends: HashMap<(bool, bool, i64), Vec<&Piece>> = HashMap::new();
+    let end = |p: &Piece, behind: bool| if behind { p.from } else { p.to };
+    for p in &thin {
+        for behind in [false, true] {
+            ends.entry((p.level, behind, place(end(p, behind)))).or_default().push(p);
+        }
+    }
+    let mut boxes: BTreeMap<Width, usize> = BTreeMap::new();
+    for ring in rings(&thick).into_iter().filter(|r| r.iter().all(|k| thick[*k].width == thick[r[0]].width)) {
+        let [a, b, l, r] = ring.map(|k| &thick[k]);
+        let (top, bottom) = if a.at < b.at { (a, b) } else { (b, a) };
+        let reach = TOUCH + a.width as f64 / 2000.0;
+        let at = |side: &Piece, behind: bool| -> BTreeSet<Width> {
+            let near = (-1..=1).filter_map(|d| ends.get(&(!side.level, behind, place(side.at) + d))).flatten();
+            near.filter(|p| (end(p, behind) - side.at).abs() <= reach && side.from + TOUCH < p.at && p.at < side.to - TOUCH).map(|p| p.width).collect()
+        };
+        for w in &(&at(top, false) & &at(bottom, true)) | &(&at(l, false) & &at(r, true)) {
+            *boxes.entry(w).or_default() += 1;
+        }
+    }
+    boxes.into_iter().filter(|b| b.1 >= IN_LINE).map(|b| b.0).collect()
 }
 
 /// Where the long lines of a width end.

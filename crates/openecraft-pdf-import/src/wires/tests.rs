@@ -381,6 +381,31 @@ fn symbols_thicker_than_the_conductors_are_told_on_sheets_drawn_alike() {
 }
 
 #[test]
+fn lines_that_lead_to_boxes_in_a_wider_pen_and_on_behind_them_are_conductors() {
+    let found = |boxes: usize, behind: bool, aside: f64| {
+        let line = |width: f64, a: Point, b: Point| Path { segments: vec![Segment::Line(a, b)], stroke: Some(Stroke { color: [0; 3], width, dash: Vec::new() }), ..Path::default() };
+        let mut all = Vec::new();
+        for x in (0..boxes).map(|k| 20.0 + 30.0 * k as f64) {
+            let c = [[x, 50.0], [x + 10.0, 50.0], [x + 10.0, 55.0], [x, 55.0]];
+            all.extend((0..4).map(|k| line(0.5, c[k], c[(k + 1) % 4])));
+            all.push(line(0.25, [x + 5.0 + aside, 20.0], [x + 5.0 + aside, 50.0]));
+            if behind {
+                all.push(line(0.25, [x + 5.0 + aside, 55.0], [x + 5.0 + aside, 90.0]));
+            }
+        }
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let known = widths(&paths, &[]);
+        assert_eq!(known, BTreeSet::from([500]));
+        widths_in_line(&paths, &[], &known)
+    };
+    assert_eq!(found(IN_LINE, true, 0.0), BTreeSet::from([250]));
+    // Too few boxes, lines to one side of them only or past them.
+    assert!(found(IN_LINE - 1, true, 0.0).is_empty());
+    assert!(found(IN_LINE, false, 0.0).is_empty());
+    assert!(found(IN_LINE, true, 7.0).is_empty());
+}
+
+#[test]
 fn conductors_on_top_of_each_other_from_one_end_on_have_one_end() {
     // Both begin at one place; one goes on, the other turns off.
     let line = |p: &[Point]| path(p.windows(2).map(|w| Segment::Line(w[0], w[1])).collect(), [0; 3]);
