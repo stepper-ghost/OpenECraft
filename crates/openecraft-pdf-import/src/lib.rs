@@ -41,6 +41,7 @@ pub mod symbols;
 pub mod tags;
 pub mod terminals;
 pub mod titles;
+mod upright;
 pub mod wires;
 
 use openecraft_import::model::Source;

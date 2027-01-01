@@ -98,7 +98,7 @@ fn at_a_leader(page: &Page, tag: Rect) -> bool {
 }
 
 /// `-W406`, `-AG1W21`: what the class W is in stands beside conductors, not at a symbol.
-fn is_cable(tag: &str) -> bool {
+pub fn is_cable(tag: &str) -> bool {
     let own = tag.rsplit_once('-').map_or(tag, |t| t.1);
     own.starts_with('W') || own.as_bytes().windows(2).any(|w| w[0].is_ascii_digit() && w[1] == b'W')
 }
