@@ -1565,7 +1565,8 @@ fn knife_fuse(tip: Point) -> usize {
     paths.extend((0..4).map(|k| line(400 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
     paths.push(line(520, [60.0, 5.0], [90.0, 5.0]));
     let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
-    let g = d.groups.iter().find(|g| g.paths.contains(&4)).unwrap();
+    // The blade, which the body of the fuse lies over as a symbol of its own.
+    let g = d.groups.iter().find(|g| g.paths.contains(&9)).unwrap();
     let nets: BTreeSet<usize> = g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
     nets.len()
 }

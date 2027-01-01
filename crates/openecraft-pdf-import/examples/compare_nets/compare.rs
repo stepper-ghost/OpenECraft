@@ -1104,8 +1104,7 @@ pub fn compare(solution: &Source, got: &Source) -> std::result::Result<Result, S
     let mut compared: Vec<bool> = shares.iter().map(|s| *s >= ON_LINES).collect();
     compared.resize(got.pages.len(), false);
 
-    let mut t = Totals::default();
-    t.without_wire = got.connections.len();
+    let mut t = Totals { without_wire: got.connections.len(), ..Totals::default() };
     let left: Vec<usize> = (0..all.len()).filter(|p| !compared[*p]).collect();
     t.left = Left { pages: left.len(), connections: left.iter().map(|p| all[*p]).sum(), without_wire: left.iter().filter(|p| wires && solution.pages[**p].wires.is_empty()).map(|p| all[*p]).sum(), of_pdf };
     let mut own = joined(got)?;

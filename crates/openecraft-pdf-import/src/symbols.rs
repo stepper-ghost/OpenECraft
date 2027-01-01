@@ -1385,7 +1385,7 @@ impl Sheet<'_> {
                 let ((a, b), (c, d)) = (line(bar)?, line(leg)?);
                 let k = axis((c, d)).filter(|k| axis((a, b)) == Some(1 - k))?;
                 let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-                let far = if dist(c, middle) <= SKEW { d } else { Some(c).filter(|_| dist(d, middle) <= SKEW)? };
+                let far = if dist(c, middle) <= SKEW { d } else if dist(d, middle) <= SKEW { c } else { return None };
                 (FIXED_BAR.contains(&dist(a, b)) && FIXED_LEG.contains(&dist(c, d))).then_some((k, middle, dist(a, b) / 2.0, (middle[k] - far[k]).signum()))
             });
             let Some((k, middle, half, way)) = fixed else { continue };
