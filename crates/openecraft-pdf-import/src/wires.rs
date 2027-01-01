@@ -1736,7 +1736,7 @@ fn fans(pieces: &[Piece], texts: &[Text], slashes: &[Point], joints: &[Point], d
 
 /// The end of a curve, the way it goes on from there, and whether that is only roughly so.
 type CurveEnd = (Point, Point, bool);
-/// Where the leg of a symbol goes on, its direction and its length.
+/// Where the leg of a symbol goes on, its direction, its length and its width.
 type Leg = (Point, Dir, f64, Width);
 
 /// Nothing but curves that close: the circle of a terminal in the pieces a reader makes of it. A line that leads
@@ -2230,6 +2230,15 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }
     let leg = |at: Point, way: Dir, least: f64, width: Option<Width>| {
         around(cell(at)).filter_map(|c| legs.get(&c)).flatten().find(|l| l.1 == way && l.2 >= least && width.is_none_or(|w| l.3 == w) && dist(l.0, at) <= TOUCH).map(|l| l.2)
+    };
+    // How far a side of a table or a box goes on from a place.
+    let gone = |at: Point, way: Dir| {
+        let on = |p: &Piece| {
+            let v = way.vector()[usize::from(!p.level)];
+            let q = p.along(at).0;
+            if v > 0.0 { p.to - q } else if v < 0.0 { q - p.from } else { 0.0 }
+        };
+        lost.iter().filter(|p| p.holds(at)).map(on).find(|long| *long >= LEG)
     };
     // Some symbols have legs a little aslant: a single slanted line that goes on there.
     let mut slanted: HashMap<(i64, i64), Vec<(Point, Point)>> = HashMap::new();
