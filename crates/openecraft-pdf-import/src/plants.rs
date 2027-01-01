@@ -1,7 +1,6 @@
 //! The plant of a part of a device that is drawn on a sheet of another one. Such a part has its short tag (`-K1`) and right
 //! below it the place of its main function (`=S2/1/4`, `=S2+P1/1.4`): plant, sheet and column. The device is one of that
-//! plant when the sheet shows the same short tag there. Without a reference it is when a list of the devices of the plan has
-//! the tag with the same type, and in no other plant.
+//! plant when the sheet shows the same short tag there.
 
 use crate::page::{Document, Page, Rect, Text};
 use crate::references::{columns, in_field, sheet_places};
@@ -15,8 +14,6 @@ const ROW: f64 = 0.5;
 /// The type of a device beside its tag: its length, and how far its corner is from that of the tag.
 const TYPE_LENGTH: usize = 6;
 const TYPE_NEAR: f64 = 10.0;
-/// The fewest rows of a list of devices.
-const LIST_ROWS: usize = 5;
 
 /// What a page shows: its symbols and their tags.
 pub type Shown<'a> = Option<(&'a Drawing, &'a mut BTreeMap<usize, Tagged>)>;
@@ -100,11 +97,6 @@ impl Mark<'_> {
         self.symbols.iter().any(|s| s.1.names.iter().any(|n| n == "A1" || n == "A2"))
     }
 
-    /// May be a part of a device of another sheet: no coil and no terminal.
-    fn part(&self) -> bool {
-        !self.coil() && !crate::tags::is_connector(self.short) && self.symbols.iter().all(|s| s.1.number.is_empty())
-    }
-
     /// No connection of both has one name.
     fn apart(&self, o: &Mark) -> bool {
         let names = |m: &Mark| m.symbols.iter().flat_map(|s| &s.1.names).filter(|n| !n.is_empty()).cloned().collect::<BTreeSet<String>>();
@@ -118,8 +110,9 @@ impl Mark<'_> {
 
     /// May be one more symbol of the device of `o`: in its row, as high or of one type, no coil and no terminal.
     fn beside(&self, o: &Mark) -> bool {
+        let terminal = |m: &Mark| crate::tags::is_connector(m.short) || m.symbols.iter().any(|s| !s.1.number.is_empty());
         let even = self.symbols.iter().any(|a| o.symbols.iter().any(|b| (a.0[1] - b.0[1]).abs() <= ROW && (a.0[3] - b.0[3]).abs() <= ROW));
-        (self.frame[3] - o.frame[3]).abs() <= ROW && (even || self.alike(o)) && self.part() && o.part()
+        (self.frame[3] - o.frame[3]).abs() <= ROW && (even || self.alike(o)) && !self.coil() && !o.coil() && !terminal(self) && !terminal(o)
     }
 }
 
@@ -177,65 +170,6 @@ fn own_device(sheets: &BTreeMap<usize, Sheet>, p: usize, short: &str, but: &[Rec
     })
 }
 
-/// `=S1+P1-K1` or `=S1-K1`, also with a connection behind it, → plant, place, device.
-fn whole(s: &str) -> Option<[&str; 3]> {
-    let s = s.trim();
-    let s = s.split_once(':').map_or(s, |p| p.0);
-    let (plant, device) = s.split_at(s.find('-').filter(|_| s.starts_with('='))?);
-    let (function, place) = plant.split_at(plant.find('+').unwrap_or(plant.len()));
-    (function.len() > 1 && place.len() != 1 && device.len() > 1 && !s.contains(char::is_whitespace)).then_some([function, place, device])
-}
-
-/// What the lists of a plan say of its devices.
-#[derive(Default)]
-struct Lists<'a> {
-    /// The plants whose devices they have.
-    functions: BTreeSet<&'a str>,
-    /// Plant and device of each row, and what else stands in it.
-    rows: BTreeMap<[&'a str; 2], Vec<&'a str>>,
-    /// The plants and places each device is written with anywhere.
-    written: BTreeMap<&'a str, BTreeSet<[&'a str; 2]>>,
-}
-
-impl<'a> Lists<'a> {
-    /// A list has a column of whole tags of several plants and a text right of each of them.
-    fn read(doc: &'a Document) -> Self {
-        let mut out = Self::default();
-        for page in &doc.pages {
-            let all: Vec<(Rect, [&str; 3])> = page.texts.iter().filter(|t| t.angle.abs() < 0.5).filter_map(|t| whole(&t.text).map(|w| (t.bounds(), w))).collect();
-            for (_, [function, place, device]) in &all {
-                out.written.entry(device).or_default().insert([function, place]);
-            }
-            for (first, _) in &all {
-                let column: Vec<&(Rect, [&str; 3])> = all.iter().filter(|t| (t.0[0] - first[0]).abs() <= ROW).collect();
-                let functions: BTreeSet<&str> = column.iter().map(|t| t.1[0]).collect();
-                // Each column once, from its uppermost tag.
-                if column.len() < LIST_ROWS || functions.len() < 2 || column.iter().any(|t| t.0[1] < first[1]) {
-                    continue;
-                }
-                let rows = column.iter().map(|(r, w)| (w, page.texts.iter().filter(|t| t.angle.abs() < 0.5 && t.bounds()[0] > r[2] && (t.bounds()[3] - r[3]).abs() <= EDGE).map(|t| t.text.trim()).collect::<Vec<_>>()));
-                let rows: Vec<_> = rows.filter(|r| !r.1.is_empty()).collect();
-                if rows.len() == column.len() {
-                    out.functions.extend(functions);
-                    rows.into_iter().for_each(|(w, texts)| out.rows.entry([w[0], w[2]]).or_default().extend(texts));
-                }
-            }
-        }
-        out
-    }
-
-    /// The device of the tag `m` on a sheet of the plant `own`: the only one of that name in all lists, with the type at the tag.
-    fn device(&self, m: &Mark, own: &str) -> Option<String> {
-        let written = self.written.get(m.short)?;
-        let functions: BTreeSet<&str> = written.iter().map(|w| w[0]).collect();
-        let places: BTreeSet<&str> = written.iter().map(|w| w[1]).filter(|p| !p.is_empty()).collect();
-        let (1, Some(function), 1, Some(place)) = (functions.len(), functions.first(), places.len(), places.first()) else { return None };
-        let typed = |row: &str| m.types.iter().any(|t| row.match_indices(t.0).any(|(k, s)| !row[..k].ends_with(char::is_alphanumeric) && !row[k + s.len()..].starts_with(char::is_alphanumeric)));
-        let listed = self.rows.get(&[*function, m.short]).is_some_and(|r| r.iter().any(|t| typed(t)));
-        (listed && *function != own && self.functions.contains(own)).then(|| format!("{function}{place}{}", m.short))
-    }
-}
-
 /// Gives the parts of devices of other plants the tags of their main functions.
 pub fn assign(doc: &Document, pages: &mut [Shown]) {
     let sheets: BTreeMap<usize, Sheet> = sheet_places(doc).into_iter().map(|(p, structure, number)| {
@@ -244,7 +178,6 @@ pub fn assign(doc: &Document, pages: &mut [Shown]) {
         let arrows = pages[p].iter().flat_map(|s| &s.0.interruptions).flat_map(|i| i.texts.iter().copied()).collect();
         (p, Sheet { page, function: or(&structure[..k], sheet_function(page)), place: or(&structure[k..], sheet_place(page)), number, arrows })
     }).collect();
-    let lists = Lists::read(doc);
     let mut given: Vec<(usize, Rect, String)> = Vec::new();
     for (p, own) in &sheets {
         let marks = marks(own.page, &pages[*p]);
@@ -269,11 +202,6 @@ pub fn assign(doc: &Document, pages: &mut [Shown]) {
             let joined: Vec<Rect> = parts[told..].iter().map(|m| m.frame).collect();
             if !own_device(&sheets, *p, short, &joined) {
                 given.extend(joined.into_iter().map(|f| (*p, f, one.clone())));
-            }
-        }
-        for (m, _) in marks.iter().zip(&told).filter(|(m, t)| t.is_none() && m.part()) {
-            if let Some(full) = lists.device(m, &own.function).filter(|_| !given.iter().any(|g| g.0 == *p && g.1 == m.frame)) {
-                given.push((*p, m.frame, full));
             }
         }
     }
