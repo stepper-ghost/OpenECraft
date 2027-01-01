@@ -334,3 +334,54 @@ fn a_path_with_more_than_conductors_and_points_of_arrows_stays_whole() {
     let small = Path { segments: point_right(31.6, 140.0).iter().chain(&[([32.0, 140.0], [35.0, 140.0])]).map(|l| Segment::Line(l.0, l.1)).collect(), ..path(&[]) };
     assert_eq!(tidied(vec![small]).len(), 1);
 }
+
+/// Dashes of 2.5 mm along y = 20 with a dot in each gap of 1.5 mm, six of them.
+fn beaded() -> Vec<Path> {
+    let dot = |k: usize| Path { z: 2 * k + 1, segments: vec![Segment::Circle { c: [13.25 + 4.0 * k as f64, 20.0], r: 0.775 }], stroke: None, fill: Some(Default::default()), ..path(&[]) };
+    (0..7).map(|k| line(2 * k, [10.0 + 4.0 * k as f64, 20.0], [12.5 + 4.0 * k as f64, 20.0])).chain((0..6).map(dot)).collect()
+}
+
+fn dots(paths: &[Path]) -> usize {
+    paths.iter().filter(|p| p.fill.is_some()).count()
+}
+
+#[test]
+fn the_dots_in_the_gaps_of_a_dashed_line_belong_to_it() {
+    // A conductor passes it at a dot.
+    let mut paths = beaded();
+    paths.push(line(40, [21.25, 5.0], [21.25, 40.0]));
+    // Conductors have corners.
+    paths.extend((0..4).map(|k| line(200 + 20 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(320, [100.0, 5.0], [130.0, 5.0]));
+    let page = Page { paths: tidied(paths), width: 420.0, height: 297.0, ..Page::default() };
+    assert_eq!(page.paths.len(), 7);
+    assert_eq!(only_line(&page.paths[0]), Some(([10.0, 20.0], [36.5, 20.0])));
+    let w = crate::symbols::recognise(&page).wiring;
+    let net = |p: Point| w.wires.iter().position(|l| from_line(p, l.a, l.b) <= TOUCH).map(|k| w.net_of[k]).unwrap();
+    assert_eq!(net([11.0, 20.0]), net([36.0, 20.0]));
+    assert_ne!(net([11.0, 20.0]), net([21.25, 10.0]));
+}
+
+#[test]
+fn joints_in_a_row_stay_dots() {
+    // All dots but one in another colour, and two dots alone.
+    let mut red = beaded();
+    red.iter_mut().filter(|p| p.fill.is_some()).for_each(|p| p.fill = Some([200, 0, 0]));
+    assert_eq!(dots(&tidied(red)), 6);
+    let mut two = beaded();
+    two.truncate(9);
+    assert_eq!(dots(&tidied(two)), 2);
+    // On a line that goes on below them.
+    let mut below = beaded().split_off(7);
+    below.push(line(40, [10.0, 20.0], [36.5, 20.0]));
+    assert_eq!(dots(&tidied(below)), 6);
+    // A third line ends at each of them.
+    let mut branches = beaded();
+    branches.extend((0..6).map(|k| line(40 + k, [13.25 + 4.0 * k as f64, 20.0], [13.25 + 4.0 * k as f64, 30.0])));
+    assert_eq!(dots(&tidied(branches)), 6);
+    // Unequal steps: the dashes between them grow.
+    let at = |k: usize| 10.0 + 4.0 * k as f64 + (k * k) as f64;
+    let mut uneven: Vec<Path> = (0..6).map(|k| line(2 * k, [at(k) + 0.775, 20.0], [at(k + 1) - 0.775, 20.0])).collect();
+    uneven.extend((1..6).map(|k| Path { segments: vec![Segment::Circle { c: [at(k), 20.0], r: 0.775 }], ..beaded()[7].clone() }));
+    assert_eq!(dots(&tidied(uneven)), 5);
+}

@@ -1,12 +1,13 @@
 //! Drawing habits of CAD programs made plain before symbols and conductors are looked for: rings that fill a dot, lines a
 //! trace off their axis, arcs over which a conductor passes another one, the element of an overload release drawn in
-//! one line with its conductors, conductors drawn as dashes and dots.
+//! one line with its conductors, conductors drawn as dashes and dots, the dots in the gaps of a dashed line.
 
 use crate::labels::from_line;
 use crate::layers::Role;
 use crate::page::{bounds, dist, union, within, Page, Path, Point, Rect, Segment};
 use crate::symbols::{is_line, meet, only_line, terminal_circle, Stretch};
-use crate::wires::{Union, SKEW, TOUCH};
+use crate::wires::{self, Union, SKEW, TOUCH};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// A dot of rings: its largest radius and the widest gap between two of them.
 const RING: f64 = 1.0;
@@ -58,6 +59,11 @@ const STUB_GAP: f64 = 0.35;
 const RIM: f64 = 1.5;
 const TIP: f64 = 6.0;
 const DOTTED_MOST: usize = 2000;
+/// A line of dashes with a dot in each gap: how many dots follow each other in equal steps at least, how much the steps
+/// differ and the longest one.
+const BEADS: usize = 3;
+const BEAD_EQUAL: f64 = 0.1;
+const BEAD_STEP: f64 = 12.0;
 /// A body drawn in one stroke with its leg: its sides, and in how many lines they are drawn.
 const BODY_SIDE: std::ops::RangeInclusive<f64> = 1.0..=12.0;
 const BODY_RING: std::ops::RangeInclusive<usize> = 4..=6;
@@ -75,6 +81,7 @@ pub fn tidy(page: &mut Page) {
     round_off(page);
     once_round(page);
     join_rings(page);
+    beads(page);
     dots_and_dashes(page);
     over_others(page);
     branches(page);
@@ -728,6 +735,78 @@ fn join_rings(page: &mut Page) {
             k = end;
         }
     }
+}
+
+/// The dots in the gaps of a dashed line, each a path of its own, belong to the line: they join nothing that crosses it
+/// and are no symbols between two conductors. The dashes beside each end at its rim; together they become one line. A joint
+/// lies on a line that goes on below it, or has a third line.
+fn beads(page: &mut Page) {
+    let dots: Vec<(usize, Rect)> = page.paths.iter().enumerate().filter(|(_, p)| wires::is_dot(p)).filter_map(|(i, p)| Some((i, p.bounds()?))).collect();
+    if dots.len() < BEADS {
+        return;
+    }
+    let cell = |p: Point| (p[0].round() as i64, p[1].round() as i64);
+    // The ends of lines with their other end and the path.
+    let mut ends: HashMap<(i64, i64), Vec<(Point, Point, usize)>> = HashMap::new();
+    for (i, p) in page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()) {
+        for (a, b) in p.segments.iter().filter_map(is_line) {
+            ends.entry(cell(a)).or_default().push((a, b, i));
+            ends.entry(cell(b)).or_default().push((b, a, i));
+        }
+    }
+    let mut rows: BTreeMap<(usize, i64, i64), Vec<(f64, usize, Stretch, usize)>> = BTreeMap::new();
+    for (dot, r) in dots {
+        let (c, radius) = ([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], (r[2] - r[0]) / 2.0);
+        let (x, y) = cell(c);
+        let around = (-2..=2).flat_map(|i| (-2..=2).map(move |j| (x + i, y + j)));
+        let near: Vec<&(Point, Point, usize)> = around.filter_map(|q| ends.get(&q)).flatten().filter(|e| dist(e.0, c) <= radius + TOUCH).collect();
+        let [&(a, from, i), &(b, to, j)] = near[..] else { continue };
+        let Some(k) = axis((a, b)) else { continue };
+        let (one, other) = (&page.paths[i], &page.paths[j]);
+        let same = one.stroke == other.stroke && one.stroke.as_ref().map(|s| s.color) == page.paths[dot].fill;
+        let at_rim = [a, b].iter().all(|p| (dist(*p, c) - radius).abs() <= TOUCH && (p[1 - k] - c[1 - k]).abs() <= SKEW) && (a[k] - c[k]) * (b[k] - c[k]) < 0.0;
+        let away = [(a, from), (b, to)].iter().all(|l| axis(*l) == Some(k) && dist(l.1, c) > dist(l.0, c));
+        if same && at_rim && away {
+            rows.entry((k, (c[1 - k] * 10.0).round() as i64, (radius * 10.0).round() as i64)).or_default().push((c[k], dot, (a, b), i));
+        }
+    }
+    let mut gone: HashSet<usize> = HashSet::new();
+    for ((k, ..), mut row) in rows {
+        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let equal = |w: &[(f64, usize, Stretch, usize)]| {
+            let steps: Vec<f64> = w.windows(2).map(|p| p[1].0 - p[0].0).collect();
+            steps.iter().all(|s| *s <= BEAD_STEP && (s - steps[0]).abs() <= BEAD_EQUAL)
+        };
+        let mut beads = vec![false; row.len()];
+        for (n, _) in row.windows(BEADS).enumerate().filter(|(_, w)| equal(w)) {
+            beads[n..n + BEADS].fill(true);
+        }
+        let row: Vec<_> = row.into_iter().zip(beads).filter(|b| b.1).map(|b| b.0).collect();
+        let Some(&(_, _, (at, _), of)) = row.first() else { continue };
+        let stroke = page.paths[of].stroke.clone();
+        // The dots and the dashes along the line: from where to where, and the path.
+        let mut parts: Vec<(f64, f64, usize)> = row.iter().map(|(_, dot, (a, b), _)| (a[k].min(b[k]), a[k].max(b[k]), *dot)).collect();
+        let dashes = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke == stroke).filter_map(|(i, p)| Some((i, only_line(p)?)));
+        parts.extend(dashes.filter(|(_, (a, b))| axis((*a, *b)) == Some(k) && (a[1 - k] - at[1 - k]).abs() <= SKEW && dist(*a, *b) <= BEAD_STEP).map(|(i, (a, b))| (a[k].min(b[k]), a[k].max(b[k]), i)));
+        parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        while let Some(&(from, mut to, _)) = parts.first() {
+            let mut n = 1;
+            while parts.get(n).is_some_and(|p| p.0 <= to + TOUCH) {
+                to = to.max(parts[n].1);
+                n += 1;
+            }
+            let line: Vec<usize> = parts.drain(..n).map(|p| p.2).collect();
+            let Some(&first) = line.iter().find(|i| page.paths[**i].fill.is_none()).filter(|_| line.iter().any(|i| page.paths[*i].fill.is_some())) else { continue };
+            let end = |v: f64| if k == 0 { [v, at[1]] } else { [at[0], v] };
+            page.paths[first].segments = vec![Segment::Line(end(from), end(to))];
+            gone.extend(line.into_iter().filter(|i| *i != first));
+        }
+    }
+    let mut k = 0;
+    page.paths.retain(|_| {
+        k += 1;
+        !gone.contains(&(k - 1))
+    });
 }
 
 /// A long line that is off its axis by a trace, as conductors drawn without a grid are, becomes two on it with a step
