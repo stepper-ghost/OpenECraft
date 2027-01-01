@@ -1212,11 +1212,24 @@ pub fn part_diodes(page: &mut Page) {
         let through = cells.at(tip).map(|n| lines[n]).filter(|(j, l)| page.paths[*j].fill.is_none() && axis(*l) == Some(x) && [l.0, l.1].iter().all(|p| (p[k] - tip[k]).abs() <= SKEW)).map(|l| l.0).collect();
         cuts.push((x, tip[k], [foot.min(tip[x]), foot.max(tip[x])], through));
     }
+    let mut single: BTreeSet<usize> = BTreeSet::new();
     for (x, across, ends, through) in cuts {
         for j in through {
+            if only_line(&page.paths[j]).is_some() {
+                single.insert(j);
+            }
             page.paths[j].segments = page.paths[j].segments.iter().flat_map(|s| parted(s, x, across, ends)).collect();
         }
     }
+    // A line in pieces would be taken for the drawing of a symbol: each piece is a line of its own.
+    let last = page.paths.iter().map(|p| p.z).max().unwrap_or(0);
+    let mut new: Vec<Path> = Vec::new();
+    for j in single {
+        for s in page.paths[j].segments.split_off(1) {
+            new.push(Path { segments: vec![s], z: last + (new.len() + 1) * (2 * ORDER + 1), ..page.paths[j].clone() });
+        }
+    }
+    page.paths.extend(new);
 }
 
 /// `line` goes straight on from the leg of a contact that is one path with its blade: it is its conductor.

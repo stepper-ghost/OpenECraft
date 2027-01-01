@@ -413,7 +413,8 @@ fn a_line_drawn_through_a_diode_does_not_bridge_it() {
         part_diodes(&mut page);
         page
     };
-    let lines = |page: &Page| page.paths[2].segments.iter().filter_map(is_line).collect::<Vec<Stretch>>();
+    // Each piece is a path of its own, or the line would be the drawing of a symbol.
+    let lines = |page: &Page| page.paths.iter().filter_map(only_line).filter(|l| l.0[0] == 30.0 && l.1[0] == 30.0).collect::<Vec<Stretch>>();
     let page = sheet(1.5, true);
     assert_eq!(lines(&page), [([30.0, 10.0], [30.0, 30.0]), ([30.0, 33.0], [30.0, 60.0])]);
     let w = recognise(&page).wiring;
