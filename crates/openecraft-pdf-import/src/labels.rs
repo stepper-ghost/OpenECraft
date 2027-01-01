@@ -18,6 +18,8 @@ const LINE_NAME: f64 = 2.5;
 const LINE_DIGITS: std::ops::RangeInclusive<usize> = 2..=7;
 /// Farthest a name without a reference stands.
 const LONE_NAME_DISTANCE: f64 = 4.0;
+/// A field of a sheet in brackets: the digits of its column.
+const FIELD_DIGITS: usize = 2;
 /// A name in the line of the arrow: how far its baseline is off and how far it stands away.
 const ROW_OFFSET: f64 = 1.0;
 const ROW_DISTANCE: f64 = 15.0;
@@ -145,6 +147,23 @@ fn without_target(s: &str) -> bool {
 /// `2.1 / -L0:2B`: the reference stands first.
 fn target_first(s: &str) -> bool {
     s.split_once(" / ").map(|p| p.0.trim()).is_some_and(|l| is_reference(l) && !is_structure(l))
+}
+
+/// `NAME / (4C)`, `(4C) / NAME`: a name, and the field where it goes on in brackets, its column and its row. Which sheet the
+/// field is on it does not say, so it joins nothing by itself.
+fn with_field(s: &str) -> Option<(&str, &str)> {
+    let (a, b) = s.trim().split_once(" / ").map(|(a, b)| (a.trim(), b.trim()))?;
+    let field = |s: &str| {
+        let inner = s.strip_prefix('(').and_then(|s| s.strip_suffix(')'));
+        let column = inner.and_then(|s| s.strip_suffix(|c: char| c.is_ascii_uppercase()));
+        column.is_some_and(|c| digits(c) && c.len() <= FIELD_DIGITS)
+    };
+    let name = |s: &str| lettered(s) && !s.contains(['/', '(', ')']);
+    match (field(a), field(b)) {
+        (true, false) if name(b) => Some((b, a)),
+        (false, true) if name(a) => Some((a, b)),
+        _ => None,
+    }
 }
 
 /// `+P1 /1.6`: the place and the reference there.
@@ -465,9 +484,15 @@ fn from_text(p: Point, t: &Line) -> f64 {
 pub fn at_end(p: Point, lines: &[Line], tip: Point) -> Option<Label> {
     let mut near: Vec<(f64, &Line)> = lines.iter().map(|t| (from_text(p, t), t)).filter(|n| n.0 <= REFERENCE_DISTANCE).collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((_, t)) = near.iter().find(|(_, t)| refers(&t.text) || without_target(&t.text) || target_first(&t.text)) else {
+    let Some((d, t)) = near.iter().find(|(_, t)| refers(&t.text) || without_target(&t.text) || target_first(&t.text) || with_field(&t.text).is_some()) else {
         return block(p, lines, tip).or_else(|| lone_name(p, lines, tip));
     };
+    // A name that begins with a digit, as of a potential, looks like a reference behind the `/`.
+    if let Some((name, field)) = with_field(&t.text) {
+        // In the row of the conductor, else the one of the conductor beside it may be meant.
+        let in_row = level(t.angle) && (t.at[1] - p[1]).abs() <= t.size / 2.0;
+        return (in_row || *d <= LONE_NAME_DISTANCE).then(|| Label { target: field.to_string(), more: Vec::new(), name: Some(name.to_string()), ids: t.ids.clone() });
+    }
     let mut target = t.text.clone();
     if let Some(s) = placed(&target) {
         target = s;

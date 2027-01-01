@@ -190,3 +190,30 @@ fn a_reference_in_the_line_of_an_arrow_is_not_that_of_the_one_beside() {
     let far = [("=K1/1.1", [64.0, 34.2]), ("=K3/3.1", [70.0, 38.2]), ("=K2/2.1", [64.0, 42.2])];
     assert_eq!(shared_out(&at, &far, 0.0), ["=K1/1.1", "=K3/3.1", "=K2/2.1"]);
 }
+
+#[test]
+fn a_field_in_brackets_and_the_name_are_those_of_the_conductor_in_their_row() {
+    // Conductors close under each other, each with an arrow; the field stands before the name or behind it.
+    let text = |s: &str, x: f64, y: f64, width: f64| Text { text: s.to_string(), at: [x, y], width, size: 2.6, sure: true, ..Text::default() };
+    let right = [text("START / (2C)", 103.0, 51.0, 18.0), text("0V_IO / (4C)", 103.0, 56.3, 17.0)];
+    let says = |texts: &[Text], p: Point, tip: Point, dir: Point| at_arrow(p, &lines(texts), texts, tip, dir).map(|l| (l.name.unwrap_or_default(), l.target, l.ids.len()));
+    let (into, back) = ([-1.0, 0.0], [1.0, 0.0]);
+    assert_eq!(says(&right, [100.0, 50.0], [98.0, 50.0], into), Some(("START".to_string(), "(2C)".to_string(), 1)));
+    assert_eq!(says(&right, [100.0, 55.3], [98.0, 55.3], into), Some(("0V_IO".to_string(), "(4C)".to_string(), 1)));
+    // In three pieces to the left of the conductor.
+    let left = [text("(8F)", 20.0, 51.0, 5.0), text("/", 25.6, 51.0, 1.0), text("0V_IO", 27.2, 51.0, 9.0), text("(5E)", 20.0, 45.7, 5.0), text("/", 25.6, 45.7, 1.0), text("RUN", 27.2, 45.7, 9.0)];
+    assert_eq!(says(&left, [39.5, 50.0], [41.5, 50.0], back), Some(("0V_IO".to_string(), "(8F)".to_string(), 3)));
+    assert_eq!(says(&left, [39.5, 44.7], [41.5, 44.7], back), Some(("RUN".to_string(), "(5E)".to_string(), 3)));
+    // An end without a text of its own does not take the one of the next conductor.
+    assert_eq!(says(&right, [100.0, 60.6], [98.0, 60.6], into), None);
+}
+
+#[test]
+fn only_a_column_and_a_row_in_brackets_are_a_field() {
+    assert_eq!(with_field("START / (2C)"), Some(("START", "(2C)")));
+    assert_eq!(with_field("(12F) / 24V_IO"), Some(("24V_IO", "(12F)")));
+    // A voltage, a size, two fields, no name, no `/` between the two.
+    for s in ["X1 / (10V2)", "X1 / (2,5)", "(2C) / (4C)", "(2C) / 12", "START (2C)", "VR (10V)", "A / B / (2C)", "X1 / (123A)"] {
+        assert_eq!(with_field(s), None, "{s}");
+    }
+}
