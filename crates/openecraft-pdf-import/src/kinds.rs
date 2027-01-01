@@ -511,10 +511,16 @@ fn joining(d: &Drawing, real: impl Fn(usize) -> bool) -> Vec<Point> {
     at.into_iter().filter(|(_, groups)| groups.len() >= 2).filter_map(|(net, _)| Some(w.wires[*w.nets[net].wires.first()?].a)).collect()
 }
 
+/// Whether a net says what the page is: a conductor, or a line of a drawing that is like one. The letters drawn on the
+/// conductors of a circuit cross them, and a page does not change its kind as these lines are known better.
+fn shows(d: &Drawing, net: usize) -> bool {
+    d.wiring.nets[net].real || d.drawn.contains(&net)
+}
+
 impl Signs {
     fn of(page: &Page, d: &Drawing, form: &HashSet<usize>) -> Signs {
         let w = &d.wiring;
-        let real = |n: usize| w.nets[n].real && !form.contains(&n);
+        let real = |n: usize| shows(d, n) && !form.contains(&n);
         let names: HashSet<&str> = page.texts.iter().map(|t| t.text.trim()).filter(|t| is_name(t)).collect();
         let (shown, enough) = electrical(page, d, real);
         Signs {
@@ -578,9 +584,9 @@ fn named(all: &[Signs]) -> bool {
 
 /// Decides for each page and takes the wires away from those without a circuit, and those of the form.
 pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
-    let form = form_nets(drawings, |d, n| d.wiring.nets[n].real);
+    let form = form_nets(drawings, shows);
     // Lists with lines like conductors tell as much about the other pages as before their lines were known to be ruled.
-    let of_all = form_nets(drawings, |d, n| d.wiring.nets[n].real || d.ruled.contains(&n));
+    let of_all = form_nets(drawings, |d, n| shows(d, n) || d.ruled.contains(&n));
     let ruled: Vec<bool> = drawings.iter().zip(&of_all).map(|(d, f)| d.as_ref().is_some_and(|d| d.ruled.iter().any(|n| !f.contains(n)))).collect();
     let signs: Vec<Option<Signs>> = doc.pages.iter().zip(drawings.iter().zip(&form)).zip(&ruled).map(|((p, (d, f)), ruled)| d.as_ref().map(|d| Signs { ruled: *ruled, ..Signs::of(p, d, f) })).collect();
     let mut sections = sections(doc);

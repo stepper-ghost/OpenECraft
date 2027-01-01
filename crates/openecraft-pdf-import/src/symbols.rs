@@ -98,6 +98,8 @@ const FILLED_GAP: f64 = 3.0;
 /// How far the last dash of such a side may stop before the corner, and more dashed lines than outlines are made of.
 const OUTLINE_CORNER: f64 = 2.2;
 const OUTLINE_SIDES: usize = 1000;
+/// The circle around a detail drawn larger: its least radius.
+const DETAIL: f64 = 20.0;
 /// The least side of the square of a terminal.
 const SOCKET: f64 = 1.0;
 /// The smallest radius of a terminal: rings smaller than this are the dots where conductors meet.
@@ -203,6 +205,8 @@ pub struct Drawing {
     pub dropped: usize,
     /// Nets that would be conductors but are lines of a form or of an outline.
     pub ruled: Vec<usize>,
+    /// Nets that would be conductors but are part of a drawing. What they show about the page counts all the same.
+    pub drawn: Vec<usize>,
     /// On a page that is not taken for a circuit though nothing shows that it is none: where each line that joins symbols
     /// begins.
     pub maybe: Vec<Point>,
@@ -2969,7 +2973,7 @@ pub fn recognise(page: &Page) -> Drawing {
     plugs.extend(crate::tags::device_boxes(page, &crate::tags::blocks(page, crate::tags::Style::Signed)).into_iter().map(|b| b.frame));
     inner_first(&mut groups, &plugs);
     not_at_the_edge(&mut groups, &plugs, &w);
-    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, ruled: Vec::new(), maybe: Vec::new() };
+    let mut out = Drawing { groups, wiring: w, interruptions: Vec::new(), findings, dropped: 0, ruled: Vec::new(), drawn: Vec::new(), maybe: Vec::new() };
     take_over(&mut out, page, &dashes, &contacts);
     // Last, as they say nothing about what is a conductor.
     for (g, pins) in led_over(page, &out) {
@@ -3106,6 +3110,21 @@ fn is_inside_device(page: &Page, groups: &[Group], w: &Wiring, net: usize, outli
         g.paths.iter().flat_map(|i| page.paths[*i].segments.iter().filter_map(is_line)).any(|(a, b)| on_side(a) || on_side(b))
     };
     !at.is_empty() && outlines.iter().any(|r| w.nets[net].wires.iter().flat_map(|k| [w.wires[*k].a, w.wires[*k].b]).all(|p| holds(*r, p, -REACH)) && at.iter().all(|g| terminal(g, r)))
+}
+
+/// The circles around details no conductor leads into.
+fn details(page: &Page, w: &Wiring) -> Vec<(Point, f64)> {
+    let all = page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).filter_map(whole_circle).filter(|c| c.1 >= DETAIL);
+    all.filter(|(c, r)| !w.wires.iter().any(|l| {
+        let (a, b) = (dist(l.a, *c), dist(l.b, *c));
+        a.min(b) < r - TOUCH && a.max(b) > r + TOUCH
+    })).collect()
+}
+
+/// Whether a net lies wholly within a detail.
+fn is_drawing(w: &Wiring, net: usize, details: &[(Point, f64)]) -> bool {
+    let of: Vec<Stretch> = w.nets[net].wires.iter().map(|k| (w.wires[*k].a, w.wires[*k].b)).collect();
+    details.iter().any(|(c, r)| of.iter().all(|(a, b)| dist(*a, *c).max(dist(*b, *c)) <= r + TOUCH))
 }
 
 /// Decides which nets are taken over: those with at least one end where something else is, a symbol
@@ -3339,6 +3358,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         parts.len() == 1
     }).collect();
     let devices = dashed_outlines(page);
+    let details = details(page, w);
     let mut real: Vec<bool> = by.iter().enumerate().map(|(n, ends)| {
         if !sure[n] && !goes_on.contains(&n) && is_inside_device(page, &d.groups, w, n, &devices) {
             return false;
@@ -3346,6 +3366,8 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let long: f64 = w.nets[n].wires.iter().map(|k| dist(w.wires[*k].a, w.wires[*k].b)).sum();
         sure[n] || !couplings.contains(&n) && (!inner.contains(&n) || goes_on.contains(&n)) && long >= *LEG.start() && ends.iter().any(|k| held.contains(k))
     }).collect();
+    d.drawn = (0..by.len()).filter(|n| real[*n] && !sure[*n] && !goes_on.contains(n) && !w.nets[*n].wires.iter().any(|k| contacts.contains(k))).filter(|n| is_drawing(w, *n, &details)).collect();
+    d.drawn.iter().for_each(|n| real[*n] = false);
     // What may still be a line of a form: no arrow with a reference and no contact at its ends.
     let (may, others): (Vec<usize>, Vec<usize>) = (0..by.len()).filter(|n| real[*n]).partition(|n| !sure[*n] && !goes_on.contains(n) && !by[*n].iter().any(|k| contacts.contains(&w.ends[*k].wire)));
     let runs: Vec<Run> = may.iter().map(|n| {

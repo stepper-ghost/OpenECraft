@@ -569,3 +569,17 @@ fn a_page_without_conductors_does_not_show_what_the_lines_of_another_one_are() {
     };
     assert_eq!((plan(true), plan(false)), (Kind::Circuit, Kind::Unclear));
 }
+
+#[test]
+fn lines_of_a_drawing_still_say_what_the_page_is() {
+    let page = Page { width: 297.0, height: 200.0, ..Page::default() };
+    let mut d = drawn(&[], &[[[50.0, 20.0], [50.0, 80.0]], [[49.0, 40.0], [51.0, 40.0]]]);
+    d.wiring.crossings = vec![([50.0, 40.0], vec![0, 1])];
+    d.wiring.nets[1].real = false;
+    let signs = |d: &Drawing| (Signs::of(&page, d, &HashSet::new()).crossings, Signs::of(&page, d, &HashSet::new()).wires);
+    assert_eq!(signs(&d), (0, 1));
+    d.drawn = vec![1];
+    assert_eq!(signs(&d), (1, 2));
+    // One of the form on every page says nothing.
+    assert_eq!(Signs::of(&page, &d, &HashSet::from([1])).crossings, 0);
+}

@@ -390,6 +390,27 @@ fn a_conductor_along_the_side_of_a_coil_with_open_legs_ends_at_both_sides_of_it(
     assert_eq!(drawn(Vec::new(), 30.0, 51.5).len(), 1);
 }
 
+/// Whether the net of the first of the lines is a drawing.
+fn drawing(lines: &[Stretch], others: Vec<Path>) -> bool {
+    let paths: Vec<Path> = lines.iter().map(|l| line(0, l.0, l.1)).collect();
+    let all: Vec<(usize, &Path)> = paths.iter().enumerate().collect();
+    let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::new());
+    let page = Page { width: 200.0, height: 150.0, paths: [paths, others].concat(), ..Page::default() };
+    let first = w.wires.iter().position(|l| dist(l.a, lines[0].0) <= TOUCH).unwrap();
+    is_drawing(&w, w.net_of[first], &details(&page, &w))
+}
+
+#[test]
+fn lines_in_a_detail_drawn_larger_are_no_conductors() {
+    let circle = |r: f64| vec![Path { segments: vec![Segment::Circle { c: [60.0, 60.0], r }], ..line(300, [0.0; 2], [0.0; 2]) }];
+    let inner = ([50.0, 60.0], [70.0, 60.0]);
+    assert!(drawing(&[inner], circle(40.0)));
+    // A motor, a circle elsewhere on the line, and one that another conductor leads into.
+    assert!(!drawing(&[inner], circle(12.0)));
+    assert!(!drawing(&[([50.0, 60.0], [110.0, 60.0])], circle(40.0)));
+    assert!(!drawing(&[inner, ([60.0, 80.0], [60.0, 120.0])], circle(40.0)));
+}
+
 /// A line of dashes of 2 mm; one CAD program begins and ends it with a short one.
 fn dashes(z: usize, k: usize, at: f64, from: f64, to: f64) -> Vec<Path> {
     let on = |v: f64| if k == 0 { [v, at] } else { [at, v] };
@@ -1631,7 +1652,7 @@ fn on_a_bar(to: f64, r: f64, along: bool) -> bool {
     assert!(own.is_some());
     let pins = vec![Pin { at: [50.0, 33.0], wire: own, dir: Some(Dir::Down) }];
     let groups = vec![Group { frame: [49.0, 30.0 - r, 51.0, 33.0], paths: (0..n).collect(), pins, mark: false }];
-    let d = Drawing { groups, wiring: w, interruptions: Vec::new(), findings: Vec::new(), dropped: 0, ruled: Vec::new(), maybe: Vec::new() };
+    let d = Drawing { groups, wiring: w, interruptions: Vec::new(), findings: Vec::new(), dropped: 0, ruled: Vec::new(), drawn: Vec::new(), maybe: Vec::new() };
     let found = on_bars(&page, &d);
     assert!(found.iter().all(|(g, p)| *g == 0 && p.at == [50.0, 30.0] && p.wire.map(|k| d.wiring.net_of[k]) != own.map(|k| d.wiring.net_of[k])));
     !found.is_empty()
