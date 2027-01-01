@@ -2677,3 +2677,22 @@ fn the_hook_and_the_leg_of_a_contact_at_rest_are_one_path_with_its_blade() {
     assert_eq!(joined(at_rest(101)[1..].to_vec()).len(), 5);
     assert_eq!(joined([at_rest(101), vec![line(300, [30.0, 10.0], [30.0, 60.0])]].concat()).len(), 7);
 }
+
+#[test]
+fn the_sides_of_boxes_and_cells_of_a_table_are_no_leads() {
+    // A line across between both, solid and dashed as the edge of a cabinet.
+    let across = |dash: Vec<f64>| lead_at_lead(|page, _| {
+        let mut l = line(4, [40.0, 30.0], [60.0, 30.0]);
+        l.stroke.as_mut().unwrap().dash = dash.clone();
+        page.paths.push(l);
+    }).len();
+    assert_eq!((across(Vec::new()), across(vec![2.0, 1.0])), (0, 2));
+    // A conductor drawn over both leads.
+    assert_eq!(lead_at_lead(|page, _| page.paths.push(line(4, [50.0, 27.0], [50.0, 33.0]))).len(), 2);
+    // A conductor squarely at the line itself when that is the side of a box, at a lead, and one in line with the side.
+    let with = |left: f64, dir| lead_at_lead(|_, d| {
+        d.groups[0].frame[0] = left;
+        d.groups[0].pins.push(Pin { at: [50.0, 28.0], wire: None, dir: Some(dir) });
+    }).len();
+    assert_eq!((with(50.0, Dir::Left), with(48.0, Dir::Left), with(50.0, Dir::Up)), (0, 2, 2));
+}

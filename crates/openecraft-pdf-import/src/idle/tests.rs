@@ -350,3 +350,49 @@ fn the_supply_contact_through_a_module_is_no_conductor() {
     // A conductor between two parts of plugs, and a line through a body that ends open.
     assert!(!sheet(false, true) && !sheet(true, false));
 }
+
+/// What is left of the connections of two symbols with a line between them from `a` to `b`, drawn with these paths.
+fn between(a: Point, b: Point, dashed: bool, symbols: [(Rect, Vec<usize>, Vec<Point>); 2], paths: Vec<Path>) -> [usize; 2] {
+    let wire = Wire { a, b, width: Default::default(), color: Default::default(), dashed, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+    let wiring = Wiring { wires: vec![wire], nets: vec![Net { wires: vec![0], ends: Vec::new(), real: true }], net_of: vec![0], ..Wiring::default() };
+    let page = Page { width: 420.0, height: 297.0, paths, ..Page::default() };
+    let groups = symbols.map(|(frame, paths, pins)| {
+        let pins = pins.into_iter().map(|at| Pin { at, wire: (at == a || at == b).then_some(0), dir: None }).collect();
+        Group { frame, paths, pins, ..Group::default() }
+    });
+    let mut d = Drawing { groups: groups.to_vec(), wiring, ..Drawing::default() };
+    leave_drives(&page, &mut d);
+    let left = [0, 1].map(|g| d.groups[g].pins.len());
+    assert_eq!(d.wiring.nets[0].real, d.groups.iter().any(|g| g.pins.iter().any(|p| p.wire.is_some())));
+    left
+}
+
+#[test]
+fn the_line_from_a_trip_to_the_core_of_its_breaker_is_no_conductor() {
+    // The breaker from (20, 20) to (40, 50) with two poles, the core ends at (35, 40), the trip stands at x = 45.
+    let left = |r: f64, side: f64, poles: usize| {
+        let arc = Segment::Arc { c: [33.0, 40.0], a: [33.0, 38.0], b: [33.0, 42.0], r, start: -90.0, end: 90.0 };
+        let paths = vec![Path { segments: vec![arc], ..Path::default() }, Path { segments: vec![Segment::Rect([45.0, 38.5], [45.0 + side, 41.5])], ..Path::default() }];
+        let mut pins = vec![[25.0, 20.0], [30.0, 20.0], [25.0, 50.0], [30.0, 50.0]];
+        pins.truncate(poles);
+        pins.push([35.0, 40.0]);
+        between([35.0, 40.0], [45.0, 40.0], false, [([20.0, 20.0, 40.0, 50.0], vec![0], pins), ([45.0, 38.5, 45.0 + side, 41.5], vec![1], vec![[45.0, 40.0]])], paths)
+    };
+    assert_eq!(left(2.0, 3.0, 4), [4, 0]);
+    // No half circle there, a large device instead of the trip, and something else than a breaker.
+    assert_eq!((left(1.0, 3.0, 4), left(2.0, 12.0, 4), left(2.0, 3.0, 2)), ([5, 1], [5, 1], [3, 1]));
+}
+
+#[test]
+fn the_dashed_line_between_the_coils_of_a_valve_is_no_conductor() {
+    let left = |dashed: bool, middle: f64, lower: f64| {
+        let l = |a: Point, b: Point| Segment::Line(a, b);
+        let (x0, x1) = (middle - 1.5, middle + 1.5);
+        let sign = Path { segments: vec![l([x0, 27.0], [x1, 27.0]), l([x1, 27.0], [x0, 33.0]), l([x0, 33.0], [x1, 33.0]), l([x1, 33.0], [x0, 27.0])], ..Path::default() };
+        let coil = |x: f64, at: f64| ([x, 24.0, x + 8.0, 36.0], vec![], vec![[x + 4.0, 24.0], [at, 30.0], [x + 4.0, lower]]);
+        between([28.0, 30.0], [42.0, 30.0], dashed, [coil(20.0, 28.0), coil(42.0, 42.0)], vec![sign])
+    };
+    assert_eq!(left(true, 35.0, 36.0), [2, 2]);
+    // A conductor, a line without the sign of a valve on it, and symbols with both connections on one side.
+    assert_eq!((left(false, 35.0, 36.0), left(true, 60.0, 36.0), left(true, 35.0, 25.0)), ([3, 3], [3, 3], [3, 3]));
+}

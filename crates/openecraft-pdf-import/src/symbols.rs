@@ -1448,30 +1448,37 @@ fn lead_to_lead(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
                 let away = (end[k] - far[k]).signum();
                 let edge = if away > 0.0 { group.frame[k + 2] } else { group.frame[k] };
                 let alone = || lines.iter().enumerate().all(|(m, o)| m == n || dist(o.0, end) > TOUCH && dist(o.1, end) > TOUCH);
-                if (end[k] - edge).abs() <= TOUCH && group.pins.iter().all(|p| dist(p.at, end) > REACH) && alone() {
+                // At the edge of the symbol with a conductor squarely at it, it is the side of a box.
+                let outer = (end[1 - k] - group.frame[1 - k]).abs().min((end[1 - k] - group.frame[3 - k]).abs()) <= TOUCH;
+                let side = |p: &Pin| outer && from_line(p.at, l.0, l.1) <= TOUCH && dist(p.at, far) > TOUCH && p.dir.is_some_and(|d| d.vector()[k] == 0.0);
+                let bare = group.pins.iter().all(|p| dist(p.at, end) > REACH && !side(p));
+                if (end[k] - edge).abs() <= TOUCH && bare && alone() {
                     leads.push((g, end, k, away));
                 }
             }
         }
     }
-    let mut met: Vec<(usize, usize, Point)> = Vec::new();
+    let mut met: Vec<(usize, usize, Point, usize)> = Vec::new();
     for a in &leads {
         let others: Vec<_> = leads.iter().filter(|b| b.0 != a.0 && dist(a.1, b.1) <= TOUCH).collect();
         if let [b] = others[..] {
             if a.0 < b.0 && a.2 == b.2 && a.3 != b.3 {
-                met.push((a.0, b.0, a.1));
+                met.push((a.0, b.0, a.1, a.2));
             }
         }
     }
     if met.iter().enumerate().any(|(n, a)| met[..n].iter().any(|b| dist(a.2, b.2) < LEADS_APART)) {
         return Vec::new();
     }
-    met.retain(|(a, b, at)| {
+    met.retain(|(a, b, at, k)| {
         let conductor = w.wires.iter().enumerate().any(|(k, l)| w.nets[w.net_of[k]].real && from_line(*at, l.a, l.b) <= REACH);
         let third = d.groups.iter().enumerate().any(|(g, o)| g != *a && g != *b && o.pins.iter().any(|p| dist(p.at, *at) <= REACH));
-        !conductor && !third
+        // A line across, as between the cells of a table.
+        let across = |(a, b): Stretch| (a[1 - k] - b[1 - k]).abs() > SKEW && from_line(*at, a, b) <= TOUCH && dist(a, *at) > REACH && dist(b, *at) > REACH;
+        let solid = |p: &&Path| p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+        !conductor && !third && !page.paths.iter().filter(solid).flat_map(|p| p.segments.iter().filter_map(is_line)).any(across)
     });
-    met.into_iter().flat_map(|(a, b, at)| [a, b].map(|g| (g, Pin { at: at.map(r3), wire: None, dir: None }))).collect()
+    met.into_iter().flat_map(|(a, b, at, _)| [a, b].map(|g| (g, Pin { at: at.map(r3), wire: None, dir: None }))).collect()
 }
 
 /// The other side of a device between two circles where only one of them is connected: a connection of the device that

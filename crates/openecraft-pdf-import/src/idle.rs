@@ -25,6 +25,8 @@ const SOCKET: f64 = 1.0;
 const KNIFE: [f64; 2] = [1.5, 0.6];
 const AT_ONCE: usize = 8;
 const BESIDE: f64 = 3.0;
+/// The ends of the core around the conductors of a breaker for residual current are half circles of this size.
+const CORE: std::ops::RangeInclusive<f64> = 0.8..=4.0;
 /// The form around a drawing: the longer side of a sheet at least, the part of its width or height a frame takes that all
 /// of the drawing is in, and the least side of that one.
 const SHEET: f64 = 200.0;
@@ -219,6 +221,53 @@ pub fn leave_drives(page: &Page, d: &mut Drawing) {
     for n in axes {
         leave(&mut d.wiring, n);
     }
+    let w = &d.wiring;
+    let inside: Vec<usize> = (0..w.nets.len()).filter(|n| w.nets[*n].real && !d.interruptions.iter().any(|i| i.net == *n)).filter(|n| {
+        let wires: Vec<&Wire> = w.nets[*n].wires.iter().map(|k| &w.wires[*k]).collect();
+        let at: Vec<(usize, Point)> = d.groups.iter().enumerate().flat_map(|(g, o)| o.pins.iter().filter(|p| p.wire.is_some_and(|k| w.net_of[k] == *n)).map(move |p| (g, p.at))).collect();
+        let [a, b] = at[..] else { return false };
+        let bare = wires.iter().all(|l| l.number.is_none()) && wires.iter().map(|l| dist(l.a, l.b)).sum::<f64>() <= TRIPS;
+        bare && a.0 != b.0 && (is_core(page, &d.groups, a, b) || is_core(page, &d.groups, b, a) || is_valve(page, &d.groups, &wires, a, b))
+    }).collect();
+    for n in inside {
+        let net_of = &d.wiring.net_of;
+        d.groups.iter_mut().for_each(|g| g.pins.retain(|p| p.wire.is_none_or(|k| net_of[k] != n)));
+        leave(&mut d.wiring, n);
+    }
+}
+
+/// From the trip of a breaker for residual current, a square with nothing else at it, to the core around its conductors: a
+/// half circle inside the breaker.
+fn is_core(page: &Page, groups: &[Group], trip: (usize, Point), core: (usize, Point)) -> bool {
+    let (small, breaker) = (&groups[trip.0], &groups[core.0]);
+    let (f, p) = (breaker.frame, core.1);
+    let on_side = |r: Rect| (0..2).any(|k| ((trip.1[k] - r[k]).abs() <= TOUCH || (trip.1[k] - r[k + 2]).abs() <= TOUCH) && (r[1 - k]..=r[3 - k]).contains(&trip.1[1 - k]));
+    let round = |s: &Segment| matches!(s, Segment::Arc { c, r, .. } if CORE.contains(r) && (0..2).any(|k| (p[1 - k] - c[1 - k]).abs() <= TOUCH && ((p[k] - c[k]).abs() - r).abs() <= TOUCH));
+    small.pins.len() == 1
+        && small.paths.iter().filter_map(|i| square(&page.paths[*i])).any(on_side)
+        && breaker.pins.len() > 4
+        && (0..2).all(|k| p[k] > f[k] + TOUCH && p[k] < f[k + 2] - TOUCH)
+        && breaker.paths.iter().any(|i| page.paths[*i].segments.iter().any(round))
+}
+
+/// The dashed line from one coil to the other of the same valve, through the middle of the sign of a valve. Each coil has its
+/// connections on both sides of it.
+fn is_valve(page: &Page, groups: &[Group], wires: &[&Wire], a: (usize, Point), b: (usize, Point)) -> bool {
+    let Some(k) = (0..2).find(|k| wires.iter().all(|l| (l.a[1 - k] - a.1[1 - k]).abs() <= TOUCH && (l.b[1 - k] - a.1[1 - k]).abs() <= TOUCH)) else { return false };
+    let coil = |(g, at): (usize, Point)| {
+        let others: Vec<Point> = groups[g].pins.iter().map(|p| p.at).filter(|p| dist(*p, at) > TOUCH).collect();
+        matches!(others[..], [p, q] if (p[k] - q[k]).abs() <= TOUCH && (p[1 - k] - at[1 - k]) * (q[1 - k] - at[1 - k]) < 0.0)
+    };
+    let (from, to) = (a.1[k].min(b.1[k]), a.1[k].max(b.1[k]));
+    let sign = |p: &Path| {
+        let lines: Vec<Stretch> = p.segments.iter().filter_map(is_line).collect();
+        let slanted: Vec<Stretch> = lines.iter().copied().filter(|l| axis(*l).is_none()).collect();
+        let ([l, m], 4, 4) = (&slanted[..], lines.len(), p.segments.len()) else { return false };
+        let middle = |l: &Stretch| [(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0];
+        let c = middle(l);
+        dist(c, middle(m)) <= TOUCH && (c[1 - k] - a.1[1 - k]).abs() <= TOUCH && from < c[k] && c[k] < to
+    };
+    wires.iter().all(|l| l.dashed) && coil(a) && coil(b) && page.paths.iter().any(sign)
 }
 
 fn leave(w: &mut Wiring, net: usize) {

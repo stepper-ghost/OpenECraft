@@ -137,10 +137,25 @@ fn words(s: &str) -> Vec<(usize, &str)> {
 
 /// A contact alone that belongs to a coil: the letters say relay, contactor or timer.
 fn of_relay(tag: &str) -> bool {
+    let word = letters(tag);
+    word.starts_with('K') || word == "T"
+}
+
+/// An auxiliary contact alone, `13` and `14`, that belongs to a breaker: its poles stand elsewhere.
+fn of_breaker(tag: &str, names: &[&str]) -> bool {
+    letters(tag).starts_with(['Q', 'F']) && !names.is_empty() && names.iter().all(|n| n.parse::<u32>().is_ok_and(|n| n > 10))
+}
+
+/// One with the third, fourth or a later connection of a device that has two.
+fn is_later(names: &[&str]) -> bool {
+    matches!(names, [n] if n.parse::<u32>().is_ok_and(|n| (3..10).contains(&n)))
+}
+
+/// The letters of a tag.
+fn letters(tag: &str) -> String {
     let own = tag.split('(').next().unwrap_or_default().rsplit(['-', '+', '=']).next().unwrap_or_default();
     let word: String = own.split('/').next().unwrap_or_default().trim_start_matches(|c: char| c.is_ascii_digit()).chars().take_while(char::is_ascii_alphabetic).collect();
-    let word = word.to_ascii_uppercase();
-    word.starts_with('K') || word == "T"
+    word.to_ascii_uppercase()
 }
 
 /// The symbols are all of their device, although another sheet shows it first: what stands there has two connections at
@@ -259,7 +274,10 @@ impl<'a> Sheet<'a> {
             || own.len() > 1 && names.iter().collect::<HashSet<_>>().len() < names.len()
             || wide.max(high) < SMALL
             || wide >= SHEET[0] && high >= SHEET[1]
+            || alone && (of_breaker(own[0].tag, &names) || is_later(&names))
             || self.has_unread(&own, &names)
+            || self.lacks_throw(&own, &names)
+            || self.says_twice(&own)
             || self.has_tag(&own)
             || self.touches(group, &own)
             || self.others_at(group, &own, room)
@@ -283,6 +301,29 @@ impl<'a> Sheet<'a> {
             let away = |q: Spot| s.pins.iter().zip(&s.names).all(|(p, n)| dist(*p, q) > AT_PIN || s.pins.len() > 2 && !n.is_empty());
             let unread = |(q, name): &&(Spot, &str)| at_edge(*q) && !known(name) && away(*q);
             self.names.iter().filter(unread).map(|n| n.1).collect::<HashSet<_>>().len() >= UNREAD
+        })
+    }
+
+    /// A changeover contact with two connections: the name of the third one stands in it, `1` beside `2` and `3`.
+    fn lacks_throw(&self, own: &[&Symbol], names: &[&str]) -> bool {
+        let ([s], [a, b]) = (own, names) else { return false };
+        let (Ok(a), Ok(b)) = (a.parse::<u32>(), b.parse::<u32>()) else { return false };
+        s.pins.len() == 2
+            && self.names.iter().filter(|(q, _)| within([q[0], q[1], q[0], q[1]], s.frame)).filter_map(|n| n.1.parse::<u32>().ok()).any(|c| {
+                let mut all = [a, b, c];
+                all.sort_unstable();
+                all[0] % 10 == 1 && all[1] == all[0] + 1 && (all[2] == all[0] + 2 || all[2] == all[0] + 3)
+            })
+    }
+
+    /// Two symbols whose names were not read have the same one printed at a connection: they are two devices.
+    fn says_twice(&self, own: &[&Symbol]) -> bool {
+        let mut said: HashMap<&str, usize> = HashMap::new();
+        own.iter().enumerate().any(|(k, s)| {
+            s.pins.iter().zip(&s.names).filter(|(_, n)| n.is_empty()).any(|(p, _)| {
+                let near = self.names.iter().map(|(q, n)| (dist(*p, *q), *n)).filter(|n| n.0 <= AT_PIN).min_by(|a, b| a.0.total_cmp(&b.0));
+                near.is_some_and(|(_, n)| *said.entry(n).or_insert(k) != k)
+            })
         })
     }
 

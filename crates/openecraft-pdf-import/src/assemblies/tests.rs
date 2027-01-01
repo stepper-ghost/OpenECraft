@@ -587,3 +587,41 @@ fn a_whole_circuit_is_no_assembly() {
     assert_eq!(assemblies(24), [24]);
     assert!(assemblies(25).is_empty());
 }
+
+#[test]
+fn a_contact_that_lacks_a_connection_is_no_macro() {
+    let two = [((15.0, 0.0), "2"), ((15.0, 20.0), "3")];
+    assert_eq!(with_texts(&two, &[((5.0, 3.0), "1")]), 0);
+    // `12` and `14` of a changeover contact `11`, and a number that does not go with them.
+    let with = |names: [&'static str; 2], text: &'static str| with_texts(&[(two[0].0, names[0]), (two[1].0, names[1])], &[((5.0, 3.0), text)]);
+    assert_eq!((with(["12", "14"], "11"), with(["2", "3"], "7"), with(["21", "22"], "1")), (0, 1, 1));
+}
+
+#[test]
+fn a_single_part_of_a_breaker_or_a_later_connection_alone_is_no_macro() {
+    use openecraft_core::symbols::ContactKind;
+    use openecraft_import::model::Function;
+    let one = |tag, names| mixed(&[(Function::Contact(ContactKind::MainNo), (100.0, 60.0), tag, names)]);
+    assert_eq!((one("-Q1", ["43", "44"]), one("-F1", ["95", "96"]), one("-S1", ["13", "14"]), one("-Q1", ["1", "2"])), (0, 0, 1, 1));
+    assert_eq!((one("-B1", ["6", ""]), one("-B1", ["", "2"]), one("-S1", ["", "22"])), (0, 1, 1));
+}
+
+#[test]
+fn two_symbols_with_the_same_names_beside_them_are_no_device() {
+    let with = |other: [&str; 2]| {
+        let mut src = Source::default();
+        let mut page = Sheet::default();
+        let pins = vec![Pin { at: (0.0, 0.0), ..Pin::default() }, Pin { at: (0.0, 10.0), ..Pin::default() }];
+        let graphics = vec![Graphic::Circle { center: (0.0, 5.0), radius: 1.0, filled: false, color: None }];
+        src.definitions.insert("a.part".into(), Definition { key: "a.part".into(), name: "a.part".into(), pins, graphics, ..Definition::default() });
+        for (x, names) in [(100.0, ["1", "2"]), (110.0, other)] {
+            page.placements.push(Placement { id: format!("p{x}"), definition: "a.part".into(), at: (x, 60.0), tag: "-Y1".into(), ..Placement::default() });
+            page.wires.extend([(40.0, 60.0), (70.0, 90.0)].map(|(a, b)| Wire { id: format!("w{x}{a}"), points: vec![(x, a), (x, b)], ..Wire::default() }));
+            page.texts.extend([(61.0, names[0]), (71.0, names[1])].map(|(y, n)| openecraft_import::model::Text { at: (x - 2.5, y), text: n.to_string(), size: 2.0, ..Default::default() }));
+        }
+        src.pages.push(page);
+        let mut prj = openecraft_import::output::project(&src).unwrap().0;
+        keep(&mut prj, &src)
+    };
+    assert_eq!((with(["1", "2"]), with(["3", "4"])), (0, 1));
+}
