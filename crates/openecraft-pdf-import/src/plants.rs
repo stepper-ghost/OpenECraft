@@ -117,7 +117,7 @@ impl Mark<'_> {
 }
 
 /// The texts right at a tag that may name a type: letters and digits, with no sign of a tag or a reference.
-fn types<'a>(page: &'a Page, tag: Rect) -> Vec<(&'a str, f64, f64)> {
+fn types(page: &Page, tag: Rect) -> Vec<(&str, f64, f64)> {
     let named = |s: &str| s.len() >= TYPE_LENGTH && !s.contains(['/', ':']) && !s.starts_with(['=', '+', '-', '&']) && s.bytes().any(|b| b.is_ascii_digit()) && s.bytes().any(|b| b.is_ascii_uppercase());
     page.texts.iter().filter(|t| t.angle.abs() < 0.5).map(|t| (t.text.trim(), t.bounds())).filter(|(s, _)| named(s)).map(|(s, r)| (s, r[0] - tag[0], r[1] - tag[1])).filter(|t| t.1.abs() <= TYPE_NEAR && t.2.abs() <= TYPE_NEAR).collect()
 }
