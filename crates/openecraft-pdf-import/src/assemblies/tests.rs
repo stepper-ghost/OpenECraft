@@ -457,3 +457,60 @@ fn a_device_drawn_whole_beside_an_overview_is_a_macro() {
     assert!(!of(Function::Main, 3, &["1", "2", "3"], names).iter().any(|m| m.1));
     assert_eq!(of(Function::Main, 3, &["1", "2", "3"], names).len(), 1);
 }
+
+/// The assemblies of two drives with a motor each: a tag and its conductors, of three, that lead to the motor, through a
+/// terminal where `strip` is set.
+fn drives(all: &[(&str, usize)], strip: bool) -> Vec<(String, usize)> {
+    use openecraft_import::model::Function;
+    let mut src = Source::default();
+    let path = |points: Vec<(f64, f64)>| Graphic::Path { points, closed: true, filled: false, dashed: false, width: 0.25, color: None };
+    let row = |y: f64| (0..3).map(move |k| Pin { at: (10.0 * k as f64, y), ..Pin::default() });
+    let mut add = |key: &str, function, pins: Vec<Pin>, graphics| src.definitions.insert(key.into(), Definition { key: key.into(), name: key.into(), function, pins, graphics, ..Definition::default() });
+    add("a.drive", Function::Main, row(0.0).chain(row(20.0)).collect(), vec![path(vec![(-5.0, 0.0), (25.0, 0.0), (25.0, 20.0), (-5.0, 20.0)])]);
+    add("a.motor", Function::Main, row(0.0).collect(), vec![Graphic::Circle { center: (10.0, 10.0), radius: 10.0, filled: false, color: None }]);
+    add("a.terminal", Function::Terminal, vec![Pin { at: (0.0, 0.0), ..Pin::default() }, Pin { at: (0.0, 2.0), ..Pin::default() }], vec![Graphic::Circle { center: (0.0, 1.0), radius: 1.0, filled: false, color: None }]);
+    let mut page = Sheet::default();
+    for (n, &(tag, count)) in all.iter().enumerate() {
+        let x = 60.0 + 80.0 * n as f64;
+        let mut put = |id: String, key: &str, at, tag: &str, label: String| page.placements.push(Placement { id, definition: key.into(), at, tag: tag.into(), label, ..Placement::default() });
+        put(format!("u{n}"), "a.drive", (x, 60.0), tag, String::new());
+        put(format!("m{n}"), "a.motor", (x, 140.0), &format!("-M{}", n + 1), String::new());
+        for k in 0..3 {
+            let x = x + 10.0 * k as f64;
+            let mut wire = |a: f64, b: f64| page.wires.push(Wire { id: format!("w{x}-{a}"), points: vec![(x, a), (x, b)], ..Wire::default() });
+            wire(40.0, 60.0);
+            match (k < count, strip) {
+                (true, true) => {
+                    wire(80.0, 110.0);
+                    wire(112.0, 140.0);
+                }
+                (true, false) => wire(80.0, 140.0),
+                // Both ends lead somewhere else.
+                (false, _) => {
+                    wire(80.0, 90.0);
+                    wire(130.0, 140.0);
+                }
+            }
+        }
+        for k in (0..count).filter(|_| strip) {
+            page.placements.push(Placement { id: format!("x{n}{k}"), definition: "a.terminal".into(), at: (x + 10.0 * k as f64, 110.0), tag: "-X1".into(), label: format!("{}", 3 * n + k + 1), ..Placement::default() });
+        }
+    }
+    src.pages.push(page);
+    let mut prj = openecraft_import::output::project(&src).unwrap().0;
+    keep(&mut prj, &src);
+    kept(&prj).0.iter().map(|m| (m.description.clone(), m.clip.symbols.len())).collect()
+}
+
+#[test]
+fn two_devices_joined_by_several_conductors_are_an_assembly() {
+    let of = |text: &str, symbols: usize| vec![(text.to_string(), symbols)];
+    assert_eq!(drives(&[("-U1", 3), ("-U2", 3)], false), of("U-M ×2", 2));
+    assert_eq!(drives(&[("-U1", 2), ("-U2", 2)], false), of("U-M ×2", 2));
+    assert_eq!(drives(&[("-U1", 3), ("-U2", 3)], true), of("U-X-M ×2", 5));
+    // One conductor, drawn once, and joined in another way.
+    assert!(drives(&[("-U1", 1), ("-U2", 1)], false).is_empty());
+    assert!(drives(&[("-U1", 1), ("-U2", 1)], true).is_empty());
+    assert!(drives(&[("-U1", 3)], false).is_empty());
+    assert!(drives(&[("-U1", 3), ("-U2", 2)], false).is_empty());
+}

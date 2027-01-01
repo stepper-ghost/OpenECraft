@@ -7,7 +7,7 @@
 //! plan, and one of that name in the library is used in place of it. Drawings that differ by more than a trace have different ones.
 //!
 //! A net of two connections ties its devices together, one of three or more is a rail and divides. The same symbols wired
-//! the same way are one assembly, however long the conductors are. One with a device without a tag is no macro.
+//! the same way are one assembly, however long the conductors are. Two devices are one when several conductors join them. One with a device without a tag is no macro.
 
 use crate::source::{form, near};
 use device::{Kind, Sheet, Times};
@@ -26,9 +26,11 @@ mod drawing;
 /// An assembly is drawn at least this often.
 const TIMES: usize = 2;
 /// Symbols of an assembly; more are a whole circuit.
-const SYMBOLS: std::ops::RangeInclusive<usize> = 3..=24;
-/// Devices of an assembly besides its terminals; two are a contact and what it switches.
+const SYMBOLS: std::ops::RangeInclusive<usize> = 2..=24;
+/// Devices of an assembly besides its terminals; two are a contact and what it switches, unless so many conductors go
+/// from one to the other, as from a contactor to its motor.
 const DEVICES: usize = 3;
+const CONDUCTORS: usize = 2;
 /// Letters of a tag that say what a device is; a longer word is one of the plan.
 const LETTERS: usize = 2;
 /// A longer name of a connection is a text.
@@ -162,7 +164,9 @@ fn of_page(prj: &Project, types: &HashMap<String, usize>, number: usize, sheet: 
     for (group, mut symbols) in groups {
         let tags: BTreeSet<&str> = symbols.iter().filter(|k| !terminal(**k)).map(|k| page.symbols[*k].tag.as_str()).collect();
         let split = |d: &Beside| d.symbols.iter().any(|k| symbols.contains(k)) && (d.unclear || !d.symbols.iter().all(|k| symbols.contains(k)));
-        if !SYMBOLS.contains(&symbols.len()) || tags.len() < DEVICES || devices.iter().any(split) {
+        let joined = |k: usize| tags.len() + 1 == DEVICES && conductors(page, &pins, &other, &symbols, k, &terminal) >= CONDUCTORS;
+        let enough = tags.len() >= DEVICES || symbols.iter().find(|k| !terminal(**k)).is_some_and(|k| joined(*k));
+        if !SYMBOLS.contains(&symbols.len()) || !enough || devices.iter().any(split) {
             continue;
         }
         symbols.sort_by_key(|k| place(page.symbols[*k].pos));
@@ -174,6 +178,25 @@ fn of_page(prj: &Project, types: &HashMap<String, usize>, number: usize, sheet: 
         out.push(Assembly { page: number, symbols, items, look, print });
     }
     out
+}
+
+/// How many conductors go from the device of the symbol `of` to another one of these symbols, also through terminals.
+fn conductors(page: &Page, pins: &[Vec<Place>], other: &HashMap<End, End>, symbols: &[usize], of: usize, terminal: &dyn Fn(usize) -> bool) -> usize {
+    let own = |k: usize| !terminal(k) && page.symbols[k].tag == page.symbols[of].tag;
+    let leads = |mut at: End| {
+        for _ in 0..symbols.len() {
+            let Some(&(k, i)) = other.get(&at) else { return false };
+            if !terminal(k) {
+                return !own(k);
+            }
+            if pins[k].len() != 2 {
+                return false;
+            }
+            at = (k, 1 - i);
+        }
+        false
+    };
+    symbols.iter().filter(|k| own(**k)).flat_map(|k| (0..pins[*k].len()).map(move |i| (*k, i))).filter(|e| leads(*e)).count()
 }
 
 /// The symbols and the connections between them, numbered on the way from `start`. Each connection leads to one other
