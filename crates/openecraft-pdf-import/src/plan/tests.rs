@@ -115,3 +115,23 @@ fn two_symbols_drawn_right_at_each_other_both_stay() {
     beside[1].pins[0].at = [20.002, 10.0];
     assert_eq!(stay(beside), [true, false]);
 }
+
+#[test]
+fn symbols_at_conductors_that_are_none_are_not_drawn_right_at_each_other() {
+    use crate::symbols::{Group, Pin};
+    let meet = [20.0, 10.0];
+    let group = |paths: usize, far: Point, wire: Option<usize>| Group {
+        paths: (0..paths).collect(),
+        pins: vec![Pin { at: far, wire: None, dir: None }, Pin { at: meet, wire, dir: None }],
+        ..Group::default()
+    };
+    // A line that is no conductor leads to the connection of one of them or both.
+    let stay = |first: Option<usize>, second: Option<usize>| {
+        let wire = crate::wires::Wire { a: meet, b: [20.0, 40.0], width: 250, color: [0; 3], dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: true };
+        let net = crate::wires::Net { wires: vec![0], ends: Vec::new(), real: false };
+        let wiring = Wiring { wires: vec![wire], net_of: vec![0], nets: vec![net], ..Wiring::default() };
+        plan(&mut Drawing { groups: vec![group(3, [10.0, 10.0], first), group(1, [30.0, 10.0], second)], wiring, ..Drawing::default() }, true).symbols
+    };
+    assert_eq!(stay(None, None), [true, true]);
+    assert_eq!([stay(Some(0), None), stay(None, Some(0))], [[true, false], [true, false]]);
+}

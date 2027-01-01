@@ -1548,21 +1548,32 @@ fn the_lines_of_a_table_that_end_at_the_form_are_no_conductors() {
 }
 
 #[test]
-fn a_table_within_the_form_is_none_of_the_devices_there() {
+fn the_form_alone_is_no_table() {
+    let form = |a: Point, b: Point| Path { role: Role::Apart, form: true, ..path(vec![Segment::Line(a, b)], [0; 3]) };
+    let c = [[10.0, 10.0], [110.0, 10.0], [110.0, 90.0], [10.0, 90.0]];
+    let mut all: Vec<Path> = (0..4).map(|k| form(c[k], c[(k + 1) % 4])).collect();
+    all.extend([form([10.0, 70.0], [110.0, 70.0]), form([60.0, 70.0], [60.0, 90.0])]);
+    all.push(path(vec![Segment::Line([30.0, 30.0], [60.0, 30.0])], [0; 3]));
+    let w = wiring(&all);
+    assert_eq!(w.wires.len(), 1);
+    assert!(w.findings.iter().all(|f| f.doubt != Doubt::Table));
+}
+
+#[test]
+fn a_line_from_one_side_of_the_form_to_the_other_is_no_table() {
     let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
-    let c = [[10.0, 10.0], [210.0, 10.0], [210.0, 190.0], [10.0, 190.0]];
-    let frame = || Path { role: Role::Apart, form: true, ..path((0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), [0; 3]) };
-    // Two lines one above the other that symbols have, three from one to the other, and a conductor; the two lines at the ends.
-    let count = |ends: bool| {
-        let mut all = vec![frame(), line([30.0, 100.0], [110.0, 100.0]), line([30.0, 140.0], [110.0, 140.0])];
-        if ends {
-            all.extend([30.0, 110.0].map(|x| line([x, 100.0], [x, 140.0])));
-        }
-        let without: HashSet<usize> = (1..all.len()).collect();
-        all.extend([50.0, 70.0, 90.0].map(|x| line([x, 100.0], [x, 140.0])));
-        all.push(line([30.0, 50.0], [110.0, 50.0]));
+    let c = [[10.0, 10.0], [110.0, 10.0], [110.0, 90.0], [10.0, 90.0]];
+    let frame = Path { role: Role::Apart, form: true, ..path((0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), [0; 3]) };
+    let wires = |dash: Vec<f64>, more: Vec<Path>| {
+        let mut across = line([10.0, 30.0], [110.0, 30.0]);
+        across.stroke.as_mut().unwrap().dash = dash;
+        let all: Vec<Path> = [frame.clone(), path(vec![Segment::Circle { c: [40.0, 20.0], r: 2.0 }], [0; 3]), across].into_iter().chain(more).collect();
         let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
-        recognise(&paths, &[], &BTreeSet::from([250]), &without).wires.len()
+        recognise(&paths, &[], &BTreeSet::from([250]), &HashSet::from([1])).wires.iter().map(|w| w.a[1].min(w.b[1])).collect::<Vec<_>>()
     };
-    assert_eq!((count(true), count(false)), (1, 4));
+    assert_eq!(wires(Vec::new(), Vec::new()), [30.0]);
+    assert_eq!(wires(vec![3.0, 1.5], Vec::new()), [30.0]);
+    // Beside a table that ends at the form.
+    let table = || vec![line([10.0, 60.0], [110.0, 60.0]), line([10.0, 75.0], [110.0, 75.0]), line([60.0, 60.0], [60.0, 90.0])];
+    assert_eq!(wires(Vec::new(), table()), [30.0]);
 }

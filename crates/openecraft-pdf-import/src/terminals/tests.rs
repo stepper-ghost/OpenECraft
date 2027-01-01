@@ -266,3 +266,21 @@ fn a_dashed_line_from_terminal_to_terminal_is_none_of_their_conductors() {
     let end = group(3, &[([50.0, 27.5], 0, Dir::Up), ([50.0, 30.0], 1, Dir::Right)]);
     assert!(dashes_across(&page, &end, &wiring(true)).is_empty());
 }
+
+#[test]
+fn a_dashed_line_is_across_a_terminal_only_where_its_conductor_leads_through_the_middle() {
+    let wire = |a: Point, b: Point, dashed: bool| crate::wires::Wire { a, b, width: 250, color: [0; 3], dashed, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+    // The middle of the circle, and the ends of the lines at the other connections.
+    let across = |x: f64, up: Point, down: [Point; 2]| {
+        let page = Page { width: 200.0, height: 100.0, paths: vec![path(0, vec![Segment::Circle { c: [x, 30.0], r: 0.6 }]), line(1, [x, 27.5], [x, 29.4]), line(2, [x, 30.6], [x, 32.5])], ..Page::default() };
+        let g = group(3, &[([50.0, 27.5], 0, Dir::Up), ([50.0, 30.0], 1, Dir::Right), (down[0], 2, Dir::Down)]);
+        let w = Wiring { wires: vec![wire(up, [50.0, 27.5], false), wire([50.0, 30.0], [70.0, 30.0], true), wire(down[0], down[1], false)], ..Wiring::default() };
+        dashes_across(&page, &g, &w)
+    };
+    let (up, down) = ([50.0, 10.0], [[50.0, 32.5], [50.0, 60.0]]);
+    assert_eq!(across(50.0, up, down), [1]);
+    // It ends beside the middle, a conductor goes off to the side, and one that stands beside the other.
+    assert!(across(50.4, up, down).is_empty());
+    assert!(across(50.0, [30.0, 27.5], down).is_empty() && across(50.0, up, [[50.0, 32.5], [70.0, 32.5]]).is_empty());
+    assert!(across(50.0, up, [[51.0, 32.5], [51.0, 60.0]]).is_empty());
+}

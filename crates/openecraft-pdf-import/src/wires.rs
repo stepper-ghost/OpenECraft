@@ -14,8 +14,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub const TOUCH: f64 = 0.15;
 /// Upright lines may be this much askew.
 pub const SKEW: f64 = 0.05;
-/// So many lines from one line to another one show that these are the sides of a table.
-const COLUMNS: usize = 3;
 const MIN_LENGTH: f64 = 0.4;
 /// Most lines shorter than that one after the other in a stroke that goes on over them.
 const SHORT_ONES: usize = 3;
@@ -1149,39 +1147,6 @@ fn divides(p: &Piece, r: Rect) -> bool {
     (p.from - r[k]).abs() <= TOUCH && (p.to - r[k + 2]).abs() <= TOUCH && r[1 - k] + TOUCH < p.at && p.at < r[3 - k] - TOUCH
 }
 
-/// The paths of the four sides of a table: `COLUMNS` other lines or more lead from one side to the opposite one, which is as
-/// long. Conductors between two devices as wide as each other have no line at the ends of these.
-fn sides_of_tables(pieces: &[Piece], other: impl Fn(&Piece) -> bool) -> HashSet<usize> {
-    let place = |v: f64| (v / TOUCH).round() as i64;
-    let mut at: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
-    for (k, p) in pieces.iter().enumerate().filter(|p| p.1.dash.is_empty()) {
-        at.entry((p.level, place(p.at))).or_default().push(k);
-    }
-    let sides = |p: &Piece, end: f64| -> Vec<usize> {
-        let near = (-1..=1).filter_map(|d| at.get(&(!p.level, place(end) + d))).flatten().copied();
-        near.filter(|k| (pieces[*k].at - end).abs() <= TOUCH && pieces[*k].from + TOUCH < p.at && p.at < pieces[*k].to - TOUCH).collect()
-    };
-    let mut between: HashMap<(usize, usize), usize> = HashMap::new();
-    for p in pieces.iter().filter(|p| p.dash.is_empty() && other(p)) {
-        let last = sides(p, p.to);
-        for a in sides(p, p.from) {
-            for b in last.iter().filter(|b| (pieces[a].from - pieces[**b].from).abs() <= TOUCH && (pieces[a].to - pieces[**b].to).abs() <= TOUCH) {
-                *between.entry((a, *b)).or_default() += 1;
-            }
-        }
-    }
-    let mut out = HashSet::new();
-    for (a, b) in between.into_iter().filter(|n| n.1 >= COLUMNS).map(|n| n.0) {
-        let (p, q) = (&pieces[a], &pieces[b]);
-        let (from, to) = (p.at.min(q.at), p.at.max(q.at));
-        let closing = |v: f64| (-1..=1).filter_map(|d| at.get(&(!p.level, place(v) + d))).flatten().copied().find(|k| (pieces[*k].at - v).abs() <= TOUCH && pieces[*k].from <= from + TOUCH && pieces[*k].to >= to - TOUCH);
-        if let (Some(c), Some(d)) = (closing(p.from), closing(p.to)) {
-            out.extend([a, b, c, d].into_iter().flat_map(|k| pieces[k].paths.iter().copied()));
-        }
-    }
-    out
-}
-
 /// The pieces that make a closed rectangle four by four.
 fn boxes(pieces: &[Piece]) -> HashSet<usize> {
     rings(pieces).into_iter().flatten().collect()
@@ -2092,17 +2057,13 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         // solid lines. A dashed one across a device parts what is in it.
         let whole = merged([every.clone(), rim.clone()].concat());
         let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
-        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0) || p.1.form).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r))).collect();
+        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r))).collect();
         // Cells of a table have a whole side in common.
         let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
         let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
         st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
-        // Within the form are devices and tables, within a device its parts only.
-        let frames: Vec<Rect> = form.iter().filter_map(|p| rectangle(&p.1)).collect();
-        let sides = sides_of_tables(&whole, |p| other(&p));
-        let of_device = |i: usize, b: Rect| outlines.iter().any(|r| within(b, *r, TOUCH) && !(sides.contains(&i) && frames.contains(r)));
-        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| of_device(p.0, b))).map(|p| p.0).collect();
+        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
@@ -2110,7 +2071,15 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let mut lost: Vec<Piece> = Vec::new();
     let mut dotted: HashSet<usize> = HashSet::new();
     for paths in grids {
-        let paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i) && form.iter().all(|f| f.0 != *i)).collect();
+        let closed = paths.iter().any(|i| form.iter().any(|f| f.0 == *i));
+        let mut paths: HashSet<usize> = paths.into_iter().filter(|i| !on_layer.contains(i) && form.iter().all(|f| f.0 != *i)).collect();
+        if closed {
+            // A conductor may lead from one side of the form to the other: a line of a table meets others of it.
+            let on: Vec<&Piece> = st.iter().filter(|p| p.paths.iter().any(|q| paths.contains(q))).collect();
+            let alone = on.iter().enumerate().filter(|(k, p)| !on.iter().enumerate().any(|(j, q)| j != *k && meeting(p, q).is_some()));
+            let alone: HashSet<usize> = alone.flat_map(|(_, p)| p.paths.iter().copied()).collect();
+            paths.retain(|i| !alone.contains(i));
+        }
         if paths.is_empty() {
             continue;
         }

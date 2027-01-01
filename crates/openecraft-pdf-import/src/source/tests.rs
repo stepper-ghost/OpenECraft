@@ -981,3 +981,44 @@ fn a_terminal_keeps_its_number_where_ends_name_it_as_their_target() {
     assert_eq!(numbers(&[2, 1, 2]), ["", "", ""]);
     assert_eq!(numbers(&[1, 1]), ["", ""]);
 }
+
+#[test]
+fn a_dashed_line_from_terminal_to_terminal_leaves_their_conductors_apart() {
+    // Two terminals in branches of their own, with a line from the middle of one to that of the other.
+    let bridges = |dash: &str| {
+        let mut s = circuit();
+        for (x, k) in [(200.0, 4), (230.0, 5)] {
+            s.line((x, 30.0), (x, 57.5)).line((x, 62.5), (x, 115.0)).line((x, 125.0), (x, 150.0));
+            s.circle((x, 60.0), 0.6, "S").line((x, 57.5), (x, 59.4)).line((x, 60.6), (x, 62.5)).text((x - 9.0, 60.8), &format!("-X1:{k}"));
+            s.device(x, 120.0, &format!("-K{k}"), ["A1", "A2"]);
+        }
+        s.0 += dash;
+        s.line((200.0, 60.0), (230.0, 60.0));
+        s.0 += "[] 0 d\n";
+        let src = read(&file(&[s], None), "").unwrap();
+        src.pages[0].placements.iter().filter(|p| p.tag == "-X1").map(|p| src.definitions[&p.definition].bridges.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(bridges("[6 3] 0 d\n"), [[(0, 2)], [(0, 2)]]);
+    // A solid one is a conductor that joins both.
+    assert_eq!(bridges(""), [[(0, 1), (0, 2)], [(0, 1), (0, 2)]]);
+}
+
+#[test]
+fn rails_that_reach_the_frame_of_the_sheet_join_their_branches() {
+    let found = |from: f64, to: f64| {
+        let mut s = Sheet::default();
+        s.sides((5.0, 5.0), (410.0, 287.0)).sides((10.0, 10.0), (400.0, 277.0));
+        for y in [40.0, 160.0] {
+            s.line((from, y), (to, y));
+        }
+        for (k, x) in [(1, 105.0), (2, 155.0), (3, 205.0)] {
+            s.line((x, 40.0), (x, 65.0)).line((x, 75.0), (x, 115.0)).line((x, 125.0), (x, 160.0)).dot((x, 40.0)).dot((x, 160.0));
+            s.device(x, 70.0, &format!("-F{k}"), ["1", "2"]).device(x, 120.0, &format!("-K{k}"), ["A1", "A2"]);
+        }
+        s.text((22.0, 38.0), "L1").text((22.0, 158.0), "N").text((40.0, 38.0), "24VDC");
+        nets(&read(&file(&[s], None), "").unwrap())
+    };
+    let whole = found(20.0, 400.0);
+    assert!(whole.contains(&vec!["-F1:1".to_string(), "-F2:1".to_string(), "-F3:1".to_string()]));
+    assert_eq!(found(10.0, 410.0), whole);
+}
