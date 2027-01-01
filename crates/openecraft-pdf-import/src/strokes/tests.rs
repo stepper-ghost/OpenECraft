@@ -413,3 +413,43 @@ fn a_large_triangle_or_one_with_another_line_at_it_is_no_arrow() {
     };
     assert_eq!((few(2), few(3)), (1, 2));
 }
+
+#[test]
+fn dots_are_beads_only_at_the_ends_of_equal_dashes_in_their_row() {
+    let left = |change: &dyn Fn(usize, &mut Path)| {
+        let mut paths = beaded();
+        paths.iter_mut().enumerate().for_each(|(k, p)| change(k, p));
+        dots(&tidied(paths))
+    };
+    assert_eq!(left(&|_, _| {}), 0);
+    // Every other dash in another width, dots that do not reach the dashes or lie over them, and dashes beside their middle.
+    assert_eq!(left(&|k, p| if k < 7 && k % 2 == 0 { p.stroke.as_mut().unwrap().width = 0.7 }), 6);
+    let round = |r: f64| move |k: usize, p: &mut Path| if k >= 7 { p.segments = vec![Segment::Circle { c: [13.25 + 4.0 * (k - 7) as f64, 20.0], r }] };
+    assert_eq!((left(&round(0.5)), left(&round(1.0))), (6, 6));
+    assert_eq!(left(&|k, p| if k < 7 { let x = 10.0 + 4.0 * k as f64; p.segments = vec![Segment::Line([x, 20.2], [x + 2.5, 20.2])] }), 6);
+    // Farther apart than dashes are long.
+    let far = (0..7).map(|k| line(2 * k, [10.775 + 15.0 * k as f64, 20.0], [24.225 + 15.0 * k as f64, 20.0]));
+    let between = (0..6).map(|k| Path { segments: vec![Segment::Circle { c: [25.0 + 15.0 * k as f64, 20.0], r: 0.775 }], ..beaded()[7].clone() });
+    assert_eq!(dots(&tidied(far.chain(between).collect())), 6);
+    // Two lines down from the sides of each.
+    let down = (0..6).flat_map(|k| [-0.75, 0.75].map(|d| 13.25 + 4.0 * k as f64 + d)).enumerate().map(|(n, x)| line(40 + n, [x, 20.0], [x, 30.0]));
+    assert_eq!(dots(&tidied(beaded().split_off(7).into_iter().chain(down).collect())), 6);
+}
+
+#[test]
+fn only_the_dashes_of_a_row_with_beads_become_one_line() {
+    // What is drawn beside the one line.
+    let more = |lines: Vec<Path>| {
+        let n = lines.len();
+        let out = tidied(beaded().into_iter().chain(lines).collect());
+        assert!(out.iter().filter_map(only_line).any(|l| l == ([10.0, 20.0], [36.5, 20.0])), "{out:?}");
+        (out.len() - 1, n)
+    };
+    let stays = |lines: Vec<Path>| { let (left, n) = more(lines); left == n };
+    // A dash in another row, one across it, a wider line and a conductor that begin at its end, and dashes without dots.
+    assert!(stays(vec![line(40, [14.0, 25.0], [16.5, 25.0])]));
+    assert!(stays(vec![line(40, [23.0, 20.0], [23.0, 25.0])]));
+    assert!(stays(vec![Path { stroke: Some(crate::page::Stroke { color: [0; 3], width: 0.7, dash: Vec::new() }), ..line(40, [36.5, 20.0], [40.0, 20.0]) }]));
+    assert!(stays(vec![line(40, [36.5, 20.0], [60.0, 20.0])]));
+    assert!(stays(vec![line(40, [45.0, 20.0], [47.5, 20.0]), line(41, [47.5, 20.0], [50.0, 20.0])]));
+}

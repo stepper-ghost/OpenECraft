@@ -2104,3 +2104,122 @@ fn a_loose_piece_of_a_linkage_has_its_next_dash_right_before_it() {
     // One of another width, and one farther away than the gaps of a dashed line.
     assert!(real(&hook, dash, 0.5) && real(&hook, ([22.8, 24.0], [24.0, 24.0]), 0.25));
 }
+
+#[test]
+fn only_a_throw_like_that_of_the_blade_is_the_other_one() {
+    let (up, right) = (([27.2, 27.2], [27.2, 25.8]), [([31.4, 27.2], [32.8, 27.2]), ([32.8, 27.2], [32.8, 5.0])]);
+    let found = |tip: Point, left: &[Stretch]| at_the_blade(tip, &[left, &right[..]].concat()).len();
+    let (tip, hook) = ([27.9, 26.8], ([27.2, 27.2], [28.6, 27.2]));
+    assert_eq!(found(tip, &[hook, up]), 1);
+    // The hook at the left turns down or not at all, is longer, and lies higher than the blade.
+    assert_eq!(found(tip, &[hook, ([27.2, 27.2], [27.2, 28.6])]), 0);
+    assert_eq!(found(tip, &[hook]), 0);
+    assert_eq!(found(tip, &[([26.4, 27.2], [28.6, 27.2]), ([26.4, 27.2], [26.4, 25.8])]), 0);
+    assert_eq!(found([27.9, 28.4], &[hook, up]), 0);
+}
+
+/// A terminal at (50, 30) on a conductor with a leg down to another one, whose paths are changed: circle, leg, its line along
+/// the conductor and both conductors. What is drawn from 200 on is the symbol. Whether it is connected with the one it stands on.
+fn stands_on_bar(change: impl Fn(&mut Vec<Path>)) -> bool {
+    let ring = Path { segments: vec![Segment::Circle { c: [50.0, 30.0], r: 0.7 }], ..line(200, [0.0; 2], [0.0; 2]) };
+    let mut paths = vec![ring, line(201, [50.0, 30.7], [50.0, 33.0]), line(202, [49.0, 30.0], [51.0, 30.0]), line(0, [5.0, 30.0], [95.0, 30.0]), line(1, [50.0, 33.0], [50.0, 60.0])];
+    change(&mut paths);
+    let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    let own: Vec<usize> = (0..page.paths.len()).filter(|k| page.paths[*k].z >= 200).collect();
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let mut w = wires::recognise(&all, &[], &BTreeSet::from([250]), &own.iter().copied().collect());
+    w.nets.iter_mut().for_each(|n| n.real = true);
+    let wire = w.ends.iter().find(|e| dist(e.at, [50.0, 33.0]) <= TOUCH).map(|e| e.wire);
+    assert!(wire.is_some());
+    let groups = vec![Group { frame: [49.0, 29.3, 51.0, 33.0], paths: own, pins: vec![Pin { at: [50.0, 33.0], wire, dir: Some(Dir::Down) }], mark: false }];
+    !on_bars(&page, &Drawing { groups, wiring: w, ..Drawing::default() }).is_empty()
+}
+
+#[test]
+fn a_symbol_on_a_conductor_is_a_terminal_only_when_it_is_drawn_as_one() {
+    let set = |k: usize, a: Point, b: Point| move |p: &mut Vec<Path>| p[k] = line(p[k].z, a, b);
+    assert!(stands_on_bar(|_| {}));
+    // The leg ends before the circle, and the line of its own lies beside the conductor or beside the circle.
+    assert!(!stands_on_bar(set(1, [50.0, 32.0], [50.0, 33.0])));
+    assert!(!stands_on_bar(set(2, [49.0, 30.4], [51.0, 30.4])) && !stands_on_bar(set(2, [52.0, 30.0], [54.0, 30.0])));
+    // A filled area or a slanted line belongs to it as well.
+    assert!(!stands_on_bar(|p| p.push(Path { fill: Some(Default::default()), ..line(203, [49.0, 31.0], [51.0, 31.0]) })));
+    assert!(!stands_on_bar(|p| p.push(line(203, [49.0, 31.0], [51.0, 29.0]))));
+    // Another conductor ends there, and both are one.
+    assert!(!stands_on_bar(|p| p.push(line(2, [50.0, 5.0], [50.0, 30.0]))));
+    assert!(!stands_on_bar(|p| p.extend([line(2, [50.0, 60.0], [5.0, 60.0]), line(3, [5.0, 60.0], [5.0, 30.0])])));
+}
+
+#[test]
+fn leads_meet_only_at_the_edges_of_two_symbols_from_both_sides() {
+    let wired = |from: f64, real: bool| lead_at_lead(|_, d| {
+        d.wiring.wires = vec![wires::Wire { a: [from, 30.0], b: [90.0, 30.0], width: 0, color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: !real }];
+        d.wiring.nets = vec![wires::Net { wires: vec![0], ends: Vec::new(), real }];
+        d.wiring.net_of = vec![0];
+    }).len();
+    // A conductor ends there, one that is none, and one elsewhere.
+    assert_eq!((wired(50.0, true), wired(50.0, false), wired(60.0, true)), (0, 2, 2));
+    let none = |change: &dyn Fn(&mut Page, &mut Drawing)| lead_at_lead(change).is_empty();
+    // A mark, a lead as short as a dot, and one that ends within its symbol.
+    assert!(none(&|_, d| d.groups[0].mark = true));
+    assert!(none(&|page, _| page.paths[1].segments = vec![Segment::Line([50.0, 29.7], [50.0, 30.0])]));
+    assert!(none(&|_, d| d.groups[0].frame[3] = 32.0));
+    // The other one comes from the side, and from the same side.
+    assert!(none(&|page, d| { page.paths[2].segments = vec![Segment::Line([50.0, 30.0], [54.0, 30.0])]; d.groups[1].frame[0] = 50.0; }));
+    assert!(none(&|page, d| { page.paths[2].segments = vec![Segment::Line([50.0, 25.0], [50.0, 30.0])]; d.groups[1].frame = [48.0, 15.0, 52.0, 30.0]; }));
+}
+
+#[test]
+fn a_reference_before_something_else_than_a_contact_shown_again_stays() {
+    let set = |k: usize, a: Point, b: Point| move |p: &mut Vec<Path>, _: &mut Vec<crate::page::Text>| p[k] = line(p[k].z, a, b);
+    // The other leg is longer, and no blade is there.
+    assert_eq!(shown_again(set(1, [28.0, 50.0], [33.5, 50.0])), 1);
+    assert_eq!(shown_again(|p, _| { p.remove(2); }), 1);
+    // The legs are farther apart than in a contact, and not in one line.
+    assert_eq!(shown_again(|p, _| { p[1] = line(1, [33.0, 50.0], [37.0, 50.0]); p[2] = line(2, [28.5, 51.5], [33.0, 50.0]); }), 1);
+    assert_eq!(shown_again(|p, _| { p[1] = line(1, [28.0, 51.0], [32.0, 51.0]); p[2] = line(2, [23.5, 52.5], [28.0, 51.0]); }), 1);
+}
+
+/// The same device as above with two terminals and the line between them, changed. Whether the line is one within it.
+fn within_outline(change: impl Fn(&mut Page, &mut Vec<Group>, &mut Wiring)) -> bool {
+    let ring = |y: f64| Path { segments: vec![Segment::Circle { c: [50.0, y], r: 0.7 }], ..line(200, [0.0; 2], [0.0; 2]) };
+    let paths = vec![ring(24.0), line(201, [50.0, 20.0], [50.0, 23.3]), ring(46.0), line(203, [50.0, 46.7], [50.0, 50.0]), line(0, [50.0, 24.7], [50.0, 45.3])];
+    let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+    let mut w = wires::recognise(&all, &[], &BTreeSet::from([250]), &(0..4).collect());
+    let pin = |y: f64| Pin { at: [50.0, y], wire: Some(0), dir: None };
+    let mut groups = vec![
+        Group { frame: [49.3, 20.0, 50.7, 24.7], paths: vec![0, 1], pins: vec![pin(24.7)], mark: false },
+        Group { frame: [49.3, 45.3, 50.7, 50.0], paths: vec![2, 3], pins: vec![pin(45.3)], mark: false },
+    ];
+    change(&mut page, &mut groups, &mut w);
+    is_inside_device(&page, &groups, &w, 0, &[[30.0, 20.0, 70.0, 50.0]])
+}
+
+#[test]
+fn a_line_within_an_outline_that_leads_elsewhere_stays_a_conductor() {
+    assert!(within_outline(|_, _, _| {}));
+    // It leads out of the device, or to nothing.
+    assert!(!within_outline(|_, _, w| w.wires[0].b = [80.0, 45.3]));
+    assert!(!within_outline(|_, g, _| g.iter_mut().for_each(|g| g.pins.clear())));
+    // A larger circle, a dot of one, two of them, and one beside its line.
+    let round = |x: f64, r: f64| move |page: &mut Page, _: &mut Vec<Group>, _: &mut Wiring| page.paths[0].segments = vec![Segment::Circle { c: [x, 24.0], r }];
+    assert!(!within_outline(round(50.0, 1.5)) && !within_outline(round(50.0, 0.3)) && !within_outline(round(50.5, 0.7)));
+    assert!(!within_outline(|_, g, _| g[0].paths.push(2)));
+    // A symbol elsewhere is none of its ends.
+    assert!(within_outline(|_, g, _| g.push(Group { pins: vec![Pin { at: [90.0, 30.0], wire: None, dir: None }], ..Group::default() })));
+}
+
+#[test]
+fn filled_dashes_make_an_outline_only_when_their_ends_meet() {
+    let sides = [([30.0, 20.0], [71.0, 20.0]), ([30.0, 50.0], [71.0, 50.0]), ([30.0, 20.0], [30.0, 49.0]), ([71.0, 20.0], [71.0, 49.0])];
+    let found = |k: usize, a: Point, b: Point| {
+        let mut sides = sides;
+        sides[k] = (a, b);
+        dashed_outlines(&Page { width: 200.0, height: 100.0, paths: sides.iter().map(|l| filled_side(l.0, l.1)).collect(), ..Page::default() }).len()
+    };
+    assert_eq!(found(0, sides[0].0, sides[0].1), 1);
+    // The upper or the lower side is moved along, and one at the left begins too late, ends too early or stands apart.
+    assert_eq!(found(0, [40.0, 20.0], [81.0, 20.0]) + found(1, [40.0, 50.0], [81.0, 50.0]), 0);
+    assert_eq!(found(2, [30.0, 29.0], [30.0, 49.0]) + found(2, [30.0, 20.0], [30.0, 40.0]) + found(2, [36.0, 20.0], [36.0, 49.0]), 0);
+}

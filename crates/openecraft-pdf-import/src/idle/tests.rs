@@ -234,3 +234,80 @@ fn the_line_from_a_drive_to_the_trips_of_its_breaker_is_no_conductor() {
     // A bridge between two connections of a device that has no others.
     assert_eq!(tripped(|_, d| { d.groups[0].pins.pop(); }), (true, 3));
 }
+
+#[test]
+fn a_line_is_that_of_a_drive_only_with_all_its_parts() {
+    // From below, and the trip that has a conductor of its own or is a line elsewhere keeps it.
+    let below = |page: &mut Page, d: &mut Drawing| {
+        let turn = |p: &mut Point| p[1] = 55.0 - p[1];
+        d.wiring.wires.iter_mut().for_each(|l| { turn(&mut l.a); turn(&mut l.b); });
+        d.groups[0].pins.iter_mut().for_each(|p| turn(&mut p.at));
+        page.paths[0].segments = vec![Segment::Rect([13.5, 32.0], [16.5, 35.0])];
+    };
+    assert_eq!(tripped(below), (false, 2));
+    let own = |_: &mut Page, d: &mut Drawing| {
+        d.wiring.nets[2].wires = vec![2, 3, 5];
+        d.wiring.nets.push(Net { wires: vec![4], ends: Vec::new(), real: true });
+        d.wiring.net_of[4] = 3;
+    };
+    assert_eq!(tripped(own), (false, 3));
+    let elsewhere = |_: &mut Page, d: &mut Drawing| {
+        let l = Wire { a: [30.0, 25.0], b: [35.0, 25.0], graphic: true, ..d.wiring.wires[4].clone() };
+        d.wiring.wires.push(l);
+        d.wiring.nets.push(Net { wires: vec![6], ends: Vec::new(), real: false });
+        d.wiring.net_of.push(3);
+        d.groups[0].pins.push(pin([30.0, 25.0], 6));
+    };
+    assert_eq!(tripped(elsewhere), (false, 3));
+    let stays = (true, 4);
+    // A slanted line to a trip, and trips that are not above each other.
+    assert_eq!(tripped(|_, d| d.wiring.wires[4].a = [15.0, 27.0]), stays);
+    assert_eq!(tripped(|_, d| (d.wiring.wires[5].b, d.groups[0].pins[2].at) = ([20.5, 28.0], [20.5, 28.0])), stays);
+    // It goes on as an arrow with a reference.
+    assert_eq!(tripped(|_, d| d.interruptions.push(crate::symbols::Interruption { at: [15.0, 19.0], target: "/2.5".into(), more: Vec::new(), name: None, net: 2, leaves: true, path: 0, texts: Vec::new() })), stays);
+    // The lower trip is that of a second breaker.
+    let two = |_: &mut Page, d: &mut Drawing| {
+        let p = std::mem::replace(&mut d.groups[0].pins[2], Pin { at: [30.0, 30.0], wire: None, dir: None });
+        d.groups.push(group([20.0, 27.0, 30.0, 35.0], vec![p]));
+    };
+    assert_eq!(tripped(two), stays);
+    // It ends at a connection of the device in line with it.
+    let straight = |_: &mut Page, d: &mut Drawing| {
+        d.wiring.nets[2].wires = vec![2, 3];
+        d.groups[0].frame = [13.0, 28.0, 30.0, 35.0];
+        d.groups[0].pins.remove(1);
+        d.groups[0].pins[1] = pin([15.0, 28.0], 3);
+    };
+    assert_eq!(tripped(straight), (true, 3));
+}
+
+#[test]
+fn only_open_lines_of_the_drawing_are_those_of_a_form() {
+    let sheet = || form_sheet([5.0, 5.0, 415.0, 292.0], 420.0, 297.0);
+    let mark = |change: fn(&mut Path)| {
+        let mut page = sheet();
+        change(&mut page.paths[5]);
+        leave_form(&mut page);
+        page.paths[5].role == Role::Apart
+    };
+    assert!(mark(|_| {}));
+    assert!(!mark(|p| p.fill = Some([0; 3])) && !mark(|p| p.stroke = None) && !mark(|p| p.role = Role::Conductor));
+    // A slanted line, and one that ends at the frame with one end only.
+    assert!(!mark(|p| p.segments = vec![Segment::Line([60.0, 5.0], [63.0, 10.0])]));
+    assert!(!mark(|p| p.segments = vec![Segment::Line([60.0, 7.0], [60.0, 10.0])]));
+}
+
+#[test]
+fn a_large_box_far_within_the_frame_is_a_device() {
+    let with = |by: f64| {
+        let mut page = form_sheet([5.0, 5.0, 415.0, 292.0], 420.0, 297.0);
+        page.paths.truncate(3);
+        page.paths[0].segments = vec![Segment::Rect([5.0, 5.0], [415.0, 292.0])];
+        page.paths[1].segments = vec![Segment::Rect([5.0 + by, 5.0 + by], [415.0 - by, 292.0 - by])];
+        // From one to the other.
+        page.paths[2].segments = vec![Segment::Line([60.0, 5.0], [60.0, 5.0 + by])];
+        apart(page)
+    };
+    assert_eq!(with(5.0), [true; 3]);
+    assert_eq!(with(18.0), [true, false, false]);
+}
