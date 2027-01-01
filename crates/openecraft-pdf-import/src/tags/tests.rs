@@ -797,3 +797,35 @@ fn a_name_in_a_row_stays_when_a_circle_in_the_box_took_it_for_its_tag() {
     };
     assert_eq!(names(&[("T1", 70.0), ("T2", 90.0), ("T3", 110.0)]), ("-T1".to_string(), ["T1", "T2", "T3"].map(String::from).to_vec()));
 }
+
+/// The strips and numbers of terminals 2 mm wide at `xs`, 50 to 55 mm from the top, from upright texts right of them.
+fn upright_strips(xs: &[f64], texts: &[(&str, f64, f64)], style: Style) -> Vec<String> {
+    let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };
+    let groups = xs.iter().map(|x| Group { frame: [*x, 50.0, x + 2.0, 55.0], pins: vec![pin(x + 1.0, 50.0, Dir::Up), pin(x + 1.0, 55.0, Dir::Down)], ..Group::default() }).collect();
+    let texts = texts.iter().map(|(s, x, y)| Text { text: s.to_string(), at: [*x, *y], width: 8.0, size: 2.0, angle: 270.0, ..Text::default() }).collect();
+    let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+    let found = read(&page, &Drawing { groups, ..Drawing::default() }, style);
+    (0..xs.len()).map(|g| found.get(&g).map_or(String::new(), |t| format!("{} {}", t.tag, t.number))).collect()
+}
+
+#[test]
+fn an_upright_text_at_the_middle_of_a_terminal_is_its_own_though_longer() {
+    for style in [Style::Signed, Style::Bare] {
+        assert_eq!(upright_strips(&[50.0, 70.0], &[("X3:5", 55.0, 56.5), ("X3:25", 75.0, 56.5)], style), ["-X3 5", "-X3 25"]);
+    }
+    // It runs past the terminal to something below it.
+    assert_eq!(upright_strips(&[50.0], &[("X3:5", 55.0, 57.8)], Style::Bare), [""]);
+}
+
+#[test]
+fn a_hyphen_between_strip_and_number_is_read_where_no_number_stands_beside() {
+    let of = |s: &str| strip_hyphen_number(s).map(|(a, b)| format!("{a} {b}"));
+    assert_eq!((of("X1-7").as_deref(), of("X12-3.1").as_deref()), (Some("-X1 7"), Some("-X12 3.1")));
+    for s in ["-X24-2", "X-2", "X1-A", "X1-1234", "X1-3.", "K1-7", "X1-2-3"] {
+        assert_eq!(of(s), None, "{s}");
+    }
+    assert_eq!(upright_strips(&[50.0, 70.0], &[("X1-7", 55.0, 56.5), ("X2-3.1", 75.0, 56.5)], Style::Bare), ["-X1 7", "-X2 3.1"]);
+    // Two strips called `X24-1` and `X24-2`, and the numbers of their terminals.
+    let found = upright_strips(&[50.0, 70.0], &[("X24-1", 55.0, 56.5), ("3", 49.5, 53.0), ("X24-2", 75.0, 56.5), ("4", 69.5, 53.0)], Style::Bare);
+    assert!(found.iter().all(|t| !t.starts_with("-X24 ")), "{found:?}");
+}

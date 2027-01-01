@@ -87,6 +87,10 @@ const RIGHT_OVERLAP: f64 = 1.0;
 const STRIP_TEXT: f64 = 5.0;
 const STRIP_SIZE: f64 = 6.0;
 const STRIP_CLEAR: f64 = 0.5;
+/// How far an upright text may be off the middle of the symbol beside which it stands.
+const STRIP_MIDDLE: f64 = 0.5;
+/// A number as close to a symbol as this is its own.
+const STRIP_NUMBER: f64 = 1.5;
 /// Texts of terminals at the same place beside them, and how many show the place.
 const STRIP_PLACE: f64 = 0.2;
 const STRIP_PLACES: usize = 2;
@@ -295,6 +299,14 @@ fn strip_and_number(s: &str) -> Option<(String, String)> {
         return Some((tag.to_string(), number.to_string()));
     }
     (is_connector(tag) && tag.contains(|c: char| c.is_ascii_digit())).then(|| (format!("-{tag}"), number.to_string()))
+}
+
+/// `X1-7`, `X12-3.1` without a sign: the strip and the number of a terminal.
+fn strip_hyphen_number(s: &str) -> Option<(String, String)> {
+    let (tag, number) = s.split_once('-')?;
+    let (level, place) = number.split_once('.').unwrap_or((number, "1"));
+    let digits = |n: &str| (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+    (is_connector(tag) && tag.ends_with(|c: char| c.is_ascii_digit()) && digits(level) && digits(place)).then(|| (format!("-{tag}"), number.to_string()))
 }
 
 /// A device named without a sign by its sheet: `2Q1`, `2Q1/B` with its row, `7H2/C.1`. `1L1` and `2T1` are
@@ -727,14 +739,30 @@ struct Strip {
 }
 
 fn strips(page: &Page, style: Style) -> Vec<Strip> {
+    written_strips(page, style, strip_and_number)
+}
+
+fn written_strips(page: &Page, style: Style, parts: fn(&str) -> Option<(String, String)>) -> Vec<Strip> {
     page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).filter_map(|t| {
         let s = t.text.trim();
-        let (mut tag, number) = strip_and_number(s)?;
+        let (mut tag, number) = parts(s)?;
         if style == Style::BySheet && !s.starts_with('-') {
             tag = tag.trim_start_matches('-').to_string();
         }
         Some(Strip { tag, number, frame: t.bounds(), level: level(t), at: t.at, angle: t.angle.round().rem_euclid(360.0) })
     }).collect()
+}
+
+/// The texts `X1-7`. Where the terminal has a number beside it, that is a strip called so.
+fn hyphen_strips(page: &Page, d: &Drawing, groups: &[usize], style: Style) -> Vec<Strip> {
+    let numbers: Vec<Rect> = page.texts.iter().filter(|t| squarely(t) && matches!(t.text.trim().len(), 1..=3) && t.text.trim().bytes().all(|b| b.is_ascii_digit())).map(Text::bounds).collect();
+    let small: Vec<Rect> = groups.iter().map(|g| d.groups[*g].frame).filter(|r| size(*r) <= STRIP_SIZE).collect();
+    let mut out = written_strips(page, style, strip_hyphen_number);
+    out.retain(|s| {
+        let nearest = small.iter().min_by(|a, b| between(s.frame, **a).total_cmp(&between(s.frame, **b)));
+        nearest.is_some_and(|r| numbers.iter().all(|n| between(*n, *r) > STRIP_NUMBER))
+    });
+    out
 }
 
 /// The symbols a text clearly belongs to, by their index: the tag at the right of a symbol or in it, and the text
@@ -763,8 +791,8 @@ fn own(symbols: &[(usize, Rect)], blocks: &[Block], strips: &[Strip]) -> (BTreeM
     }
     for (k, t) in strips.iter().enumerate() {
         let Some((d, g, r)) = nearest(t.frame, &small, STRIP_TEXT) else { continue };
-        // An upright text that runs past the symbol belongs to one at its end.
-        let passes = !t.level && t.frame[1] < r[1] && t.frame[3] > r[3];
+        // An upright text that runs past the symbol belongs to one at its end, if it does not stand at its middle.
+        let passes = !t.level && t.frame[1] < r[1] && t.frame[3] > r[3] && (middle(t.frame)[1] - middle(r)[1]).abs() > STRIP_MIDDLE;
         if !passes && !rival(r, d + STRIP_CLEAR, None, Some(k)) {
             numbers.insert(g, k);
         }
@@ -1317,7 +1345,8 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     for g in if style == Style::Bare { Vec::new() } else { hidden(d, &out) } {
         out.remove(&g);
     }
-    let strips = strips(page, style);
+    let mut strips = strips(page, style);
+    strips.extend(hyphen_strips(page, d, &groups, style));
     if style == Style::BySheet {
         // The numbers of terminals are read apart.
         own_tags(&sheet.devices(), d, &groups, &[], &mut out);
