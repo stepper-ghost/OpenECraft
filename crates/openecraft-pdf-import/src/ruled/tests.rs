@@ -89,6 +89,29 @@ fn the_outline_between_the_circles_of_a_device_is_no_conductor() {
     assert!(found(4, 55.0).is_empty());
 }
 
+#[test]
+fn the_outline_of_a_device_with_two_connections_is_no_conductor() {
+    // A connection in the upper side and one in the lower, each with a conductor from outside, and the halves between them.
+    let circle = |y: f64| Path { segments: vec![Segment::Circle { c: [115.0, y], r: 0.9 }], ..path(&[]) };
+    let half = |net: usize, a: f64, b: f64, foot: f64| Run { net, ..way(&[[a, 50.0], [b, 50.0], [b, foot], [a, foot]]) };
+    let found = |foot: f64, comes: bool| {
+        let halves = [half(0, 114.1, 110.0, foot), half(1, 115.9, 120.0, foot)];
+        let mut paths = vec![circle(50.0), circle(foot)];
+        paths.extend(halves.iter().map(|r| path(&r.lines)));
+        if comes {
+            paths.push(path(&[([115.0, 20.0], [115.0, 49.1]), ([115.0, foot + 0.9], [115.0, 100.0])]));
+        }
+        let mut out: Vec<usize> = outlines(&Page { width: 420.0, height: 297.0, paths, ..Page::default() }, &halves).into_iter().collect();
+        out.sort_unstable();
+        out
+    };
+    assert_eq!(found(64.0, true), [0, 1]);
+    assert_eq!(found(56.0, true), [0, 1]);
+    // Two lamps side by side in a loop of conductors, and a box too low for a device.
+    assert!(found(64.0, false).is_empty());
+    assert!(found(54.0, true).is_empty());
+}
+
 /// A net along these points.
 fn way(points: &[Point]) -> Run {
     let ends = [points[0], points[points.len() - 1]].map(|p| (p, Vec::new())).to_vec();

@@ -39,10 +39,13 @@ const DETOUR: usize = 6;
 const BOX_CORNERS: usize = 4;
 const OPENING: f64 = 8.0;
 const OPENING_SHARE: f64 = 0.4;
-/// The outline of a device with circles on it: how many at least, its shortest side, how far its lines stop before a
-/// circle and before each other, and how far they are apart at its corners.
+/// The outline of a device with circles on it: how many at least, its shortest side, both for a part of it that goes
+/// around corners too, how far its lines stop before a circle and before each other, and how far they are apart at its
+/// corners.
 const CIRCLES: usize = 3;
 const OUTLINE: f64 = 10.0;
+const CIRCLES_AROUND: usize = 2;
+const OUTLINE_AROUND: f64 = 5.0;
 const AT_CIRCLE: f64 = 0.55;
 const AT_LINE: f64 = 0.2;
 const AT_CORNER: f64 = 0.35;
@@ -358,7 +361,7 @@ struct Row {
 /// The nets among `runs` that lie wholly on the outline of a device, which the circles of its connections part.
 pub fn outlines(page: &Page, runs: &[Run]) -> HashSet<usize> {
     let circles: Vec<(Point, f64)> = page.paths.iter().filter(|p| p.fill.is_none()).filter_map(|p| Some((terminal_circle(p)?, p.bounds()?))).map(|(c, r)| (c, (r[2] - r[0]).max(r[3] - r[1]) / 2.0)).collect();
-    if circles.len() < CIRCLES || runs.is_empty() {
+    if circles.len() < CIRCLES_AROUND || runs.is_empty() {
         return HashSet::new();
     }
     let [level, upright] = [0, 1].map(|k| rows(page, &circles, k));
@@ -366,6 +369,7 @@ pub fn outlines(page: &Page, runs: &[Run]) -> HashSet<usize> {
         return HashSet::new();
     }
     let near = |a: f64, b: f64| (a - b).abs() <= AT_CORNER;
+    let drawn: Vec<Stretch> = page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).flat_map(|p| &p.segments).filter_map(|s| if let Segment::Line(a, b) = s { Some((*a, *b)) } else { None }).collect();
     let mut out = HashSet::new();
     for top in &level {
         let from_top = |x: f64| upright.iter().filter(move |u| near(u.at, x) && near(u.from, top.at));
@@ -373,13 +377,26 @@ pub fn outlines(page: &Page, runs: &[Run]) -> HashSet<usize> {
             for right in from_top(top.to) {
                 for foot in level.iter().filter(|f| near(f.at, left.to) && near(f.at, right.to) && near(f.from, top.from) && near(f.to, top.to)) {
                     let on: HashSet<usize> = [top, left, right, foot].iter().flat_map(|r| r.circles.iter().copied()).collect();
-                    if on.len() < CIRCLES {
+                    if on.len() < CIRCLES_AROUND {
                         continue;
                     }
                     let c = [[top.from, top.at], [top.to, top.at], [top.to, foot.at], [top.from, foot.at]];
                     let edge = |p: Point| (0..4).any(|k| from_line(p, c[k], c[(k + 1) % 4]) <= AT_CORNER);
                     let along = |l: &Stretch| edge(l.0) && edge(l.1) && edge([(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0]);
-                    out.extend(runs.iter().filter(|r| !r.lines.is_empty() && r.lines.iter().all(along)).map(|r| r.net));
+                    // A straight line may be a bridge between terminals in a low box; one around two corners is none, when a
+                    // conductor comes to each circle from outside.
+                    let device = on.len() >= CIRCLES && (top.to - top.from).min(foot.at - top.at) >= OUTLINE;
+                    let outside = |p: Point| p[0] < top.from - AT_CORNER || p[0] > top.to + AT_CORNER || p[1] < top.at - AT_CORNER || p[1] > foot.at + AT_CORNER;
+                    let comes = |n: &usize| {
+                        let (m, r) = circles[*n];
+                        drawn.iter().any(|(a, b)| dist(*a, m) <= r + AT_CIRCLE && outside(*b) || dist(*b, m) <= r + AT_CIRCLE && outside(*a))
+                    };
+                    let around = |r: &Run| c.iter().filter(|p| (0..2).all(|k| r.lines.iter().any(|(a, b)| (a[1 - k] - b[1 - k]).abs() <= LEVEL && dist(*a, **p).min(dist(*b, **p)) <= AT_CORNER))).count() >= 2;
+                    let mut whole = runs.iter().filter(|r| !r.lines.is_empty() && r.lines.iter().all(along)).peekable();
+                    if whole.peek().is_some() {
+                        let apart = device || on.iter().all(comes);
+                        out.extend(whole.filter(|r| device || apart && around(r)).map(|r| r.net));
+                    }
                 }
             }
         }
@@ -432,7 +449,7 @@ fn rows(page: &Page, circles: &[(Point, f64)], k: usize) -> Vec<Row> {
             }
         }
     }
-    out.retain(|r| r.to - r.from >= OUTLINE);
+    out.retain(|r| r.to - r.from >= OUTLINE_AROUND);
     out
 }
 
