@@ -180,3 +180,28 @@ fn a_different_connector_prefix_does_not_confirm_the_enclosure() {
         assert_eq!(ports(right, false), ["", "", ""]);
     }
 }
+
+fn round_motor(right: bool, marked: bool) -> Vec<String> {
+    let mut s = circuit();
+    s.line((278.0, 30.0), (278.0, 65.0)).line((278.0, 95.0), (278.0, 148.0));
+    s.circle((278.0, 80.0), 15.0, "S");
+    s.text((277.0, 81.0), if marked { "M" } else { "5" });
+    let x = if right { 315.0 } else { 236.0 };
+    s.text((x, 79.0), "+B7").text((x, 82.0), "-M5");
+    let src = read(&file(&[s], None), "").unwrap();
+    src.pages[0].placements.iter().filter(|p| p.at.0 > 240.0).map(|p| p.tag.clone()).collect()
+}
+
+#[test]
+fn the_location_and_motor_name_belong_to_the_marked_circle() {
+    for right in [true, false] {
+        assert_eq!(round_motor(right, true), ["+B7-M5"]);
+    }
+}
+
+#[test]
+fn a_distant_tag_is_not_the_name_of_an_arbitrary_circle() {
+    for right in [true, false] {
+        assert_eq!(round_motor(right, false), [""]);
+    }
+}

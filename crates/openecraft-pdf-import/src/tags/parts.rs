@@ -113,6 +113,7 @@ pub(super) fn assign(page: &Page, d: &Drawing, groups: &[usize], style: Style, s
     } else if style == Style::Signed {
         boxed(page, d, groups, out);
         ports(page, d, groups, sheet, out);
+        motors(page, d, groups, sheet, out);
     }
 }
 
@@ -283,6 +284,46 @@ fn ports(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BT
         }
         for g in members {
             let t = out.entry(g).or_default();
+            t.tag = sheet.whole(&b.text);
+            t.block = Some((b.frame, Side::Own));
+        }
+    }
+}
+
+/// A location and a motor designation can stand beyond the ordinary
+/// reach of a tag. The M inside the circle and the print order must agree.
+/// Do not extend the search past another device or another designation.
+fn motors(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    for b in &sheet.blocks {
+        let Some((place, name)) = b.text.split_once('-') else { continue };
+        if !super::is_place(place) || !name.starts_with('M') || !crate::kinds::is_device(name) {
+            continue;
+        }
+        let Some(head) = page.texts.iter().find(|t| t.text.trim() == place && super::within(t.bounds(), b.frame, 0.0)) else { continue };
+        if !page.texts.iter().any(|t| t.z == head.z + 1 && t.text.trim().strip_prefix('-') == Some(name) && super::within(t.bounds(), b.frame, 0.0)) {
+            continue;
+        }
+        let mut candidates = groups.iter().copied().filter(|g| {
+            let group = &d.groups[*g];
+            group.paths.iter().any(|k| {
+                let p = &page.paths[*k];
+                let [Segment::Circle { c, r }] = p.segments[..] else { return false };
+                let distance = between(group.frame, b.frame);
+                distance > 0.0 && distance <= 2.0 * r && (super::middle(b.frame)[1] - c[1]).abs() <= r / 2.0
+                    && page.texts.iter().any(|u| u.text.trim() == "M" && u.z == p.z + 1 && u.z < head.z && super::dist(super::middle(u.bounds()), c) < r / 3.0)
+            })
+        });
+        let (Some(g), None) = (candidates.next(), candidates.next()) else { continue };
+        let group = &d.groups[g];
+        let field = crate::page::union(group.frame, b.frame);
+        let rival = |o: &usize| *o != g && !super::within(d.groups[*o].frame, group.frame, super::THROUGH_SIZE)
+            && between(d.groups[*o].frame, field) <= super::CLEARLY;
+        if groups.iter().any(rival) || sheet.blocks.iter().any(|u| u.frame != b.frame && between(u.frame, field) <= super::CLEARLY)
+            || out.values().any(|t| t.block.is_some_and(|p| p.0 == b.frame)) {
+            continue;
+        }
+        let t = out.entry(g).or_default();
+        if t.tag.is_empty() && t.number.is_empty() {
             t.tag = sheet.whole(&b.text);
             t.block = Some((b.frame, Side::Own));
         }
