@@ -610,6 +610,29 @@ fn a_joint_drawn_as_three_short_lines_is_no_symbol() {
 }
 
 #[test]
+fn a_dot_shows_a_joint_of_longer_lines_too() {
+    // Three lines of 2.6 from one point, a conductor on from each of the first `led`, and a dot drawn long before them.
+    let sheet = |tips: &[Point], led: usize, dot: Option<Point>| {
+        let corner = [50.0, 30.0];
+        let mut paths: Vec<Path> = tips.iter().enumerate().map(|(k, t)| line(200 + k, corner, *t)).collect();
+        paths.extend(tips.iter().take(led).enumerate().map(|(k, t)| line(250 + 30 * k, *t, [0, 1].map(|i| t[i] + (t[i] - corner[i]) * 7.0))));
+        paths.extend(dot.map(|c| Path { segments: vec![Segment::Circle { c, r: 0.53 }], fill: Some([0; 3]), ..line(0, c, c) }));
+        paths.extend((0..4).map(|k| line(400 + 30 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(600, [100.0, 5.0], [130.0, 5.0]));
+        recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() })
+    };
+    let symbol = |d: &Drawing| d.groups.iter().any(|g| g.paths.contains(&0));
+    let tips = [[47.4, 30.0], [50.0, 32.6], [50.0, 27.4]];
+    let d = sheet(&tips, 3, Some([50.0, 30.0]));
+    assert!(!symbol(&d));
+    let net = |p: Point| d.wiring.wires.iter().position(|w| from_line(p, w.a, w.b) <= TOUCH).map(|k| d.wiring.net_of[k]);
+    let nets = [[40.0, 30.0], [50.0, 45.0], [50.0, 15.0]].map(net);
+    assert!(nets[0].is_some() && nets.iter().all(|n| *n == nets[0]), "{nets:?}");
+    // Without a dot, with one beside the point, and where nothing leads on from one of them they are a symbol as before.
+    assert!(symbol(&sheet(&tips, 3, None)) && symbol(&sheet(&tips, 3, Some([54.0, 34.0]))) && symbol(&sheet(&tips, 2, Some([50.0, 30.0]))));
+}
+
+#[test]
 fn a_terminal_with_a_conductor_over_its_line_is_connected() {
     let circle = Path { segments: vec![Segment::Circle { c: [30.0, 30.0], r: 1.0 }], ..line(200, [0.0; 2], [0.0; 2]) };
     let mut paths = vec![circle, line(201, [30.0, 29.0], [30.0, 28.0]), line(202, [30.0, 31.0], [30.0, 32.0])];

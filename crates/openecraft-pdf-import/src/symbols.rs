@@ -1565,7 +1565,8 @@ impl Sheet<'_> {
     }
 
     /// Three short lines from one point, each with a conductor that goes on from it, and maybe a dot: some programs draw the
-    /// joint of three conductors as a sign of its own between their ends. More ways than three could be a crossing.
+    /// joint of three conductors as a sign of its own between their ends. More ways than three could be a crossing. Lines as
+    /// long as the legs of a symbol are one only with a dot, which may be drawn long before them.
     fn is_joint(&self, ids: &[usize]) -> bool {
         let (dots, lines): (Vec<usize>, Vec<usize>) = ids.iter().copied().partition(|i| self.page.paths[*i].fill.is_some());
         let Some(lines) = lines.iter().map(|i| only_line(&self.page.paths[*i]).filter(|_| could_be_wire(&self.page.paths[*i], self.widths))).collect::<Option<Vec<Stretch>>>() else { return false };
@@ -1574,6 +1575,8 @@ impl Sheet<'_> {
         if dots.len() > 1 || !dots.iter().all(on_corner) {
             return false;
         }
+        let dotted = self.paths.iter().any(|(i, p)| wires::is_dot(p) && on_corner(i));
+        let longest = if dotted { *LEG.end() } else { *NODE.end() };
         // The way from the corner to the end of a line, by its axis and side, and the farthest end each way.
         let mut arms: BTreeMap<(usize, bool), Point> = BTreeMap::new();
         for end in lines.iter().flat_map(|l| [l.0, l.1]).filter(|p| dist(*p, corner) > SKEW) {
@@ -1589,7 +1592,7 @@ impl Sheet<'_> {
             far[k] += if up { LEAST_ON } else { -LEAST_ON };
             let on = |(a, b): Stretch| from_line(*tip, a, b) <= TOUCH && from_line(far, a, b) <= TOUCH;
             let near = |r: Rect| (0..2).all(|k| r[k] - TOUCH <= tip[k] && tip[k] <= r[k + 2] + TOUCH);
-            dist(*tip, corner) <= NODE.end() + SKEW && self.paths.iter().any(|(i, p)| self.frames[*i].is_some_and(near) && !ids.contains(i) && could_be_wire(p, self.widths) && all_stretches(p).into_iter().any(on))
+            dist(*tip, corner) <= longest + SKEW && self.paths.iter().any(|(i, p)| self.frames[*i].is_some_and(near) && !ids.contains(i) && could_be_wire(p, self.widths) && all_stretches(p).into_iter().any(on))
         };
         arms.len() == 3 && arms.iter().all(leads)
     }
