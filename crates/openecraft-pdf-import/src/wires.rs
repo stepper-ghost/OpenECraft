@@ -106,6 +106,8 @@ const CELL: f64 = 10.0;
 const CAPS: f64 = 1.0;
 /// How far a conductor runs on in the leg of a symbol at most.
 const OVERLAP: f64 = 5.0;
+/// The same for the core of a cable, which has a stroke across it where one of its lines ends.
+const CORE_OVERLAP: f64 = 15.0;
 /// The longest bar across the end of such a leg, as at the fixed side of a contact.
 const LEG_BAR: f64 = 2.5;
 /// How far before a corner that another conductor has too a slanted line cuts it off.
@@ -1303,10 +1305,15 @@ fn leads_to_symbol(p: &Piece, end: Point, by_id: &HashMap<usize, &Path>) -> bool
 
 /// One line goes on in the other: two single straight ones that overlap a little at their ends, as the leg of a symbol and
 /// its conductor. They look the same, or one of them leads to a symbol. A third one that ends there may belong to either.
-fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> bool {
+/// They overlap farther as the core of a cable, where one of them ends at the line of the cable with the stroke that marks
+/// the core: one of the `marks`.
+fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Path>, marks: &[Point]) -> bool {
     let single = |p: &Piece| matches!(p.paths[..], [q] if by_id.get(&q).is_some_and(|q| q.segments.len() == 1));
     let (from, to) = (t.from, s.to);
-    if !(single(s) && single(t) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > OVERLAP {
+    if !(single(s) && single(t) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > CORE_OVERLAP {
+        return false;
+    }
+    if to - from > OVERLAP && !(s.color == t.color && marks.iter().any(|m| dist(*m, s.b()) <= TOUCH || dist(*m, t.a()) <= TOUCH)) {
         return false;
     }
     let there = |p: &Piece| [p.a(), p.b()].into_iter().any(|e| {
@@ -1317,7 +1324,7 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
 }
 
 /// Pairs of paths running on top of each other for a while: the drawing does not show which goes where.
-fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> HashSet<(usize, usize)> {
+fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>, marks: &[Point]) -> HashSet<(usize, usize)> {
     let mut rows: HashMap<(bool, i64), Vec<&Piece>> = HashMap::new();
     for p in pieces {
         rows.entry((p.level, p.row())).or_default().push(p);
@@ -1327,7 +1334,7 @@ fn overlaid(pieces: &[Piece], by_id: &HashMap<usize, &Path>) -> HashSet<(usize, 
         row.sort_by(|a, b| a.from.total_cmp(&b.from));
         for (k, s) in row.iter().enumerate() {
             for t in row[k + 1..].iter().take_while(|t| t.from < s.to - TOUCH) {
-                if s.paths.iter().any(|p| t.paths.contains(p)) || (s.at - t.at).abs() > SKEW || goes_on_in(s, t, pieces, by_id) {
+                if s.paths.iter().any(|p| t.paths.contains(p)) || (s.at - t.at).abs() > SKEW || goes_on_in(s, t, pieces, by_id, marks) {
                     continue;
                 }
                 for &a in &s.paths {
@@ -2127,14 +2134,15 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         sure(p) || !heater.contains(&(k - 1))
     });
     let by_id: HashMap<usize, &Path> = all.iter().copied().collect();
-    let shared = overlaid(&st, &by_id);
+    let marks = slashes(all);
+    let shared = overlaid(&st, &by_id, &marks);
     let (marks_cable, begin) = cables(&st, all, &dots);
     for at in begin {
         out.findings.push(Finding { doubt: Doubt::Connection, at: at.map(r3), text: UNCLEAR.to_string() });
     }
     let on_purpose: Vec<Point> = dots.iter().map(|d| d.0).chain(joints.iter().copied()).collect();
     let (mut in_bundle, mut begin) = bundles(&st, &lines, texts, &on_purpose);
-    for (at, ids) in fans(&st, texts, &slashes(all), joints, &on_purpose) {
+    for (at, ids) in fans(&st, texts, &marks, joints, &on_purpose) {
         if ids.iter().any(|k| !in_bundle[*k]) {
             begin.push(at);
         }

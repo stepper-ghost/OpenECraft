@@ -721,10 +721,26 @@ fn two_lines_that_overlap_at_their_ends_are_one_conductor() {
         all[1].stroke.as_mut().unwrap().width = width;
         let pieces = candidates(&all.iter().enumerate().collect::<Vec<_>>()).0;
         let by_id = all.iter().enumerate().collect();
-        overlaid(&pieces, &by_id).is_empty()
+        overlaid(&pieces, &by_id, &[]).is_empty()
     };
     assert!(two([10.0, 40.0], [38.0, 70.0], 0.25));
     assert!(!two([10.0, 40.0], [20.0, 23.0], 0.25) && !two([10.0, 40.0], [30.0, 70.0], 0.25) && !two([10.0, 40.0], [38.0, 70.0], 0.5));
+}
+
+#[test]
+fn a_core_marked_at_the_line_of_its_cable_goes_on_in_a_line_far_over_it() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    // One ends at y = 40, where the line of the cable crosses, the other begins at `from`.
+    let joined = |from: f64, more: &[Path]| {
+        let w = wiring(&[&[line([30.0, 10.0], [30.0, 40.0]), line([30.0, from], [30.0, 70.0])][..], more].concat());
+        let of = |path: usize| (0..w.wires.len()).find(|k| w.wires[*k].paths == [path]).map(|k| w.net_of[k]).unwrap();
+        of(0) == of(1)
+    };
+    let mark = |y: f64| line([29.0, y - 1.0], [31.0, y + 1.0]);
+    let cable = || line([25.0, 40.0], [35.0, 40.0]);
+    assert!(joined(31.6, &[cable(), mark(40.0)]));
+    // Without the mark, with one somewhere else, and too far over each other.
+    assert!(!joined(31.6, &[cable()]) && !joined(31.6, &[cable(), mark(36.0)]) && !joined(20.0, &[cable(), mark(40.0)]));
 }
 
 #[test]
@@ -1494,7 +1510,7 @@ fn lines_that_overlap_go_on_in_each_other_only_when_both_are_single_and_solid() 
         change(a, b);
         let pieces: Vec<Piece> = [(s, 0), (t, 1)].iter().map(|(y, k)| Piece::new([30.0, y[0]], [30.0, y[1]], false, &all[*k], *k)).collect();
         let by_id = all.iter().enumerate().collect::<HashMap<usize, &Path>>();
-        goes_on_in(&pieces[0], &pieces[1], &pieces, &by_id)
+        goes_on_in(&pieces[0], &pieces[1], &pieces, &by_id, &[])
     };
     assert!(goes_on([10.0, 40.0], [38.0, 42.0], |_, _| {}));
     // One in the other at either end.
