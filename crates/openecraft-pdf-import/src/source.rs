@@ -416,6 +416,8 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let joined = references::join(doc, &drawings, &kinds);
     let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
     let known = if style == Style::Signed { tags::signed_names(&doc.pages) } else { BTreeSet::new() };
+    let circuits = doc.pages.iter().zip(&drawings).zip(&kinds).filter(|p| *p.1 == Kind::Circuit).filter_map(|p| Some((p.0 .0, p.0 .1.as_ref()?)));
+    let words = if style == Style::Bare { crate::words::names(circuits) } else { BTreeSet::new() };
     let listed = device_tree::listed(doc);
     let mut sheets: Vec<Option<Sheet>> = drawings.into_iter().zip(&doc.pages).zip(&kinds).enumerate().map(|(k, ((d, page), kind))| {
         let mut drawing = d?;
@@ -433,6 +435,8 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         };
         let mut plan = plan(&mut drawing, *kind == Kind::Circuit);
         let mut tags = if *kind == Kind::Circuit {
+            let named = tags::with_names(page, &words);
+            let page = named.as_ref().unwrap_or(page);
             let signed = tags::with_signs(page, &known);
             let page = signed.as_ref().unwrap_or(page);
             let here = listed.get(&k).filter(|_| style == Style::Signed).and_then(|l| Here::of(page, l));

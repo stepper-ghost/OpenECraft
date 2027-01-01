@@ -362,6 +362,19 @@ pub enum Style {
     Bare,
 }
 
+/// The page with a sign at the words that name a device. `None` without any.
+pub fn with_names(page: &Page, words: &BTreeSet<String>) -> Option<Page> {
+    let found: Vec<usize> = page.texts.iter().enumerate().filter(|(_, t)| level(t) && t.at[1] < page.height - TITLE_BLOCK && words.contains(t.text.trim())).map(|p| p.0).collect();
+    if found.is_empty() {
+        return None;
+    }
+    let mut out = page.clone();
+    for k in found {
+        out.texts[k].text = format!("-{}", page.texts[k].text.trim());
+    }
+    Some(out)
+}
+
 /// The style of the pages. Without a sign it takes several tags of one kind, and hardly any other.
 pub fn style<'a>(pages: impl Iterator<Item = &'a Page>) -> Style {
     let mut found: [BTreeSet<&str>; 3] = Default::default();

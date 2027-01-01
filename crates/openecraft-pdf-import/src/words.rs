@@ -1,0 +1,95 @@
+//! Plans that name their relays with words: `up` at a coil and at each of its contacts. A word is a name only where the
+//! drawing shows it: it stands at one coil and at a contact elsewhere, and several words of the plan do so.
+
+use crate::page::{Page, Rect};
+use crate::symbols::{Drawing, Group};
+use crate::tags::{between, from_frame, level, TITLE_BLOCK};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Farthest a word stands beside its symbol, and how much farther the next one.
+const REACH: f64 = 7.0;
+const CLEAR: f64 = 1.0;
+/// The names `A1` and `A2` stand this close to the connections of a coil.
+const AT_PIN: f64 = 3.5;
+const LETTERS: std::ops::RangeInclusive<usize> = 2..=8;
+/// How many such words show that the plan names its relays so.
+const WORDS: usize = 3;
+/// Words at contacts that tell of what kind they are or what they switch.
+const KINDS: [&str; 10] = ["AC", "COM", "DC", "GND", "NC", "NF", "NO", "PE", "OFF", "ON"];
+
+fn is_word(s: &str) -> bool {
+    LETTERS.contains(&s.len()) && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_') && !KINDS.contains(&s.to_uppercase().as_str())
+}
+
+/// The only word right beside the symbol.
+fn beside<'a>(r: Rect, words: &[(&'a str, Rect)]) -> Option<&'a str> {
+    let mut near: Vec<(f64, &str)> = words.iter().filter(|w| w.1[1] <= r[3] && r[1] <= w.1[3]).map(|w| (between(w.1, r), w.0)).filter(|w| w.0 <= REACH).collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let first = near.first()?;
+    near.iter().skip(1).all(|w| w.0 - first.0 >= CLEAR).then_some(first.1)
+}
+
+/// The words that name relays on these pages.
+pub fn names<'a>(pages: impl Iterator<Item = (&'a Page, &'a Drawing)>) -> BTreeSet<String> {
+    let mut at: BTreeMap<&str, [usize; 2]> = BTreeMap::new();
+    for (page, d) in pages {
+        let texts: Vec<(&str, Rect)> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds())).collect();
+        let words: Vec<(&str, Rect)> = texts.iter().copied().filter(|t| is_word(t.0)).collect();
+        let named = |g: &Group, s: &str| g.pins.iter().any(|p| texts.iter().any(|t| t.0 == s && from_frame(p.at, t.1) <= AT_PIN));
+        for g in d.groups.iter().filter(|g| g.pins.len() == 2) {
+            let Some(word) = beside(g.frame, &words) else { continue };
+            match (named(g, "A1"), named(g, "A2")) {
+                (true, true) => at.entry(word).or_default()[0] += 1,
+                (false, false) => at.entry(word).or_default()[1] += 1,
+                _ => {}
+            }
+        }
+    }
+    let found: BTreeSet<String> = at.into_iter().filter(|(_, n)| n[0] == 1 && n[1] > 0).map(|w| w.0.to_string()).collect();
+    if found.len() >= WORDS { found } else { BTreeSet::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page::Text;
+    use crate::symbols::Pin;
+
+    /// Coils with a word at the right of each, and contacts with one.
+    fn sheet(coils: &[&str], contacts: &[&str]) -> (Page, Drawing) {
+        let text = |s: &str, x: f64, y: f64| Text { text: s.into(), at: [x, y], width: 1.5 * s.len() as f64, size: 2.5, ..Text::default() };
+        let (mut page, mut d) = (Page { width: 420.0, height: 297.0, ..Page::default() }, Drawing::default());
+        for (y, words, coil) in [(100.0, coils, true), (50.0, contacts, false)] {
+            for (k, word) in words.iter().enumerate() {
+                let x = 40.0 + 30.0 * k as f64;
+                let pin = |y: f64| Pin { at: [x, y], wire: None, dir: None };
+                d.groups.push(Group { frame: [x - 2.0, y, x + 2.0, y + 5.0], paths: Vec::new(), pins: vec![pin(y), pin(y + 5.0)], mark: false });
+                page.texts.push(text(word, x + 5.0, y + 3.0));
+                if coil {
+                    page.texts.extend([text("A1", x + 0.5, y - 0.5), text("A2", x + 0.5, y + 7.5)]);
+                }
+            }
+        }
+        (page, d)
+    }
+
+    fn of(coils: &[&str], contacts: &[&str]) -> Vec<String> {
+        let (page, d) = sheet(coils, contacts);
+        names([(&page, &d)].into_iter()).into_iter().collect()
+    }
+
+    #[test]
+    fn words_at_a_coil_and_its_contacts_are_names() {
+        assert_eq!(of(&["up", "down", "run", "horn"], &["run", "up", "up", "down", "lamp"]), ["down", "run", "up"]);
+    }
+
+    #[test]
+    fn words_that_tell_a_kind_are_none() {
+        // Not exactly the same word, or none at a contact.
+        assert!(of(&["up", "down", "run"], &["Up", "downs", "run"]).is_empty());
+        // The same at several coils, the kind of a contact, and fewer than a plan that names so has.
+        assert!(of(&["relay", "relay", "relay"], &["relay", "relay"]).is_empty());
+        assert!(of(&["NO", "NC", "up"], &["NO", "NC", "up"]).is_empty());
+        assert!(of(&["up", "down"], &["up", "down"]).is_empty());
+    }
+}
