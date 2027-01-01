@@ -1982,3 +1982,44 @@ fn a_line_between_the_terminals_of_a_device_within_its_outline_is_no_conductor()
     groups[1].paths = vec![2];
     assert!(!is_inside_device(&page, &groups, &w, net, &[[30.0, 20.0, 70.0, 50.0]]));
 }
+
+/// Two bodies above each other, connected at (50, 20) and (50, 45), with leads from (50, 26) to (50, 30) and from there to
+/// (50, 34). The places where they are connected with each other when that is changed.
+fn lead_at_lead(change: impl Fn(&mut Page, &mut Drawing)) -> Vec<(usize, Point)> {
+    let body = |z: usize, y: f64| Path { segments: vec![Segment::Rect([48.0, y], [52.0, y + 5.0])], ..line(z, [0.0; 2], [0.0; 2]) };
+    let paths = vec![body(0, 21.0), line(1, [50.0, 26.0], [50.0, 30.0]), line(2, [50.0, 30.0], [50.0, 34.0]), body(3, 34.0)];
+    let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+    let pin = |at: Point| Pin { at, wire: None, dir: None };
+    let groups = vec![
+        Group { frame: [48.0, 20.0, 52.0, 30.0], paths: vec![0, 1], pins: vec![pin([50.0, 20.0])], mark: false },
+        Group { frame: [48.0, 30.0, 52.0, 45.0], paths: vec![2, 3], pins: vec![pin([50.0, 45.0])], mark: false },
+    ];
+    let mut d = Drawing { groups, ..Drawing::default() };
+    change(&mut page, &mut d);
+    lead_to_lead(&page, &d).into_iter().map(|(g, p)| (g, p.at)).collect()
+}
+
+#[test]
+fn symbols_right_at_each_other_are_connected_where_their_leads_meet() {
+    assert_eq!(lead_at_lead(|_, _| {}), [(0, [50.0, 30.0]), (1, [50.0, 30.0])]);
+    // Beside each other, with a gap, and dashed like a mechanical line.
+    assert!(lead_at_lead(|page, _| page.paths[2].segments = vec![Segment::Line([50.5, 30.0], [50.5, 34.0])]).is_empty());
+    assert!(lead_at_lead(|page, _| page.paths[2].segments = vec![Segment::Line([50.0, 30.5], [50.0, 34.0])]).is_empty());
+    assert!(lead_at_lead(|page, _| page.paths[2].stroke.as_mut().unwrap().dash = vec![2.0, 1.0]).is_empty());
+    // A line across the end, one of them connected there already, one without any connection, and a third symbol there.
+    assert!(lead_at_lead(|page, d| { page.paths.push(line(4, [50.0, 30.0], [52.0, 30.0])); d.groups[0].paths.push(4); }).is_empty());
+    assert!(lead_at_lead(|_, d| d.groups[1].pins[0].at = [50.0, 30.0]).is_empty());
+    assert!(lead_at_lead(|_, d| d.groups[1].pins.clear()).is_empty());
+    assert!(lead_at_lead(|_, d| d.groups.push(Group { frame: [50.0, 29.0, 53.0, 31.0], pins: vec![Pin { at: [50.0, 30.0], wire: None, dir: None }], ..Group::default() })).is_empty());
+}
+
+#[test]
+fn edges_close_to_each_other_are_no_leads() {
+    // The same twice, 1 mm and 5 mm beside it.
+    let twice = |by: f64| lead_at_lead(|page, d| {
+        page.paths.extend([line(4, [50.0 + by, 26.0], [50.0 + by, 30.0]), line(5, [50.0 + by, 30.0], [50.0 + by, 34.0])]);
+        d.groups[0].paths.push(4);
+        d.groups[1].paths.push(5);
+    }).len();
+    assert_eq!((twice(1.0), twice(5.0)), (0, 4));
+}

@@ -1090,6 +1090,52 @@ fn between_circles(body: Rect, a: Option<(Point, f64)>, b: Option<(Point, f64)>,
     })
 }
 
+/// Leads of a symbol that take part when it is drawn right at the next one, millimetres.
+const LEADS: std::ops::RangeInclusive<f64> = 0.5..=15.0;
+/// Connections of circuit symbols are farther apart. Closer ones are the edges of things drawn as they look.
+const LEADS_APART: f64 = 2.0;
+
+/// Two symbols drawn right at each other: the lead of one ends where that of the other begins, in line with it and without a
+/// conductor between them. Both are connected there.
+fn lead_to_lead(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
+    let w = &d.wiring;
+    // (symbol, outer end, axis, away from the symbol)
+    let mut leads: Vec<(usize, Point, usize, f64)> = Vec::new();
+    for (g, group) in d.groups.iter().enumerate().filter(|(_, g)| !g.mark && !g.pins.is_empty()) {
+        let solid = group.paths.iter().map(|i| &page.paths[*i]).filter(|p| p.stroke.as_ref().is_some_and(|s| s.dash.is_empty()));
+        let lines = each_once(solid.flat_map(all_stretches).collect());
+        for (n, l) in lines.iter().enumerate().filter(|(_, l)| LEADS.contains(&dist(l.0, l.1))) {
+            let Some(k) = axis(*l) else { continue };
+            for (end, far) in [(l.0, l.1), (l.1, l.0)] {
+                let away = (end[k] - far[k]).signum();
+                let edge = if away > 0.0 { group.frame[k + 2] } else { group.frame[k] };
+                let alone = || lines.iter().enumerate().all(|(m, o)| m == n || dist(o.0, end) > TOUCH && dist(o.1, end) > TOUCH);
+                if (end[k] - edge).abs() <= TOUCH && group.pins.iter().all(|p| dist(p.at, end) > REACH) && alone() {
+                    leads.push((g, end, k, away));
+                }
+            }
+        }
+    }
+    let mut met: Vec<(usize, usize, Point)> = Vec::new();
+    for a in &leads {
+        let others: Vec<_> = leads.iter().filter(|b| b.0 != a.0 && dist(a.1, b.1) <= TOUCH).collect();
+        if let [b] = others[..] {
+            if a.0 < b.0 && a.2 == b.2 && a.3 != b.3 {
+                met.push((a.0, b.0, a.1));
+            }
+        }
+    }
+    if met.iter().enumerate().any(|(n, a)| met[..n].iter().any(|b| dist(a.2, b.2) < LEADS_APART)) {
+        return Vec::new();
+    }
+    met.retain(|(a, b, at)| {
+        let conductor = w.wires.iter().enumerate().any(|(k, l)| w.nets[w.net_of[k]].real && from_line(*at, l.a, l.b) <= REACH);
+        let third = d.groups.iter().enumerate().any(|(g, o)| g != *a && g != *b && o.pins.iter().any(|p| dist(p.at, *at) <= REACH));
+        !conductor && !third
+    });
+    met.into_iter().flat_map(|(a, b, at)| [a, b].map(|g| (g, Pin { at: at.map(r3), wire: None, dir: None }))).collect()
+}
+
 /// The other side of a device between two circles where only one of them is connected: a connection of the device that
 /// the drawing leaves open.
 fn open_sides(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
@@ -2873,6 +2919,9 @@ pub fn recognise(page: &Page) -> Drawing {
         out.groups[g].pins = pins;
     }
     for (g, pin) in open_sides(page, &out).into_iter().chain(on_bars(page, &out)) {
+        out.groups[g].pins.push(pin);
+    }
+    for (g, pin) in lead_to_lead(page, &out) {
         out.groups[g].pins.push(pin);
     }
     out
