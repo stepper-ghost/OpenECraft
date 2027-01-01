@@ -835,6 +835,86 @@ fn written_strips(page: &Page, style: Style, parts: fn(&str) -> Option<(String, 
     }).collect()
 }
 
+/// A place and its device in a single text with a gap, e.g. "+R2 -Q7".
+/// Only the adjacent symbol can take it. Do not extend it along a row.
+fn spaced_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    let labels: Vec<_> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK).filter_map(|t| {
+        let (place, tag) = t.text.trim().split_once(char::is_whitespace)?;
+        let tag = tag.trim_start();
+        (is_place(place) && tag.starts_with('-') && whole_tag(tag) && tag.contains(|c: char| c.is_ascii_digit())).then(|| (t.bounds(), format!("{place}{tag}")))
+    }).collect();
+    for (b, tag) in &labels {
+        let distance = |g: usize| between(*b, d.groups[g].frame);
+        let Some(g) = closest(groups, distance, DEVICE_TAG) else { continue };
+        let r = d.groups[g].frame;
+        if labels.iter().any(|(other, name)| name != tag && between(*other, r) <= DEVICE_TAG)
+            || sheet.blocks.iter().any(|other| between(other.frame, r) <= DEVICE_TAG) {
+            continue;
+        }
+        let adjacent = b[1] <= r[3] && b[3] >= r[1];
+        if adjacent {
+            local_tag(out.entry(g).or_default(), r, sheet.placed(tag, *b, Side::Own, r));
+        }
+    }
+}
+
+/// A distant strip name shared by a row yields to a label at the contact itself.
+/// Preserve pin names and any unresolved questions about them.
+fn local_tag(old: &mut Tagged, frame: Rect, new: Tagged) {
+    let distant = is_strip(&old.tag) && old.block.is_some_and(|b| between(b.0, frame) > AT_TERMINAL);
+    if old.number.is_empty() && (old.tag.is_empty() || distant) {
+        (old.tag, old.block, old.place_box, old.place_unclear) = (new.tag, new.block, new.place_box, new.place_unclear);
+    }
+}
+
+fn closest(groups: &[usize], distance: impl Fn(usize) -> f64, reach: f64) -> Option<usize> {
+    let &g = groups.iter().min_by(|a, b| distance(**a).total_cmp(&distance(**b)))?;
+    let gap = distance(g);
+    (gap <= reach && groups.iter().all(|o| *o == g || distance(*o) >= gap + STRIP_CLEAR)).then_some(g)
+}
+
+/// Some blocks have a separate one-pin symbol for each contact, named in full (e.g. TB2:7).
+/// A long name can end on the next contact. Use the middle of its leading edge, which stays
+/// at the same offset from the pin even for upright text.
+fn contact_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    let labels: Vec<&Text> = page.texts.iter().filter(|t| {
+        let Some((block, number)) = t.text.trim().split_once(':') else { return false };
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+        let index = block.trim_start_matches(|c: char| c.is_ascii_uppercase());
+        // X1:7 already has a strip and a terminal number of its own.
+        squarely(t) && t.at[1] < page.height - TITLE_BLOCK && is_strip(block) && !is_connector(block) && digits(index) && digits(number)
+    }).collect();
+    if labels.len() < PLACE_PINS {
+        return;
+    }
+    let small: Vec<usize> = groups.iter().copied().filter(|g| size(d.groups[*g].frame) <= STRIP_SIZE).collect();
+    let mut near = Vec::new();
+    for &t in &labels {
+        let mut start = middle(t.bounds());
+        let axis = usize::from(t.angle.round().rem_euclid(180.0) == 90.0);
+        start[axis] = t.at[axis];
+        let distance = |g: usize| from_frame(start, d.groups[g].frame);
+        let Some(g) = closest(&small, distance, STRIP_TEXT) else { continue };
+        let [pin] = d.groups[g].pins.as_slice() else { continue };
+        let p = pin.at;
+        near.push((g, t, [start[0] - p[0], start[1] - p[1]]));
+    }
+    let unique: Vec<_> = near.iter().copied().filter(|(g, t, _)| {
+        near.iter().filter(|n| n.0 == *g).count() == 1 && labels.iter().filter(|o| o.text.trim() == t.text.trim()).count() == 1
+    }).collect();
+    for &(g, t, offset) in &unique {
+        let frame = d.groups[g].frame;
+        let same = unique.iter().filter(|(o, u, delta)| {
+            crate::places::alike(frame, d.groups[*o].frame) && t.angle.round() == u.angle.round() && dist(offset, *delta) <= STRIP_PLACE
+        });
+        if same.count() < PLACE_PINS || out.get(&g).is_some_and(|t| !t.names.is_empty()) {
+            continue;
+        }
+        let tag = format!("-{}", t.text.trim());
+        local_tag(out.entry(g).or_default(), frame, sheet.placed(&tag, t.bounds(), Side::Own, frame));
+    }
+}
+
 /// The texts `X1-7`. Where the terminal has a number beside it, that is a strip called so.
 fn hyphen_strips(page: &Page, d: &Drawing, groups: &[usize], style: Style) -> Vec<Strip> {
     let numbers: Vec<Rect> = page.texts.iter().filter(|t| squarely(t) && matches!(t.text.trim().len(), 1..=3) && t.text.trim().bytes().all(|b| b.is_ascii_digit())).map(Text::bounds).collect();
@@ -1468,6 +1548,9 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         let b = &sheet.blocks[k];
         out.insert(g, sheet.placed(&b.text, b.frame, Side::Own, d.groups[g].frame));
     }
+    if style == Style::Bare {
+        bare_headings(page, d, &groups, &sheet, &mut out);
+    }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
@@ -1541,7 +1624,50 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     for g in notes {
         out.remove(&g);
     }
+    if style == Style::Signed {
+        spaced_tags(page, d, &groups, &sheet, &mut out);
+    }
+    contact_tags(page, d, &groups, &sheet, &mut out);
     out
+}
+
+/// In block diagrams a short name such as U1 can be a device or a pin. Accept it only
+/// where several named boxes of the sheet show the same heading, away from any pin.
+fn bare_headings(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    let corner = |r: Rect, b: Rect| {
+        let x = b[0] - r[0];
+        let y = b[1] - r[1];
+        (r[2] - r[0] >= DEVICE_SIDE && r[3] - r[1] >= DEVICE_SIDE && (0.0..=CORNER).contains(&x) && y.abs() <= CORNER && b[2] <= r[2]).then_some([x, y, b[3] - b[1]])
+    };
+    let known: Vec<_> = out.iter().filter_map(|(g, t)| {
+        let (b, _) = t.block?;
+        Some((corner(d.groups[*g].frame, b)?, t.tag.clone()))
+    }).collect();
+    if known.len() < PLACE_PINS {
+        return;
+    }
+    let short = |s: &str| s.strip_prefix(['A', 'E', 'R', 'U', 'Y']).is_some_and(|n| (1..=3).contains(&n.len()) && n.bytes().all(|c| c.is_ascii_digit()));
+    let labels: Vec<_> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK && short(t.text.trim())).collect();
+    for &g in groups {
+        if out.contains_key(&g) {
+            continue;
+        }
+        let r = d.groups[g].frame;
+        if sheet.blocks.iter().any(|b| corner(r, b.frame).is_some()) {
+            continue;
+        }
+        let mut candidates = labels.iter().filter_map(|t| Some((t.text.trim(), t.bounds(), corner(r, t.bounds())?)));
+        let (Some((name, b, offset)), None) = (candidates.next(), candidates.next()) else { continue };
+        let same = |p: &[f64; 3]| p.iter().zip(offset).all(|(a, b)| (a - b).abs() <= PLACE_EVEN);
+        if known.iter().filter(|(p, _)| same(p)).map(|(_, tag)| tag).collect::<BTreeSet<_>>().len() < PLACE_PINS {
+            continue;
+        }
+        let rival = |o: usize| o != g && between(d.groups[o].frame, b) <= between(r, b) + CLEARLY;
+        if groups.iter().any(|o| rival(*o) || d.groups[*o].pins.iter().any(|p| from_frame(p.at, b) <= NAME_DISTANCE)) {
+            continue;
+        }
+        out.insert(g, Tagged { tag: sheet.whole(&format!("-{name}")), block: Some((b, Side::Own)), ..Tagged::default() });
+    }
 }
 
 /// The tags near the symbols `without` one, whole as [`read`] gives them, that no symbol of the page has.

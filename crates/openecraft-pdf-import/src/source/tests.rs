@@ -1230,3 +1230,67 @@ fn parallel_conductors_between_two_symbols_stay_within_every_frame_and_however_t
         }
     }
 }
+
+#[test]
+fn the_start_of_a_compound_tag_identifies_its_contact_even_when_the_end_is_nearer_the_next_one() {
+    let mut s = circuit();
+    for (i, tag) in ["TB8:41", "TB8:42", "TB8:43", "TB8:44", "TB8:45", "TB8:46"].iter().enumerate() {
+        let x = 225.0 + 10.0 * i as f64;
+        s.line((x, 30.0), (x, 57.5));
+        s.circle((x, 60.0), 0.7, "S").line((x, 57.5), (x, 59.3)).line((x, 60.7), (x, 62.5));
+        s.text((x + 2.0, 60.0), tag);
+    }
+    // A competing tag and a duplicated designation must both stay unresolved.
+    s.text((257.0, 62.5), "TB8:47").text((267.0, 60.0), "TB8:46");
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut contacts: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > 220.0).collect();
+    contacts.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    assert_eq!(contacts.iter().map(|p| p.tag.as_str()).collect::<Vec<_>>(), ["-TB8:41", "-TB8:42", "-TB8:43", "", "", ""]);
+}
+
+#[test]
+fn upright_compound_tags_are_centred_on_the_ink_instead_of_the_baseline() {
+    let mut s = circuit();
+    for (i, tag) in ["TB2:8", "TB2:9", "TB2:10", "TB2:11"].iter().enumerate() {
+        let x = 225.0 + 8.0 * i as f64;
+        s.line((x, 30.0), (x, 57.5));
+        s.circle((x, 60.0), 0.7, "S").line((x, 57.5), (x, 59.3)).line((x, 60.7), (x, 62.5));
+        s.0 += &format!("BT /F 7 Tf 0 1 -1 0 {} {} Tm ({tag}) Tj ET\n", (x + 4.0) * MM, (HEIGHT - 56.0) * MM);
+    }
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut contacts: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > 220.0).collect();
+    contacts.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    assert_eq!(contacts.iter().map(|p| p.tag.as_str()).collect::<Vec<_>>(), ["-TB2:8", "-TB2:9", "-TB2:10", "-TB2:11"]);
+}
+
+#[test]
+fn short_names_at_the_same_corner_as_known_device_tags_are_not_pin_names() {
+    let mut s = circuit();
+    s.0 = s.0.replace("(-", "(");
+    for (i, tag) in ["Q2", "F7", "K7", "U8", "A3", "A4"].iter().enumerate() {
+        let x = 212.0 + 34.0 * i as f64;
+        let width = 24.0 + i as f64;
+        s.rect((x, 80.0), (width, 18.0)).text((x + 2.0, 79.0), tag);
+        s.line((x + 12.0, 40.0), (x + 12.0, 80.0)).line((x + 12.0, 98.0), (x + 12.0, 140.0));
+    }
+    s.line((200.0, 40.0), (400.0, 40.0)).line((212.0, 140.0), (400.0, 140.0));
+    s.text((352.0, 79.0), "E2").line((384.0, 40.0), (384.0, 80.0));
+    let src = read(&file(&[s], None), "").unwrap();
+    let tags: Vec<_> = src.pages[0].placements.iter().map(|p| p.tag.as_str()).collect();
+    assert!(tags.contains(&"-Q2") && tags.contains(&"-K7"), "{tags:?}");
+    assert!(tags.contains(&"-U8"), "{tags:?}");
+    assert!(!tags.contains(&"-A3") && !tags.contains(&"-E2") && !tags.contains(&"-A4"), "{tags:?}");
+}
+
+#[test]
+fn a_space_between_place_and_device_in_one_text_keeps_both_parts() {
+    let mut s = circuit();
+    for (x, tag) in [(240.0, "+R2 -Q7"), (290.0, "+24V -Q8"), (340.0, "+R2 -Q9 spare")] {
+        s.device(x, 90.0, tag, ["1", "2"]).line((x, 40.0), (x, 85.0)).line((x, 95.0), (x, 160.0));
+    }
+    s.line((200.0, 40.0), (340.0, 40.0)).line((200.0, 160.0), (340.0, 160.0));
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut devices: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > 220.0).collect();
+    devices.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    assert_eq!(devices.iter().map(|p| p.tag.as_str()).collect::<Vec<_>>(), ["+R2-Q7", "", ""]);
+}
