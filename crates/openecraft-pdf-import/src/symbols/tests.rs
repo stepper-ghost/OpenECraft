@@ -848,6 +848,26 @@ fn a_title_block_at_a_smaller_frame_is_no_conductor() {
 }
 
 #[test]
+fn lines_drawn_to_and_fro_make_the_same_symbols() {
+    // Slanted strokes beside each other, a cross of two of them that touch, and each line drawn `times` times.
+    let sheet = |times: usize| {
+        let stroke = |z: usize, a: Point, b: Point| {
+            let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let once = [Segment::Line(a, m), Segment::Line(m, b), Segment::Line(b, m), Segment::Line(m, a)];
+            Path { segments: once.iter().cloned().cycle().take(4 * times).collect(), ..line(z, a, b) }
+        };
+        let mut paths: Vec<Path> = (0..6).map(|k| stroke(k, [10.0 + 3.0 * k as f64, 20.0], [18.0 + 3.0 * k as f64, 12.0])).collect();
+        paths.extend([stroke(40, [60.0, 20.0], [64.0, 16.0]), stroke(41, [64.0, 16.0], [68.0, 20.0])]);
+        recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() }).groups.into_iter().map(|g| (g.frame, g.paths)).collect::<Vec<_>>()
+    };
+    let once = sheet(1);
+    assert!(once.iter().any(|g| g.1 == [6, 7]) && once.len() == 7);
+    assert_eq!(sheet(20), once);
+    let l = ([1.0, 2.0], [3.0, 4.0]);
+    assert_eq!(each_once(vec![l, (l.1, l.0), (l.0, [3.0, 5.0]), l]), [l, (l.0, [3.0, 5.0])]);
+}
+
+#[test]
 fn a_dash_between_the_poles_of_a_device_is_no_conductor() {
     // Two contacts with a conductor above and below each, and three dashes from blade to blade, drawn one by one: the
     // outer ones are part of the contacts, the one between them stands free.

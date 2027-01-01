@@ -250,6 +250,16 @@ pub fn all_stretches(p: &Path) -> Vec<Stretch> {
     p.segments.iter().flat_map(stretches).collect()
 }
 
+/// Each line once: some programs draw one a dozen times to and fro in the same path.
+fn each_once(mut lines: Vec<Stretch>) -> Vec<Stretch> {
+    let mut seen = HashSet::new();
+    lines.retain(|(a, b)| {
+        let (a, b) = (a.map(f64::to_bits), b.map(f64::to_bits));
+        seen.insert((a.min(b), a.max(b)))
+    });
+    lines
+}
+
 fn touching(a: &[Stretch], b: &[Stretch], slack: f64) -> bool {
     let frame = |s: &Stretch| [s.0[0].min(s.1[0]), s.0[1].min(s.1[1]), s.0[0].max(s.1[0]), s.0[1].max(s.1[1])];
     // Only what is close enough by its frame is measured.
@@ -1248,7 +1258,7 @@ impl Sheet<'_> {
         // A blade goes through a dash of its linkage anywhere, not only at the ends of the dash.
         let moved = |i: usize, j: usize| rows[j] && is_moved_by(path(i), path(j), TOUCH);
         let plain: Vec<bool> = (0..ids.len()).map(|k| could_be_wire(path(k), self.widths)).collect();
-        let graphics: Vec<Vec<Stretch>> = (0..ids.len()).map(|k| all_stretches(path(k))).collect();
+        let graphics: Vec<Vec<Stretch>> = (0..ids.len()).map(|k| each_once(all_stretches(path(k)))).collect();
         let frames: Vec<Rect> = (0..ids.len()).map(frame).collect();
         let mut hull = frames.clone();
         let mut same = Union::new(ids.len());
@@ -1301,7 +1311,7 @@ impl Sheet<'_> {
         let span = |g: &[usize]| (g.iter().map(|i| self.z(*i)).min().unwrap_or(0), g.iter().map(|i| self.z(*i)).max().unwrap_or(0));
         // By their first path, so that only those that begin before the end of one are looked at.
         groups.sort_by_key(|g| span(g).0);
-        let mut parts: Vec<_> = groups.iter().enumerate().filter(|g| g.1.len() > 1).map(|(k, g)| (k, span(g), self.frame(g), self.graphics(g))).collect();
+        let mut parts: Vec<_> = groups.iter().enumerate().filter(|g| g.1.len() > 1).map(|(k, g)| (k, span(g), self.frame(g), each_once(self.graphics(g)))).collect();
         let mut a = 0;
         while a < parts.len() {
             let (own, from, end) = (parts[a].0, parts[a].2, parts[a].1 .1);
@@ -1595,7 +1605,7 @@ impl Sheet<'_> {
         if long.is_empty() || ids.len() < 2 {
             return vec![ids];
         }
-        let graphics: Vec<Vec<Stretch>> = ids.iter().map(|i| all_stretches(path(*i))).collect();
+        let graphics: Vec<Vec<Stretch>> = ids.iter().map(|i| each_once(all_stretches(path(*i)))).collect();
         let pairs: Vec<(usize, usize)> = (0..ids.len()).flat_map(|i| (i + 1..ids.len()).map(move |j| (i, j))).filter(|(i, j)| touching(&graphics[*i], &graphics[*j], PATHS_TOUCH)).collect();
         let mut free = BTreeSet::new();
         for (id, (a, b)) in long {
