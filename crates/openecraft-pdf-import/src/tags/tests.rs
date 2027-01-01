@@ -602,6 +602,19 @@ fn a_potential_is_no_place() {
     assert_eq!([of("+S1", low), of("+5V", low), of("+S2", corner), of("+24V", corner)], ["+S1-K1", "-K1", "+S2-K1", "-K1"]);
 }
 
+#[test]
+fn a_voltage_with_a_number_is_no_place_but_in_a_whole_tag() {
+    assert!(["+24V1", "+24V31", "+12V2"].iter().all(|s| !is_place(s)) && ["+2V1", "+V24", "+24V1A"].iter().all(|s| is_place(s)));
+    let of = |tag: &str, text: &str, at: Point| {
+        let page = drawn_page(&sides([40.0, 60.0, 160.0, 160.0]), &[(tag, [88.0, 104.0]), (text, at)]);
+        let group = Group { frame: [100.0, 100.0, 104.0, 108.0], pins: vec![Pin { at: [102.0, 100.0], wire: None, dir: None }, Pin { at: [102.0, 108.0], wire: None, dir: None }], ..Group::default() };
+        read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed).get(&0).map_or(String::new(), |t| t.tag.clone())
+    };
+    // Low on the sheet, as the one at a conductor right above the title block, and at the corner of a box.
+    assert_eq!([of("-K1", "+24V1", [200.0, 285.0]), of("-K1", "+24V1", [28.0, 60.0])], ["-K1", "-K1"]);
+    assert_eq!(of("+24V1-K1", "+24V1", [200.0, 285.0]), "+24V1-K1");
+}
+
 /// Coils 10 mm wide with a conductor above and below, and their tags 8 mm at the right as in the middle between two.
 fn coils(at: &[f64], tags: &[(&str, f64)], style: Style) -> Vec<String> {
     let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y], wire: None, dir: Some(dir) };

@@ -294,6 +294,12 @@ fn is_voltage(s: &str) -> bool {
     unit.len() < s.len() && unit.trim_start().strip_prefix(['V', 'v']).is_some_and(|r| !r.starts_with(|c: char| c.is_ascii_digit()))
 }
 
+/// `+24V1`: a voltage and its number. `+2V1` may be a place.
+fn is_numbered_voltage(s: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    s.strip_prefix('+').and_then(|s| s.split_once('V')).is_some_and(|(volts, number)| volts.len() > 1 && digits(volts) && digits(number))
+}
+
 /// `=K1+S1`
 fn function_and_place(s: &str) -> bool {
     s.strip_prefix('=').and_then(|s| s.split_once('+')).is_some_and(|(a, b)| word(a) && word(b))
@@ -584,6 +590,7 @@ fn of_sheet(page: &Page, sign: char) -> String {
             found.insert(format!("{sign}{}", n.text.trim()));
         }
     }
+    found.retain(|s| !is_numbered_voltage(s));
     if found.len() == 1 { found.pop_first().unwrap_or_default() } else { String::new() }
 }
 
@@ -2459,7 +2466,7 @@ pub fn read_marks(page: &Page, d: &Drawing) -> BTreeMap<usize, Tagged> {
 
 /// `+S1`
 pub fn is_place(s: &str) -> bool {
-    signed(s, '+') && !is_voltage(s)
+    signed(s, '+') && !is_voltage(s) && !is_numbered_voltage(s)
 }
 
 #[cfg(test)]
