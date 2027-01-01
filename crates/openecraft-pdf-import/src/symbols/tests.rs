@@ -591,6 +591,12 @@ fn the_knob_and_the_handle_of_a_switch_are_no_conductors() {
     let (axis, linkage) = (([24.0, 30.0], [34.0, 30.0]), ([30.0, 27.0], [30.0, 38.0]));
     let across = || [square(), vec![line(301, axis.0, axis.1)]].concat();
     assert!(drawing(&[linkage], across(), &[linkage.1], 1) && drawing(&[linkage], across(), &[], 2));
+    // The cross from side to side alone, and the axis in two dashes that end at the far side.
+    let cross = || [square(), vec![line(301, [28.5, 30.0], [31.5, 30.0]), line(302, [30.0, 28.5], [30.0, 31.5])]].concat();
+    let axis_up = |to: f64| [([27.0, 30.0], [28.5, 30.0]), ([28.5, 30.0], [to, 30.0])];
+    assert!(drawing(&axis_up(31.5), cross(), &[[31.5, 30.0]], 1));
+    // A conductor that ends at the near side.
+    assert!(!drawing(&[([20.0, 30.0], [28.5, 30.0])], cross(), &[[28.5, 30.0]], 1));
     // Between two symbols it may be one, and without the axis the square is none of a switch.
     assert!(!drawing(&[linkage], across(), &[linkage.0, linkage.1], 0));
     assert!(!drawing(&[linkage], square(), &[linkage.1], 1));

@@ -3795,7 +3795,7 @@ fn details(page: &Page, w: &Wiring) -> Vec<(Point, f64)> {
     })).collect()
 }
 
-/// The knobs of switches: squares with a level and an upright line right through them.
+/// The knobs of switches: squares with a level and an upright line from side to side through the middle or farther.
 fn knobs(page: &Page) -> Vec<Rect> {
     let squares: Vec<Rect> = page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).filter_map(wires::rectangle).filter(|r| KNOB.contains(&(r[2] - r[0])) && (r[2] - r[0] - r[3] + r[1]).abs() <= 2.0 * TOUCH).collect();
     if squares.is_empty() {
@@ -3809,10 +3809,10 @@ fn knobs(page: &Page) -> Vec<Rect> {
     }).collect()
 }
 
-/// A line along the axis `k` through the middle of a square, beyond it on both sides.
+/// A line along the axis `k` through the middle of a square, from side to side at least.
 fn leads_through((a, b): Stretch, r: &Rect, k: usize) -> bool {
     let middle = (r[1 - k] + r[3 - k]) / 2.0;
-    [a, b].iter().all(|p| (p[1 - k] - middle).abs() <= TOUCH) && a[k].min(b[k]) < r[k] - TOUCH && a[k].max(b[k]) > r[k + 2] + TOUCH
+    [a, b].iter().all(|p| (p[1 - k] - middle).abs() <= TOUCH) && a[k].min(b[k]) <= r[k] + TOUCH && a[k].max(b[k]) >= r[k + 2] - TOUCH
 }
 
 /// Whether a net is part of a drawing by its shape: within a detail, through a knob, the handle of a switch, or a short
@@ -3829,7 +3829,9 @@ fn is_drawing(w: &Wiring, groups: &[Group], net: usize, open: usize, details: &[
     // Its wires may end at the middle of the knob.
     let through = |r: &Rect| (0..2).any(|k| {
         let on: Vec<&Stretch> = of.iter().filter(|(a, b)| [a, b].iter().all(|p| (p[1 - k] - (r[1 - k] + r[3 - k]) / 2.0).abs() <= TOUCH) && a[k].min(b[k]) < r[k + 2] + TOUCH && a[k].max(b[k]) > r[k] - TOUCH).collect();
-        on.iter().any(|(a, b)| a[k].min(b[k]) < r[k] - TOUCH) && on.iter().any(|(a, b)| a[k].max(b[k]) > r[k + 2] + TOUCH)
+        let reach = [on.iter().map(|(a, b)| a[k].min(b[k])).fold(r[k + 2], f64::min), on.iter().map(|(a, b)| a[k].max(b[k])).fold(r[k], f64::max)];
+        // The rest of it may be part of the symbol.
+        reach[0] <= r[k] + TOUCH && reach[1] >= r[k + 2] - TOUCH && (reach[0] < r[k] - TOUCH || reach[1] > r[k + 2] + TOUCH)
     });
     if knobs.iter().any(through) {
         return true;
