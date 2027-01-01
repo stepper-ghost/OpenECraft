@@ -332,6 +332,13 @@ pub fn plan(d: &mut Drawing, circuit: bool) -> Plan {
             if list.iter().all(|l| l.0 == list[0].0) || list.iter().all(|l| l.1 == list[0].1) {
                 continue;
             }
+            // Two symbols drawn right at each other are connected on purpose: both have a connection without a conductor there.
+            if let [(a, Of::Pin(_, i)), (b, Of::Pin(_, j))] = list[..] {
+                let (p, q) = (&d.groups[a].pins[i], &d.groups[b].pins[j]);
+                if p.wire.is_none() && q.wire.is_none() && p.at == q.at {
+                    continue;
+                }
+            }
             let Some(&stays) = list.iter().max_by_key(|l| (d.groups[l.0].paths.len(), l.0)) else { continue };
             away.extend(list.iter().filter(|l| l.0 != stays.0 && l.1 != stays.1).map(|l| l.0));
         }

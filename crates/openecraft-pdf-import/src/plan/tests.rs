@@ -97,3 +97,21 @@ fn the_lines_of_one_path_are_joined_at_their_ends_only() {
     // One that ends on the corner of another path may belong to what lies there.
     assert_eq!(found(&[lines(&[(a, [20.0, 20.0]), ([20.0, 20.0], b)]), lines(&[([20.0, 20.0], [20.0, 40.0])])], &[a, [20.0, 40.0]]), 0);
 }
+
+#[test]
+fn two_symbols_drawn_right_at_each_other_both_stay() {
+    let group = |paths: usize, at: &[(Point, Option<usize>)]| crate::symbols::Group {
+        paths: (0..paths).collect(),
+        pins: at.iter().map(|p| crate::symbols::Pin { at: p.0, wire: p.1, dir: None }).collect(),
+        ..crate::symbols::Group::default()
+    };
+    let stay = |groups: Vec<crate::symbols::Group>| plan(&mut Drawing { groups, ..Drawing::default() }, true).symbols;
+    let meet = ([20.0, 10.0], None);
+    let two = || vec![group(3, &[([10.0, 10.0], None), meet]), group(1, &[meet, ([30.0, 10.0], None)])];
+    assert_eq!(stay(two()), [true, true]);
+    // Three at one place, and two that are not exactly there: nothing connected them.
+    assert_eq!(stay([two(), vec![group(2, &[meet])]].concat()), [true, false, false]);
+    let mut beside = two();
+    beside[1].pins[0].at = [20.002, 10.0];
+    assert_eq!(stay(beside), [true, false]);
+}
