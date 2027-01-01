@@ -1697,6 +1697,21 @@ type CurveEnd = (Point, Point, bool);
 /// Where the leg of a symbol goes on, its direction and its length.
 type Leg = (Point, Dir, f64);
 
+/// Nothing but curves that close: the circle of a terminal in the pieces a reader makes of it. A line that leads
+/// to it is no side of an outline.
+fn is_round(p: &Path) -> bool {
+    let ends = |s: &Segment| match s {
+        Segment::Bezier(q) => Some([q[0], q[3]]),
+        Segment::Arc { a, b, .. } => Some([*a, *b]),
+        _ => None,
+    };
+    let Some(ends) = p.segments.iter().map(ends).collect::<Option<Vec<_>>>() else { return false };
+    let all: Vec<Point> = ends.concat();
+    ends.len() > 1 && all.iter().all(|p| all.iter().filter(|q| dist(*p, **q) <= SKEW).count() > 1)
+}
+
+/// The ends of the curves that may be the rounded corners of an outline. An area without a line around it is a letter or a
+/// ground.
 fn curve_ends(paths: &Paths) -> HashMap<(i64, i64), Vec<CurveEnd>> {
     let mut out: HashMap<_, Vec<_>> = HashMap::new();
     let mut add = |end: Point, to: Point, rough: bool| {
@@ -1704,7 +1719,8 @@ fn curve_ends(paths: &Paths) -> HashMap<(i64, i64), Vec<CurveEnd>> {
             out.entry(cell(end)).or_default().push((end, [to[0] - end[0], to[1] - end[1]], rough));
         }
     };
-    for s in paths.iter().flat_map(|(_, p)| &p.segments) {
+    let with_round = paths.iter().filter(|(_, p)| p.stroke.is_some()).map(|(_, p)| (p, is_round(p)));
+    for (s, round) in with_round.flat_map(|(p, round)| p.segments.iter().map(move |s| (s, round))) {
         match s {
             Segment::Bezier(p) => {
                 add(p[0], p[1], false);
@@ -1713,8 +1729,12 @@ fn curve_ends(paths: &Paths) -> HashMap<(i64, i64), Vec<CurveEnd>> {
             Segment::Arc { c, a, b, r, start, end } => {
                 let (sin, cos) = ((start + end) / 2.0).to_radians().sin_cos();
                 let middle = [c[0] + r * cos, c[1] + r * sin];
-                add(*a, middle, true);
-                add(*b, middle, true);
+                for p in [*a, *b] {
+                    // Only the sides of a belt go on from a circle.
+                    let along = [c[1] - p[1], p[0] - c[0]];
+                    let way = (along[0] * (middle[0] - p[0]) + along[1] * (middle[1] - p[1])).signum();
+                    add(p, if round { [0, 1].map(|k| p[k] + way * along[k]) } else { middle }, !round);
+                }
             }
             _ => {}
         }

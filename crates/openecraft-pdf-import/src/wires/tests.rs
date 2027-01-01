@@ -1291,3 +1291,26 @@ fn a_conductor_drawn_beyond_its_end_and_back_ends_at_the_last_point() {
     assert_eq!(drawn(&[[10.0, 20.0], [40.0, 20.0], [38.0, 20.0]]), [[[10.0, 20.0], [38.0, 20.0]]]);
     assert_eq!(drawn(&[[12.0, 20.0], [10.0, 20.0], [40.0, 20.0]]), [[[12.0, 20.0], [40.0, 20.0]]]);
 }
+
+#[test]
+fn a_conductor_from_one_circle_to_another_is_no_side_of_an_outline() {
+    // Its curves end at 0°, 90° and so on, those of an arc at the conductor.
+    let arc = |c: Point, r: f64, start: f64, end: f64| {
+        let at = |turn: f64| [c[0] + r * turn.to_radians().cos(), c[1] + r * turn.to_radians().sin()];
+        Segment::Arc { c, a: at(start), b: at(end), r, start, end }
+    };
+    let conductors = |above: Vec<Segment>, below: Vec<Segment>, look: &dyn Fn(Path) -> Path| {
+        let all = vec![path(vec![Segment::Line([30.0, 10.0], [30.0, 40.0])], [0; 3]), look(path(above, [0; 3])), look(path(below, [0; 3]))];
+        wiring(&all).wires.iter().filter(|l| l.a[0] == 30.0 && l.b[0] == 30.0).count()
+    };
+    let round = |y: f64| vec![arc([30.0, y], 0.5, 90.0, 270.0), arc([30.0, y], 0.5, 270.0, 450.0)];
+    assert_eq!(conductors(round(9.5), round(40.5), &|p| p), 1);
+    // Along both circles, as the sides of a belt.
+    let beside = |y: f64| vec![arc([29.5, y], 0.5, 0.0, 180.0), arc([29.5, y], 0.5, 180.0, 360.0)];
+    assert_eq!(conductors(beside(10.0), beside(40.0), &|p| p), 0);
+    // A letter of filled curves at both ends.
+    let (left, right) = (arc([27.0, 10.0], 3.0, -90.0, 0.0), arc([27.0, 40.0], 3.0, 0.0, 90.0));
+    assert_eq!(conductors(vec![left.clone()], vec![right.clone()], &|p| Path { fill: Some([0; 3]), stroke: None, ..p }), 1);
+    // The same curves drawn as lines are the corners of an outline.
+    assert_eq!(conductors(vec![left], vec![right], &|p| p), 0);
+}
