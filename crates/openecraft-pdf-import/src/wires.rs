@@ -57,6 +57,13 @@ const DOT_EQUAL: f64 = 0.06;
 /// The gaps between dashes: how much they differ, and their least part of a dash.
 const GAP_EQUAL: f64 = 0.3;
 const GAP_LEAST: f64 = 0.15;
+/// The gap of a conductor where another one passes through it: the widest one, how much the room beside the other may differ,
+/// how far that one goes on at least, and how many gaps show that the sheet is drawn so or that the one line is.
+const PASS_GAP: f64 = 2.5;
+const PASS_EQUAL: f64 = 0.1;
+const PASS_ON: f64 = 1.0;
+const PASSES: usize = 3;
+const PASSES_IN_ROW: usize = 2;
 /// Longest solid part a dashed line begins with.
 const SOLID: f64 = 6.0;
 /// The longest side of a device whose sides are drawn in pieces.
@@ -1135,6 +1142,77 @@ fn round_corners(lines: Vec<Piece>, pairs: &[usize], wholes: &HashSet<usize>, ma
         }
     }
     out
+}
+
+/// Conductors drawn with a gap where another one passes through them become whole there, so that the two cross without a dot.
+/// The room on both sides of the other one is the same all over such a sheet. In a line with several of these gaps one may be
+/// drawn up to the other conductor from one side: it goes on beyond it, or its other part would lead to nothing.
+fn over_gaps(pieces: Vec<Piece>, marks: &Marks, dots: &[(Point, usize)], widths: &BTreeSet<Width>) -> Vec<Piece> {
+    let mut rows: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+    for (k, p) in pieces.iter().enumerate().filter(|(_, p)| p.dash.is_empty() && widths.contains(&p.width)) {
+        rows.entry((p.level, p.row(), p.width, p.color)).or_default().push(k);
+    }
+    let grid = Grid::new(&pieces);
+    let sides = Grid::new(&marks.sides);
+    let bare = |p: Point| !around(cell(p)).any(|c| marks.round.contains(&c) || marks.slanted.contains(&c));
+    // The room before and behind the one conductor that passes through the gap, where nothing else is.
+    let passed = |a: &Piece, b: &Piece| {
+        let middle = (a.to + b.from) / 2.0;
+        let through = |q: &Piece| q.level != a.level && q.dash.is_empty() && widths.contains(&q.width) && q.from < a.at - PASS_ON && q.to > a.at + PASS_ON;
+        let near = |q: &Piece| q.level != a.level && a.to - TOUCH <= q.at && q.at <= b.from + TOUCH && q.from - TOUCH <= a.at && a.at <= q.to + TOUCH;
+        let steps = ((b.from - a.to) / TOUCH).ceil().max(1.0) as usize;
+        let places: Vec<Point> = (0..=steps).map(|n| a.point(a.to + (b.from - a.to) * n as f64 / steps as f64)).collect();
+        let there: BTreeSet<usize> = places.iter().flat_map(|p| grid.at(*p)).copied().filter(|k| near(&pieces[*k])).collect();
+        let mut lines = there.iter().map(|k| &pieces[*k]);
+        let at = lines.next().filter(|q| through(q))?.at;
+        let alone = lines.all(|q| through(q) && (q.at - at).abs() <= TOUCH);
+        // Nor the side of a symbol at an end of them.
+        let other = places.iter().flat_map(|p| sides.at(*p)).any(|k| near(&marks.sides[*k]) && (marks.sides[*k].at - at).abs() > TOUCH);
+        let free = places.iter().all(|p| bare(*p)) && !dots.iter().any(|d| dist(d.0, a.point(middle)) <= PASS_GAP);
+        (alone && !other && free).then_some([at - a.to, b.from - at])
+    };
+    // Lines in a row with gaps no wider than these, and what passes through each gap.
+    let mut chains: Vec<(Vec<usize>, Vec<Option<[f64; 2]>>)> = Vec::new();
+    for mut row in rows.into_values() {
+        row.sort_by(|a, b| pieces[*a].from.total_cmp(&pieces[*b].from));
+        let mut chain = (vec![row[0]], Vec::new());
+        for k in row.into_iter().skip(1) {
+            let (a, b) = (&pieces[chain.0[chain.0.len() - 1]], &pieces[k]);
+            if (TOUCH..=PASS_GAP).contains(&(b.from - a.to)) {
+                chain.1.push(passed(a, b));
+                chain.0.push(k);
+            } else {
+                chains.push(std::mem::replace(&mut chain, (vec![k], Vec::new())));
+            }
+        }
+        chains.push(chain);
+    }
+    // A dashed line has gaps elsewhere too.
+    chains.retain(|c| !c.1.is_empty() && c.1.iter().all(Option::is_some));
+    let even = |g: &[f64; 2]| g[0] > TOUCH && (g[0] - g[1]).abs() <= PASS_EQUAL;
+    let all: Vec<[f64; 2]> = chains.iter().flat_map(|c| &c.1).flatten().copied().filter(|g| even(g)).collect();
+    let Some(room) = median(all.iter().map(|g| (g[0] + g[1]) / 2.0).collect()) else { return pieces };
+    let usual = |g: &[f64; 2]| g.iter().all(|r| (r - room).abs() <= PASS_EQUAL);
+    if all.iter().filter(|g| usual(g)).count() < PASSES {
+        return pieces;
+    }
+    let mut gone = HashSet::new();
+    let mut whole: HashMap<usize, Piece> = HashMap::new();
+    for (chain, gaps) in &chains {
+        let several = gaps.iter().flatten().filter(|g| usual(g)).count() >= PASSES_IN_ROW;
+        let mut first = chain[0];
+        for (k, gap) in chain[1..].iter().zip(gaps.iter().flatten()) {
+            if usual(gap) || several && gap.iter().any(|r| (r - room).abs() <= 1.5 * PASS_EQUAL) {
+                let long = whole.entry(first).or_insert_with(|| pieces[first].clone());
+                long.to = pieces[*k].to;
+                long.paths.extend(&pieces[*k].paths);
+                gone.insert(*k);
+            } else {
+                first = *k;
+            }
+        }
+    }
+    pieces.into_iter().enumerate().filter(|(k, _)| !gone.contains(k)).map(|(k, p)| whole.remove(&k).unwrap_or(p)).collect()
 }
 
 /// Conductors drawn as single dashes, each a path of its own, as one piece. Where something stands in a gap it is
@@ -2586,7 +2664,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let (marks, mut open) = (Marks { joints: joints.to_vec(), ..Marks::of(all, texts) }, Vec::new());
     let short = short_dots(all, &raw, without, &marks);
     let tips = Tips::of(all.iter().map(|p| p.1));
-    let lines = dashed(with_short_dots(merged_but(raw.clone(), &|s, t| ends_of_their_own(s, t, &tips)), short, &marks), &marks, &mut open);
+    let single = merged_but(raw.clone(), &|s, t| ends_of_their_own(s, t, &tips));
+    let lines = dashed(with_short_dots(over_gaps(single, &marks, &dots, widths), short, &marks), &marks, &mut open);
     // A line drawn a trace beside the others may fill the gap.
     let filled = |at: Point| lines.iter().any(|l| crate::labels::from_line(at, l.a(), l.b()) <= SKEW);
     for (at, _) in open.iter().filter(|o| widths.contains(&o.1) && !filled(o.0)) {

@@ -42,6 +42,62 @@ fn before_a_leg(leg: f64) -> Vec<Path> {
     [([10.0, 5.0], [30.0, 5.0]), ([30.0, 5.0], [30.0, 20.0]), ([30.0, leg], [30.0, 23.0])].map(|(a, b)| Path { cap: 0.125, ..path(vec![Segment::Line(a, b)], [0; 3]) }).into()
 }
 
+/// Level conductors at y = 10, 15, … and upright ones at these places that leave each of them out by this much on both sides,
+/// from the first of them, where they begin, down to y = 60.
+fn with_gaps(rails: usize, uprights: &[f64], room: f64) -> Vec<Path> {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let y = |k: usize| 10.0 + 5.0 * k as f64;
+    let mut all: Vec<Path> = (0..rails).map(|k| line([0.0, y(k)], [100.0, y(k)])).collect();
+    for &x in uprights {
+        all.extend((0..rails).map(|k| line([x, if k == 0 { y(0) } else { y(k) + room }], [x, if k + 1 < rails { y(k + 1) - room } else { 60.0 }])));
+    }
+    all
+}
+
+/// The net of the wire that ends at this place.
+fn net_at(w: &Wiring, p: Point) -> Option<usize> {
+    w.wires.iter().position(|l| dist(l.a, p) <= TOUCH || dist(l.b, p) <= TOUCH).map(|k| w.net_of[k])
+}
+
+#[test]
+fn a_conductor_with_gaps_where_others_pass_through_is_one() {
+    let w = wiring(&with_gaps(4, &[40.0, 70.0], 0.4));
+    let rail = |k: usize| net_at(&w, [0.0, 10.0 + 5.0 * k as f64]);
+    for x in [40.0, 70.0] {
+        assert!(net_at(&w, [x, 60.0]).is_some() && net_at(&w, [x, 60.0]) == rail(0), "{x}");
+    }
+    assert!((1..4).all(|k| rail(k).is_some() && rail(k) != rail(0)));
+}
+
+#[test]
+fn a_part_drawn_up_to_the_conductor_that_passes_goes_on_beyond_it() {
+    let mut all = with_gaps(4, &[40.0], 0.4);
+    // The last part begins at the last conductor itself.
+    let last = all.len() - 1;
+    all[last].segments = vec![Segment::Line([40.0, 25.0], [40.0, 60.0])];
+    all.extend(with_gaps(4, &[70.0], 0.4).split_off(4));
+    let w = wiring(&all);
+    assert!(net_at(&w, [40.0, 60.0]) == net_at(&w, [0.0, 10.0]) && net_at(&w, [40.0, 60.0]) != net_at(&w, [0.0, 25.0]));
+}
+
+#[test]
+fn gaps_are_closed_only_where_the_sheet_shows_what_they_are() {
+    let apart = |all: &[Path]| {
+        let w = wiring(all);
+        net_at(&w, [40.0, 60.0]) != net_at(&w, [0.0, 10.0])
+    };
+    // One gap alone.
+    assert!(apart(&with_gaps(2, &[40.0], 0.4)));
+    // A dot in a gap.
+    let mut all = with_gaps(4, &[40.0, 70.0], 0.4);
+    all.push(Path { segments: vec![Segment::Circle { c: [40.0, 15.0], r: 0.5 }], fill: Some([0; 3]), ..Path::default() });
+    assert!(apart(&all));
+    // A conductor that ends in the gap.
+    let mut all = with_gaps(4, &[40.0, 70.0], 0.4);
+    all[1].segments = vec![Segment::Line([0.0, 15.0], [40.0, 15.0])];
+    assert!(apart(&all));
+}
+
 #[test]
 fn lines_in_a_row_whose_caps_touch_are_one_conductor() {
     let w = wiring(&before_a_leg(20.25));
