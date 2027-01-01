@@ -17,6 +17,8 @@ use crate::terminals;
 use crate::wires::{Dir, Wiring};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+mod parts;
+
 /// Farthest a name stands from its connection.
 const NAME_DISTANCE: f64 = 5.0;
 /// Names at one place beside the connections of a side: how far inside the device they stand and how far across, how
@@ -1816,6 +1818,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         spaced_tags(page, d, &groups, &sheet, &mut out);
     }
     contact_tags(page, d, &groups, &sheet, &mut out);
+    parts::assign(page, d, &groups, style, &sheet, &mut out);
     out
 }
 

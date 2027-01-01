@@ -1903,3 +1903,4 @@ fn terminals_that_jumpers_join_to_a_strip_are_one_potential_without_its_name() {
         }
     }
 }
+mod parts;
