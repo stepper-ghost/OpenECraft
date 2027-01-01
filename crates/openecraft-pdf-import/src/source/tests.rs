@@ -1146,3 +1146,36 @@ fn cores_of_two_cables_in_a_row_stay_apart() {
         cable(s, 113.0, "-W2");
     }));
 }
+
+#[test]
+fn parallel_conductors_between_two_symbols_stay_within_every_frame_and_however_the_boxes_are_drawn() {
+    for whole in [false, true] {
+        // One box over all the connections, or one for each; the space between the symbols open or closed by lines.
+        for (cells, closed, sides) in [(1, true, true), (1, false, true), (4, false, true), (4, true, true), (4, true, false)] {
+            let mut s = framed(whole, (20.0, 230.0));
+            for (y, tag, names) in [(80.0, "-U8", 94.0), (150.0, "-U9", 153.0)] {
+                let wide = 48.0 / f64::from(cells);
+                for k in 0..cells {
+                    let at = (270.0 + wide * f64::from(k), y);
+                    if sides {
+                        s.sides(at, (wide, 15.0));
+                    } else {
+                        s.rect(at, (wide, 15.0));
+                    }
+                }
+                s.text((261.0, y + 8.0), tag);
+                for k in 0..4 {
+                    s.text((276.5 + 12.0 * f64::from(k), names), &(k + 1).to_string());
+                }
+            }
+            for k in 0..4 {
+                s.line((276.0 + 12.0 * f64::from(k), 95.0), (276.0 + 12.0 * f64::from(k), 150.0));
+            }
+            if closed {
+                s.line((270.0, 95.0), (270.0, 150.0)).line((318.0, 95.0), (318.0, 150.0));
+            }
+            let nets = nets(&read(&file(&[s], None), "").unwrap());
+            assert!((1..5).all(|k| nets.contains(&vec![format!("-U8:{k}"), format!("-U9:{k}")])), "{whole} {cells} {closed} {sides}: {nets:?}");
+        }
+    }
+}

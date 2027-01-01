@@ -1746,3 +1746,103 @@ fn many_rows_of_cells_are_one_finding() {
     assert!(w.wires.is_empty());
     assert_eq!(w.findings.iter().filter(|f| f.doubt == Doubt::Table).count(), 1);
 }
+
+#[test]
+fn conductors_a_trace_beside_each_other_turn_each_by_itself_however_they_are_drawn() {
+    let way = |lines: &[[Point; 2]]| path(lines.iter().map(|l| Segment::Line(l[0], l[1])).collect(), [0; 3]);
+    for gap in [0.05, 0.1, 0.14] {
+        // Each down, to the right over the next ones and on down.
+        let bundle: Vec<Vec<[Point; 2]>> = (0..3).map(|k| {
+            let (x, y) = (30.0 + 15.0 * f64::from(k), 60.0 - gap * f64::from(k));
+            vec![[[x, 20.0], [x, y]], [[x, y], [x + 45.0, y]], [[x + 45.0, y], [x + 45.0, 100.0]]]
+        }).collect();
+        let each: Vec<Path> = bundle.iter().map(|b| way(b)).collect();
+        let lines: Vec<Path> = bundle.iter().flatten().map(|l| way(&[*l])).collect();
+        for all in [each, lines, vec![way(&bundle.concat())]] {
+            let w = wiring(&all);
+            let of = |p: Point| w.wires.iter().position(|w| w.a == p || w.b == p).map(|k| w.net_of[k]).unwrap();
+            let tops: Vec<usize> = (0..3).map(|k| of([30.0 + 15.0 * f64::from(k), 20.0])).collect();
+            let ends: Vec<usize> = (0..3).map(|k| of([75.0 + 15.0 * f64::from(k), 100.0])).collect();
+            // One question at a place.
+            let asked: Vec<Point> = w.findings.iter().map(|f| f.at).collect();
+            assert!(asked.iter().enumerate().all(|(k, p)| !asked[..k].contains(p)), "{asked:?}");
+            assert!(tops == ends && tops.iter().collect::<HashSet<_>>().len() == 3, "{gap}: {tops:?} {ends:?}");
+        }
+    }
+}
+
+#[test]
+fn ends_that_nearly_meet_a_line_are_joined_with_it() {
+    let one = |lines: &[[Point; 2]]| {
+        let single: Vec<Path> = lines.iter().map(|l| path(vec![Segment::Line(l[0], l[1])], [0; 3])).collect();
+        let whole = [path(lines.iter().map(|l| Segment::Line(l[0], l[1])).collect(), [0; 3])];
+        [wiring(&single), wiring(&whole)].iter().all(|w| w.net_of.iter().collect::<HashSet<_>>().len() == 1)
+    };
+    for off in [-0.14, -0.1, -0.04, 0.0, 0.04, 0.1, 0.14] {
+        let branch = [[30.0, 10.0], [30.0, 40.0 + off]];
+        // A line through, one in two parts, two branches of it, and a corner.
+        assert!(one(&[[[10.0, 40.0], [60.0, 40.0]], branch]), "{off}");
+        assert!(one(&[[[10.0, 40.0], [30.0, 40.0]], [[30.0, 40.0], [60.0, 40.0]], branch]), "{off}");
+        assert!(one(&[[[10.0, 40.0], [60.0, 40.0]], branch, [[45.0, 40.0 + off], [45.0, 70.0]]]), "{off}");
+        assert!(one(&[[[30.0, 40.0], [60.0, 40.0]], branch]), "{off}");
+        // The parts of the line do not quite meet either.
+        assert!(one(&[[[10.0, 40.0], [30.0, 40.0]], [[30.0 + off, 40.0], [60.0, 40.0]], [[30.0, 10.0], [30.0, 40.0]]]), "{off}");
+    }
+}
+
+#[test]
+fn lines_of_one_path_over_each_other_stay_apart_at_ends_of_their_own() {
+    let line = |a: Point, b: Point| Segment::Line(a, b);
+    let joined = |by: f64, more: &[Path]| {
+        let w = wiring(&[&[path(vec![line([30.0, 10.0], [30.0, 40.0]), line([30.0, 40.0 - by], [30.0, 70.0])], [0; 3])][..], more].concat());
+        let of = |p: Point| w.wires.iter().position(|w| w.a == p || w.b == p).map(|k| w.net_of[k]).unwrap();
+        of([30.0, 10.0]) == of([30.0, 70.0])
+    };
+    let tip = |y: f64, back: f64| path(vec![line([30.0, y], [29.1, y + back]), line([30.0, y], [30.9, y + back])], [0; 3]);
+    let round = |y: f64| path(vec![Segment::Circle { c: [30.0, y], r: 0.6 }], [0; 3]);
+    for by in [1.0, 3.0, 6.0] {
+        assert!(!joined(by, &[tip(40.0, -1.6), tip(40.0 - by, 1.6)]) && !joined(by, &[round(40.6), round(39.4 - by)]));
+        assert!(joined(by, &[]) && joined(by, &[tip(40.0, -1.6)]));
+    }
+}
+
+#[test]
+fn conductors_between_the_boxes_of_two_symbols_are_no_row_of_cells() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    // Two boxes, four conductors from the one to the other, and lines that close the space between them.
+    let rows = |symbols: bool, second: bool| {
+        let mut all: Vec<Path> = vec![line([10.0, 30.0], [60.0, 30.0]), line([10.0, 60.0], [60.0, 60.0])];
+        all.extend([10.0, 60.0].map(|x| line([x, 30.0], [x, 60.0])));
+        for (y, box_there) in [(20.0, true), (70.0, second)] {
+            if box_there {
+                let (top, bottom) = if y < 30.0 { (y, 30.0) } else { (60.0, y) };
+                all.extend([line([10.0, y], [60.0, y]), line([10.0, top], [10.0, bottom]), line([60.0, top], [60.0, bottom])]);
+            }
+        }
+        let own = all.len();
+        all.extend([20.0, 30.0, 40.0, 50.0].map(|x| line([x, 30.0], [x, 60.0])));
+        let pieces = candidates(&all.iter().enumerate().collect::<Vec<_>>()).0;
+        rows_of_cells(&pieces, |p| !symbols || p.paths[0] >= own, |_| false).len()
+    };
+    assert_eq!((rows(true, true), rows(true, false), rows(false, true)), (0, 1, 1));
+}
+
+#[test]
+fn rails_closed_by_the_form_alone_are_no_row_of_cells() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let all: Vec<Path> = [[[10.0, 10.0], [10.0, 90.0]], [[90.0, 10.0], [90.0, 90.0]], [[10.0, 30.0], [90.0, 30.0]], [[10.0, 40.0], [90.0, 40.0]]].into_iter().map(|l| line(l[0], l[1])).chain([30.0, 40.0, 50.0, 60.0].map(|x| line([x, 30.0], [x, 40.0]))).collect();
+    let pieces = candidates(&all.iter().enumerate().collect::<Vec<_>>()).0;
+    let rows = |form: usize| rows_of_cells(&pieces, |_| true, |p| p.paths[0] < form).len();
+    assert_eq!((rows(2), rows(1), rows(0)), (0, 1, 1));
+}
+
+#[test]
+fn the_box_of_a_contact_may_be_drawn_as_one_rectangle() {
+    let nets = |boxed: bool| {
+        let mut all = vec![path(vec![Segment::Line([30.0, 20.0], [45.0, 20.0])], [0; 3]), path(vec![Segment::Line([29.96, 5.0], [29.96, 40.0])], [0; 3])];
+        all.extend(boxed.then(|| path(vec![Segment::Rect([29.1, 19.85], [30.0, 20.15])], [0; 3])));
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        recognise(&paths, &[], &BTreeSet::from([250]), &HashSet::from([2])).net_of.iter().collect::<HashSet<_>>().len()
+    };
+    assert_eq!((nets(true), nets(false)), (2, 1));
+}

@@ -465,6 +465,11 @@ fn runs(segments: &[Segment]) -> Vec<Vec<Point>> {
 /// Overlapping pieces of one path as one. Pieces meeting end to end stay apart: often there is a
 /// connection point where they meet.
 fn merged(pieces: Vec<Piece>) -> Vec<Piece> {
+    merged_but(pieces, &|_, _| false)
+}
+
+/// The same, without those that are `apart`.
+fn merged_but(pieces: Vec<Piece>, apart: &dyn Fn(&Piece, &Piece) -> bool) -> Vec<Piece> {
     let mut groups: BTreeMap<_, Vec<Piece>> = BTreeMap::new();
     for p in pieces {
         let dash: Vec<i64> = p.dash.iter().map(|v| (v * 1e4).round() as i64).collect();
@@ -476,7 +481,7 @@ fn merged(pieces: Vec<Piece>) -> Vec<Piece> {
         let start = out.len();
         for p in g {
             match out[start..].last_mut() {
-                Some(l) if p.from < l.to - TOUCH => l.to = l.to.max(p.to),
+                Some(l) if p.from < l.to - TOUCH && !apart(l, &p) => l.to = l.to.max(p.to),
                 _ => out.push(p),
             }
         }
@@ -1183,7 +1188,18 @@ fn rows_of_cells(pieces: &[Piece], other: impl Fn(&Piece) -> bool, form: impl Fn
         let (p, r) = (&pieces[a], reach(&pieces[a]));
         let (from, to) = (p.at.min(pieces[b].at), p.at.max(pieces[b].at));
         let ends = [p.from, p.to].map(|v| beside(!p.level, v, r).into_iter().filter(|k| pieces[*k].from <= from + r && pieces[*k].to >= to - r).collect::<Vec<_>>());
-        if ends.iter().any(Vec::is_empty) {
+        // Rails from one side of the form to the other are not closed by it.
+        if ends.iter().any(Vec::is_empty) || ends.iter().flatten().all(|k| form(&pieces[*k])) {
+            continue;
+        }
+        // Conductors from the box of one symbol to that of another one: both are closed beyond these lines too.
+        let boxed = |k: usize, other_side: f64| {
+            let a = &pieces[k];
+            let out = |c: &Piece| (c.at - a.at) * (a.at - other_side) > 0.0 && (c.at - a.at).abs() > TOUCH;
+            let closed = |c: &Piece| [a.from, a.to].iter().all(|v| beside(!a.level, *v, r).iter().any(|k| pieces[*k].from <= a.at.min(c.at) + r && pieces[*k].to >= a.at.max(c.at) - r));
+            !other(a) && pieces.iter().any(|c| c.level == a.level && !other(c) && out(c) && alike(a, c, r) && closed(c))
+        };
+        if boxed(a, pieces[b].at) && boxed(b, p.at) {
             continue;
         }
         // A line that begins at a side of a cell ends within the row; one that leads out of it is a branch of a conductor.
@@ -1382,7 +1398,7 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
         }
         _ => false,
     });
-    if own(s.b()) && own(t.a()) {
+    if ends_of_their_own(s, t, &by_id.values().copied().collect::<Vec<_>>()) {
         return false;
     }
     // With a mark at both ends, or another one between them, they are the cores of two cables.
@@ -1392,6 +1408,20 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
     }
     let there = |p: &Piece| [p.a(), p.b()].into_iter().any(over);
     pieces.iter().filter(|p| p.paths != s.paths && p.paths != t.paths).all(|p| !there(p)) && (s.color == t.color || both_single && (leads_to_symbol(s, s.a(), by_id) || leads_to_symbol(t, t.b(), by_id)))
+}
+
+/// Of two lines that overlap in a row each ends at something of its own: the tip of an arrow, a terminal or the box of a symbol.
+fn ends_of_their_own(s: &Piece, t: &Piece, all: &[&Path]) -> bool {
+    let own = |e: Point| all.iter().flat_map(|q| &q.segments).any(|q| match q {
+        Segment::Line(a, b) => (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW && (dist(*a, e) <= TOUCH || dist(*b, e) <= TOUCH),
+        Segment::Circle { c, r, .. } => (dist(*c, e) - r).abs() <= TOUCH,
+        Segment::Rect(a, b) => {
+            let k = usize::from(!s.level);
+            (a[k] - e[k]).abs().min((b[k] - e[k]).abs()) <= TOUCH && a[1 - k].min(b[1 - k]) < e[1 - k] && e[1 - k] < a[1 - k].max(b[1 - k])
+        }
+        _ => false,
+    });
+    s.from < t.from - TOUCH && t.from < s.to - TOUCH && s.to < t.to - TOUCH && own(s.b()) && own(t.a())
 }
 
 /// Pairs of paths that overlap in a row and have a different number or name each, beside the part that is theirs alone.
@@ -2151,7 +2181,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let alone: HashSet<usize> = all.iter().filter(|p| p.1.segments.len() == 1 && !without.contains(&p.0)).map(|p| p.0).collect();
         candidates_from(all, DOT_SHORT).0.into_iter().filter(|p| p.length() < MIN_LENGTH - ROUNDING && p.dash.is_empty() && alone.contains(&p.paths[0]) && !raw.iter().any(|q| q.paths == p.paths)).collect()
     };
-    let lines = dashed(with_short_dots(merged(raw.clone()), short, &marks), &marks, &mut open);
+    let drawings: Vec<&Path> = all.iter().map(|p| p.1).collect();
+    let lines = dashed(with_short_dots(merged_but(raw.clone(), &|s, t| ends_of_their_own(s, t, &drawings)), short, &marks), &marks, &mut open);
     // A line drawn a trace beside the others may fill the gap.
     let filled = |at: Point| lines.iter().any(|l| crate::labels::from_line(at, l.a(), l.b()) <= SKEW);
     for (at, _) in open.iter().filter(|o| widths.contains(&o.1) && !filled(o.0)) {
@@ -2185,14 +2216,14 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
         let undivided = |r: &Rect| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r));
         let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(undivided).collect();
-        let sheets: Vec<Rect> = form.iter().filter_map(|p| all.iter().find(|q| q.0 == p.0)).filter_map(|p| rectangle(p.1)).filter(undivided).collect();
+        let sheet = form.iter().filter_map(|p| p.1.bounds()).reduce(crate::page::union);
         // Cells of a table have a whole side in common.
         let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
         let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
         st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
         // Lines of symbols close no area on the sheet either, or conductors between two symbols would be a table with them.
-        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().chain(&sheets).any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
+        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().chain(&sheet).any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
@@ -2299,13 +2330,25 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     for c in &cuts {
         by_cell.entry(((c[0] / CELL).floor() as i64, (c[1] / CELL).floor() as i64)).or_default().push(*c);
     }
+    // Lines of one path that overlap and are apart all the same.
+    let mut split: HashSet<(usize, usize)> = HashSet::new();
+    let mut rows: HashMap<(bool, &[usize], i64), Vec<usize>> = HashMap::new();
+    for (k, p) in st.iter().enumerate() {
+        rows.entry((p.level, &p.paths, p.row())).or_default().push(k);
+    }
+    for (i, s) in st.iter().enumerate() {
+        let row = (-1..=1).filter_map(|d| rows.get(&(s.level, &s.paths[..], s.row() + d))).flatten().copied();
+        split.extend(row.filter(|j| (s.at - st[*j].at).abs() <= SKEW && ends_of_their_own(s, &st[*j], &drawings)).flat_map(|j| [(i, j), (j, i)]));
+    }
+    let mut of: Vec<usize> = Vec::new();
     let (mut parts, mut cable, mut bundle) = (Vec::new(), Vec::new(), Vec::new());
-    for ((p, marks), bundled) in st.iter().zip(&marks_cable).zip(&in_bundle) {
+    for (n, ((p, marks), bundled)) in st.iter().zip(&marks_cable).zip(&in_bundle).enumerate() {
         let mut at: Vec<f64> = Grid::cells(p).filter_map(|c| by_cell.get(&c)).flatten().filter(|c| p.inside(**c)).map(|c| p.along(*c).0).collect();
         at.extend([p.from, p.to]);
         at.sort_by(f64::total_cmp);
         at.dedup();
         parts.extend(at.windows(2).filter(|w| w[1] - w[0] >= TOUCH).map(|w| Piece { from: w[0], to: w[1], ..p.clone() }));
+        of.resize(parts.len(), n);
         cable.resize(parts.len(), *marks);
         bundle.resize(parts.len(), *bundled);
     }
@@ -2326,6 +2369,10 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         if st[i].dash.is_empty() != st[j].dash.is_empty() && !(near(c, &style_ends[0]) && near(c, &style_ends[1])) {
             // A conductor ending on a dashed line: the edge of a location box, not a branch.
             doubt((true, i.min(j), i.max(j)), "A solid and a dashed line meet without a dot; they are not connected");
+            return false;
+        }
+        if split.contains(&(of[i], of[j])) {
+            doubt((false, i.min(j), i.max(j)), ON_TOP);
             return false;
         }
         // Conductors drawn close beside each other: one that turns next to another one does not touch it,
@@ -2433,13 +2480,25 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     };
     // The line that ends right on the side of a small box is that of the contact drawn there. A conductor that passes a
     // trace beside, over the box, is not joined with it.
-    let contacts: Vec<Rect> = all.iter().filter_map(|(_, p)| rectangle(p)).filter(|r| (r[2] - r[0]).max(r[3] - r[1]) <= CONTACT_BOX).collect();
+    let contacts: Vec<Rect> = all.iter().filter_map(|(_, p)| if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { rectangle(p) }).filter(|r| (r[2] - r[0]).max(r[3] - r[1]) <= CONTACT_BOX).collect();
     let of_contact = |i: usize, j: usize, p: Point| {
         let (s, o) = (&st[i], &st[j]);
         let end = if dist(s.a(), p) < dist(s.b(), p) { s.a() } else { s.b() };
         let k = usize::from(!s.level);
         let on_side = |r: &Rect| (end[k] - r[k]).abs().min((end[k] - r[k + 2]).abs()) <= EXACT && r[1 - k] < end[1 - k] && end[1 - k] < r[3 - k];
         s.level != o.level && dist(end, p) <= TOUCH && (o.at - end[k]).abs() > ASIDE && contacts.iter().any(|r| on_side(r) && r[k] < o.at && o.at < r[k + 2])
+    };
+    // Conductors a trace beside each other, drawn as lines of their own: two that end together at a corner are not joined with
+    // one that passes there or turns there itself, nor are two that pass there. An end without such a partner belongs to the
+    // line it nearly meets.
+    let end_at = |k: usize, p: Point| if dist(st[k].a(), p) < dist(st[k].b(), p) { st[k].a() } else { st[k].b() };
+    let traces = |i: usize, j: usize, p: Point, ids: &[usize]| {
+        let with = |k: usize, other: usize, turned: bool| {
+            let e = end_at(k, p);
+            ids.iter().any(|m| *m != k && *m != other && (st[*m].level != st[k].level) == turned && dir(&st[*m], p) != dir(&st[k], p) && dist(end_at(*m, p), e) <= ASIDE)
+        };
+        let corner = |k: usize, other: usize| with(k, other, true) && !with(k, other, false);
+        dist(end_at(i, p), end_at(j, p)) > ASIDE && (corner(i, j) && (corner(j, i) || with(j, i, false)) || corner(j, i) && with(i, j, false) || st[i].level == st[j].level && with(i, j, false) && with(j, i, false))
     };
     let mut union = Union::new(st.len());
     let mut slants: Vec<(usize, Wire)> = Vec::new();
@@ -2580,7 +2639,11 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
                 if alone(i, j) {
                     continue;
                 }
-                let beside = !dot && ids.len() > 2 && (of_contact(i, j, p) || of_contact(j, i, p));
+                let traced = !dot && ids.len() > 2 && traces(i, j, p, &ids);
+                if traced && out.findings.last().is_none_or(|f| f.at != at || f.text != TURNS_BESIDE) {
+                    out.findings.push(Finding { doubt: Doubt::Connection, at, text: TURNS_BESIDE.to_string() });
+                }
+                let beside = traced || !dot && ids.len() > 2 && (of_contact(i, j, p) || of_contact(j, i, p));
                 if dot || !beside && may_join(i, j, p, &mut out.findings) { &mut join } else { &mut apart }.push((i, j));
             }
         }
