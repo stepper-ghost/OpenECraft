@@ -81,6 +81,41 @@ fn a_tag_another_symbol_has_is_not_given_again() {
 }
 
 #[test]
+fn a_symbol_with_its_own_tag_nearer_is_no_rival() {
+    // The tag is 12 mm at the right of the pole and 1 mm beside another symbol, whose own tag is at the distance given.
+    let of = |own: f64| {
+        let other = [100.0, 88.0, 104.0, 100.0];
+        let blocks = [tag("-K1", 114.0, 84.0), tag("-V1", 104.0 + own, 96.0)];
+        found(&[symbol([98.0, 74.0, 102.0, 86.0]), symbol(other)], &[], &blocks, &[(1, tagged("-V1", blocks[1].frame))])
+    };
+    assert_eq!((of(0.5), of(11.0)), (vec![(0, vec![0])], vec![]));
+}
+
+#[test]
+fn a_second_contact_has_the_tag_again_but_terminals_do_not() {
+    let other = tag("-K1", 205.0, 84.0);
+    let of = |blocks: &[Block]| found(&[symbol(POLE), symbol([200.0, 80.0, 204.0, 92.0])], &[], blocks, &[(1, tagged("=A1-K1", other.frame))]).len();
+    assert_eq!(of(&[tag("-K1", 108.0, 84.0), other.clone()]), 1);
+    assert_eq!(of(&[tag("-K1", 108.0, 84.0), other.clone(), tag("-K1", 300.0, 200.0)]), 0);
+}
+
+#[test]
+fn a_text_far_off_on_a_slant_or_at_the_end_of_a_line_is_of_something_else() {
+    let of = |lines: &[Stretch], x: f64, y: f64| found(&[symbol(POLE)], lines, &[tag("-S4", x, y)], &[]).len();
+    assert_eq!((of(&[], 113.0, 72.0), of(&[], 113.0, 76.0)), (0, 1));
+    assert_eq!((of(&[([113.0, 85.0], [90.0, 60.0])], 114.0, 84.0), of(&[([109.0, 85.0], [90.0, 60.0])], 114.0, 84.0)), (0, 1));
+}
+
+#[test]
+fn a_text_at_the_end_of_a_conductor_says_where_it_goes() {
+    let d = |b: Point| Drawing { wiring: Wiring { wires: vec![Wire { a: [80.0, 85.0], b, width: Default::default(), color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false }], ..Wiring::default() }, ..Drawing::default() };
+    let text = tag("-K1", 108.0, 84.0).frame;
+    assert!(at_an_end(&d([106.5, 85.0]), text) && !at_an_end(&d([100.0, 85.0]), text));
+    let ends = Drawing { groups: vec![Group { pins: vec![Pin { at: [106.5, 85.0], wire: None, dir: None }], ..Group::default() }], ..d([106.5, 85.0]) };
+    assert!(!at_an_end(&ends, text));
+}
+
+#[test]
 fn an_earth_beside_the_tag_is_no_rival() {
     let mut earth = symbol([110.0, 90.0, 116.0, 95.0]);
     earth.pins.truncate(1);
