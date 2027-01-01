@@ -15,6 +15,7 @@ mod functions;
 pub mod graphics;
 mod hidden;
 mod idle;
+mod in_line;
 mod joints;
 pub mod kinds;
 pub mod labels;

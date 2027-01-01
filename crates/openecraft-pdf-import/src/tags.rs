@@ -1649,6 +1649,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         out.remove(&g);
     }
     crate::columns::clear(page, d, &groups, &fixed, &mut out);
+    in_lines(page, &sheet, d, &groups, style, &fixed, &mut out);
     let rows = crate::rows::find(page, d, &groups, &sheet.blocks, &fixed, &out);
     for (g, k) in rows.iter().flat_map(|r| r.new.iter().map(|g| (*g, r.block))) {
         let b = &sheet.blocks[k];
@@ -2141,6 +2142,24 @@ fn at_their_places(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], st
         let b = &blocks[k];
         let bare = || Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Own)), ..Tagged::default() };
         out.insert(g, if style == Style::Bare { bare() } else { sheet.placed(&b.text, b.frame, Side::Own, frame(g)) });
+    }
+}
+
+/// Gives the symbols in a line the tags at the side that the ends of the line show. The next symbol loses such a tag.
+fn in_lines(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], style: Style, fixed: &BTreeSet<usize>, out: &mut BTreeMap<usize, Tagged>) {
+    let found = crate::in_line::assign(page, d, groups, &sheet.blocks);
+    let block = |t: Option<&Tagged>| t.and_then(|t| t.block).map(|b| b.0);
+    for f in &found {
+        if let Some(o) = f.not.filter(|o| !fixed.contains(o) && block(out.get(o)) == Some(sheet.blocks[f.block].frame)) {
+            out.remove(&o);
+        }
+    }
+    for f in found.iter().filter(|f| !fixed.contains(&f.group)) {
+        let b = &sheet.blocks[f.block];
+        let bare = || Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Own)), ..Tagged::default() };
+        if block(out.get(&f.group)) != Some(b.frame) {
+            out.insert(f.group, if style == Style::Bare { bare() } else { sheet.placed(&b.text, b.frame, Side::Own, d.groups[f.group].frame) });
+        }
     }
 }
 
