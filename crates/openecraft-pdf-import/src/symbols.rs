@@ -58,6 +58,9 @@ const LEAD_ORDER: usize = 2;
 const ARROW_LINE: f64 = 5.0;
 /// The shortest last piece of a conductor that ends at a reference without an arrow.
 const NO_ARROW_LONG: f64 = 2.0;
+/// The two legs of a contact shown again beside its coil: how long one is at most, and the room between them.
+const MIRROR_LEG: f64 = 6.0;
+const MIRROR_GAP: std::ops::RangeInclusive<f64> = 1.0..=8.0;
 /// Largest circle of a terminal, and how close to its middle a conductor ends.
 const TERMINAL: f64 = 2.5;
 /// The circles at the two sides of a device, as those of a fuse, a breaker or a switch: their radius, how far apart they
@@ -2947,7 +2950,24 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         // agree join it with another one.
         let l = &w.wires[e.wire];
         let open = || dist(l.a, l.b) >= NO_ARROW_LONG && symbol_at(e).is_none() && !near(p).any(|m| m.net != Some(net) && from_line(p, m.a, m.b) <= TOUCH);
-        let label = if head.is_none() && open() { labels::beyond_end(p, &lines, &page.texts, dir) } else { None };
+        // Beside a coil the contacts of the device are shown again with the page they are on: two legs as long as each other,
+        // the blade at one of them, and nothing at its outer end. The reference tells where the contact is, no conductor goes on.
+        let mirrored = || {
+            let long = dist(l.a, l.b);
+            let k = usize::from(dir[0] == 0.0);
+            let far = if dist(l.a, p) < dist(l.b, p) { l.b } else { l.a };
+            let own = &w.nets[net].wires;
+            let leg = |m: &Mark| {
+                let (root, outer) = if (m.b[k] - m.a[k]) * dir[k] > 0.0 { (m.a, m.b) } else { (m.b, m.a) };
+                let fits = m.net != Some(net) && (dist(m.a, m.b) - long).abs() <= 2.0 * SKEW && [m.a, m.b].iter().all(|q| (q[1 - k] - p[1 - k]).abs() <= SKEW) && MIRROR_GAP.contains(&((root[k] - far[k]) * dir[k]));
+                let blade = || near(root).any(|o| o.slant && dist(o.a, root).min(dist(o.b, root)) <= TOUCH);
+                // Nothing but itself, drawn once more.
+                let free = || near(outer).all(|o| from_line(outer, o.a, o.b) > TOUCH || [o.a, o.b].iter().all(|q| from_line(*q, m.a, m.b) <= SKEW));
+                fits && blade() && free() && labels::beyond_end(outer, &lines, &page.texts, [-dir[0], -dir[1]]).is_none()
+            };
+            own.len() <= 2 && own.iter().all(|n| dist(w.wires[*n].a, w.wires[*n].b) <= MIRROR_LEG) && marks.iter().any(leg)
+        };
+        let label = if head.is_none() && open() { labels::beyond_end(p, &lines, &page.texts, dir).filter(|l| l.name.is_some() || !mirrored()) } else { None };
         if let (Some(label), [path, ..]) = (label, &l.paths[..]) {
             held.insert(k);
             goes_on.insert(net);

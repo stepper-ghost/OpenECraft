@@ -1648,3 +1648,36 @@ fn a_blade_held_by_the_body_of_a_switch_connects_the_conductor_above_it() {
     assert_eq!(at_a_switch(1.0, [34.0, 37.0], 25.0), [0, 1]);
     assert_eq!(at_a_switch(1.0, [30.0, 37.0], 30.0), [0, 1]);
 }
+
+/// A contact between two level legs from x = 20 to 24 and from 28 to 32 with the reference of a page before it, as it is
+/// shown again beside a coil, and what else there is. The interruptions of the page.
+fn shown_again(change: impl Fn(&mut Vec<Path>, &mut Vec<crate::page::Text>)) -> usize {
+    let mut paths = vec![line(0, [24.0, 50.0], [20.0, 50.0]), line(1, [28.0, 50.0], [32.0, 50.0]), line(2, [23.5, 51.5], [28.0, 50.0])];
+    paths.extend((0..4).map(|k| line(400 + 20 * k, [100.0 + 10.0 * k as f64, 5.0], [100.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(520, [100.0, 5.0], [130.0, 5.0]));
+    let mut texts = vec![crate::page::Text { text: "/2.2".into(), at: [14.1, 51.25], width: 4.9, size: 2.5, sure: true, ..Default::default() }];
+    change(&mut paths, &mut texts);
+    recognise(&Page { width: 200.0, height: 100.0, paths, texts, ..Page::default() }).interruptions.len()
+}
+
+#[test]
+fn the_page_of_a_contact_shown_again_beside_a_coil_is_no_interruption() {
+    assert_eq!(shown_again(|_, _| {}), 0);
+    // The fixed side of an opener has a hook.
+    assert_eq!(shown_again(|p, _| p.push(line(3, [24.0, 50.0], [24.0, 52.0]))), 0);
+}
+
+#[test]
+fn a_contact_in_a_circuit_keeps_its_interruption() {
+    // A conductor leads on from the other leg, or starts far before the contact.
+    assert_eq!(shown_again(|p, _| p.push(line(40, [32.0, 50.0], [32.0, 80.0]))), 1);
+    assert_eq!(shown_again(|p, t| {
+        p[0].segments = vec![Segment::Line([24.0, 50.0], [12.0, 50.0])];
+        t[0].at[0] = 6.1;
+    }), 1);
+    // A reference at the other leg as well.
+    assert_ne!(shown_again(|_, t| {
+        let other = crate::page::Text { text: "/3.4".into(), at: [33.0, 51.25], ..t[0].clone() };
+        t.push(other);
+    }), 0);
+}
