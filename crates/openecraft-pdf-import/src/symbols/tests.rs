@@ -1681,3 +1681,53 @@ fn a_contact_in_a_circuit_keeps_its_interruption() {
         t.push(other);
     }), 0);
 }
+
+/// A device from the row of dashes at x = 30 to the line at x = 150, with a row of terminals above and below, and a
+/// conductor to one of each.
+fn goes_on_beyond_dashes() -> Vec<Path> {
+    let mut paths: Vec<Path> = [40.0, 45.0, 75.0, 80.0].iter().enumerate().map(|(k, y)| line(k, [30.0, *y], [150.0, *y])).collect();
+    paths.push(line(4, [150.0, 40.0], [150.0, 80.0]));
+    paths.extend((0..12).map(|k| line(5 + k, [30.0, 36.0 + 4.0 * k as f64], [30.0, 39.0 + 4.0 * k as f64])));
+    for (k, x) in [60.0, 65.0, 100.0, 105.0].iter().enumerate() {
+        paths.extend([line(50 + 50 * k, [*x, 40.0], [*x, 45.0]), line(70 + 50 * k, [*x, 75.0], [*x, 80.0])]);
+    }
+    paths.extend([line(300, [62.5, 15.0], [62.5, 40.0]), line(350, [102.5, 80.0], [102.5, 105.0])]);
+    // Conductors have corners.
+    paths.extend((0..4).map(|k| line(400 + 20 * k, [200.0 + 10.0 * k as f64, 5.0], [200.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(520, [200.0, 5.0], [230.0, 5.0]));
+    paths
+}
+
+#[test]
+fn a_device_that_goes_on_beyond_dashes_does_not_join_the_conductors_at_it() {
+    let joined = |paths: Vec<Path>| {
+        let mut page = Page { width: 297.0, height: 210.0, paths, ..Page::default() };
+        join_boxes_that_go_on(&mut page);
+        let w = recognise(&page).wiring;
+        let net = |x: f64| w.wires.iter().position(|l| l.a[0] == x && l.b[0] == x).map(|k| w.net_of[k]).unwrap();
+        (page.paths.iter().filter(|p| closed(p)).count(), net(62.5) == net(102.5))
+    };
+    assert_eq!(joined(goes_on_beyond_dashes()), (1, false));
+    // Dashes at the other edge as well.
+    let mut middle = goes_on_beyond_dashes();
+    middle.splice(4..5, (0..12).map(|k| line(600 + k, [150.0, 36.0 + 4.0 * k as f64], [150.0, 39.0 + 4.0 * k as f64])));
+    assert_eq!(joined(middle), (1, false));
+}
+
+#[test]
+fn conductors_from_a_dashed_edge_stay_conductors() {
+    let unchanged = |change: &dyn Fn(&mut Vec<Path>)| {
+        let mut paths = goes_on_beyond_dashes();
+        change(&mut paths);
+        let mut page = Page { width: 297.0, height: 210.0, paths, ..Page::default() };
+        let before: Vec<_> = page.paths.iter().map(|p| p.segments.clone()).collect();
+        join_boxes_that_go_on(&mut page);
+        page.paths.iter().zip(&before).all(|(p, s)| p.role == Role::Open && p.segments == *s)
+    };
+    // Without the fields, with a dot at a corner, and with a line that goes on beyond the dashes.
+    assert!(unchanged(&|p| p.retain(|p| !(50..300).contains(&p.z))));
+    assert!(unchanged(&|p| p.push(Path { segments: vec![Segment::Circle { c: [150.0, 40.0], r: 0.5 }], fill: Some(Default::default()), z: 700, ..Path::default() })));
+    assert!(unchanged(&|p| p[1].segments = vec![Segment::Line([10.0, 45.0], [150.0, 45.0])]));
+    // Nothing at the other end.
+    assert!(unchanged(&|p| p[4].segments = vec![Segment::Line([150.0, 40.0], [150.0, 60.0])]));
+}

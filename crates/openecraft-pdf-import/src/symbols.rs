@@ -797,6 +797,112 @@ pub fn join_dashed_boxes(page: &mut Page) {
     });
 }
 
+/// The fields of terminals along such an outline: how far apart its lines are there, and how many sides of fields at least.
+const FIELD: std::ops::RangeInclusive<f64> = 1.0..=8.0;
+const FIELD_SIDES: usize = 2;
+
+/// Makes one path of the outline of a device that goes on on another page beyond an edge of dashes: its long sides end at
+/// the row of dashes, which goes on a little beyond both, and at the other edge, a line or a row of dashes as well. Between
+/// two of them stand the fields of its terminals. As conductors these lines would join all that ends at the device. The
+/// fields make it one: across conductors side by side they would be joints without a dot.
+pub fn join_boxes_that_go_on(page: &mut Page) {
+    let mut lines: [BTreeMap<i64, Vec<Dash>>; 2] = Default::default();
+    let mut dashes: BTreeMap<(usize, i64, Option<Width>), Vec<Dash>> = BTreeMap::new();
+    let plain = |p: &Path| p.fill.is_none() && p.role == Role::Open && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    for (path, p) in page.paths.iter().enumerate().filter(|p| plain(p.1)) {
+        let Some((k, (a, b))) = only_line(p).and_then(|l| Some((axis(l)?, l))) else { continue };
+        let dash = || Dash { from: a[k].min(b[k]), to: a[k].max(b[k]), at: a[1 - k], path };
+        lines[k].entry(a[1 - k].round() as i64).or_default().push(dash());
+        if dist(a, b) <= SIDE_DASH {
+            dashes.entry((k, (a[1 - k] * 5.0).round() as i64, wires::width_of(p))).or_default().push(dash());
+        }
+    }
+    let mut rows: Vec<(usize, Vec<Dash>)> = Vec::new();
+    for ((k, ..), mut row) in dashes {
+        row.sort_by(|a, b| a.from.total_cmp(&b.from));
+        while !row.is_empty() {
+            let end = row.windows(2).position(|w| !(w[1].from > w[0].to && w[1].from - w[0].to <= SIDE_GAP)).map_or(row.len(), |n| n + 1);
+            let side: Vec<Dash> = row.drain(..end).collect();
+            if dashed_side(&side).is_some() {
+                rows.push((k, side));
+            }
+        }
+    }
+    if rows.is_empty() {
+        return;
+    }
+    let level: Vec<(usize, Stretch)> = page.paths.iter().filter(|p| plain(p)).flat_map(|p| p.segments.iter().filter_map(is_line)).filter(|l| FIELD.contains(&dist(l.0, l.1))).filter_map(|l| Some((axis(l)?, l))).collect();
+    let dots: Vec<Point> = page.paths.iter().filter(|p| wires::is_dot(p)).filter_map(Path::bounds).map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]).collect();
+    let beside = |k: usize, at: f64| {
+        let c = at.round() as i64;
+        lines[k].range(c - 1..=c + 1).flat_map(|r| r.1).filter(move |d| (d.at - at).abs() <= SKEW)
+    };
+    // How far the pieces of a line lead on from a place.
+    let leads = |k: usize, at: f64, from: f64, way: f64| {
+        let mut end = from;
+        loop {
+            let next = beside(k, at).map(|d| if way > 0.0 { (d.from, d.to) } else { (d.to, d.from) }).filter(|(near, far)| (near - end) * way <= TOUCH && (far - end) * way > TOUCH).map(|d| d.1).next();
+            let Some(far) = next else { break end };
+            end = far;
+        }
+    };
+    let mut boxes: Vec<(usize, Rect, BTreeSet<usize>)> = Vec::new();
+    for (k, row) in &rows {
+        let (k, at, start, stop) = (*k, row[0].at, row[0].from, row[row.len() - 1].to);
+        let n = 1 - k;
+        let own: HashSet<usize> = row.iter().map(|d| d.path).collect();
+        let dashes = &own;
+        let across = || lines[n].range(start.floor() as i64..=stop.ceil() as i64).flat_map(|r| r.1).filter(move |d| start + SKEW < d.at && d.at < stop - SKEW && !dashes.contains(&d.path));
+        let here = |v: f64| (v - at).abs() <= TOUCH;
+        // What goes on through the row leads through the edge of a place.
+        if across().any(|d| d.from < at - 2.0 * TOUCH && d.to > at + 2.0 * TOUCH) {
+            continue;
+        }
+        for way in [1.0, -1.0] {
+            let mut sides: Vec<(f64, f64)> = across().filter(|d| here(if way > 0.0 { d.from } else { d.to })).map(|d| (d.at, leads(n, d.at, at, way))).collect();
+            sides.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let [(top, edge), .., (bottom, other)] = sides[..] else { continue };
+            if (other - edge).abs() > TOUCH || (edge - at).abs() < BROKEN_BOX || bottom - top < *FIELD.start() {
+                continue;
+            }
+            sides.retain(|s| (s.1 - edge).abs() <= TOUCH);
+            let solid = leads(k, edge, top, 1.0) >= bottom - TOUCH && beside(k, edge).all(|d| d.to < top || d.from > bottom || top - TOUCH <= d.from && d.to <= bottom + TOUCH);
+            let broken = rows.iter().find(|(m, r)| *m == k && (r[0].at - edge).abs() <= TOUCH && r[0].from < top && r[r.len() - 1].to > bottom);
+            if !solid && broken.is_none() {
+                continue;
+            }
+            let (low, high) = (at.min(edge), at.max(edge));
+            let on_side = |p: &Point| sides.iter().any(|s| (p[k] - s.0).abs() <= TOUCH);
+            let is_field = |(a, b): &Stretch| low + TOUCH < a[n] && a[n] < high - TOUCH && on_side(a) && on_side(b);
+            if level.iter().filter(|(m, l)| *m == k && is_field(l)).count() < FIELD_SIDES {
+                continue;
+            }
+            let r = if k == 1 { [low, top, high, bottom] } else { [top, low, bottom, high] };
+            let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+            // A dot makes it a ring of conductors.
+            if dots.iter().any(|d| (0..4).any(|i| from_line(*d, c[i], c[(i + 1) % 4]) <= TOUCH)) {
+                continue;
+            }
+            let mut all: BTreeSet<usize> = own.iter().copied().collect();
+            all.extend(broken.iter().flat_map(|b| &b.1).map(|d| d.path));
+            all.extend(sides.iter().flat_map(|s| beside(n, s.0)).filter(|d| low - TOUCH <= d.from && d.to <= high + TOUCH).map(|d| d.path));
+            all.extend(beside(k, edge).filter(|d| top - TOUCH <= d.from && d.to <= bottom + TOUCH).map(|d| d.path));
+            all.extend(page.paths.iter().enumerate().filter(|(_, p)| plain(p) && only_line(p).is_some_and(|l| axis(l) == Some(k) && FIELD.contains(&dist(l.0, l.1)) && is_field(&l))).map(|p| p.0));
+            let Some(first) = beside(n, top).find(|d| all.contains(&d.path)).map(|d| d.path) else { continue };
+            if boxes.iter().all(|b| b.2.is_disjoint(&all)) {
+                boxes.push((first, r, all));
+            }
+        }
+    }
+    for (first, r, all) in boxes {
+        for i in all.into_iter().filter(|i| *i != first) {
+            page.paths[i].role = Role::Apart;
+        }
+        let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+        page.paths[first].segments = (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect();
+    }
+}
+
 /// The leg of a fuse that ends at another symbol and at no conductor becomes one, or nothing would show that both are
 /// connected. All of it: a shorter piece may be too short for a net.
 pub fn part_fuses(page: &mut Page) {
