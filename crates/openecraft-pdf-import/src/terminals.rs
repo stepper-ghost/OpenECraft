@@ -288,6 +288,47 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
     Some((circles, free))
 }
 
+/// A spare terminal still shows both short leads on either side of the ring.
+pub fn spare(page: &Page, g: &Group) -> Option<[Point; 2]> {
+    let (circles, free) = parts(page, g)?;
+    let ([(c, _)], [(a, _), (b, _)]) = (circles.as_slice(), free.as_slice()) else { return None };
+    axis(&(*a, *b))?;
+    (from_line(*c, *a, *b) <= EDGE && (dist(*a, *c) - dist(*b, *c)).abs() <= EDGE).then_some([*a, *b])
+}
+
+/// A socket beside its mating plug has an outward stub centred on one side of a box.
+/// Read its printed end, and the gap left unprinted at the wired end of the pair.
+pub fn mate(page: &Page, d: &Drawing, g: &Group) -> Option<(Point, f64)> {
+    let paths = || g.paths.iter().map(|k| &page.paths[*k]);
+    let mut lines = paths().filter_map(only_line);
+    let (a, b) = lines.next()?;
+    let k = axis(&(a, b))?;
+    // A driver may paint the very same socket twice.
+    if lines.any(|l| l != (a, b) && l != (b, a)) {
+        return None;
+    }
+    let body = paths().filter(|p| only_line(p).is_none()).filter_map(Path::bounds).reduce(union)?;
+    let center = crate::tags::middle(body);
+    let (tip, base) = if dist(a, center) > dist(b, center) { (a, b) } else { (b, a) };
+    let sign = (tip[k] - base[k]).signum();
+    let side = if sign > 0.0 { 2 } else { 0 };
+    if (base[k] - body[k + side]).abs() > EDGE || (base[1 - k] - center[1 - k]).abs() > EDGE {
+        return None;
+    }
+    let mut plugs = d.groups.iter().filter_map(|plug| {
+        let [pin] = plug.pins.as_slice() else { return None };
+        let r = plug.frame;
+        let space = sign * (body[k + 2 - side] - r[k + side]);
+        let gap = sign * (r[k + 2 - side] - pin.at[k]);
+        (pin.wire.is_some() && (pin.at[1 - k] - tip[1 - k]).abs() <= EDGE
+            && (0.0..=body[k + 2] - body[k]).contains(&space) && (0.0..=dist(base, tip)).contains(&gap)).then_some(gap)
+    });
+    let gap = plugs.next()?;
+    let mut at = tip;
+    at[k] += sign * gap;
+    plugs.next().is_none().then_some((at, gap))
+}
+
 /// The half circle a contact of a plug goes into.
 struct Socket {
     frame: Rect,

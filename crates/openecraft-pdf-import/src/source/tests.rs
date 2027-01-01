@@ -1210,3 +1210,171 @@ fn a_space_between_place_and_device_in_one_text_keeps_both_parts() {
     devices.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
     assert_eq!(devices.iter().map(|p| p.tag.as_str()).collect::<Vec<_>>(), ["+R2-Q7", "", ""]);
 }
+
+#[test]
+fn separate_cables_to_named_connectors_can_make_a_circuit_without_crossings() {
+    for named in [false, true] {
+        let mut s = Sheet::default();
+        for k in 0..8 {
+            let y = 40.0 + f64::from(k) * 15.0;
+            s.rect((55.0, y - 2.5), (5.0, 5.0)).rect((120.0, y - 2.5), (5.0, 5.0));
+            s.text((120.0, y - 3.0), &format!("-X{}", if named { k } else { 1 }));
+        }
+        s.line((10.0, 4.0), (410.0, 4.0));
+        for k in 0..COLUMNS {
+            let x = 10.0 + 9.0 * f64::from(k);
+            s.line((x, 0.0), (x, 4.0));
+        }
+        for k in 0..8 {
+            let y = 40.0 + f64::from(k) * 15.0;
+            s.line((60.0, y), (120.0, y)).text((80.0, y - 1.0), "24V");
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        let p = &src.pages[0];
+        if named {
+            assert_eq!(p.wires.len(), 8);
+            assert_eq!(p.placements.iter().filter(|q| q.tag.starts_with("-X")).count(), 8);
+        } else {
+            assert!(p.wires.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_row_of_spare_contacts_keeps_its_distinct_names_without_wires() {
+    let mut s = circuit();
+    for i in 0..5 {
+        let y = 65.0 + f64::from(i) * 8.0;
+        s.line((242.5, y), (244.3, y)).line((245.7, y), (247.5, y)).circle((245.0, y), 0.7, "S");
+        s.text((248.8, y + 1.0), &format!("TB2:{}", i + 1));
+        if i == 0 {
+            s.text((236.0, y + 1.0), "GND");
+        }
+    }
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut tags: Vec<_> = src.pages[0].placements.iter().filter(|q| q.at.0 > 230.0).map(|p| p.tag.as_str()).collect();
+    tags.sort_unstable();
+    assert_eq!(tags, ["-TB2:1", "-TB2:2", "-TB2:3", "-TB2:4", "-TB2:5"]);
+    assert!(src.pages[0].wires.iter().all(|w| w.points.iter().all(|p| p.0 < 230.0)));
+}
+
+#[test]
+fn a_connector_beside_a_wired_plug_has_its_own_free_pin() {
+    let mut s = circuit();
+    for i in 0..5 {
+        let y = 52.0 + f64::from(i) * 18.0;
+        s.rect((165.0, y - 2.5), (5.0, 5.0)).line((170.0, y), (209.0, y));
+        s.line((210.0, y), (212.0, y)).rect((212.0, y - 2.5), (5.0, 5.0));
+        s.rect((220.0, y - 2.5), (5.0, 5.0)).line((225.0, y), (227.0, y));
+        if i == 0 {
+            s.rect((220.0, y - 2.5), (5.0, 5.0)).line((225.0, y), (227.0, y));
+        }
+        if i < 4 {
+            s.text((221.0, y - 3.0), &format!("-X{}", i + 1));
+        }
+    }
+    let src = read(&file(&[s], None), "").unwrap();
+    let p = &src.pages[0];
+    assert_eq!(p.placements.iter().filter(|q| q.at.0 >= 220.0 && q.tag.starts_with("-X")).count(), 4);
+    assert!(p.wires.iter().all(|w| w.points.iter().all(|p| p.0 < 220.0)));
+}
+
+#[test]
+fn the_ring_contacts_in_a_named_outline_belong_to_one_device() {
+    for ambiguous in [false, true] {
+        let mut s = circuit();
+        s.line((210.0, 40.0), (330.0, 40.0)).line((210.0, 40.0), (210.0, 65.0)).line((330.0, 40.0), (330.0, 65.0));
+        s.text((320.0, 46.0), "IO2");
+        if ambiguous {
+            s.text((213.0, 46.0), "IO3");
+        }
+        let mut last = 210.0;
+        for i in 0..5 {
+            let x = 225.0 + f64::from(i) * 22.0;
+            s.line((last, 65.0), (x - 0.7, 65.0)).circle((x, 65.0), 0.7, "S");
+            s.text((x - 1.0, 63.0), &format!("0{i}"));
+            last = x + 0.7;
+        }
+        s.line((last, 65.0), (330.0, 65.0));
+        for i in 0..4 {
+            let x = 225.0 + f64::from(i) * 22.0;
+            s.line((x, 65.7), (x, 120.0)).rect((x - 2.5, 120.0), (5.0, 5.0));
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        let modules: Vec<_> = src.pages[0].placements.iter().filter(|q| q.tag == "-IO2").collect();
+        if ambiguous {
+            assert!(modules.is_empty());
+        } else {
+            assert_eq!(modules.len(), 1);
+            let def = &src.definitions[&modules[0].definition];
+            assert_eq!(def.pins.len(), 5);
+            assert!(def.bridges.is_empty());
+        }
+    }
+}
+
+#[test]
+fn dotted_designations_follow_the_whole_row_even_when_the_ink_reaches_the_next_body() {
+    let mut s = circuit();
+    s.0 = s.0.replace("(-", "(");
+    for (i, label) in ["R2.1", "R2.2", "R2.3", "R2.4"].iter().enumerate() {
+        let x = 225.0 + 8.0 * i as f64;
+        s.line((x, 40.0), (x, 80.0)).rect((x - 1.0, 80.0), (2.0, 10.0)).line((x, 90.0), (x, 140.0));
+        s.text((x + 2.0, 86.0), label).text((x, 160.0), label);
+    }
+    s.line((200.0, 40.0), (250.0, 40.0)).line((225.0, 140.0), (250.0, 140.0));
+    s.text((251.0, 85.0), "R2.5");
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut parts: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > 220.0).collect();
+    parts.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    assert_eq!(parts.iter().map(|p| p.tag.as_str()).collect::<Vec<_>>(), ["-R2.1", "-R2.2", "-R2.3", ""]);
+}
+
+#[test]
+fn a_box_caption_can_confirm_an_isolated_short_name_above_it() {
+    let mut s = circuit();
+    s.0 = s.0.replace("(-", "(");
+    for (i, label) in ["A4", "A5"].iter().enumerate() {
+        let x = 230.0 + 60.0 * i as f64;
+        s.rect((x, 80.0), (50.0, 30.0)).text((x + 5.0, 79.0), label);
+        s.text((x + 5.0, 88.0), "A4  Control unit");
+        s.line((x + 28.0, 40.0), (x + 28.0, 80.0)).line((x + 28.0, 110.0), (x + 28.0, 140.0));
+    }
+    s.line((200.0, 40.0), (320.0, 40.0)).line((258.0, 140.0), (320.0, 140.0));
+    let src = read(&file(&[s], None), "").unwrap();
+    let parts: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > 220.0).map(|p| p.tag.as_str()).collect();
+    assert_eq!(parts, ["-A4", ""]);
+}
+
+#[test]
+fn one_run_of_equal_width_designations_requires_the_same_pitch_as_the_devices() {
+    // Width of R3.1 in the test font at 7 pt.
+    for pitch in [2.112 * 7.0 / MM, 10.0] {
+        let mut s = circuit();
+        s.0 = s.0.replace("(-", "(");
+        for i in 0..4 {
+            let x = 225.0 + pitch * f64::from(i);
+            s.line((x, 40.0), (x, 80.0)).rect((x - 1.0, 80.0), (2.0, 10.0)).line((x, 90.0), (x, 140.0));
+        }
+        s.line((200.0, 40.0), (260.0, 40.0)).line((225.0, 140.0), (260.0, 140.0));
+        s.text((227.0, 86.0), "R3.1R3.2R3.3R3.4");
+        let src = read(&file(&[s], None), "").unwrap();
+        let tags: Vec<_> = src.pages[0].placements.iter().filter(|p| p.tag.starts_with("-R3.")).collect();
+        assert_eq!(tags.len(), if pitch < 6.0 { 4 } else { 0 });
+    }
+}
+
+#[test]
+fn two_adjacent_devices_can_have_both_tags_on_the_right() {
+    let mut s = circuit();
+    s.0 = s.0.replace("(-", "(");
+    for (x, label) in [(225.0, "KB17"), (249.0, "KB18")] {
+        s.line((x, 40.0), (x, 80.0)).rect((x - 1.0, 80.0), (2.0, 10.0)).line((x, 90.0), (x, 140.0));
+        s.text((x + 7.5, 86.0), label);
+    }
+    s.line((200.0, 40.0), (250.0, 40.0)).line((225.0, 140.0), (250.0, 140.0));
+    let src = read(&file(&[s], None), "").unwrap();
+    let mut parts: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > 220.0).collect();
+    parts.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    assert_eq!(parts.iter().map(|p| p.tag.as_str()).collect::<Vec<_>>(), ["-KB17", "-KB18"]);
+}

@@ -101,6 +101,15 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
             pairs.retain(|p| p.1 != k && p.2 != of[i]);
         }
     }
+    let mut frames = BTreeMap::new();
+    for (i, &v) in of.iter().enumerate() {
+        let r = frame(groups[i]);
+        frames.entry(v).and_modify(|f| *f = union(*f, r)).or_insert(r);
+    }
+    for (k, v) in translated(&pairs, blocks, &frames) {
+        found.insert(v, k);
+        pairs.retain(|p| p.1 != k && p.2 != v);
+    }
     while let Some(&(c, k, v)) = pairs.first() {
         let rival = |p: &&(f64, usize, usize)| p.0 - c < UNCLEAR && (p.2 == v && blocks[p.1].text != blocks[k].text || p.1 == k && p.2 != v && apart(d, groups, &of, p.2, v).is_none());
         if let Some(&(_, other, device)) = pairs.iter().find(rival) {
@@ -122,6 +131,30 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
         found.insert(v, k);
     }
     (0..groups.len()).filter_map(|i| Some((groups[i], *found.get(&of[i])?))).collect()
+}
+
+/// Two neighbours may have their labels on the right, with the first label
+/// closer to the second device. Prefer the one-to-one translation of both
+/// labels only when each has just one such match and the devices agree.
+fn translated(pairs: &[(f64, usize, usize)], blocks: &[Block], devices: &BTreeMap<usize, Rect>) -> Vec<(usize, usize)> {
+    let aligned = |k: usize, v: usize| {
+        let (r, b) = (devices[&v], blocks[k].frame);
+        b[0] >= r[2] && b[1] <= r[3] && b[3] >= r[1] && !is_strip(&blocks[k].text)
+    };
+    let mut matched = Vec::new();
+    for &(_, k, v) in pairs.iter().filter(|p| aligned(p.1, p.2)) {
+        let (r, b) = (devices[&v], blocks[k].frame);
+        let same = |&(_, j, u): &(f64, usize, usize)| {
+            let (s, a) = (devices[&u], blocks[j].frame);
+            j != k && u != v && blocks[k].text != blocks[j].text && letters(&blocks[k].text) == letters(&blocks[j].text)
+                && aligned(j, u) && crate::places::alike(r, s) && (r[1] - s[1]).abs() <= EQUAL
+                && (a[0] - b[0] - s[2] + r[2]).abs() <= EQUAL && (a[1] - b[1]).abs() <= EQUAL && (a[3] - b[3]).abs() <= EQUAL
+        };
+        if pairs.iter().any(same) {
+            matched.push((k, v));
+        }
+    }
+    matched.iter().copied().filter(|(k, v)| matched.iter().filter(|p| p.0 == *k || p.1 == *v).count() == 1).collect()
 }
 
 /// How far two devices of the same shape stand side by side, as poles are drawn.

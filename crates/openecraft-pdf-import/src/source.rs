@@ -404,6 +404,12 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         }
         idle::leave_sheet_frame(page, &mut drawing);
         idle::leave_drives(page, &mut drawing);
+        let modules = if *kind == Kind::Circuit {
+            tags::spare_contacts(page, &mut drawing);
+            crate::modules::collect(page, &mut drawing)
+        } else {
+            Vec::new()
+        };
         let mut plan = plan(&mut drawing, *kind == Kind::Circuit);
         let mut tags = if *kind == Kind::Circuit {
             let signed = tags::with_signs(page, &known);
@@ -413,6 +419,13 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             let mut tags = tags::read(told.as_ref().unwrap_or(page), &drawing, style);
             if let Some(here) = &here {
                 here.complete(page, &drawing, &mut tags);
+            }
+            for (g, name) in modules {
+                let t = tags.entry(g).or_default();
+                if t.tag.is_empty() {
+                    t.tag = name.tag;
+                    t.block = name.block;
+                }
             }
             tags
         } else {
