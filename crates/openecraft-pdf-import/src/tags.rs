@@ -1417,7 +1417,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         own_tags(&sheet.devices(), d, &groups, &[], &mut out);
     }
     let numbered = if style == Style::Signed { own_tags(&sheet, d, &groups, &strips, &mut out) } else { own_numbers(&sheet, d, &groups, style, &strips, &mut out) };
-    let all_poles = poles(d, &groups, &out);
+    let all_poles = poles(page, d, &groups, &out);
     out.extend(all_poles);
     let plugs = plug_boxes(page, &d.wiring);
     let mut in_plug = plug_pins(&sheet, d, &groups, &plugs, &mut out);
@@ -1832,13 +1832,15 @@ pub fn coils_of_contacts(page: &Page, d: &Drawing, style: Style, elsewhere: &dyn
 }
 
 /// A symbol without a tag that several symbols of one tag rest on, as the release of a motor protection switch below its
-/// poles.
-fn poles(d: &Drawing, groups: &[usize], out: &BTreeMap<usize, Tagged>) -> Vec<(usize, Tagged)> {
+/// poles. A terminal at two poles is no part of the device, and what several terminals rest on none of their strip.
+fn poles(page: &Page, d: &Drawing, groups: &[usize], out: &BTreeMap<usize, Tagged>) -> Vec<(usize, Tagged)> {
+    let round = |g: usize| terminals::is_circle(page, &d.groups[g]);
     let free = groups.iter().filter(|g| !out.contains_key(g));
     free.filter_map(|g| {
         let r = d.groups[*g].frame;
-        let on: Vec<&Tagged> = out.iter().filter(|(o, _)| between(d.groups[**o].frame, r) <= 0.05).map(|o| o.1).collect();
-        (on.len() >= 2 && on.iter().all(|t| t.tag == on[0].tag)).then(|| (*g, on[0].clone()))
+        let on: Vec<(usize, &Tagged)> = out.iter().filter(|(o, _)| between(d.groups[**o].frame, r) <= 0.05).map(|o| (*o.0, o.1)).collect();
+        let alike = || round(*g) == is_strip(&on[0].1.tag) || on.iter().any(|o| round(o.0) == round(*g));
+        (on.len() >= 2 && on.iter().all(|o| o.1.tag == on[0].1.tag) && alike()).then(|| (*g, on[0].1.clone()))
     }).collect()
 }
 

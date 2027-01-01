@@ -88,3 +88,15 @@ fn a_tag_between_a_device_and_the_terminal_at_it_is_of_the_one_it_names() {
     // Two devices that meet are one.
     assert_eq!(tagged("-F3", 0.0, false), [0, 1]);
 }
+
+#[test]
+fn a_name_some_way_off_a_device_and_the_terminal_at_it_is_of_neither() {
+    let found = |gap: f64| {
+        let stroke = Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: Vec::new() });
+        let page = Page { paths: vec![crate::page::Path { segments: vec![Segment::Circle { c: [52.0, 50.6], r: 0.6 }], stroke, ..Default::default() }], ..Page::default() };
+        let groups = vec![Group { frame: [51.0, 50.0, 63.0, 60.0], ..Group::default() }, Group { frame: [51.4, 50.0, 52.6, 51.2], paths: vec![0], ..Group::default() }];
+        let blocks = [Block { text: "-F3".into(), frame: [46.0 - gap, 50.0, 50.9 - gap, 52.0], terminal: false }];
+        assign(&page, &Drawing { groups, ..Drawing::default() }, &[0, 1], &blocks).into_keys().collect::<Vec<_>>()
+    };
+    assert_eq!((found(0.0), found(8.0)), (vec![0], vec![]));
+}

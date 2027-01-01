@@ -1026,3 +1026,21 @@ fn what_would_be_a_rating_is_a_number_in_a_plug() {
     assert!(names(&[]).is_empty());
     assert_eq!(names(&[(0, "X1".to_string())]), ["1A"]);
 }
+
+#[test]
+fn a_terminal_at_two_poles_is_no_part_of_the_device() {
+    let found = |circles: &[Point], others: &[Rect], tag: &str, tagged: &[usize]| {
+        let (page, mut groups) = terminal_row(circles, &[]);
+        groups.extend(others.iter().map(|r| Group { frame: *r, ..Group::default() }));
+        let all: Vec<usize> = (0..groups.len()).collect();
+        let out = tagged.iter().map(|g| (*g, Tagged { tag: tag.into(), ..Tagged::default() })).collect();
+        poles(&page, &Drawing { groups, ..Drawing::default() }, &all, &out).into_iter().map(|p| p.0).collect::<Vec<_>>()
+    };
+    // Two poles, a terminal and the release below both of them.
+    let device = [[10.0, 10.0, 20.0, 20.0], [18.0, 10.0, 28.0, 20.0], [12.0, 20.0, 26.0, 25.0]];
+    assert_eq!(found(&[[19.0, 20.5]], &device, "-F1", &[1, 2]), [3]);
+    // Two terminals of a strip at something else, and two connections of a device at its box.
+    let row = [[19.0, 20.5], [24.0, 20.5]];
+    assert!(found(&row, &device[2..], "-X1", &[0, 1]).is_empty());
+    assert_eq!(found(&row, &device[2..], "-K1", &[0, 1]), [2]);
+}

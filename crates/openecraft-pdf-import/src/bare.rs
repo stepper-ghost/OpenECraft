@@ -84,11 +84,12 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
     for k in (0..blocks.len()).filter(|k| names.binary_search(k).is_err()) {
         pairs.extend(devices.iter().map(|v| (far(k, *v), k, *v)).filter(|p| p.0 <= REACH));
     }
-    // Where a terminal is drawn right at a device, the tag of a strip is that of the terminal, any other that of the device.
+    // Where a terminal is drawn right at a device, a tag right at both is that of the terminal if it names a strip, any other
+    // that of the device.
     let terminals: BTreeSet<usize> = (0..groups.len()).filter(|i| crate::terminals::is_circle(page, &d.groups[groups[*i]])).map(|i| of[i]).collect();
     let meet = |a: usize, b: usize| (0..groups.len()).filter(|i| of[*i] == a).any(|i| (0..groups.len()).filter(|j| of[*j] == b).any(|j| between(frame(groups[i]), frame(groups[j])) <= MEET));
     let fits = |p: &(f64, usize, usize)| terminals.contains(&p.2) == is_strip(&blocks[p.1].text);
-    let others: Vec<bool> = pairs.iter().map(|p| !fits(p) && pairs.iter().any(|q| q.1 == p.1 && q.2 != p.2 && (q.0 - p.0).abs() < UNCLEAR && fits(q) && meet(p.2, q.2))).collect();
+    let others: Vec<bool> = pairs.iter().map(|p| p.0 <= AT_PIN && !fits(p) && pairs.iter().any(|q| q.1 == p.1 && q.2 != p.2 && (q.0 - p.0).abs() < UNCLEAR && fits(q) && meet(p.2, q.2))).collect();
     let mut other = others.into_iter();
     pairs.retain(|_| !other.next().unwrap_or(false));
     pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
