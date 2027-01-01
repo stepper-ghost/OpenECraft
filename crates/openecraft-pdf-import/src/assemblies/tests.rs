@@ -640,13 +640,13 @@ fn a_stroke_on_a_conductor_is_no_part_of_the_device_at_its_end() {
 #[test]
 fn a_box_below_contacts_without_a_tag_is_no_macro() {
     // A box with three connections above and three below, with contacts on conductors of 5 mm, or 20 mm, above it.
-    let with = |poles: usize, way: f64, tag: &str| {
+    let drawn = |poles: usize, way: f64, tag: &str, slant: f64| {
         let mut src = Source::default();
         let graphics = vec![Graphic::Path { points: vec![(-5.0, 0.0), (15.0, 0.0), (15.0, 5.0), (-5.0, 5.0)], closed: true, filled: false, dashed: false, width: 0.25, color: None }];
         let pins = (0..6).map(|k| Pin { name: format!("{}", k + 1), at: (5.0 * (k % 3) as f64, 5.0 * (k / 3) as f64), ..Pin::default() }).collect();
         src.definitions.insert("a.trips".into(), Definition { key: "a.trips".into(), name: "a.trips".into(), pins, graphics, ..Definition::default() });
         let pins = vec![Pin { at: (0.0, 0.0), ..Pin::default() }, Pin { at: (0.0, 5.0), ..Pin::default() }];
-        let graphics = vec![Graphic::Path { points: vec![(-2.0, 0.0), (0.0, 5.0)], closed: false, filled: false, dashed: false, width: 0.25, color: None }];
+        let graphics = vec![Graphic::Path { points: vec![(-slant, 0.0), (0.0, 5.0)], closed: false, filled: false, dashed: false, width: 0.25, color: None }];
         src.definitions.insert("a.pole".into(), Definition { key: "a.pole".into(), name: "a.pole".into(), pins, graphics, ..Definition::default() });
         let mut page = Sheet::default();
         page.placements.push(Placement { id: "b".into(), definition: "a.trips".into(), at: (100.0, 100.0), tag: "-F1".into(), ..Placement::default() });
@@ -664,7 +664,10 @@ fn a_box_below_contacts_without_a_tag_is_no_macro() {
         keep(&mut prj, &src);
         kept(&prj).1.iter().filter(|m| m.clip.symbols.iter().any(|s| s.pins.len() == 6)).count()
     };
+    let with = |poles, way, tag| drawn(poles, way, tag, 2.0);
     assert_eq!(with(3, 5.0, ""), 0);
+    // No blades, as terminals have none.
+    assert_eq!(drawn(3, 5.0, "", 0.0), 1);
     // Contacts of another device, far away, and a single one.
     assert_eq!((with(3, 5.0, "-Q1"), with(3, 20.0, ""), with(1, 5.0, "")), (1, 1, 1));
 }

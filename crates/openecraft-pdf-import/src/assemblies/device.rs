@@ -368,8 +368,10 @@ impl<'a> Sheet<'a> {
     /// Conductors of the same length lead from a box straight to symbols of two connections without a tag, side by side: the
     /// contacts of a breaker above its trips.
     fn contacts_before(&self, own: &[&Symbol]) -> bool {
-        let poles: Vec<&Symbol> = self.symbols.iter().flatten().filter(|s| s.is_device() && s.tag.is_empty() && s.pins.len() == 2).collect();
-        own.iter().filter(|s| s.pins.len() > 2).any(|s| {
+        // A terminal is no contact, and a symbol with contacts of its own has them all.
+        let blade = |s: &Symbol| s.strokes.iter().any(|[a, b]| (a[0] - b[0]).abs() > ON && (a[1] - b[1]).abs() > ON && BLADE.contains(&dist(*a, *b)));
+        let poles: Vec<&Symbol> = self.symbols.iter().flatten().filter(|s| s.is_device() && s.tag.is_empty() && s.pins.len() == 2 && blade(s)).collect();
+        own.iter().filter(|s| s.pins.len() > 2 && !blade(s)).any(|s| {
             let ways: Vec<(Spot, Spot)> = s.pins.iter().filter_map(|p| {
                 let of = |q: Spot| poles.iter().any(|o| o.pins.iter().any(|e| dist(*e, q) <= ON));
                 let far = self.conductors.iter().filter_map(|[a, b]| if dist(*a, *p) <= ON { Some(*b) } else if dist(*b, *p) <= ON { Some(*a) } else { None }).chain([*p]).find(|q| of(*q))?;
