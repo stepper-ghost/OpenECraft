@@ -757,7 +757,7 @@ fn a_device_between_a_symbol_and_a_tag_keeps_them_apart() {
 fn a_tag_named_by_its_sheet_right_behind_a_symbol_is_its_own() {
     // Contacts of different kinds in a row, each with its tag 1.5 mm at its right and nearer to it than the one before.
     let frames = [[50.0, 60.0, 52.0, 70.0], [70.0, 60.0, 76.0, 71.0], [96.0, 60.0, 107.0, 70.5]];
-    let row = |names: [&str; 3]| [(names[0], [53.5, 66.0]), (names[1], [77.5, 66.0]), (names[2], [108.5, 66.0])];
+    let row = |names: [&'static str; 3]| [(names[0], [53.5, 66.0]), (names[1], [77.5, 66.0]), (names[2], [108.5, 66.0])];
     assert_eq!(in_a_column(&frames, &row(["13K2", "12S1", "12S3"]), Style::BySheet), ["13K2", "12S1", "12S3"]);
     // As near to the next one: not told.
     let found = in_a_column(&[frames[0], [61.0, 60.0, 67.0, 71.0]], &[("13K2", [53.5, 66.0])], Style::BySheet);
