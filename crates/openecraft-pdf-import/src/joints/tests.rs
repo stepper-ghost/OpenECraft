@@ -147,3 +147,28 @@ fn a_slant_that_is_no_branch_stays() {
     paths[..2].iter_mut().for_each(|p| p.stroke.iter_mut().for_each(|s| s.width = 0.5));
     stays(paths);
 }
+
+#[test]
+fn a_dashed_branch_leaves_a_dashed_line_over_a_slant() {
+    let dashed = |mut paths: Vec<Path>, which: &[usize]| {
+        which.iter().for_each(|k| paths[*k].stroke.iter_mut().for_each(|s| s.dash = vec![3.0, 1.0]));
+        after(paths).joints.len()
+    };
+    assert_eq!(dashed(tapped(), &[0, 1, 2]), 1);
+    // A solid one at a dashed line, and the other way round.
+    assert_eq!(dashed(tapped(), &[0, 1]), 0);
+    assert_eq!(dashed(tapped(), &[2]), 0);
+}
+
+#[test]
+fn a_slant_at_the_short_line_to_a_terminal_is_a_branch() {
+    // One conductor from above turns right at (30, 28) to what is at (33, 28), the other goes down from the slant.
+    let with = |at_end: Path| after(vec![line(0, [30.0, 5.0], [30.0, 28.0]), line(1, [30.0, 28.0], [33.0, 28.0]), line(2, [32.0, 28.0], [30.0, 30.0]), line(3, [30.0, 30.0], [30.0, 60.0]), at_end]);
+    let round = Path { segments: vec![Segment::Circle { c: [33.5, 28.0], r: 0.5 }], ..line(4, [0.0; 2], [0.0; 2]) };
+    let p = with(round.clone());
+    assert_eq!(p.joints, [[30.0, 28.0]]);
+    assert!(one(&nets(&p, &[[30.0, 10.0], [30.0, 50.0]])));
+    // The bar of a contact that opens, next to its linkage or to a dot.
+    assert!(with(line(4, [33.2, 28.0], [36.0, 28.0])).joints.is_empty());
+    assert!(with(Path { fill: Some([0; 3]), stroke: None, ..round }).joints.is_empty());
+}
