@@ -1155,6 +1155,11 @@ fn over_gaps(pieces: Vec<Piece>, marks: &Marks, dots: &[(Point, usize)], widths:
     let grid = Grid::new(&pieces);
     let sides = Grid::new(&marks.sides);
     let bare = |p: Point| !around(cell(p)).any(|c| marks.round.contains(&c) || marks.slanted.contains(&c));
+    // A single line with both ends free, as a bar, the line of a strip or the cut of a cable, shows no conductor.
+    let led = |q: &Piece| [q.a(), q.b()].iter().any(|p| {
+        let ends_at = |o: &Piece| !(o.level == q.level && (o.at - q.at).abs() <= TOUCH) && crate::labels::from_line(*p, o.a(), o.b()) <= TOUCH;
+        !bare(*p) || grid.at(*p).iter().any(|k| ends_at(&pieces[*k])) || sides.at(*p).iter().any(|k| ends_at(&marks.sides[*k]))
+    });
     // The room before and behind the one conductor that passes through the gap, where nothing else is.
     let passed = |a: &Piece, b: &Piece| {
         let middle = (a.to + b.from) / 2.0;
@@ -1164,15 +1169,17 @@ fn over_gaps(pieces: Vec<Piece>, marks: &Marks, dots: &[(Point, usize)], widths:
         let places: Vec<Point> = (0..=steps).map(|n| a.point(a.to + (b.from - a.to) * n as f64 / steps as f64)).collect();
         let there: BTreeSet<usize> = places.iter().flat_map(|p| grid.at(*p)).copied().filter(|k| near(&pieces[*k])).collect();
         let mut lines = there.iter().map(|k| &pieces[*k]);
-        let at = lines.next().filter(|q| through(q))?.at;
+        let first = lines.next().filter(|q| through(q))?;
+        let at = first.at;
         let alone = lines.all(|q| through(q) && (q.at - at).abs() <= TOUCH);
         // Nor the side of a symbol at an end of them.
         let other = places.iter().flat_map(|p| sides.at(*p)).any(|k| near(&marks.sides[*k]) && (marks.sides[*k].at - at).abs() > TOUCH);
         let free = places.iter().all(|p| bare(*p)) && !dots.iter().any(|d| dist(d.0, a.point(middle)) <= PASS_GAP);
-        (alone && !other && free).then_some([at - a.to, b.from - at])
+        (alone && !other && free).then_some(([at - a.to, b.from - at], led(first)))
     };
     // Lines in a row with gaps no wider than these, and what passes through each gap.
-    let mut chains: Vec<(Vec<usize>, Vec<Option<[f64; 2]>>)> = Vec::new();
+    type Chain = (Vec<usize>, Vec<Option<([f64; 2], bool)>>);
+    let mut chains: Vec<Chain> = Vec::new();
     for mut row in rows.into_values() {
         row.sort_by(|a, b| pieces[*a].from.total_cmp(&pieces[*b].from));
         let mut chain = (vec![row[0]], Vec::new());
@@ -1188,9 +1195,9 @@ fn over_gaps(pieces: Vec<Piece>, marks: &Marks, dots: &[(Point, usize)], widths:
         chains.push(chain);
     }
     // A dashed line has gaps elsewhere too.
-    chains.retain(|c| !c.1.is_empty() && c.1.iter().all(Option::is_some));
+    chains.retain(|c| !c.1.is_empty() && c.1.iter().all(Option::is_some) && (c.1.len() > 1 || c.1.iter().flatten().all(|g| g.1)));
     let even = |g: &[f64; 2]| g[0] > TOUCH && (g[0] - g[1]).abs() <= PASS_EQUAL;
-    let all: Vec<[f64; 2]> = chains.iter().flat_map(|c| &c.1).flatten().copied().filter(|g| even(g)).collect();
+    let all: Vec<[f64; 2]> = chains.iter().flat_map(|c| &c.1).flatten().map(|g| g.0).filter(|g| even(g)).collect();
     let Some(room) = median(all.iter().map(|g| (g[0] + g[1]) / 2.0).collect()) else { return pieces };
     let usual = |g: &[f64; 2]| g.iter().all(|r| (r - room).abs() <= PASS_EQUAL);
     if all.iter().filter(|g| usual(g)).count() < PASSES {
@@ -1199,9 +1206,9 @@ fn over_gaps(pieces: Vec<Piece>, marks: &Marks, dots: &[(Point, usize)], widths:
     let mut gone = HashSet::new();
     let mut whole: HashMap<usize, Piece> = HashMap::new();
     for (chain, gaps) in &chains {
-        let several = gaps.iter().flatten().filter(|g| usual(g)).count() >= PASSES_IN_ROW;
+        let several = gaps.iter().flatten().filter(|g| usual(&g.0)).count() >= PASSES_IN_ROW;
         let mut first = chain[0];
-        for (k, gap) in chain[1..].iter().zip(gaps.iter().flatten()) {
+        for (k, (gap, _)) in chain[1..].iter().zip(gaps.iter().flatten()) {
             if usual(gap) || several && gap.iter().any(|r| (r - room).abs() <= 1.5 * PASS_EQUAL) {
                 let long = whole.entry(first).or_insert_with(|| pieces[first].clone());
                 long.to = pieces[*k].to;

@@ -1904,3 +1904,92 @@ fn terminals_that_jumpers_join_to_a_strip_are_one_potential_without_its_name() {
     }
 }
 mod parts;
+
+#[test]
+fn a_gap_is_passed_over_only_where_a_conductor_leads_through_it() {
+    // Four conductors with a gap in one row, and what stands in the gaps; three true crossings elsewhere on the sheet.
+    for (what, whole) in [("conductor", true), ("bar", false), ("long bar", false), ("line", false)] {
+        for jumps in [false, true] {
+            let mut s = framed(true, (20.0, 230.0));
+            let gapped = |s: &mut Sheet, x: f64, y: f64, above: &str, below: &str| {
+                s.device(x, y - 30.0, above, ["1", "2"]).device(x, y + 30.0, below, ["1", "2"]).line((x, y - 25.0), (x, y - 1.0)).line((x, y + 1.0), (x, y + 25.0));
+            };
+            for k in 0..4 {
+                let x = 270.0 + 30.0 * k as f64;
+                gapped(&mut s, x, 100.0, &format!("-Q{k}"), &format!("-R{k}"));
+                match what {
+                    "bar" => s.line((x - 1.5, 100.0), (x + 1.5, 100.0)),
+                    "long bar" => s.line((x - 6.0, 100.0), (x + 6.0, 100.0)),
+                    _ => &mut s,
+                };
+            }
+            if what == "conductor" || what == "line" {
+                s.line((255.0, 100.0), (390.0, 100.0));
+            }
+            if what == "conductor" {
+                s.line((255.0, 100.0), (255.0, 185.0)).device(255.0, 190.0, "-S1", ["1", "2"]).line((390.0, 100.0), (390.0, 185.0)).device(390.0, 190.0, "-S2", ["1", "2"]);
+            }
+            if jumps {
+                for k in 0..3 {
+                    gapped(&mut s, 60.0 + 30.0 * k as f64, 220.0, &format!("-T{k}"), &format!("-U{k}"));
+                }
+                s.line((35.0, 220.0), (150.0, 220.0)).line((35.0, 220.0), (35.0, 245.0)).line((150.0, 220.0), (150.0, 245.0)).device(35.0, 250.0, "-V1", ["1", "2"]).device(150.0, 250.0, "-V2", ["1", "2"]);
+            }
+            let nets = nets(&read(&file(&[s], None), "").unwrap());
+            let joined = |a: &str, b: &str, k: usize| nets.contains(&vec![format!("{a}{k}:2"), format!("{b}{k}:1")]);
+            assert!((0..4).all(|k| joined("-Q", "-R", k) == whole), "{what} {jumps} {nets:?}");
+            assert!((0..3).all(|k| joined("-T", "-U", k) == jumps), "{what} {jumps} {nets:?}");
+        }
+    }
+}
+
+/// Quarter circles of this radius, each with a line from its middle to one end: doors, or switches with the arc of their way.
+fn swings(s: &mut Sheet, at: &[(f64, f64)], r: f64) {
+    for &(x, y) in at {
+        let (p, k) = (|a: f64, b: f64| format!("{:.4} {:.4} ", (x + a) * MM, (HEIGHT - y - b) * MM), 0.5523 * r);
+        s.0 += &format!("{}m {}{}{}c S\n", p(0.0, -r), p(k, -r), p(r, -k), p(r, 0.0));
+        s.line((x, y), (x, y - r));
+    }
+}
+
+#[test]
+fn a_circuit_with_coils_stays_one_whatever_its_title_says_and_beside_the_arcs_of_switches() {
+    let circuit = |s: Sheet| {
+        let src = read(&file(&[s], None), "").unwrap();
+        src.pages[0].kind == "Schematic" && !src.pages[0].wires.is_empty()
+    };
+    for title in ["", "Montageplatte", "Montageplatte Heizung", "Mounting plate supply"] {
+        for radius in [0.0, 4.0, 8.0] {
+            let mut s = framed(true, (20.0, 230.0));
+            // Conductors of a cable beside the coils.
+            for (k, x) in [290.0, 310.0, 330.0].into_iter().enumerate() {
+                s.device(x, 80.0, &format!("-Q{k}"), ["1", "2"]).device(x, 140.0, &format!("-R{k}"), ["1", "2"]).line((x, 85.0), (x, 135.0));
+            }
+            s.text((250.0, 275.0), title);
+            if radius > 0.0 {
+                swings(&mut s, &[(200.0, 190.0), (225.0, 190.0)], radius);
+            }
+            assert!(circuit(s), "{title} {radius}");
+        }
+    }
+    // A floor plan with lines from its lamps to the switches, and a plate with the outlines of its devices.
+    for radius in [8.0, 16.0] {
+        let mut s = Sheet::default();
+        s.rect((10.0, 10.0), (400.0, 277.0)).sides((40.0, 40.0), (300.0, 200.0)).line((140.0, 40.0), (140.0, 240.0)).line((240.0, 40.0), (240.0, 240.0));
+        swings(&mut s, &[(60.0, 240.0), (140.0, 120.0), (240.0, 120.0)], radius);
+        for (k, x) in [70.0, 170.0, 270.0].into_iter().enumerate() {
+            s.circle((x, 80.0), 3.0, "S").text((x + 4.0, 78.0), &format!("E{}", k + 1)).line((x + 3.0, 80.0), (x + 40.0, 80.0)).line((x + 40.0, 80.0), (x + 40.0, 180.0)).circle((x + 40.0, 182.0), 2.0, "S");
+        }
+        assert!(!circuit(s), "{radius}");
+    }
+    let mut s = Sheet::default();
+    s.rect((10.0, 10.0), (400.0, 277.0)).sides((60.0, 40.0), (280.0, 200.0)).text((250.0, 275.0), "Montageplatte");
+    for (row, y) in [60.0, 120.0, 180.0].into_iter().enumerate() {
+        s.line((70.0, y + 12.0), (330.0, y + 12.0));
+        for k in 0..8 {
+            let x = 75.0 + 30.0 * k as f64;
+            s.rect((x, y), (22.0, 30.0)).text((x + 4.0, y + 8.0), &format!("-K{}{k}", row + 1));
+        }
+    }
+    assert!(!circuit(s));
+}

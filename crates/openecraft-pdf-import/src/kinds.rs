@@ -97,7 +97,7 @@ const AT_CROSSED: f64 = 1.0;
 /// A door on a floor plan: the quarter circle it swings along, its width, how exactly its leaf ends there, and how many a page
 /// has.
 const SWING: std::ops::RangeInclusive<f64> = 80.0..=100.0;
-const LEAF: std::ops::RangeInclusive<f64> = 2.0..=60.0;
+const LEAF: std::ops::RangeInclusive<f64> = 6.0..=60.0;
 const AT_LEAF: f64 = 0.05;
 const DOORS: usize = 2;
 /// How many lines that join symbols make it worth asking whether a page is a circuit.
@@ -832,7 +832,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
     }
     // A layout, a floor plan or a first page is none, alone as well, unless it shows by itself that it is one.
     for (p, kind) in kinds.iter_mut().enumerate() {
-        if *kind == Kind::Circuit && signs[p].is_some_and(|s| !s.circuit_alone()) && (reports::is_picture(doc, p) || doors(&doc.pages[p]) >= DOORS) {
+        if *kind == Kind::Circuit && signs[p].is_some_and(|s| !s.circuit_alone() && !s.circuit_by_coils()) && (reports::is_picture(doc, p) || doors(&doc.pages[p]) >= DOORS) {
             *kind = Kind::Unclear;
         }
     }
