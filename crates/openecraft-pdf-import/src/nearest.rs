@@ -57,7 +57,9 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], tagged
         };
         let Some((far, g)) = devices.iter().filter(|g| !settled(**g)).map(|g| (away(*g), *g)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 <= FAR && free(n.1)) else { continue };
         let r = frame(g);
-        let pole = |o: usize| free(o) && [1, 3].iter().all(|k| (frame(o)[*k] - r[*k]).abs() <= EVEN);
+        // One that has another tag as near is no pole but a device of its own.
+        let other_tag = |o: usize| blocks.iter().any(|t| !t.text.is_empty() && t.text != b.text && !is_strip(&t.text) && between(t.frame, frame(o)) < far + CLEAR && between(t.frame, frame(o)) < away(o));
+        let pole = |o: usize| free(o) && [1, 3].iter().all(|k| (frame(o)[*k] - r[*k]).abs() <= EVEN) && (o == g || !other_tag(o));
         let spent = |o: &Block| tagged.iter().any(|(k, t)| t.block.is_some_and(|p| p.0 == o.frame) && between(o.frame, frame(*k)) < between(o.frame, r) - 0.1);
         let rival = devices.iter().any(|o| away(*o) < far + CLEAR && !pole(*o) && !settled(*o)) || blocks.iter().any(|o| o.text != b.text && !is_strip(&o.text) && between(o.frame, r) < far + CLEAR && !spent(o));
         let corner = b.frame[2] < r[0] && b.frame[3] < r[1] && far > CORNER;

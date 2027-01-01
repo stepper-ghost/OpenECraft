@@ -47,6 +47,14 @@ fn a_tag_far_at_the_right_is_that_of_all_poles() {
 }
 
 #[test]
+fn a_symbol_with_another_tag_as_near_is_no_pole() {
+    let poles = [symbol([90.0, 80.0, 94.0, 92.0]), symbol([104.0, 80.0, 108.0, 92.0]), symbol([118.0, 80.0, 122.0, 92.0])];
+    let above = |text: &str, x: f64| Block { frame: [x, 74.0, x + 6.0, 76.4], ..tag(text, x, 74.0) };
+    assert_eq!(found(&poles, &[], &[above("-K1", 89.0)], &[]), [(0, vec![0, 1, 2])]);
+    assert_eq!(found(&poles, &[], &[above("-K1", 89.0), above("-K2", 103.0), above("-K3", 117.0)], &[]), [(0, vec![0]), (1, vec![1]), (2, vec![2])]);
+}
+
+#[test]
 fn the_next_symbol_and_the_next_tag_have_to_be_farther_away() {
     let of = |more: Rect, blocks: &[Block]| found(&[symbol(POLE), symbol(more)], &[], blocks, &[]).len();
     let own = tag("-Q1", 114.0, 84.0);

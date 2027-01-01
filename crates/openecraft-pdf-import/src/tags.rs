@@ -93,6 +93,8 @@ const OVERLAP: f64 = 4.0;
 /// A tag at the right of its symbol, a name of a terminal or plug with its strip, and the largest symbol of one.
 const RIGHT: f64 = 3.0;
 const RIGHT_OVERLAP: f64 = 1.0;
+/// So many times as far as its own tag, and more, one behind the row is clearly farther from it.
+const TWICE: f64 = 2.0;
 const STRIP_TEXT: f64 = 5.0;
 const STRIP_SIZE: f64 = 6.0;
 /// How many texts `X0.2` at terminals show that they name these.
@@ -1190,7 +1192,9 @@ pub fn tags_at_right(symbols: &[(usize, Rect)], blocks: &[Block]) -> BTreeMap<us
             between(b, first.1) <= RIGHT + UNCLEAR || at_left && !others.iter().any(|o| beside(b, *o) && (-RIGHT_OVERLAP..gap).contains(&(b[0] - o[2])))
         });
         let end = blocks[last.2].frame;
-        let behind = others.iter().any(|o| beside(end, *o) && o[2] >= end[0] && o[0] - end[2] <= pitch && !(o[0] <= last.1[0] && o[2] >= end[2]));
+        // One behind the last tag that is clearly farther from it than the last symbol of the row has no tag here.
+        let own = offsets.iter().copied().fold(0.0, f64::max);
+        let behind = others.iter().any(|o| beside(end, *o) && o[2] >= end[0] && o[0] - end[2] <= pitch.min(TWICE * (own + UNCLEAR)) && !(o[0] <= last.1[0] && o[2] >= end[2]));
         even && texts.len() == row.len() && !before && !behind
     };
     let (mut out, mut seen) = (BTreeMap::new(), BTreeSet::new());

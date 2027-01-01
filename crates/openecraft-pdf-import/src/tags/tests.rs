@@ -198,6 +198,14 @@ fn a_row_that_may_have_its_tags_at_the_left_is_left_alone() {
 }
 
 #[test]
+fn a_last_symbol_far_behind_the_tags_leaves_them_to_the_symbols_before() {
+    // The last one has its tag elsewhere. Each tag is 3 mm from its symbol and 15 mm from the next one, then 8 mm.
+    let of = |x: [f64; 3]| tags_at_right(&in_a_row(&x), &[tag("-K1", x[0] + 7.0, 54.0), tag("-K2", x[1] + 7.0, 54.0)]);
+    assert_eq!(of([40.0, 70.0, 100.0]), BTreeMap::from([(0, 0), (1, 1)]));
+    assert!(of([40.0, 63.0, 86.0]).is_empty());
+}
+
+#[test]
 fn a_target_beside_a_terminal_is_not_its_tag() {
     let named = |tag: &str, name: &str| Tagged { tag: tag.into(), names: vec![name.into(), String::new()], ..Tagged::default() };
     let at_terminal = |tag: &str| BTreeMap::from([(0, (tag.to_string(), "X1".to_string()))]);

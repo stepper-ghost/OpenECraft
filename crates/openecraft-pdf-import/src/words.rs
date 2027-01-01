@@ -24,22 +24,32 @@ fn is_word(s: &str) -> bool {
     LETTERS.contains(&s.len()) && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_') && !KINDS.contains(&s.to_uppercase().as_str())
 }
 
+fn is_tag(s: &str) -> bool {
+    let s = s.trim_start_matches('-');
+    s.len() <= *LETTERS.end() && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.contains(|c: char| c.is_ascii_digit()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// A tag as large as the word stands at this symbol, nearer than at any other one. The names of its connections are none.
+fn tagged(page: &Page, d: &Drawing, g: &Group, word: Rect) -> bool {
+    let high = |r: Rect| r[3] - r[1];
+    page.texts.iter().filter(|t| level(t) && is_tag(t.text.trim()) && !["A1", "A2"].contains(&t.text.trim())).map(Text::bounds).filter(|t| high(*t) >= ALIKE * high(word)).any(|t| {
+        let far = between(t, g.frame);
+        far <= REACH && d.groups.iter().all(|o| o.frame == g.frame || between(t, o.frame) > far)
+    })
+}
+
 /// The line below a tag, where the plan writes what the device is for: `cuve` below `KPO1`.
 fn below_a_tag(page: &Page, w: &Text) -> bool {
-    let tag = |s: &str| {
-        let s = s.trim_start_matches('-');
-        s.len() <= *LETTERS.end() && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.contains(|c: char| c.is_ascii_digit()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
-    };
     let r = w.bounds();
-    page.texts.iter().filter(|t| level(t) && t.size >= ALIKE * w.size && tag(t.text.trim())).any(|t| {
+    page.texts.iter().filter(|t| level(t) && t.size >= ALIKE * w.size && is_tag(t.text.trim())).any(|t| {
         let (down, o) = (w.at[1] - t.at[1], t.bounds());
         down > 0.0 && down <= NEXT_LINE * w.size.max(t.size) && o[0] <= r[2] && r[0] <= o[2]
     })
 }
 
-/// The only word right beside the symbol.
-fn beside<'a>(r: Rect, words: &[(&'a str, Rect)]) -> Option<&'a str> {
-    let mut near: Vec<(f64, &str)> = words.iter().filter(|w| w.1[1] <= r[3] && r[1] <= w.1[3]).map(|w| (between(w.1, r), w.0)).filter(|w| w.0 <= REACH).collect();
+/// The only word right beside the symbol, and where it stands.
+fn beside<'a>(r: Rect, words: &[(&'a str, Rect)]) -> Option<(&'a str, Rect)> {
+    let mut near: Vec<(f64, (&str, Rect))> = words.iter().filter(|w| w.1[1] <= r[3] && r[1] <= w.1[3]).map(|w| (between(w.1, r), *w)).filter(|w| w.0 <= REACH).collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     let first = near.first()?;
     near.iter().skip(1).all(|w| w.0 - first.0 >= CLEAR).then_some(first.1)
@@ -55,8 +65,10 @@ pub fn names<'a>(pages: impl Iterator<Item = (&'a Page, &'a Drawing)>) -> BTreeS
         let words: Vec<(&str, Rect)> = texts.iter().copied().filter(|t| is_word(t.0)).collect();
         let named = |g: &Group, s: &str| g.pins.iter().any(|p| texts.iter().any(|t| t.0 == s && from_frame(p.at, t.1) <= AT_PIN));
         for g in d.groups.iter().filter(|g| g.pins.len() == 2) {
-            let Some(word) = beside(g.frame, &words) else { continue };
+            let Some((word, at_word)) = beside(g.frame, &words) else { continue };
             match (named(g, "A1"), named(g, "A2")) {
+                // Beside a coil with a tag the word tells what it is for.
+                (true, true) if tagged(page, d, g, at_word) => _ = told.insert(word),
                 (true, true) => at.entry(word).or_default()[0] += 1,
                 (false, false) => at.entry(word).or_default()[1] += 1,
                 _ => {}
@@ -111,6 +123,18 @@ mod tests {
         assert!(!with(2.6, "KA1", 2.5) && !with(2.6, "-KA1", 2.5));
         // Farther up, a number of a conductor, and the small name of a connection.
         assert!(with(12.0, "KA1", 2.5) && with(2.6, "14", 2.5) && with(2.6, "T3", 1.0));
+    }
+
+    #[test]
+    fn a_word_beside_a_coil_with_a_tag_is_none() {
+        let with = |texts: [&str; 3], up: f64| {
+            let (mut page, d) = sheet(&["pump", "fan", "heater"], &["pump", "fan", "heater"]);
+            page.texts.extend((0..3).map(|k| Text { text: texts[k].into(), at: [35.0 + 30.0 * k as f64, 100.0 - up], width: 4.0, size: 2.5, ..Text::default() }));
+            names([(&page, &d)].into_iter()).len()
+        };
+        assert_eq!((with(["K1", "K2", "K3"], 1.0), with(["-K1", "-K2", "-K3"], 1.0)), (0, 0));
+        // Too far away, and numbers of conductors.
+        assert_eq!((with(["K1", "K2", "K3"], 12.0), with(["101", "102", "103"], 1.0)), (3, 3));
     }
 
     #[test]
