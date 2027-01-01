@@ -16,7 +16,10 @@ fn page(paths: Vec<Path>) -> Page {
 
 /// The nets of the conductors that hold these points.
 fn nets(page: &Page, at: &[Point]) -> Vec<Option<usize>> {
-    let w = recognise(page).wiring;
+    nets_of(&recognise(page).wiring, at)
+}
+
+fn nets_of(w: &crate::wires::Wiring, at: &[Point]) -> Vec<Option<usize>> {
     at.iter().map(|p| w.wires.iter().position(|l| from_line(*p, l.a, l.b) <= TOUCH).map(|k| w.net_of[k])).collect()
 }
 
@@ -171,4 +174,26 @@ fn a_slant_at_the_short_line_to_a_terminal_is_a_branch() {
     // The bar of a contact that opens, next to its linkage or to a dot.
     assert!(with(line(4, [33.2, 28.0], [36.0, 28.0])).joints.is_empty());
     assert!(with(Path { fill: Some([0; 3]), stroke: None, ..round }).joints.is_empty());
+}
+
+#[test]
+fn a_symbol_whose_leg_ends_at_the_corner_of_a_branch_is_connected_there() {
+    // A switch of three circles. Its lower leg ends at (30, 40), where a conductor comes from the left and another one
+    // leaves to the right over a slant from the circle.
+    let pins = |slant: bool, right: f64| {
+        let circle = |z, c| Path { segments: vec![Segment::Circle { c, r: 0.7 }], ..line(z, [0.0; 2], [0.0; 2]) };
+        let mut paths = vec![line(0, [30.0, 10.0], [30.0, 33.0]), line(1, [5.0, 10.0], [30.0, 10.0]), line(2, [5.0, 40.0], [30.0, 40.0]), line(3, [right, 40.0], [70.0, 40.0]), line(4, [70.0, 40.0], [70.0, 60.0])];
+        if slant {
+            paths.push(line(20, [30.0, 38.6], [31.4, 40.0]));
+        }
+        paths.extend([line(50, [30.0, 32.5], [30.0, 33.6]), circle(51, [30.0, 37.9]), line(52, [30.0, 38.6], [30.0, 40.0]), circle(53, [27.9, 35.0]), circle(54, [30.0, 34.3])]);
+        paths.extend([line(55, [27.2, 35.3], [29.3, 38.1]), line(56, [28.5, 34.6], [30.6, 37.4])]);
+        let d = recognise(&after(paths));
+        let nets = nets_of(&d.wiring, &[[10.0, 40.0], [60.0, 40.0]]);
+        let here = d.groups.iter().flat_map(|g| &g.pins).filter(|p| dist(p.at, [30.0, 40.0]) <= TOUCH);
+        here.map(|p| p.wire.map(|k| d.wiring.net_of[k])).map(|n| nets.iter().all(|m| *m == n)).collect::<Vec<bool>>()
+    };
+    assert_eq!(pins(true, 31.4), [true]);
+    // Without the slant the conductor only passes the end of the leg, and may cross what goes on from it.
+    assert!(pins(false, 30.0).is_empty());
 }
