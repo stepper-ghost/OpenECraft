@@ -2351,3 +2351,57 @@ fn a_tag_printed_before_its_contacts_is_not_that_of_the_ones_before() {
         assert!(tags.len() == 12 && tags.iter().enumerate().all(|(k, t)| *t == format!("-KM{}", 4 + k / 4)), "{first} {tags:?}");
     }
 }
+
+#[test]
+fn a_line_drawn_dash_by_dash_over_a_strip_joins_nothing_but_one_from_terminal_to_terminal_does() {
+    let (r, y) = (0.53, 100.0);
+    fn dashes(s: &mut Sheet, from: f64, to: f64, y: f64) {
+        let mut x = from;
+        while x < to - 0.01 {
+            s.line((x, y), ((x + 1.0).min(to), y));
+            x += 1.5;
+        }
+    }
+    let read_nets = |s: Sheet| nets(&read(&file(&[s], None), "").unwrap());
+    let terminals = |s: &mut Sheet, both: bool| {
+        for k in 0..6 {
+            let x = 271.0 + 12.0 * k as f64;
+            s.circle((x, y), r, "S").line((x, y + r), (x, 125.0)).text((x - 9.0, y - 2.0), &format!("-X1:{}", k + 1)).device(x, 130.0, &format!("-R{k}"), ["1", "2"]);
+            if both {
+                s.line((x, y - r), (x, 80.0));
+            }
+        }
+    };
+    let together = |nets: &[Vec<String>]| nets.iter().map(|n| n.iter().filter(|p| p.starts_with("-R")).count()).max().unwrap();
+    // Where the first dash begins decides which rings a dash ends at.
+    for (from, to) in [(271.0 + r, 331.0 - r), (271.0 + r, 335.0), (267.0, 335.0), (267.4, 335.0)] {
+        for both in [false, true] {
+            for late in [false, true] {
+                let mut s = framed(true, (20.0, 230.0));
+                if !late {
+                    dashes(&mut s, from, to, y);
+                }
+                terminals(&mut s, both);
+                if late {
+                    dashes(&mut s, from, to, y);
+                }
+                let all = read_nets(s);
+                assert_eq!(together(&all), 1, "{from} {to} {both} {late} {all:?}");
+            }
+        }
+    }
+    // A conductor from the side of each terminal to that of the next one, and one across their leads.
+    let mut s = framed(true, (20.0, 230.0));
+    terminals(&mut s, true);
+    for k in 0..5 {
+        let x = 271.0 + 12.0 * k as f64;
+        dashes(&mut s, x + r, x + 12.0 - r, y);
+    }
+    assert_eq!(together(&read_nets(s)), 6);
+    let mut s = framed(true, (20.0, 230.0));
+    terminals(&mut s, false);
+    s.device(262.0, 130.0, "-Q1", ["1", "2"]).device(345.0, 130.0, "-Q2", ["1", "2"]).line((262.0, 110.0), (262.0, 125.0)).line((345.0, 110.0), (345.0, 125.0));
+    dashes(&mut s, 262.0, 345.0, 110.0);
+    let all = read_nets(s);
+    assert!(all.contains(&vec!["-Q1:1".to_string(), "-Q2:1".to_string()]) && together(&all) == 1, "{all:?}");
+}

@@ -1,7 +1,7 @@
 //! Tells terminals, whose connections are all one potential, and the connections of overviews that show
 //! devices without conductors.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::labels::from_line;
 use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
@@ -14,6 +14,11 @@ use crate::wires::{rectangle, Union, Wiring, TOUCH};
 const SCREW: std::ops::RangeInclusive<f64> = 0.5..=2.5;
 const SLOT: std::ops::RangeInclusive<f64> = 0.6..=1.9;
 const SCREW_OFF: f64 = 0.25;
+
+/// A line drawn dash by dash: how many dashes at least, the longest of them and the widest gap.
+const DASHES: usize = 5;
+const DASH: f64 = 4.0;
+const DASH_GAP: f64 = 2.0;
 
 /// Largest radius of a terminal, and how exact its parts are.
 const RADIUS: f64 = 1.0;
@@ -121,17 +126,52 @@ pub fn rows_in_pieces(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
 /// are no conductors. One through terminals that nothing else leads to is a conductor with these on it.
 pub fn dashed_over(page: &Page) -> BTreeSet<usize> {
     let dashed = |p: &Path| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty());
-    let long: Vec<(usize, Line)> = page.paths.iter().enumerate().filter(|p| dashed(p.1)).filter_map(|(i, p)| Some((i, only_line(p).filter(|l| axis(l).is_some())?))).collect();
-    if long.is_empty() {
+    let marks: Vec<Circle> = page.paths.iter().filter_map(mark).collect();
+    if marks.is_empty() {
         return BTreeSet::new();
     }
-    let marks: Vec<Circle> = page.paths.iter().filter_map(mark).collect();
+    let mut long: Vec<(Vec<usize>, Line)> = page.paths.iter().enumerate().filter(|p| dashed(p.1)).filter_map(|(i, p)| Some((vec![i], only_line(p).filter(|l| axis(l).is_some())?))).collect();
+    // Dash by dash only where one of them lies in the ring: two lines that end at its sides are two conductors.
+    let inside = |d: &Line| marks.iter().any(|c| from_line(c.0, d.0, d.1) < c.1 - EDGE);
+    long.extend(dash_by_dash(page).into_iter().filter(|(_, _, dashes)| dashes.iter().any(inside)).map(|(ids, l, _)| (ids, l)));
     let solid: Vec<Line> = page.paths.iter().filter(|p| p.stroke.is_some() && !dashed(p)).filter_map(only_line).collect();
     let across = |l: &Line, c: &Circle| solid.iter().any(|s| axis(s).is_some() && axis(s) != axis(l) && [s.0, s.1].iter().any(|p| (dist(*p, c.0) - c.1).abs() <= EDGE));
     long.into_iter()
         .filter(|(_, l)| marks.iter().any(|c| from_line(c.0, l.0, l.1) <= EDGE && [l.0, l.1].iter().all(|p| dist(*p, c.0) > c.1 + EDGE) && across(l, c)))
-        .map(|l| l.0)
+        .flat_map(|l| l.0)
         .collect()
+}
+
+/// Lines drawn dash by dash, each dash a path of its own: the paths, the line over all of them and the dashes.
+fn dash_by_dash(page: &Page) -> Vec<(Vec<usize>, Line, Vec<Line>)> {
+    let mut rows: BTreeMap<_, Vec<(f64, f64, usize, Line)>> = BTreeMap::new();
+    for (i, p) in page.paths.iter().enumerate() {
+        let Some((l, s)) = only_line(p).zip(p.stroke.as_ref().filter(|s| s.dash.is_empty())) else { continue };
+        if let Some(k) = axis(&l).filter(|_| dist(l.0, l.1) <= DASH) {
+            let l = if l.0[k] <= l.1[k] { l } else { (l.1, l.0) };
+            rows.entry((k, (l.0[1 - k] / AXIS).round() as i64, (s.width * 100.0).round() as i64, s.color)).or_default().push((l.0[k], l.1[k], i, l));
+        }
+    }
+    let mut out = Vec::new();
+    for mut row in rows.into_values() {
+        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut from = 0;
+        for to in 1..=row.len() {
+            // The first and the last one may be cut off.
+            let length = |k: usize| row[k].1 - row[k].0;
+            let gap = |k: usize| row[k].0 - row[k - 1].1;
+            let whole = if from + 1 < to { from + 1 } else { from };
+            let goes_on = to < row.len() && (TOUCH..=DASH_GAP).contains(&gap(to)) && (to == from + 1 || (gap(to) - gap(from + 1)).abs() <= EDGE && (length(to - 1) - length(whole)).abs() <= EDGE && length(to) <= length(whole) + EDGE);
+            if !goes_on {
+                if to - from >= DASHES {
+                    let part = &row[from..to];
+                    out.push((part.iter().map(|d| d.2).collect(), (part[0].3 .0, part[part.len() - 1].3 .1), part.iter().map(|d| d.3).collect()));
+                }
+                from = to;
+            }
+        }
+    }
+    out
 }
 
 /// The symbols drawn as the terminals `strips` to which a jumper leads from one of these, one after the other. Without a
