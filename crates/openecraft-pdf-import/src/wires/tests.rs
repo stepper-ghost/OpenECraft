@@ -526,6 +526,27 @@ fn the_line_of_a_cable_does_not_join_its_cores() {
     assert_eq!(told, 2);
 }
 
+#[test]
+fn the_line_of_a_cable_goes_on_a_little_beyond_its_strokes() {
+    // It ends at the last core and begins this far before the first one.
+    let at = [20.0, 30.0, 40.0];
+    let joined = |before: f64, strokes: &[(f64, f64)]| {
+        let mut all = cable(&at, &[], strokes);
+        all.push(path(vec![Segment::Line([20.0 - before, 50.0], [40.0, 50.0])], [0; 3]));
+        let w = wiring(&all);
+        let net = |p: Point| {
+            let on = |l: &Wire| (0..2).all(|k| l.a[k].min(l.b[k]) <= p[k] && p[k] <= l.a[k].max(l.b[k]));
+            w.net_of[w.wires.iter().position(on).unwrap()]
+        };
+        net([35.0, 50.0]) == net([40.0, 12.0])
+    };
+    let strokes = at.map(|x| (x, 50.0));
+    assert!(!joined(4.0, &strokes) && !joined(5.66, &strokes));
+    // A conductor that comes from farther away, and one without a stroke at each of the others.
+    assert!(joined(7.0, &strokes));
+    assert!(joined(5.66, &strokes[1..]) && joined(5.66, &[]));
+}
+
 /// Cores at 20, 30 and so on run into a line of this width at y = 40, which leads on at x = 25 to a second one at y = 60 where
 /// as many begin. The names stand beside the upper cores.
 fn bundle(names: &[&str], width: f64) -> (Vec<Path>, Vec<Text>) {

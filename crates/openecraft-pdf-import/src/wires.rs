@@ -55,11 +55,11 @@ const ASLANT: f64 = 0.2;
 const ON_TOP: &str = "Wires lie on top of each other; they are not connected here";
 const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
 /// The stroke across a core in the line of its cable: its extent both ways and how much they differ. How many cores such a
-/// line marks at least, and how far it goes on beyond the last stroke.
+/// line marks at least, and how far it goes on beyond the last stroke: 4 mm, or as much on a page enlarged by one size.
 const STROKE: std::ops::RangeInclusive<f64> = 0.4..=3.0;
 const STROKE_SLOPE: std::ops::RangeInclusive<f64> = 0.5..=2.0;
 const CORES: usize = 2;
-const BEYOND: f64 = 5.0;
+const BEYOND: f64 = 6.0;
 /// Names of the colours of cores, as IEC 60757, German and American plans write them.
 const COLOURS: [&str; 51] = [
     "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH", "WT", "PK", "TQ", "GNYE", "YEGN", "SW", "BR", "RT", "OR", "GE", "BL", "VI", "GR", "WS", "RS", "GNGE", "GEGN", "BLK", "BRN", "RED", "ORG", "ORN", "YEL", "GRN", "BLU", "VIO", "GRY", "WHT", "PNK", "PUR", "TAN", "BLACK", "BROWN", "ORANGE", "YELLOW", "GREEN",
