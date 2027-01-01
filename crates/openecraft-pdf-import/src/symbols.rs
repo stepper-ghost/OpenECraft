@@ -2002,7 +2002,8 @@ impl Sheet<'_> {
         for (k, id) in ids.iter().enumerate() {
             out.entry(same.find(k)).or_default().push(*id);
         }
-        let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect());
+        let marks: BTreeMap<usize, (Point, f64)> = self.page.paths.iter().enumerate().filter_map(|(i, p)| Some((i, terminals::mark(p)?))).collect();
+        let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).flat_map(|g| self.without_jumpers(g, &marks)).collect());
         let groups = self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_fixed_sides(self.with_bars(groups))))));
         // A body whose circle was with its conductor first is whole only now, and finds its other circle.
         self.with_windings(self.with_crosses(self.with_side_circles(groups)))
@@ -2367,6 +2368,18 @@ impl Sheet<'_> {
         let edge = all_stretches(&self.page.paths[circle]);
         let (own, rest): (Vec<usize>, Vec<usize>) = ids.into_iter().partition(|i| *i == circle || touching(&edge, &all_stretches(&self.page.paths[*i]), PATHS_TOUCH));
         [own].into_iter().chain(rest.into_iter().map(|i| vec![i])).collect()
+    }
+
+    /// The line from one terminal to another one that is not in the bundle is a conductor, however short: a jumper between
+    /// two terminals that are far apart in the drawing order.
+    fn without_jumpers(&self, ids: Vec<usize>, marks: &BTreeMap<usize, (Point, f64)>) -> Vec<Vec<usize>> {
+        let own: Vec<(Point, f64)> = ids.iter().filter_map(|i| marks.get(i)).copied().collect();
+        if own.is_empty() {
+            return vec![ids];
+        }
+        let jumper = |i: &usize| could_be_wire(&self.page.paths[*i], self.widths) && only_line(&self.page.paths[*i]).is_some_and(|l| own.iter().any(|m| marks.iter().any(|(k, o)| terminals::joins_marks(l, *m, *o) && !ids.contains(k))));
+        let (free, rest): (Vec<usize>, Vec<usize>) = ids.iter().partition(|i| jumper(i));
+        [rest].into_iter().chain(free.into_iter().map(|i| vec![i])).collect()
     }
 
     /// Lines past a point above, below, at the left and at the right of it: the body of a device with a circle in it.

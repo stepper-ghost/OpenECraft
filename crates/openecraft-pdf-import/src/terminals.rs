@@ -1,6 +1,8 @@
 //! Tells terminals, whose connections are all one potential, and the connections of overviews that show
 //! devices without conductors.
 
+use std::collections::BTreeSet;
+
 use crate::labels::from_line;
 use crate::page::{dist, union, Page, Path, Point, Rect, Segment};
 use crate::symbols::{only_line, Drawing, Group, Pin, Stretch};
@@ -15,6 +17,8 @@ const SCREW_OFF: f64 = 0.25;
 
 /// Largest radius of a terminal, and how exact its parts are.
 const RADIUS: f64 = 1.0;
+/// The least radius of one, smaller ones are dots.
+const LEAST: f64 = 0.4;
 /// Half the side of a terminal drawn as a square.
 const SQUARE: f64 = 1.5;
 const EDGE: f64 = 0.1;
@@ -68,6 +72,46 @@ fn square(segments: &[Segment]) -> Option<Circle> {
         _ => false,
     };
     (sides && w > 0.0 && w <= 2.0 * SQUARE && (w - h).abs() <= EDGE).then_some(([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], w / 2.0))
+}
+
+/// The middle and the radius or half the side of what a terminal is drawn as: a small ring or square alone in its path.
+pub fn mark(p: &Path) -> Option<Circle> {
+    let found = match p.segments[..] {
+        _ if p.fill.is_some() || p.stroke.is_none() => None,
+        [Segment::Circle { c, r }] => Some((c, r)),
+        _ => ring(&p.segments).or_else(|| square(&p.segments)),
+    };
+    found.filter(|c| (LEAST..=SQUARE).contains(&c.1))
+}
+
+/// The line leads from the side of one mark to that of another one as large, in the row of their middles.
+pub fn joins_marks((a, b): Line, from: Circle, to: Circle) -> bool {
+    let at = |p: Point, c: Circle, other: Circle| {
+        let way = [(other.0[0] - c.0[0]).signum(), (other.0[1] - c.0[1]).signum()];
+        axis(&(a, b)).is_some_and(|k| (p[1 - k] - c.0[1 - k]).abs() <= EDGE && (p[k] - c.0[k] - way[k] * c.1).abs() <= EDGE)
+    };
+    (from.1 - to.1).abs() <= RING && (at(a, from, to) && at(b, to, from) || at(b, from, to) && at(a, to, from))
+}
+
+/// The symbols drawn as the terminals `strips` to which a jumper leads from one of these, one after the other. Without a
+/// tag of their own they are terminals all the same, and what ends at them is one potential.
+pub fn jumpered(page: &Page, d: &Drawing, strips: Vec<usize>, free: &[usize]) -> BTreeSet<usize> {
+    // Those that follow each other in the drawing may be one symbol with the line between them.
+    let drawn = |g: usize| -> Vec<Circle> { Some(g).filter(|g| is_circle(page, &d.groups[*g])).map(|g| d.groups[g].paths.iter().filter_map(|i| mark(&page.paths[*i])).collect()).unwrap_or_default() };
+    let mut others: Vec<(usize, Vec<Circle>)> = free.iter().map(|g| (*g, drawn(*g))).filter(|o| !o.1.is_empty()).collect();
+    let mut open: Vec<Circle> = strips.into_iter().flat_map(drawn).collect();
+    let mut found = BTreeSet::new();
+    while let Some(c) = open.pop().filter(|_| !others.is_empty()) {
+        others.retain(|(g, all)| {
+            let joined = d.wiring.wires.iter().any(|w| !w.graphic && all.iter().any(|o| joins_marks((w.a, w.b), c, *o)));
+            if joined {
+                found.insert(*g);
+                open.extend(all);
+            }
+            !joined
+        });
+    }
+    found
 }
 
 /// The axis along which a line runs: 0 level, 1 upright.

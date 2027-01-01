@@ -250,6 +250,8 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
     // Each connection with its net, and those of the nets that stay a drawing as they touch another one.
     let mut pinned: Vec<(Place, Option<usize>)> = Vec::new();
     let mut apart: Vec<(usize, model::Node, Point)> = Vec::new();
+    let (strips, others): (Vec<usize>, Vec<usize>) = (0..s.drawing.groups.len()).filter(|g| s.plan.symbols[*g] && s.tags.get(g).is_none_or(|t| t.tag.is_empty() || tags::is_strip(&t.tag))).partition(|g| s.tags.get(g).is_some_and(|t| !t.tag.is_empty()));
+    let jumpered = terminals::jumpered(page, &s.drawing, strips, &others);
     for (g, group) in s.drawing.groups.iter().enumerate().filter(|g| s.plan.symbols[g.0]) {
         let t = s.tags.get(&g).unwrap_or(&nothing);
         let from = place([group.frame[0], group.frame[1]]);
@@ -261,7 +263,7 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         }).collect();
         held.extend(group.pins.iter().map(|p| point(place(p.at))));
         let terminal = terminals::is_terminal(page, group, &t.tag) || one;
-        let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names) || terminals::runs_through(page, group, &s.drawing.wiring);
+        let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names) || terminals::runs_through(page, group, &s.drawing.wiring) || jumpered.contains(&g);
         let across = if terminal { terminals::dashes_across(page, group, &s.drawing.wiring) } else { Vec::new() };
         let mut one_potential = (0..pins.len()).filter(|i| !across.contains(i));
         let bridges = if terminal || joined { one_potential.next().map(|i| one_potential.map(|j| (i, j)).collect()).unwrap_or_default() } else { Vec::new() };

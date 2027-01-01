@@ -1843,3 +1843,63 @@ fn a_strip_of_equal_boxes_keeps_the_conductors_at_both_sides() {
     });
     assert_eq!(found, [20; 2]);
 }
+
+#[test]
+fn a_short_jumper_joins_two_terminals_however_far_apart_they_are_drawn() {
+    for shape in ["ring", "rectangle", "lines"] {
+        for (gap, between, jumper) in [(2.0, 0, true), (3.0, 0, true), (3.0, 40, true), (5.0, 0, true), (3.0, 0, false)] {
+            let mut s = framed(true, (20.0, 230.0));
+            s.text((285.0, 121.0), "-X5");
+            for (k, x) in [300.0, 302.0 + gap].into_iter().enumerate() {
+                match shape {
+                    "ring" => s.circle((x, 120.0), 1.0, "S"),
+                    "rectangle" => s.rect((x - 1.0, 119.0), (2.0, 2.0)),
+                    _ => s.sides((x - 1.0, 119.0), (2.0, 2.0)),
+                };
+                // Each with a conductor to a coil of its own, and other things before the next one.
+                let (y, out) = (140.0 + 4.0 * k as f64, 300.0 + 25.0 * k as f64);
+                s.text((x - 0.5, 117.5), &format!("{}", k + 1)).line((x, 121.0), (x, y)).line((x, y), (out, y)).line((out, y), (out, 165.0)).device(out, 170.0, &format!("-K{}", k + 7), ["A1", "A2"]);
+                for j in 0..between {
+                    let at = (20.0 + 3.0 * j as f64, 210.0 + 5.0 * k as f64);
+                    s.line(at, (at.0 + 1.0, at.1 + 1.0));
+                }
+            }
+            if jumper {
+                s.line((301.0, 120.0), (301.0 + gap, 120.0));
+            }
+            let prj = asked(&[s]).0;
+            let on = |tag: &str| Netlist::build(&prj, true).nets.iter().position(|n| n.pins.iter().any(|p| prj.pages[p.page].symbols[p.sym].tag == tag)).unwrap();
+            assert_eq!(on("-K7") == on("-K8"), jumper, "{shape} {gap} {between}");
+        }
+    }
+}
+
+#[test]
+fn terminals_that_jumpers_join_to_a_strip_are_one_potential_without_its_name() {
+    // One below the other, with the name at the first one only; then the same squares as those of a relay, and two apart.
+    for shape in ["ring", "rectangle", "lines"] {
+        for (tag, gap, all) in [("-X5", 3.0, true), ("-X5", 5.0, true), ("-K5", 3.0, false)] {
+            let mut s = framed(true, (20.0, 230.0));
+            let y = |k: usize| 100.0 + (2.0 + gap) * k as f64;
+            s.text((288.0, 101.0), tag);
+            for k in 0..4 {
+                match shape {
+                    "ring" => s.circle((300.0, y(k)), 1.0, "S"),
+                    "rectangle" => s.rect((299.0, y(k) - 1.0), (2.0, 2.0)),
+                    _ => s.sides((299.0, y(k) - 1.0), (2.0, 2.0)),
+                };
+                let out = 395.0 - 25.0 * k as f64;
+                s.text((296.0, y(k) + 1.0), &format!("{}", k + 1)).line((301.0, y(k)), (out, y(k))).line((out, y(k)), (out, 165.0)).device(out, 170.0, &format!("-K{}", k + 6), ["A1", "A2"]);
+            }
+            // No jumper between the last two.
+            for k in 0..2 {
+                s.line((300.0, y(k) + 1.0), (300.0, y(k + 1) - 1.0));
+            }
+            let prj = asked(&[s]).0;
+            let nets = Netlist::build(&prj, true).nets;
+            let on = |tag: &str| nets.iter().position(|n| n.pins.iter().any(|p| prj.pages[p.page].symbols[p.sym].tag == tag)).unwrap();
+            assert_eq!(on("-K6") == on("-K8") && on("-K7") == on("-K8"), all, "{shape} {tag} {gap}");
+            assert_ne!(on("-K8"), on("-K9"), "{shape} {tag} {gap}");
+        }
+    }
+}
