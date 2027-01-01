@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use crate::layers::Role;
 use crate::page::{dist, Page, Path, Point, Rect, Segment};
 use crate::strokes::axis;
-use crate::symbols::{is_line, Cells, Stretch};
+use crate::symbols::{self, is_line, Cells, Stretch};
 use crate::wires::{self, width_of, Union, Width, SKEW, TOUCH};
 
 /// How far beside the middle of what it leads to a conductor ends.
@@ -176,6 +176,10 @@ impl Sheet<'_> {
                 })
             }).collect()
         };
+        // A whole circle in pieces: a reader makes arcs and curves of one that was drawn in four.
+        let pieces = |p: &&Path| p.segments.len() > 1 && p.fill.is_none() && p.segments.iter().all(|s| matches!(s, Segment::Arc { .. } | Segment::Bezier(_)));
+        let mut rings = circles(false);
+        rings.extend(page.paths.iter().filter(pieces).filter_map(symbols::whole_circle).filter(|c| c.1 <= RADIUS));
         let boxes: Vec<(&Path, Rect, [f64; 2])> = page.paths.iter().filter_map(|p| rectangle(p).map(|r| (p, r, [r[2] - r[0], r[3] - r[1]]))).collect();
         let triangle = |p: &Path| {
             let [a, b, c] = &p.segments[..] else { return None };
@@ -189,7 +193,7 @@ impl Sheet<'_> {
             near_slants: Cells::new(slants.iter().copied()),
             lines,
             slants,
-            rings: circles(false),
+            rings,
             arcs: circles(true),
             squares: boxes.iter().filter(|(p, _, d)| p.fill.is_none() && d.iter().all(|v| SQUARE.contains(v))).map(|b| b.1).collect(),
             sides: HashSet::new(),

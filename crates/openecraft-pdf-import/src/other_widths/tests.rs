@@ -180,3 +180,23 @@ fn three_lines_at_the_edge_of_a_device_are_a_square_terminal() {
     assert!(with(3));
     assert!(!with(2));
 }
+
+/// A circle of two quarter arcs and a half one drawn as two curves, or only the upper part of it.
+fn ring_in_pieces(x: f64, y: f64, whole: bool) -> Path {
+    let arc = |start: f64, a: Point, b: Point| Segment::Arc { c: [x, y], a, b, r: 1.0, start, end: start + 90.0 };
+    let (top, right, foot, left) = ([x, y - 1.0], [x + 1.0, y], [x, y + 1.0], [x - 1.0, y]);
+    let mut segments = vec![Segment::Bezier([left, [x - 1.0, y - 0.55], [x - 0.55, y - 1.0], top]), arc(270.0, top, right)];
+    if whole {
+        segments.extend([arc(0.0, right, foot), Segment::Bezier([foot, [x - 0.55, y + 1.0], [x - 1.0, y + 0.55], left])]);
+    }
+    Path { segments, ..line([0.0; 2], [0.0; 2]) }
+}
+
+#[test]
+fn a_circle_drawn_in_pieces_is_a_terminal() {
+    let to = |last: Path| taken(vec![line([30.0, 21.0], [30.0, 59.0]), ring(30.0, 20.0), last])[0];
+    assert!(to(ring_in_pieces(30.0, 60.0, true)));
+    // Two quarters are the bow of a line, and a filled circle is a dot.
+    assert!(!to(ring_in_pieces(30.0, 60.0, false)));
+    assert!(!to(Path { fill: Some([0; 3]), ..ring_in_pieces(30.0, 60.0, true) }));
+}
