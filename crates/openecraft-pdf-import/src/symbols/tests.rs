@@ -371,6 +371,25 @@ fn only_a_line_through_a_long_body_with_legs_is_parted() {
     }
 }
 
+#[test]
+fn a_conductor_along_the_side_of_a_coil_with_open_legs_ends_at_both_sides_of_it() {
+    // A coil at (30, 50) with a leg above and below, and a conductor along its left side.
+    let drawn = |more: Vec<Path>, x: f64, to: f64| {
+        let c = [[30.0, 48.5], [36.0, 48.5], [36.0, 51.5], [30.0, 51.5]];
+        let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+        let paths = [vec![body, line(1, [33.0, 48.5], [33.0, 47.0]), line(2, [33.0, 51.5], [33.0, 53.0]), line(100, [x, 20.0], [x, to])], more].concat();
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        part_beside(&mut page);
+        page.paths[3].segments.iter().filter_map(is_line).collect::<Vec<_>>()
+    };
+    assert_eq!(drawn(Vec::new(), 30.0, 80.0), [([30.0, 20.0], [30.0, 47.0]), ([30.0, 53.0], [30.0, 80.0])]);
+    assert_eq!(drawn(Vec::new(), 36.0, 80.0).len(), 2);
+    // A conductor at a leg of the coil, one that runs farther away, and one that ends at the coil.
+    assert_eq!(drawn(vec![line(200, [33.0, 20.0], [33.0, 47.0])], 30.0, 80.0).len(), 1);
+    assert_eq!(drawn(Vec::new(), 29.0, 80.0).len(), 1);
+    assert_eq!(drawn(Vec::new(), 30.0, 51.5).len(), 1);
+}
+
 /// A line of dashes of 2 mm; one CAD program begins and ends it with a short one.
 fn dashes(z: usize, k: usize, at: f64, from: f64, to: f64) -> Vec<Path> {
     let on = |v: f64| if k == 0 { [v, at] } else { [at, v] };

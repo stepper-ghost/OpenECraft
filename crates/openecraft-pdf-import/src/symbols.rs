@@ -50,6 +50,8 @@ const ARM_SKEW: f64 = 0.1;
 const BOX_ORDER: usize = 5;
 /// The longest body of a fuse that a line runs through lengthwise in its middle.
 const BODY: f64 = 10.0;
+/// The shorter side of a body beside a conductor.
+const BODY_LEAST: f64 = 1.5;
 /// How much longer than wide it is at least: a line runs through the square knob of a drive too.
 const BODY_RATIO: f64 = 1.5;
 /// How far apart in the drawing order such a body and a line with a leg at both of its ends are at most.
@@ -970,10 +972,15 @@ fn between_legs(page: &Page, lines: &[(usize, Stretch)], cells: &Cells, body: us
         return None;
     }
     let k = usize::from(r[3] - r[1] > r[2] - r[0]);
-    let middle = (r[1 - k] + r[3 - k]) / 2.0;
     if r[3 - k] - r[1 - k] <= 0.0 || r[k + 2] - r[k] < BODY_RATIO * (r[3 - k] - r[1 - k]) {
         return None;
     }
+    Some((k, (r[1 - k] + r[3 - k]) / 2.0, leg_tips(page, lines, cells, body, r, k)?))
+}
+
+/// The tips of the legs in the middle of two sides of a body, along the axis `k`.
+fn leg_tips(page: &Page, lines: &[(usize, Stretch)], cells: &Cells, body: usize, r: Rect, k: usize) -> Option<[f64; 2]> {
+    let (p, middle) = (&page.paths[body], (r[1 - k] + r[3 - k]) / 2.0);
     let tip = |edge: f64, out: f64| {
         let mut root = [middle; 2];
         root[k] = edge;
@@ -985,7 +992,21 @@ fn between_legs(page: &Page, lines: &[(usize, Stretch)], cells: &Cells, body: us
             (dist(from, root) <= TOUCH && (to[1 - k] - middle).abs() <= SKEW && LEG.contains(&(out * (to[k] - edge)))).then_some(to[k])
         })
     };
-    Some((k, middle, [tip(r[k], -1.0)?, tip(r[k + 2], 1.0)?]))
+    Some([tip(r[k], -1.0)?, tip(r[k + 2], 1.0)?])
+}
+
+/// What is left of a line along the axis `k` at this place across when it is cut from one place to the other.
+fn parted(s: &Segment, k: usize, across: f64, [from, to]: [f64; 2]) -> Vec<Segment> {
+    let Some((a, b)) = is_line(s).filter(|l| [l.0, l.1].iter().all(|q| (q[1 - k] - across).abs() <= SKEW)) else { return vec![s.clone()] };
+    let ends = if a[k] <= b[k] { [from, to] } else { [to, from] };
+    let before = [ends[0] - a[k], b[k] - ends[1]].map(|d| if a[k] <= b[k] { d } else { -d });
+    // One that only reaches from tip to tip is a line of the device.
+    if before.iter().any(|d| *d < -TOUCH) || before.iter().all(|d| *d <= TOUCH) {
+        return vec![s.clone()];
+    }
+    let at = |along: f64, of: Point| if k == 0 { [along, of[1]] } else { [of[0], along] };
+    let parts = [(a, at(ends[0], a)), (at(ends[1], b), b)];
+    parts.into_iter().zip(before).filter(|(_, d)| *d > TOUCH).map(|((a, b), _)| Segment::Line(a, b)).collect()
 }
 
 /// Ends a conductor drawn on straight through a device with legs of its own at their tips. Behind a filled body it is
@@ -1000,19 +1021,43 @@ pub fn part_bridges(page: &mut Page) {
         let z = page.paths[body].z;
         let near: BTreeSet<usize> = cells.at(start).map(|n| lines[n].0).filter(|i| page.paths[*i].z.abs_diff(z) > BOX_ORDER).collect();
         for i in near {
-            let parted = |s: &Segment| {
-                let Some((a, b)) = is_line(s).filter(|l| [l.0, l.1].iter().all(|q| (q[1 - k] - middle).abs() <= SKEW)) else { return vec![s.clone()] };
-                let ends = if a[k] <= b[k] { [from, to] } else { [to, from] };
-                let before = [ends[0] - a[k], b[k] - ends[1]].map(|d| if a[k] <= b[k] { d } else { -d });
-                // One that only reaches from tip to tip is a line of the device.
-                if before.iter().any(|d| *d < -TOUCH) || before.iter().all(|d| *d <= TOUCH) {
-                    return vec![s.clone()];
-                }
-                let at = |along: f64, of: Point| if k == 0 { [along, of[1]] } else { [of[0], along] };
-                let parts = [(a, at(ends[0], a)), (at(ends[1], b), b)];
-                parts.into_iter().zip(before).filter(|(_, d)| *d > TOUCH).map(|((a, b), _)| Segment::Line(a, b)).collect()
+            page.paths[i].segments = page.paths[i].segments.iter().flat_map(|s| parted(s, k, middle, [from, to])).collect();
+        }
+    }
+}
+
+/// Cuts a conductor that runs along a side of a device whose legs both end at nothing, as a coil set down beside its place
+/// in the conductor. As drawn it would bridge the device; it ends at each of its sides instead.
+pub fn part_beside(page: &mut Page) {
+    let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()).flat_map(|(k, p)| p.segments.iter().filter_map(is_line).map(move |l| (k, l))).collect();
+    let cells = Cells::new(lines.iter().map(|l| l.1));
+    let shapes: Vec<(usize, Stretch)> = page.paths.iter().enumerate().flat_map(|(k, p)| all_stretches(p).into_iter().map(move |l| (k, l))).collect();
+    let around = Cells::new(shapes.iter().map(|l| l.1));
+    for body in 0..page.paths.len() {
+        let p = &page.paths[body];
+        let Some(r) = p.bounds().filter(|r| p.stroke.is_some() && size(*r) <= BODY && r[2] - r[0] >= BODY_LEAST && r[3] - r[1] >= BODY_LEAST) else { continue };
+        if !(closed(p) && p.segments.len() <= 5 && wires::upright(&p.segments) || matches!(p.segments[..], [Segment::Rect(..)])) {
+            continue;
+        }
+        for k in 0..2 {
+            let Some(tips) = leg_tips(page, &lines, &cells, body, r, k) else { continue };
+            let place = |across: f64, along: f64| if k == 0 { [along, across] } else { [across, along] };
+            let free = |tip: f64| {
+                let p = place((r[1 - k] + r[3 - k]) / 2.0, tip);
+                around.at(p).map(|n| shapes[n]).filter(|(_, (a, b))| from_line(p, *a, *b) <= TOUCH).map(|s| s.0).collect::<BTreeSet<_>>().len() <= 1
             };
-            page.paths[i].segments = page.paths[i].segments.iter().flat_map(parted).collect();
+            if !tips.iter().all(|t| free(*t)) {
+                continue;
+            }
+            for side in [r[1 - k], r[3 - k]] {
+                // From before the one tip to beyond the other.
+                let along: BTreeSet<usize> = cells.at(place(side, r[k])).map(|n| lines[n]).filter(|(i, (a, b))| {
+                    *i != body && [a, b].iter().all(|q| (q[1 - k] - side).abs() <= SKEW) && a[k].min(b[k]) < tips[0] - TOUCH && a[k].max(b[k]) > tips[1] + TOUCH
+                }).map(|l| l.0).collect();
+                for i in along {
+                    page.paths[i].segments = page.paths[i].segments.iter().flat_map(|s| parted(s, k, side, tips)).collect();
+                }
+            }
         }
     }
 }
