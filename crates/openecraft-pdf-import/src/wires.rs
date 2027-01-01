@@ -2176,13 +2176,16 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         // solid lines. A dashed one across a device parts what is in it.
         let whole = merged([every.clone(), rim.clone()].concat());
         let other = |p: &&Piece| p.paths.iter().any(|i| !without.contains(i));
-        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(|r| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r))).collect();
+        let undivided = |r: &Rect| !whole.iter().filter(other).any(|p| p.dash.is_empty() && divides(p, *r));
+        let outlines: Vec<Rect> = all.iter().filter(|p| without.contains(&p.0)).filter_map(|p| rectangle(p.1)).filter(undivided).collect();
+        let sheets: Vec<Rect> = form.iter().filter_map(|p| all.iter().find(|q| q.0 == p.0)).filter_map(|p| rectangle(p.1)).filter(undivided).collect();
         // Cells of a table have a whole side in common.
         let corners = |r: &Rect| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]];
         let cell = |r: &Rect| outlines.iter().any(|o| corners(r).iter().filter(|p| corners(o).iter().any(|q| dist(**p, *q) <= TOUCH)).count() == 2);
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
         st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
-        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
+        // Lines of symbols close no area on the sheet either, or conductors between two symbols would be a table with them.
+        let devices: HashSet<usize> = all.iter().filter(|p| without.contains(&p.0)).filter(|p| p.1.bounds().is_some_and(|b| outlines.iter().chain(&sheets).any(|r| within(b, *r, TOUCH)))).map(|p| p.0).collect();
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
