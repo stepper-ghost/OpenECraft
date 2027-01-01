@@ -1,0 +1,97 @@
+//! Tags that no device has yet: at the right of a symbol or off its corner, farther away than where most plans write them.
+
+use crate::page::{within, Page, Point, Rect};
+use crate::symbols::{Drawing, Stretch};
+use crate::tags::{between, is_strip, long_edges, middle, Block, Tagged};
+use crate::terminals;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Farthest the tag is from its symbol, and how much farther the next symbol and the next tag.
+const FAR: f64 = 15.0;
+const CLEAR: f64 = 2.0;
+/// Farthest off the upper left corner, where the tag may as well be that of what is at its right.
+const CORNER: f64 = 4.0;
+/// A symbol with one connection of this size at most is an earth or a mark, and a larger one where it hangs by its middle.
+const EARTH: f64 = 8.0;
+const LARGE_EARTH: f64 = 10.0;
+/// The poles of a device: how even they stand and how far apart.
+const EVEN: f64 = 0.3;
+const POLES: f64 = 10.0;
+/// A line this close to the edge of a symbol belongs to it.
+const EDGE: f64 = 0.5;
+
+/// The tags of devices that no symbol has, by their place in the list, and the symbol without one that is clearly the
+/// nearest, with the other poles of the device. Each is the nearest of the other, and no line of a box is between them.
+pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], tagged: &BTreeMap<usize, Tagged>) -> Vec<(usize, Vec<usize>)> {
+    let frame = |g: usize| d.groups[g].frame;
+    let size = |r: Rect| (r[2] - r[0]).max(r[3] - r[1]);
+    let hangs = |g: usize| d.groups[g].pins.iter().any(|p| (0..2).any(|k| (p.at[k] - middle(frame(g))[k]).abs() <= EVEN));
+    let device = |g: usize| (d.groups[g].pins.len() > 1 || size(frame(g)) > if hangs(g) { LARGE_EARTH } else { EARTH }) && !terminals::is_circle(page, &d.groups[g]);
+    let devices: Vec<usize> = groups.iter().copied().filter(|g| device(*g)).collect();
+    let free = |g: usize| tagged.get(&g).is_none_or(|t| t.tag.is_empty() && !t.plug_unclear);
+    let mut lines = None;
+    let mut out = Vec::new();
+    for (k, b) in blocks.iter().enumerate().filter(|(_, b)| !b.text.is_empty() && !b.terminal && !is_strip(&b.text) && !is_cable(&b.text)) {
+        if tagged.values().any(|t| t.tag.ends_with(&b.text) || t.block.is_some_and(|o| o.0 == b.frame)) {
+            continue;
+        }
+        if stacked(b, blocks) {
+            continue;
+        }
+        let Some((far, g)) = devices.iter().map(|g| (between(b.frame, frame(*g)), *g)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 <= FAR && free(n.1)) else { continue };
+        let r = frame(g);
+        let pole = |o: usize| free(o) && [1, 3].iter().all(|k| (frame(o)[*k] - r[*k]).abs() <= EVEN);
+        let rival = devices.iter().any(|o| between(b.frame, frame(*o)) < far + CLEAR && !pole(*o)) || blocks.iter().any(|o| o.text != b.text && !is_strip(&o.text) && between(o.frame, r) < far + CLEAR);
+        let corner = b.frame[2] < r[0] && b.frame[3] < r[1] && far > CORNER;
+        if rival || corner || parted(lines.get_or_insert_with(|| box_lines(page, d)), b.frame, r) {
+            continue;
+        }
+        let mut row: Vec<usize> = devices.iter().copied().filter(|o| pole(*o)).collect();
+        row.sort_by(|a, b| frame(*a)[0].total_cmp(&frame(*b)[0]));
+        let symbols = row.chunk_by(|a, b| frame(*b)[0] - frame(*a)[2] <= POLES).find(|p| p.contains(&g)).map(<[usize]>::to_vec).unwrap_or_default();
+        out.push((k, symbols));
+    }
+    out
+}
+
+/// Another tag right above or below it in the same column: both name what is there, and nothing tells which is which.
+fn stacked(b: &Block, blocks: &[Block]) -> bool {
+    let (f, height) = (b.frame, b.frame[3] - b.frame[1]);
+    blocks.iter().any(|o| {
+        let gap = (o.frame[1] - f[3]).max(f[1] - o.frame[3]);
+        !o.text.is_empty() && o.text != b.text && !is_strip(&o.text) && gap > -EVEN && gap < height / 2.0 && o.frame[0] < f[2] && o.frame[2] > f[0]
+    })
+}
+
+/// `-W406`, `-AG1W21`: what the class W is in stands beside conductors, not at a symbol.
+fn is_cable(tag: &str) -> bool {
+    let own = tag.rsplit_once('-').map_or(tag, |t| t.1);
+    own.starts_with('W') || own.as_bytes().windows(2).any(|w| w[0].is_ascii_digit() && w[1] == b'W')
+}
+
+/// The long lines of a page that are no conductors, whole and dashed.
+fn box_lines(page: &Page, d: &Drawing) -> Vec<Stretch> {
+    let w = &d.wiring;
+    let conductors: BTreeSet<usize> = w.wires.iter().enumerate().filter(|(k, _)| w.nets[w.net_of[*k]].real).flat_map(|l| l.1.paths.iter().copied()).collect();
+    let [level, steep] = long_edges(page.paths.iter().enumerate().filter(|(i, _)| !conductors.contains(i)).map(|p| p.1));
+    level.into_iter().map(|[a, b, y]| ([a, y], [b, y])).chain(steep.into_iter().map(|[a, b, x]| ([x, a], [x, b]))).collect()
+}
+
+/// A line that is none of the symbol goes through the tag or between both.
+fn parted(lines: &[Stretch], tag: Rect, r: Rect) -> bool {
+    let from = middle(tag);
+    let to: Point = [from[0].clamp(r[0], r[2]), from[1].clamp(r[1], r[3])];
+    lines.iter().any(|(a, b)| {
+        // Along the line and across it.
+        let k = usize::from(a[0] == b[0]);
+        let (o, at) = (1 - k, a[1 - k]);
+        let through = tag[o] + EVEN < at && at < tag[o + 2] - EVEN && a[k] < tag[k + 2] && b[k] > tag[k];
+        let own = within([a[0], a[1], b[0], b[1]], r, EDGE);
+        let way = (at - from[o]) / (to[o] - from[o]);
+        let crossed = way > 0.0 && way < 1.0 && (at - to[o]).abs() > EDGE && (a[k]..=b[k]).contains(&(from[k] + way * (to[k] - from[k])));
+        !own && (through || crossed)
+    })
+}
+
+#[cfg(test)]
+mod tests;

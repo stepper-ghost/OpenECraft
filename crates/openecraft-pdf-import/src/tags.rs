@@ -11,7 +11,7 @@
 //! is taken only when it and the connection are nearest to each other or the names of most connections of a side stand
 //! at one place. A wrong tag or name would join what is apart in the plan, a missing one does not.
 
-use crate::page::{dist, holds, within, Page, Point, Rect, Segment, Text};
+use crate::page::{dist, holds, within, Page, Path, Point, Rect, Segment, Text};
 use crate::symbols::{Drawing, Group, Pin};
 use crate::terminals;
 use crate::wires::{Dir, Wiring};
@@ -159,9 +159,9 @@ pub fn word(s: &str) -> bool {
 }
 
 /// Level and steep lines at least `least` long: from, to and where across.
-fn edges(page: &Page, least: f64, skip: impl Fn(Point, Point) -> bool) -> [Vec<[f64; 3]>; 2] {
+fn edges<'a>(paths: impl Iterator<Item = &'a Path>, least: f64, skip: impl Fn(Point, Point) -> bool) -> [Vec<[f64; 3]>; 2] {
     let mut out: [Vec<[f64; 3]>; 2] = Default::default();
-    for s in page.paths.iter().flat_map(|p| &p.segments) {
+    for s in paths.flat_map(|p| &p.segments) {
         let Segment::Line(a, b) = s else { continue };
         let (dx, dy) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
         let k = if dy <= BOX_TOUCH && dx >= least {
@@ -178,6 +178,22 @@ fn edges(page: &Page, least: f64, skip: impl Fn(Point, Point) -> bool) -> [Vec<[
     out
 }
 
+/// Level and upright lines as long as the side of a box at least, those of dashes too: from, to and where across.
+pub fn long_edges<'a>(paths: impl Iterator<Item = &'a Path>) -> [Vec<[f64; 3]>; 2] {
+    edges(paths, 0.0, |_, _| false).map(|mut all| {
+        all.sort_by(|a, b| ((a[2] / BOX_TOUCH).round(), a[0]).partial_cmp(&((b[2] / BOX_TOUCH).round(), b[0])).unwrap_or(std::cmp::Ordering::Equal));
+        let mut out: Vec<[f64; 3]> = Vec::new();
+        for l in all {
+            match out.last_mut().filter(|o| (o[2] - l[2]).abs() <= BOX_TOUCH && l[0] - o[1] <= DASH_GAP) {
+                Some(o) => o[1] = o[1].max(l[1]),
+                None => out.push(l),
+            }
+        }
+        out.retain(|l| l[1] - l[0] >= DEVICE_SIDE);
+        out
+    })
+}
+
 /// The plug boxes: around a text `-X…` the nearest lines on all sides that close to a box, no other
 /// such text in it.
 pub fn plug_boxes(page: &Page, w: &Wiring) -> Vec<PlugBox> {
@@ -187,7 +203,7 @@ pub fn plug_boxes(page: &Page, w: &Wiring) -> Vec<PlugBox> {
     }
     let key = |a: Point, b: Point| [a[0], a[1], b[0], b[1]].map(|v| (v * 10.0).round() as i64);
     let wires: HashSet<[i64; 4]> = w.wires.iter().flat_map(|l| [key(l.a, l.b), key(l.b, l.a)]).collect();
-    let [level, steep] = edges(page, PLUG_EDGE, |a, b| wires.contains(&key(a, b)));
+    let [level, steep] = edges(page.paths.iter(), PLUG_EDGE, |a, b| wires.contains(&key(a, b)));
     let mut out = Vec::new();
     for (plug, c) in &names {
         let near = |all: &[[f64; 3]], along: f64, across: f64, before: bool| {
@@ -717,18 +733,7 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
     if devices.is_empty() {
         return Vec::new();
     }
-    let sides = edges(page, 0.0, |_, _| false).map(|mut all| {
-        all.sort_by(|a, b| ((a[2] / BOX_TOUCH).round(), a[0]).partial_cmp(&((b[2] / BOX_TOUCH).round(), b[0])).unwrap_or(std::cmp::Ordering::Equal));
-        let mut out: Vec<[f64; 3]> = Vec::new();
-        for l in all {
-            match out.last_mut().filter(|o| (o[2] - l[2]).abs() <= BOX_TOUCH && l[0] - o[1] <= DASH_GAP) {
-                Some(o) => o[1] = o[1].max(l[1]),
-                None => out.push(l),
-            }
-        }
-        out.retain(|l| l[1] - l[0] >= DEVICE_SIDE);
-        out
-    });
+    let sides = long_edges(page.paths.iter());
     let [rows, columns] = &sides;
     let same = |a: f64, b: f64| (a - b).abs() <= DASH_GAP;
     let mut out = Vec::new();
@@ -803,7 +808,7 @@ fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
     if places.is_empty() {
         return Vec::new();
     }
-    let [rows, columns] = edges(page, PLACE_SIDE, |_, _| false);
+    let [rows, columns] = edges(page.paths.iter(), PLACE_SIDE, |_, _| false);
     let same = |a: f64, b: f64| (a - b).abs() <= BOX_TOUCH;
     let upright = |x: f64, y0: f64, y1: f64| columns.iter().any(|v| same(v[2], x) && same(v[0], y0) && same(v[1], y1));
     let (mut out, mut seen) = (Vec::new(), HashSet::new());
@@ -1663,6 +1668,12 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     if style == Style::Bare {
         bare_headings(page, d, &groups, &sheet, &mut out);
         dotted_rows(page, d, &groups, &sheet, &mut out);
+    }
+    // Without signs such a text is often a signal or the type of a part.
+    let nearest = if style == Style::Bare { Vec::new() } else { crate::nearest::find(page, d, &groups, &sheet.blocks, &out) };
+    for (k, symbols) in nearest {
+        let b = &sheet.blocks[k];
+        out.extend(symbols.into_iter().map(|g| (g, sheet.placed(&b.text, b.frame, Side::Own, d.groups[g].frame))));
     }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
