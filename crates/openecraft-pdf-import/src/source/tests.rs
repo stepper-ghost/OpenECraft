@@ -1713,3 +1713,79 @@ fn symbols_in_a_wider_pen_do_not_hide_the_conductors() {
         }
     }
 }
+
+/// Which of these places are on a conductor, on a sheet with a frame of either kind.
+fn on_conductors(places: &[crate::page::Point], draw: &dyn Fn(&mut Sheet)) -> [usize; 2] {
+    [true, false].map(|whole| {
+        let mut s = Sheet::default();
+        if whole {
+            s.rect((10.0, 10.0), (400.0, 277.0));
+        } else {
+            s.sides((10.0, 10.0), (400.0, 277.0));
+        }
+        draw(&mut s);
+        let doc = crate::document::read(&file(&[s], None)).unwrap();
+        let d = crate::symbols::recognise(&doc.pages[0]);
+        places.iter().filter(|p| d.wiring.wires.iter().any(|w| !w.graphic && crate::labels::from_line(**p, w.a, w.b) < 0.1)).count()
+    })
+}
+
+#[test]
+fn six_equal_boxes_of_a_supply_keep_their_conductors() {
+    for boxes in [true, false] {
+        let y = |k: usize| [197.0, 213.0, 221.0][k % 3];
+        let x = |k: usize| 44.0 + 32.0 * k as f64;
+        let places: Vec<crate::page::Point> = (0..6).map(|k| [x(k), 180.0]).chain((0..3).map(|k| [300.0, y(k)])).collect();
+        let found = on_conductors(&places, &|s| {
+            for k in 0..6 {
+                if boxes {
+                    s.rect((x(k) - 16.0, 143.0), (32.0, 28.0));
+                } else {
+                    s.sides((x(k) - 16.0, 143.0), (32.0, 28.0));
+                }
+                s.line((x(k) - 16.0, 150.0), (x(k) + 16.0, 150.0)).circle((x(k), 170.0), 1.0, "S").text((x(k) + 2.0, 168.0), &format!("{}", k + 1));
+                s.line((x(k), 171.0), (x(k), y(k)));
+            }
+            for k in 0..3 {
+                s.line((x(k), y(k)), (x(k + 3), y(k))).line((x(k + 3), y(k)), (380.0, y(k))).goes_on((383.0, y(k)), &format!("L{}", k + 1), "/5.1");
+            }
+        });
+        assert_eq!(found, [9; 2], "{boxes}");
+    }
+}
+
+#[test]
+fn sensors_one_above_the_other_keep_their_leads() {
+    let at = |n: usize, k: usize| (150.0 + 60.0 * n as f64, 60.0 + 20.0 * k as f64);
+    let all = || (0..3).flat_map(move |n| (0..5).map(move |k| at(n, k)));
+    let places: Vec<crate::page::Point> = all().map(|(x, y)| [x - 10.0, y + 10.0]).collect();
+    let found = on_conductors(&places, &|s| {
+        for (k, (x, y)) in all().enumerate() {
+            s.sides((x, y), (10.0, 20.0)).line((x, y + 5.0), (x + 10.0, y + 5.0)).line((x + 2.0, y + 18.0), (x + 8.0, y + 8.0)).text((x + 11.0, y + 8.0), &format!("-B{}", k + 1));
+            s.line((x - 20.0, y + 10.0), (x, y + 10.0));
+        }
+        for n in 0..3 {
+            let x = at(n, 0).0 - 20.0;
+            s.line((x, 70.0), (x, 150.0)).line((x - 15.0, 110.0), (x, 110.0)).device(x - 15.0, 105.0, &format!("-F{}", n + 1), ["1", "2"]);
+        }
+    });
+    assert_eq!(found, [15; 2]);
+}
+
+#[test]
+fn a_strip_of_equal_boxes_keeps_the_conductors_at_both_sides() {
+    let y = |k: usize| 64.0 + 8.0 * k as f64;
+    let places: Vec<crate::page::Point> = (0..10).flat_map(|k| [[190.0, y(k)], [230.0, y(k)]]).collect();
+    let found = on_conductors(&places, &|s| {
+        s.text((200.0, 57.0), "-X1");
+        for k in 0..10 {
+            s.sides((200.0, y(k) - 4.0), (20.0, 8.0)).text((208.0, y(k) + 1.0), &format!("{}", k + 1));
+            s.line((170.0, y(k)), (200.0, y(k))).line((220.0, y(k)), (250.0, y(k)));
+        }
+        // All terminals of each side on one potential.
+        for (x, out, tag) in [(170.0, 155.0, "-F1"), (250.0, 265.0, "-F2")] {
+            s.line((x, y(0)), (x, y(9))).line((x, 100.0), (out, 100.0)).device(out, 95.0, tag, ["1", "2"]);
+        }
+    });
+    assert_eq!(found, [20; 2]);
+}

@@ -2599,6 +2599,22 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             let across: Vec<&Piece> = whole.iter().filter(|p| divides(p, **r)).collect();
             in_row || across.len() > 2 || across.iter().filter(|p| other(p)).count() > 1
         }).copied().collect();
+        // From the boxes of devices conductors lead away, to something that is no side of another one; the lines at a list
+        // all end at its boxes or at other closed lines. A third of a row is enough.
+        let solid: Vec<Piece> = whole.iter().filter(|p| p.dash.is_empty()).cloned().collect();
+        let closed: Vec<Rect> = rings(&solid).into_iter().map(|[i, j, ..]| [solid[i].from, solid[i].at.min(solid[j].at), solid[i].to, solid[i].at.max(solid[j].at)]).chain(listed.iter().copied()).collect();
+        let on_side = |p: Point, r: &Rect| (0..2).all(|k| r[k] - TOUCH <= p[k] && p[k] <= r[k + 2] + TOUCH) && (0..2).any(|k| (p[k] - r[k]).abs().min((p[k] - r[k + 2]).abs()) <= TOUCH);
+        let led: Vec<Rect> = listed.iter().filter(|r| whole.iter().filter(other).filter(|p| !p.paths.iter().any(|i| form.iter().any(|f| f.0 == *i))).any(|p| {
+            let k = usize::from(!p.level);
+            let beyond = |from: f64, to: f64| r[k] - TOUCH <= from && from <= r[k + 2] + TOUCH && !(r[k] - TOUCH..=r[k + 2] + TOUCH).contains(&to);
+            let free = |to: Point| !closed.iter().any(|o| on_side(to, o) && !(on_side(p.a(), o) && on_side(p.b(), o)));
+            r[1 - k] + TOUCH < p.at && p.at < r[3 - k] - TOUCH && (beyond(p.from, p.to) && free(p.b()) || beyond(p.to, p.from) && free(p.a()))
+        })).copied().collect();
+        let of_devices: Vec<Rect> = listed.iter().filter(|r| (0..2).any(|k| {
+            let row = |all: &[Rect]| all.iter().filter(|o| (r[k] - o[k]).abs() <= TOUCH && (r[k + 2] - o[k + 2]).abs() <= TOUCH).count();
+            3 * row(&led) >= row(&listed)
+        })).copied().collect();
+        let listed: Vec<Rect> = listed.into_iter().filter(|r| !of_devices.iter().any(|o| within(*r, *o, TOUCH))).collect();
         let outlines: Vec<Rect> = outlines.iter().filter(|r| !cell(r)).copied().collect();
         st.retain(|p| p.dash.is_empty() || !outlines.iter().any(|r| divides(p, *r)));
         // Lines of symbols close no area on the sheet either, or conductors between two symbols would be a table with them.
