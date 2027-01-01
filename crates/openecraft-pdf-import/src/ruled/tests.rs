@@ -163,3 +163,29 @@ fn the_head_of_a_table_drawn_askew_is_no_symbol() {
     let beyond = [sides(12.7)[0], sides(12.7)[1], ([129.0, 2.0], [129.0, 12.7])];
     assert!(found(vec![table(), head(12.7)], &beyond).is_empty());
 }
+
+#[test]
+fn ticks_between_the_lines_of_a_frame_are_no_conductors() {
+    // A line of the form lies on the inner frame and goes on to the outer one; it is known as no conductor already.
+    let page = Page { width: 420.0, height: 297.0, paths: vec![path(&boxed([5.0, 5.0, 415.0, 292.0])), path(&boxed([10.0, 10.0, 410.0, 287.0]))], ..Page::default() };
+    let ticks = [([60.0, 5.0], [60.0, 10.0]), ([200.0, 5.0], [200.0, 10.0])];
+    let without_first = |first: Stretch| {
+        let all = runs(&page, &[first, ticks[0], ticks[1]]);
+        let mut out: Vec<usize> = lines(&page, &HashSet::new(), &all[1..], &[]).into_iter().collect();
+        out.sort_unstable();
+        out
+    };
+    assert_eq!(without_first(([5.0, 10.0], [174.0, 10.0])), [1, 2]);
+    // One that leads away from a tick holds it.
+    assert_eq!(without_first(([60.0, 10.0], [60.0, 50.0])), [2]);
+    // Among the nets to look at the line along the frame is a part of it itself.
+    assert_eq!(found(page.paths.clone(), &[([5.0, 10.0], [174.0, 10.0]), ticks[0], ticks[1]]), [0, 1, 2]);
+}
+
+#[test]
+fn a_line_lies_along_another_with_its_greater_part() {
+    let side = ([10.0, 10.0], [410.0, 10.0]);
+    assert!(lies_along(&([5.0, 10.0], [174.0, 10.0]), &side) && lies_along(&([174.0, 10.0], [5.0, 10.0]), &side));
+    assert!(!lies_along(&([400.0, 10.0], [440.0, 10.0]), &side));
+    assert!(!lies_along(&([5.0, 12.0], [174.0, 12.0]), &side) && !lies_along(&([60.0, 5.0], [60.0, 15.0]), &side));
+}

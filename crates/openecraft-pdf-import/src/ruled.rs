@@ -82,13 +82,13 @@ pub fn lines(page: &Page, used: &HashSet<usize>, runs: &[Run], others: &[Point])
     let frame = frames(page, &drawn);
     let start: Vec<Stretch> = drawn.iter().filter(|(i, _)| frame.contains(i)).flat_map(|(_, l)| l.iter().copied()).collect();
     // What runs along the frame is a part of it, whatever is at its ends.
-    let in_frame = |l: &Stretch| dist(l.0, l.1) > MEET && start.iter().any(|f| [l.0, l.1].iter().all(|p| from_line(*p, f.0, f.1) <= TOUCH));
+    let in_frame = |l: &Stretch| dist(l.0, l.1) > MEET && start.iter().any(|f| lies_along(l, f));
     let sheet: HashSet<usize> = runs.iter().filter(|r| r.lines.iter().any(in_frame)).map(|r| r.net).collect();
     let free: Vec<Ruled> = drawn.iter().filter(|(i, _)| !frame.contains(i) && !used.contains(i)).filter_map(|(i, l)| ruled(*i, l)).collect();
     let all: Vec<usize> = (0..runs.len()).collect();
-    let (more, ends) = grow(start, &free.iter().collect::<Vec<_>>(), runs, &all);
+    let (more, ends) = grow(start.clone(), &free.iter().collect::<Vec<_>>(), runs, &all);
     let form: HashSet<usize> = frame.union(&more).copied().collect();
-    let mut out: HashSet<usize> = hanging(runs, &all, &ends, &form, &sheet, true).into_iter().map(|k| runs[k].net).collect();
+    let mut out: HashSet<usize> = hanging(runs, &all, &ends, &form, &sheet, &in_frame, true).into_iter().map(|k| runs[k].net).collect();
     out.extend(sheet.iter().copied());
     out.extend(heads(page, used, runs));
     for (i, l) in drawn.iter().filter(|(i, _)| !form.contains(i) && !used.contains(i) && page.paths[*i].stroke.as_ref().is_some_and(|s| s.dash.is_empty())) {
@@ -105,9 +105,23 @@ pub fn lines(page: &Page, used: &HashSet<usize>, runs: &[Run], others: &[Point])
         let parts: Vec<&Ruled> = free.iter().filter(|f| f.path != *i && inside(&f.lines)).collect();
         let (mut ids, ends) = grow(l.clone(), &parts, runs, &inner);
         ids.insert(*i);
-        out.extend(hanging(runs, &inner, &ends, &ids, &sheet, false).into_iter().map(|k| runs[k].net));
+        out.extend(hanging(runs, &inner, &ends, &ids, &sheet, &in_frame, false).into_iter().map(|k| runs[k].net));
     }
     out
+}
+
+/// Whether the greater part of a line lies on another one and the rest goes on in the same direction.
+fn lies_along(l: &Stretch, of: &Stretch) -> bool {
+    let (long, whole) = (dist(l.0, l.1), dist(of.0, of.1));
+    if whole <= MEET {
+        return false;
+    }
+    let way = [(of.1[0] - of.0[0]) / whole, (of.1[1] - of.0[1]) / whole];
+    let from = |p: Point| [p[0] - of.0[0], p[1] - of.0[1]];
+    let beside = |p: Point| (from(p)[0] * way[1] - from(p)[1] * way[0]).abs();
+    let ahead = |p: Point| from(p)[0] * way[0] + from(p)[1] * way[1];
+    let (a, b) = (ahead(l.0), ahead(l.1));
+    beside(l.0) <= TOUCH && beside(l.1) <= TOUCH && a.max(b).min(whole) - a.min(b).max(0.0) > long / 2.0
 }
 
 /// Takes what ends on the lines with all its ends, then what ends on that: the paths, and for each end of each of the
@@ -166,15 +180,15 @@ fn heads(page: &Page, used: &HashSet<usize>, runs: &[Run]) -> Vec<usize> {
     out
 }
 
-/// The runs `of` that end on the lines of the paths `ids`, on the nets `sheet` or on each other and are held by nothing
-/// else. `open`: an end without anything there does not matter.
-fn hanging(runs: &[Run], of: &[usize], on: &[Vec<bool>], ids: &HashSet<usize>, sheet: &HashSet<usize>, open: bool) -> Vec<usize> {
+/// The runs `of` that end on the lines of the paths `ids`, on the nets `sheet`, on nets that run along the frame
+/// (`in_frame`) or on each other and are held by nothing else. `open`: an end without anything there does not matter.
+fn hanging(runs: &[Run], of: &[usize], on: &[Vec<bool>], ids: &HashSet<usize>, sheet: &HashSet<usize>, in_frame: &dyn Fn(&Stretch) -> bool, open: bool) -> Vec<usize> {
     let mut out: Vec<(usize, &Vec<bool>)> = of.iter().copied().zip(on).filter(|(_, on)| on.contains(&true)).collect();
     loop {
         let nets: HashSet<usize> = out.iter().map(|(k, _)| runs[*k].net).collect();
         let foreign = |p: Point, on: bool, (what, l): &(Of, Stretch)| match what {
             Of::Path(i) if ids.contains(i) => false,
-            Of::Net(n) if nets.contains(n) || sheet.contains(n) => false,
+            Of::Net(n) if nets.contains(n) || sheet.contains(n) || in_frame(l) => false,
             // Something beside the line of the form does not hold what ends there.
             _ => !on || from_line(p, l.0, l.1) <= TOUCH,
         };
