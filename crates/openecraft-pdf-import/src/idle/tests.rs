@@ -104,3 +104,46 @@ fn the_linkage_of_a_contact_is_no_connection_and_its_button_no_symbol() {
     assert_eq!(coupled(true, "", "-S1").0, [1, 3]);
     assert_eq!(coupled(false, "12", "-S1"), (vec![1, 3], names(&["13", "12", "14"]), vec![true, true]));
 }
+
+/// Three frames around a drawing of this size with marks between them, a field of the title block below the innermost one
+/// and a conductor with a corner in the drawing.
+fn form_sheet(r: Rect, width: f64, height: f64) -> Page {
+    let path = |lines: &[(Point, Point)]| Path { segments: lines.iter().map(|l| Segment::Line(l.0, l.1)).collect(), stroke: Some(crate::page::Stroke { color: Default::default(), width: 0.25, dash: Vec::new() }), ..Path::default() };
+    let inner = [r[0] + 5.0, r[1] + 5.0, r[2] - 5.0, r[3] - 12.0];
+    let mut paths = vec![path(&[([r[0], r[1]], [r[2], r[1]]), ([r[2], r[1]], [r[2], r[3]]), ([r[2], r[3]], [r[0], r[3]]), ([r[0], r[3]], [r[0], r[1]])])];
+    // The inner one in lines that reach the outer one below.
+    paths.extend([([inner[0], inner[1]], [inner[2], inner[1]]), ([inner[0], inner[3]], [inner[2], inner[3]]), ([inner[0], inner[1]], [inner[0], r[3]]), ([inner[2], inner[1]], [inner[2], r[3]])].iter().map(|l| path(&[*l])));
+    paths.extend([path(&[([60.0, r[1]], [60.0, inner[1]])]), path(&[([60.0, inner[3]], [60.0, r[3]])]), path(&[([60.0, r[3] - 6.0], [inner[2], r[3] - 6.0])])]);
+    paths.push(path(&[([50.0, inner[1] + 20.0], [90.0, inner[1] + 20.0]), ([90.0, inner[1] + 20.0], [90.0, inner[1] + 60.0])]));
+    Page { width, height, paths, ..Page::default() }
+}
+
+fn apart(mut page: Page) -> Vec<bool> {
+    leave_form(&mut page);
+    page.paths.iter().map(|p| p.role == Role::Apart).collect()
+}
+
+#[test]
+fn the_lines_of_the_form_around_the_drawing_conduct_nothing() {
+    let all_but_last = [[true; 8].as_slice(), &[false]].concat();
+    assert_eq!(apart(form_sheet([5.0, 5.0, 415.0, 292.0], 420.0, 297.0)), all_but_last);
+    // The upper half of an upright sheet.
+    assert_eq!(apart(form_sheet([5.0, 5.0, 205.0, 140.0], 210.0, 297.0)), all_but_last);
+}
+
+#[test]
+fn a_line_that_is_none_of_the_form_stays() {
+    // The mark ends open between the frames, as the line at the connection of a device that fills the sheet.
+    let mut open = form_sheet([5.0, 5.0, 415.0, 292.0], 420.0, 297.0);
+    open.paths[5].segments = vec![Segment::Line([60.0, 10.0], [60.0, 7.0])];
+    assert_eq!(apart(open)[4..7], [true, false, true]);
+    // A line of the drawing from one side of the frame to the other one.
+    let mut across = form_sheet([5.0, 5.0, 415.0, 292.0], 420.0, 297.0);
+    across.paths[8].segments = vec![Segment::Line([10.0, 30.0], [410.0, 30.0])];
+    assert!(!apart(across)[8]);
+    // Something lies beyond the frame of a part of the sheet, or the page is a small picture.
+    let mut more = form_sheet([5.0, 5.0, 205.0, 140.0], 210.0, 297.0);
+    more.paths[8].segments = vec![Segment::Line([50.0, 200.0], [90.0, 200.0])];
+    assert!(apart(more).iter().all(|a| !a));
+    assert!(apart(form_sheet([5.0, 5.0, 150.0, 115.0], 155.0, 120.0)).iter().all(|a| !a));
+}

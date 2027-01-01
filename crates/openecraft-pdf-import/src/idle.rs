@@ -1,10 +1,13 @@
 //! Ends of lines at a symbol that are no connection of it, and lines beside one that are no conductor.
 
-use crate::page::{dist, Page, Path, Point, Rect, Segment};
+use crate::labels::from_line;
+use crate::layers::Role;
+use crate::page::{dist, Page, Path, Point, Rect, Segment, Text};
 use crate::plan::Plan;
-use crate::symbols::{is_line, Drawing, Group, Pin};
+use crate::strokes::axis;
+use crate::symbols::{is_line, meet, Drawing, Group, Pin, Stretch};
 use crate::tags::{self, Tagged};
-use crate::wires::{Wire, Wiring, SKEW, TOUCH};
+use crate::wires::{self, Wire, Wiring, SKEW, TOUCH};
 use std::collections::{BTreeMap, HashSet};
 
 /// The two connections of a contact are on one axis, and its linkage ends this far from them at least.
@@ -13,12 +16,129 @@ const ON_AXIS: f64 = 0.1;
 /// contact.
 const DRIVE: std::ops::RangeInclusive<f64> = 1.0..=6.0;
 const COUPLING: f64 = 2.5;
+/// The form around a drawing: the longer side of a sheet at least, the part of its width or height a frame takes that all
+/// of the drawing is in, and the least side of that one.
+const SHEET: f64 = 200.0;
+const FORM_SIDE: f64 = 0.85;
+const FORM_LEAST: f64 = 100.0;
+/// How far a frame is within the next one at most, which pieces may draw it side by side, and how often to look for lines
+/// that end at the lines found before.
+const MARGIN: f64 = 15.0;
+const FORM_PIECE: f64 = 20.0;
+const FORM_STEPS: usize = 4;
 
 /// The frame of the sheet, drawn in one path, is no symbol, whatever line of the form or conductor ends at it.
 pub fn leave_sheet_frame(page: &Page, d: &mut Drawing) {
     for g in d.groups.iter_mut().filter(|g| g.paths.len() == 1 && tags::frames_sheet(page, g.frame)) {
         g.pins.clear();
     }
+}
+
+/// The lines of the form around the drawing conduct nothing: its frames, one in the other, the marks of the columns and rows
+/// between them or from them to the edge of the sheet, and the fields of a title block there. They lie on a frame or beyond
+/// the innermost one and end at each other or at the edge. A line that ends open there stays what it is.
+pub fn leave_form(page: &mut Page) {
+    let Some((frames, inside)) = form(page) else { return };
+    let mut lines: Vec<Stretch> = frames.iter().chain(&[[0.0, 0.0, page.width, page.height]]).flat_map(|r| sides(*r)).collect();
+    let beyond = |(a, b): &Stretch| !(0..2).all(|k| a[k].max(b[k]) > inside[k] + TOUCH && a[k].min(b[k]) < inside[k + 2] - TOUCH);
+    let upright = |p: &Path| -> Option<Vec<Stretch>> {
+        let lines: Vec<Stretch> = match p.segments[..] {
+            [Segment::Rect(..)] => sides(p.bounds()?).to_vec(),
+            _ => p.segments.iter().map(is_line).collect::<Option<_>>()?,
+        };
+        (!lines.is_empty() && lines.iter().all(|l| axis(*l).is_some() && beyond(l))).then_some(lines)
+    };
+    let mut rest: Vec<(usize, Vec<Stretch>)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some() && p.role == Role::Open).filter_map(|(i, p)| Some((i, upright(p)?))).collect();
+    for _ in 0..FORM_STEPS {
+        let on = |p: &Point| lines.iter().any(|(a, b)| from_line(*p, *a, *b) <= TOUCH);
+        let (found, open): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(_, l)| l.iter().all(|(a, b)| on(a) && on(b)));
+        rest = open;
+        if found.is_empty() {
+            break;
+        }
+        for (i, l) in found {
+            page.paths[i].role = Role::Apart;
+            lines.extend(l);
+        }
+    }
+}
+
+fn sides(r: Rect) -> [Stretch; 4] {
+    let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+    [(c[0], c[1]), (c[1], c[2]), (c[3], c[2]), (c[0], c[3])]
+}
+
+/// The frames of the form from the outermost one inwards, and the innermost one. One takes most of the sheet; on a sheet
+/// that is used in part nothing lies beyond it.
+fn form(page: &Page) -> Option<(Vec<Rect>, Rect)> {
+    if page.width.max(page.height) < SHEET {
+        return None;
+    }
+    let drawn = || page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some());
+    let long = |r: &Rect| [r[2] - r[0], r[3] - r[1]];
+    let rings: Vec<Rect> = drawn().filter_map(|p| if matches!(p.segments[..], [Segment::Rect(..)]) { p.bounds() } else { wires::rectangle(p) }).collect();
+    let mut all: Vec<Rect> = rings.iter().copied().filter(|r| tags::frames_sheet(page, *r)).collect();
+    if all.is_empty() {
+        let large = |r: &Rect| {
+            let [w, h] = long(r);
+            (w >= FORM_SIDE * page.width || h >= FORM_SIDE * page.height) && w.min(h) >= FORM_LEAST
+        };
+        let holds_all = |r: &Rect| page.paths.iter().filter_map(Path::bounds).chain(page.texts.iter().map(Text::bounds)).all(|b| meet(b, *r));
+        all = rings.into_iter().filter(|r| large(r) && holds_all(r)).collect();
+    }
+    let area = |r: &Rect| long(r)[0] * long(r)[1];
+    all.sort_by(|a, b| area(b).total_cmp(&area(a)));
+    let close = |r: &Rect, outer: &Rect| (0..4).all(|k| (r[k] - outer[k]).abs() <= MARGIN);
+    let mut frames = vec![*all.first()?];
+    for r in &all[1..] {
+        if close(r, &frames[frames.len() - 1]) {
+            frames.push(*r);
+        }
+    }
+    // One whose sides are lines of their own, also in pieces.
+    let outer = frames[frames.len() - 1];
+    let mut rows: [BTreeMap<i64, Vec<(f64, f64)>>; 2] = Default::default();
+    for (a, b) in drawn().flat_map(|p| p.segments.iter().filter_map(is_line)).filter(|l| dist(l.0, l.1) >= FORM_PIECE) {
+        if let Some(k) = axis((a, b)) {
+            rows[k].entry((a[1 - k] * 10.0).round() as i64).or_default().push((a[k].min(b[k]), a[k].max(b[k])));
+        }
+    }
+    // The place, the start and the end of the long lines beside a side of the outer one.
+    let beside = |side: usize| -> Vec<(f64, f64, f64)> {
+        let k = 1 - side % 2;
+        let mut out = Vec::new();
+        for (at, row) in &rows[k] {
+            let at = *at as f64 / 10.0;
+            if (at - outer[side]).abs() > MARGIN {
+                continue;
+            }
+            let mut row = row.clone();
+            row.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (mut from, mut to) = row[0];
+            for (a, b) in row.into_iter().skip(1).chain([(f64::INFINITY, f64::INFINITY)]) {
+                if a <= to + TOUCH {
+                    to = to.max(b);
+                    continue;
+                }
+                if to - from >= FORM_SIDE * (outer[k + 2] - outer[k]) {
+                    out.push((at, from, to));
+                }
+                (from, to) = (a, b);
+            }
+        }
+        out
+    };
+    let [left, top, right, bottom] = [0, 1, 2, 3].map(beside);
+    let reaches = |l: &(f64, f64, f64), a: f64, b: f64| l.1 <= a + 2.0 * TOUCH && l.2 >= b - 2.0 * TOUCH;
+    for l in &left {
+        for r in &right {
+            for t in top.iter().filter(|t| reaches(t, l.0, r.0)) {
+                frames.extend(bottom.iter().filter(|b| reaches(b, l.0, r.0) && reaches(l, t.0, b.0) && reaches(r, t.0, b.0)).map(|b| [l.0, t.0, r.0, b.0]));
+            }
+        }
+    }
+    let inside = frames.iter().copied().min_by(|a, b| area(a).total_cmp(&area(b)))?;
+    Some((frames, inside))
 }
 
 /// The axis of a drive by hand is no conductor but a part of the device: it goes through the middle of the square of the
