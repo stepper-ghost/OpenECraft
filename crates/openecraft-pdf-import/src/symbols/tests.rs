@@ -1498,3 +1498,25 @@ fn a_bent_piece_of_a_linkage_is_no_conductor() {
     // So is one longer than a dash.
     assert!(beside_a_body(&[([20.0, 5.0], [20.0, 24.0]), hook[1]], 0.7));
 }
+
+/// A switch with a fuse in its blade, drawn line by line after its conductors: bar and leg above, the slanted body, the
+/// leg below and the blade up to `tip`. In how many nets it has connections.
+fn knife_fuse(tip: Point) -> usize {
+    let c = [[27.4, 21.9], [29.4, 21.3], [30.7, 26.1], [28.8, 26.7]];
+    let mut paths = vec![line(0, [30.0, 5.0], [30.0, 20.0]), line(20, [30.0, 28.0], [30.0, 60.0]), line(300, [29.0, 20.0], [31.0, 20.0]), line(301, [30.0, 28.0], [30.0, 29.0])];
+    paths.extend((0..4).map(|k| line(302 + k, c[k], c[(k + 1) % 4])));
+    paths.extend([line(306, [30.0, 19.0], [30.0, 20.0]), line(307, tip, [30.0, 28.0])]);
+    paths.extend((0..4).map(|k| line(400 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+    paths.push(line(520, [60.0, 5.0], [90.0, 5.0]));
+    let d = recognise(&Page { width: 200.0, height: 100.0, paths, ..Page::default() });
+    let g = d.groups.iter().find(|g| g.paths.contains(&4)).unwrap();
+    let nets: BTreeSet<usize> = g.pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
+    nets.len()
+}
+
+#[test]
+fn a_switch_with_a_fuse_has_the_conductor_at_its_bar() {
+    assert_eq!(knife_fuse([27.5, 19.5]), 2);
+    // The tip of the blade is not beside the bar.
+    assert!(knife_fuse([27.5, 22.5]) < 2);
+}

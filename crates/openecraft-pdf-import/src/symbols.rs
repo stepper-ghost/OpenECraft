@@ -106,6 +106,10 @@ const BLADE_TIP: f64 = 1.0;
 const BLADE_LONG: std::ops::RangeInclusive<f64> = 2.0..=15.0;
 /// The longest blade with a bar across that it rests on.
 const BLADE_BARRED: f64 = 6.5;
+/// The bar and the leg of the fixed side of a switch, and how far the blade goes at least along them from there to its leg.
+const FIXED_BAR: std::ops::RangeInclusive<f64> = 0.8..=3.0;
+const FIXED_LEG: std::ops::RangeInclusive<f64> = 0.5..=3.0;
+const FIXED_ON: f64 = 2.0;
 const BLADE_NEAR: f64 = 0.7;
 const THROW: f64 = 4.0;
 /// The last piece of a conductor that turns towards the tip of a blade; the bar across the end of one before it.
@@ -1235,7 +1239,7 @@ impl Sheet<'_> {
             out.entry(same.find(k)).or_default().push(*id);
         }
         let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).collect());
-        let groups = self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_bars(groups)))));
+        let groups = self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_fixed_sides(self.with_bars(groups))))));
         // A body whose circle was with its conductor first is whole only now, and finds its other circle.
         self.with_windings(self.with_crosses(self.with_side_circles(groups)))
     }
@@ -1291,6 +1295,45 @@ impl Sheet<'_> {
             if let Some(t) = near.filter(|(t, i)| *t != g && through(*i)).map(|(t, _)| *t).min() {
                 groups[g].clear();
                 groups[t].push(bar);
+            }
+        }
+        groups.retain(|g| !g.is_empty());
+        groups
+    }
+
+    /// The fixed side of a switch, as of one with a fuse in its blade: a leg that ends in the middle of a short bar. The open
+    /// blade does not touch it: it stands on its own leg, on the same line, and its tip is beside the bar.
+    fn with_fixed_sides(&self, mut groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+        let line = |i: usize| only_line(&self.page.paths[i]).filter(|_| self.page.paths[i].fill.is_none());
+        let order = self.by_order(&groups);
+        for g in 0..groups.len() {
+            let [one, other] = groups[g][..] else { continue };
+            // The axis of the leg, where it meets the bar, half the bar, and which way the blade is from there.
+            let fixed = [(one, other), (other, one)].into_iter().find_map(|(bar, leg)| {
+                let ((a, b), (c, d)) = (line(bar)?, line(leg)?);
+                let k = axis((c, d)).filter(|k| axis((a, b)) == Some(1 - k))?;
+                let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+                let far = if dist(c, middle) <= SKEW { d } else { Some(c).filter(|_| dist(d, middle) <= SKEW)? };
+                (FIXED_BAR.contains(&dist(a, b)) && FIXED_LEG.contains(&dist(c, d))).then_some((k, middle, dist(a, b) / 2.0, (middle[k] - far[k]).signum()))
+            });
+            let Some((k, middle, half, way)) = fixed else { continue };
+            let stands = |t: usize, (a, b): Stretch| {
+                axis((a, b)).is_none()
+                    && BLADE_LONG.contains(&dist(a, b))
+                    && [(a, b), (b, a)].iter().any(|(root, tip)| {
+                        let beside = (root[1 - k] - middle[1 - k]).abs() <= TOUCH && (root[k] - middle[k]) * way >= FIXED_ON && (tip[k] - middle[k]).abs() <= BLADE_TIP && (half + TOUCH..=BLADE).contains(&(tip[1 - k] - middle[1 - k]).abs());
+                        let on_leg = |(c, d): Stretch| axis((c, d)) == Some(k) && [(c, d), (d, c)].iter().any(|(from, to)| dist(*from, *root) <= TOUCH && (to[k] - root[k]) * way > TOUCH);
+                        beside && groups[t].iter().filter_map(|i| line(*i)).any(on_leg)
+                    })
+            };
+            let (first, last) = (self.z(one).min(self.z(other)), self.z(one).max(self.z(other)));
+            let near = order.range(first.saturating_sub(BODY_ORDER)..=last + BODY_ORDER).flat_map(|o| o.1).filter(|(t, _)| *t != g && !groups[*t].is_empty());
+            let blades: BTreeSet<usize> = near.filter(|(t, i)| line(*i).is_some_and(|l| stands(*t, l))).map(|o| o.0).collect();
+            let Some(&t) = blades.first().filter(|_| blades.len() == 1) else { continue };
+            // Larger than that it may not count as a symbol any more.
+            if size(union(self.frame(&groups[g]), self.frame(&groups[t]))) <= PLAIN_SIZE {
+                let taken = std::mem::take(&mut groups[g]);
+                groups[t].extend(taken);
             }
         }
         groups.retain(|g| !g.is_empty());
