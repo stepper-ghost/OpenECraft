@@ -342,6 +342,37 @@ fn a_first_page_and_a_layout_are_no_circuit_alone_either() {
 }
 
 #[test]
+fn doors_make_a_floor_plan() {
+    let plan = |leaf: f64, doors: usize| {
+        let mut s = Sheet(sheet(&NAMED[..4], "24VDC", BOX, NEAR, false));
+        for x in (0..doors).map(|k| 200.0 + 20.0 * k as f64) {
+            s.path(Segment::Arc { c: [x, 30.0], a: [x + 8.0, 30.0], b: [x, 38.0], r: 8.0, start: 0.0, end: 90.0 }, false);
+            s.line([x, 30.0], [x, 30.0 + leaf]);
+        }
+        kinds(vec![s.0, sheet(&NAMED, "24VDC", BOX, NEAR, false)], Vec::new())[0]
+    };
+    assert_eq!([plan(8.0, 2), plan(8.0, 1), plan(5.0, 2)], [Kind::Unclear, Kind::Circuit, Kind::Circuit]);
+    // Circles in quarters, and the corners of round boxes where a conductor begins.
+    let arc = |x: f64, from: f64| {
+        let at = |w: f64| [x + 8.0 * w.to_radians().cos(), 30.0 + 8.0 * w.to_radians().sin()];
+        Segment::Arc { c: [x, 30.0], a: at(from), b: at(from + 90.0), r: 8.0, start: from, end: from + 90.0 }
+    };
+    let (mut quarters, mut corners) = (Sheet::default(), Sheet::default());
+    for x in [210.0, 250.0] {
+        quarters.path(arc(x, 0.0), false);
+        quarters.path(arc(x, 180.0), false);
+        corners.path(arc(x, 0.0), false);
+        let corner = corners.0.paths.last_mut().unwrap();
+        corner.segments.extend([Segment::Line([x, 38.0], [x - 20.0, 38.0]), Segment::Line([x + 8.0, 30.0], [x + 8.0, 10.0])]);
+        for s in [&mut quarters, &mut corners] {
+            s.line([x, 30.0], [x + 8.0, 30.0]);
+            s.line([x, 30.0], [x - 8.0, 30.0]);
+        }
+    }
+    assert_eq!([doors(&quarters.0), doors(&corners.0)], [0, 0]);
+}
+
+#[test]
 fn names_of_devices_and_potentials_are_told_apart() {
     for s in ["24VDC", "+5 V", "132 kV", "0V", "L1", "GND"] {
         assert!(is_potential(s), "{s}");

@@ -94,6 +94,12 @@ const SHOWN_SHARE: f64 = 0.5;
 const COLOURED: u8 = 40;
 const CROSSED: std::ops::RangeInclusive<f64> = 1.0..=5.0;
 const AT_CROSSED: f64 = 1.0;
+/// A door on a floor plan: the quarter circle it swings along, its width, how exactly its leaf ends there, and how many a page
+/// has.
+const SWING: std::ops::RangeInclusive<f64> = 80.0..=100.0;
+const LEAF: std::ops::RangeInclusive<f64> = 2.0..=60.0;
+const AT_LEAF: f64 = 0.05;
+const DOORS: usize = 2;
 /// How many lines that join symbols make it worth asking whether a page is a circuit.
 const JOINING: usize = 3;
 /// The section of all pages whose own has fewer than `SECTION` pages with wires: they are decided together.
@@ -638,6 +644,33 @@ fn joining(d: &Drawing, real: impl Fn(usize) -> bool) -> Vec<Point> {
     at.into_iter().filter(|(_, groups)| groups.len() >= 2).filter_map(|(net, _)| Some(w.wires[*w.nets[net].wires.first()?].a)).collect()
 }
 
+/// The doors of a floor plan: a quarter circle and the leaf, a line from its middle to one of its ends. The corner of a round
+/// box goes on in its sides, and a divided circle has several quarters around one point.
+fn doors(page: &Page) -> usize {
+    let drawn = || page.paths.iter().filter(|p| p.stroke.is_some());
+    let mut swings: Vec<(Point, [Point; 2], f64)> = Vec::new();
+    for s in drawn().filter(|p| p.segments.len() <= 2).flat_map(|p| &p.segments) {
+        if let Segment::Arc { c, a, b, r, start, end } = s {
+            if SWING.contains(&(end - start).abs()) && LEAF.contains(r) {
+                swings.push((*c, [*a, *b], *r));
+            }
+        }
+    }
+    if swings.len() < DOORS {
+        return 0;
+    }
+    let mut leaf = vec![false; swings.len()];
+    for s in drawn().flat_map(|p| &p.segments) {
+        let Segment::Line(a, b) = s else { continue };
+        for (found, (c, ends, r)) in leaf.iter_mut().zip(&swings).filter(|l| !*l.0) {
+            let near = |p: &Point, q: &Point| dist(*p, *q) <= AT_LEAF * r;
+            *found = [(a, b), (b, a)].into_iter().any(|(a, b)| near(a, c) && ends.iter().any(|e| near(b, e)));
+        }
+    }
+    let single = |k: usize| swings.iter().enumerate().all(|(n, s)| n == k || dist(s.0, swings[k].0) > AT_LEAF * s.2);
+    (0..swings.len()).filter(|k| leaf[*k] && single(*k)).count()
+}
+
 /// Whether a net says what the page is: a conductor, or a line of a drawing that is like one. The letters drawn on the
 /// conductors of a circuit cross them, and a page does not change its kind as these lines are known better.
 fn shows(d: &Drawing, net: usize) -> bool {
@@ -788,9 +821,9 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
     if kinds.iter().zip(&repeats).any(|(kind, repeats)| *kind == Kind::Circuit && !repeats) {
         kinds.iter_mut().zip(&repeats).filter(|k| *k.1).for_each(|k| *k.0 = Kind::Unclear);
     }
-    // A layout or a first page is none, alone as well, unless it shows by itself that it is one.
+    // A layout, a floor plan or a first page is none, alone as well, unless it shows by itself that it is one.
     for (p, kind) in kinds.iter_mut().enumerate() {
-        if *kind == Kind::Circuit && signs[p].is_some_and(|s| !s.circuit_alone()) && reports::is_picture(doc, p) {
+        if *kind == Kind::Circuit && signs[p].is_some_and(|s| !s.circuit_alone()) && (reports::is_picture(doc, p) || doors(&doc.pages[p]) >= DOORS) {
             *kind = Kind::Unclear;
         }
     }
