@@ -1044,3 +1044,21 @@ fn a_terminal_at_two_poles_is_no_part_of_the_device() {
     assert!(found(&row, &device[2..], "-X1", &[0, 1]).is_empty());
     assert_eq!(found(&row, &device[2..], "-K1", &[0, 1]), [2]);
 }
+
+#[test]
+fn a_strip_named_by_its_sheet_is_that_of_the_terminals_nearest_to_its_tag() {
+    let tags = |at: &[Point], texts: &[(&str, Point)], device: Option<Rect>| {
+        let (page, mut groups) = terminal_row(at, texts);
+        groups.extend(device.map(|r| Group { frame: r, pins: vec![Pin { at: [r[0], r[1]], wire: None, dir: None }], ..Group::default() }));
+        let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::BySheet);
+        (0..at.len()).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect::<Vec<_>>()
+    };
+    // A row behind its tag up to the next one; the last terminal is too far away.
+    let row = [[50.0, 50.0], [57.0, 50.0], [64.0, 50.0], [94.0, 50.0], [101.0, 50.0], [125.0, 50.0]];
+    assert_eq!(tags(&row, &[("1A107", [43.0, 51.0]), ("2A107", [87.0, 51.0])], None), ["1A107", "1A107", "1A107", "2A107", "2A107", ""]);
+    // Each tag at the right of its terminal.
+    assert_eq!(tags(&[[50.0, 50.0], [70.0, 50.0]], &[("3A1", [53.0, 51.0]), ("1A1", [73.0, 51.0])], None), ["3A1", "1A1"]);
+    // In the middle between two, and right at a device.
+    assert_eq!(tags(&[[50.0, 50.0], [60.0, 50.0]], &[("3A1", [53.0, 51.0])], None), ["", ""]);
+    assert_eq!(tags(&[[50.0, 50.0]], &[("3S1", [43.0, 51.0])], Some([30.0, 45.0, 42.8, 55.0])), [""]);
+}

@@ -93,6 +93,8 @@ const RIGHT: f64 = 3.0;
 const RIGHT_OVERLAP: f64 = 1.0;
 const STRIP_TEXT: f64 = 5.0;
 const STRIP_SIZE: f64 = 6.0;
+/// Farthest a tag named by its sheet stands from its terminal, and one terminal of a row from the next.
+const AT_TERMINAL: f64 = 15.0;
 const STRIP_CLEAR: f64 = 0.5;
 /// How far an upright text may be off the middle of the symbol beside which it stands.
 const STRIP_MIDDLE: f64 = 0.5;
@@ -1442,6 +1444,10 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         let bare = || Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Left)), ..Tagged::default() };
         out.insert(g, if style == Style::Bare { bare() } else { sheet.placed(&b.text, b.frame, Side::Left, d.groups[g].frame) });
     }
+    for (g, k) in if style == Style::BySheet { strips_by_sheet(page, d, &groups, &sheet.blocks, &out) } else { Vec::new() } {
+        let b = &sheet.blocks[k];
+        out.insert(g, sheet.placed(&b.text, b.frame, Side::Own, d.groups[g].frame));
+    }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
     let mut naming = Naming { page, drawing: d, unclear: Vec::new(), second: Vec::new() };
@@ -1592,6 +1598,43 @@ fn own_tags(sheet: &Sheet, d: &Drawing, groups: &[usize], strips: &[Strip], out:
         out.insert(g, t);
     }
     found
+}
+
+/// Terminals whose strip is named by its sheet as the devices are, `1A107`: the tag stands at either side of its terminal,
+/// both are the nearest to each other by far. From a tag at the left the row goes on as long as none is nearer.
+fn strips_by_sheet(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], tagged: &BTreeMap<usize, Tagged>) -> Vec<(usize, usize)> {
+    let row = |a: Rect, b: Rect| a[1] <= b[3] && a[3] >= b[1];
+    let gap = |a: Rect, b: Rect| (b[0] - a[2]).max(a[0] - b[2]).max(0.0);
+    let frame = |g: usize| d.groups[g].frame;
+    let all: Vec<usize> = groups.iter().copied().filter(|g| frame(*g)[2] - frame(*g)[0] < 0.5 * page.width).collect();
+    let free = |g: usize| size(frame(g)) <= STRIP_SIZE && tagged.get(&g).is_none_or(|t| t.tag.is_empty()) && terminals::is_circle(page, &d.groups[g]);
+    let rival = |k: usize, g: usize| blocks.iter().any(|b| b.text != blocks[k].text && row(b.frame, frame(g)) && gap(b.frame, frame(g)) < gap(blocks[k].frame, frame(g)) + UNCLEAR);
+    let mut own: BTreeMap<usize, usize> = BTreeMap::new();
+    for (k, b) in blocks.iter().enumerate().filter(|b| !b.1.terminal) {
+        let mut near: Vec<(f64, usize)> = all.iter().filter(|g| row(b.frame, frame(**g))).map(|g| (gap(b.frame, frame(*g)), *g)).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let Some(&(far, g)) = near.first() else { continue };
+        if far <= AT_TERMINAL && near.get(1).is_none_or(|n| n.0 - far >= UNCLEAR) && free(g) && !rival(k, g) {
+            own.insert(g, k);
+        }
+    }
+    let mut out: Vec<(usize, usize)> = own.iter().map(|(g, k)| (*g, *k)).collect();
+    for (&first, &k) in own.iter().filter(|(g, k)| blocks[**k].frame[2] <= frame(**g)[0] + UNCLEAR) {
+        let f = frame(first);
+        let mut behind: Vec<usize> = all.iter().copied().filter(|g| *g != first && row(frame(*g), f) && frame(*g)[0] > f[0]).collect();
+        behind.sort_by(|a, b| frame(*a)[0].total_cmp(&frame(*b)[0]));
+        let mut last = f;
+        for g in behind {
+            let r = frame(g);
+            let even = (r[1] - f[1]).abs() <= 0.3 && (r[3] - f[3]).abs() <= 0.3;
+            if !even || own.contains_key(&g) || gap(last, r) > AT_TERMINAL || !free(g) || rival(k, g) {
+                break;
+            }
+            out.push((g, k));
+            last = r;
+        }
+    }
+    out
 }
 
 /// The numbers beside terminals: a text and a terminal that are nearest to each other, no connection of a device as
