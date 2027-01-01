@@ -782,6 +782,34 @@ fn a_tag_far_above_is_not_that_of_a_symbol() {
 }
 
 #[test]
+fn a_tag_of_several_devices_leaves_the_others_theirs() {
+    let (upper, lower) = ([100.0, 40.0, 104.0, 46.0], [110.0, 56.0, 114.0, 60.0]);
+    let of = |below: &str| in_a_column(&[upper, lower], &[("-T1", [107.0, 46.0]), (below, [109.0, 63.5])], Style::Signed);
+    assert_eq!(of("-C1/C2/C3")[1], "");
+    assert_eq!(of("-C1")[1], "-C1");
+    for s in ["-C1/C2", "=A1+S1-C1/C2/C3"] {
+        assert!(of_several(s));
+    }
+    // A reference, a connection and parts of another kind.
+    for s in ["-C1/2", "-K1/A1", "C1/C2", "-C1/", "-C1", "-C/C", "1/-C2"] {
+        assert!(!of_several(s), "{s}");
+    }
+}
+
+#[test]
+fn of_two_tags_below_a_column_none_is_taken_by_the_last_symbol() {
+    let at = |y: f64| [100.0, y, 110.0, y + 4.5];
+    let column = [at(50.0), at(55.3), at(60.6)];
+    let of = |frames: &[Rect], texts: &[(&str, Point)]| in_a_column(frames, texts, Style::Signed);
+    let (one, two, three) = (("-C1", [101.0, 48.5]), ("-C2", [101.0, 68.0]), ("-C3", [102.5, 71.1]));
+    assert_eq!(of(&column, &[one, two, three])[2], "");
+    // With one tag below, or one of another kind under it, and a symbol alone.
+    assert_eq!(of(&column, &[one, two])[2], "-C2");
+    assert_eq!(of(&column, &[one, two, ("-R3", [102.5, 71.1])])[2], "-C2");
+    assert_eq!(of(&column[2..], &[two, three])[0], "-C2");
+}
+
+#[test]
 fn a_tag_above_a_box_is_that_of_the_connections_at_its_lower_edge() {
     let (device, pin) = ([95.0, 53.0, 130.0, 80.0], [100.0, 79.9, 102.0, 83.0]);
     assert_eq!(in_a_column(&[device, pin], &[("-A1", [97.0, 50.0])], Style::Signed), ["-A1", "-A1"]);

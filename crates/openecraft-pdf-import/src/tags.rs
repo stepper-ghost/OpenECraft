@@ -596,6 +596,9 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
         out.extend(bare.map(|t| Block { text: format!("-{}", t.text.trim()), frame: t.bounds(), terminal: false }));
         return out;
     }
+    // No other tag is that of the symbol beside the one of several devices.
+    let several = texts.iter().filter(|t| t.at[1] < page.height - TITLE_BLOCK && of_several(t.text.trim()));
+    out.extend(several.map(|t| Block { text: String::new(), frame: t.bounds(), terminal: false }));
     // `K1` as large as the tags names the device `-K1` of the sheet. Without one it is not clear, and no other tag is
     // that of the symbol beside it.
     let sizes: Vec<f64> = texts.iter().filter(|t| whole_tag(t.text.trim())).map(|t| t.size).collect();
@@ -606,6 +609,35 @@ pub fn blocks(page: &Page, style: Style) -> Vec<Block> {
         out.push(Block { text: if known { tag } else { String::new() }, frame: t.bounds(), terminal: false });
     }
     out
+}
+
+/// `-C1/C2/C3`: one symbol that stands for several devices of a kind, drawn as one line.
+fn of_several(s: &str) -> bool {
+    let Some((first, more)) = s.split_once('/') else { return false };
+    let kind = |s: &str| s.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    let own = first.rsplit_once('-').map_or("", |t| t.1);
+    whole_tag(first) && more.split('/').all(|m| device(m) && m.len() > kind(m).len() && kind(m) == kind(own))
+}
+
+/// Symbols with a tag below them and the next tag of their kind in the line under it, as none of both is clearly theirs:
+/// the symbol right above one of them, that looks the same, has none.
+fn of_a_column(d: &Drawing, groups: &[usize], blocks: &[Block], out: &BTreeMap<usize, Tagged>) -> Vec<usize> {
+    let kind = |s: &str| s.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    let close = |a: f64, b: f64| (a - b).abs() <= ROW_EVEN;
+    out.iter().filter(|(g, t)| {
+        let Some((b, Side::Below)) = t.block.filter(|b| b.1 == Side::Below) else { return false };
+        let r = d.groups[**g].frame;
+        let Some(own) = blocks.iter().find(|o| o.frame == b) else { return false };
+        let under = blocks.iter().any(|o| {
+            let gap = o.frame[1] - b[3];
+            o.text != own.text && kind(&o.text) == kind(&own.text) && (-0.5..=b[3] - b[1]).contains(&gap) && o.frame[0] <= b[2] && b[0] <= o.frame[2] && !out.values().any(|t| t.block.is_some_and(|b| b.0 == o.frame))
+        });
+        let above = |o: &usize| {
+            let f = d.groups[*o].frame;
+            !out.contains_key(o) && close(f[0], r[0]) && close(f[2], r[2]) && close(f[3] - f[1], r[3] - r[1]) && f[1] < r[1] && r[1] - f[3] <= r[3] - r[1]
+        };
+        under && groups.iter().any(above)
+    }).map(|t| *t.0).collect()
 }
 
 /// `K1`, a letter that stands for devices and hardly for connections; `A2` only where no `A1` and `A2` of coils are.
@@ -1531,6 +1563,9 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         }
         let more = at_corner(&sheet, d, &groups, &strips, &out);
         out.extend(more);
+        for g in of_a_column(d, &groups, &sheet.blocks, &out) {
+            out.remove(&g);
+        }
     }
     let fixed: BTreeSet<usize> = numbered.keys().chain(in_plug.keys()).copied().collect();
     at_their_places(page, &sheet, d, &groups, style, &fixed, &mut out);
