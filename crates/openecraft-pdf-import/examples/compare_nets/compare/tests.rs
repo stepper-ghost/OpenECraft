@@ -48,6 +48,35 @@ fn a_wire_between_two_nets_is_wrong() {
 }
 
 #[test]
+fn a_wrong_connection_within_a_symbol_is_told_apart() {
+    let solution = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+    let found = |more: &'static [Point]| {
+        let r = compare(&solution, &plan(&DEVICES, &wires(&[BELOW, more]), 1.0, (0.0, 0.0))).unwrap();
+        (r.sheets, r.within_symbol)
+    };
+    // From one point of K2 to the other, and from K2 to K1.
+    assert_eq!(found(&[(60.0, 40.0), (60.0, 50.0)]), (Count { right: 3, missing: 0, wrong: 1 }, 1));
+    assert_eq!(found(&[(60.0, 50.0), (20.0, 50.0)]), (Count { right: 3, missing: 0, wrong: 1 }, 0));
+}
+
+#[test]
+fn a_connection_the_import_has_without_a_wire_counts() {
+    let solution = plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0));
+    let got = |format: &str, a: (&str, usize), b: (&str, usize)| {
+        let mut got = Source { format: format.into(), ..plan(&DEVICES, &wires(&[]), 1.0, (0.0, 0.0)) };
+        got.connections.push(Connection { id: "c".into(), a: (a.0.into(), a.1), b: (b.0.into(), b.1), ..Connection::default() });
+        let r = compare(&solution, &got).unwrap();
+        assert_eq!((r.without_wire, r.points, r.found), (1, 8, 8));
+        (r.sheets, r.plan)
+    };
+    let (all, one_less, wrong) = (Count { right: 3, missing: 0, wrong: 0 }, Count { right: 2, missing: 1, wrong: 0 }, Count { right: 2, missing: 1, wrong: 1 });
+    assert_eq!(got("pdf", ("d0", 1), ("d3", 0)), (all, all));
+    assert_eq!(got("pdf", ("d0", 1), ("d1", 1)), (wrong, wrong));
+    // The table of a file that has wires says nothing about its drawing.
+    assert_eq!(got("test", ("d0", 1), ("d3", 0)), (one_less, one_less));
+}
+
+#[test]
 fn an_invented_device_is_unknown() {
     let more = [&DEVICES[..], &[("K9", 85.0, 20.0)]].concat();
     let r = compare(&plan(&DEVICES, &wires(&[BELOW]), 1.0, (0.0, 0.0)), &plan(&more, &wires(&[BELOW]), 1.0, (0.0, 0.0))).unwrap();

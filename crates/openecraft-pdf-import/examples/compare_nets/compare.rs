@@ -193,6 +193,10 @@ pub struct Totals {
     pub wires: usize,
     pub wires_found: usize,
     pub wires_unknown: usize,
+    /// The connections the import has without a wire, as their conductor lies on another one.
+    pub without_wire: usize,
+    /// Those of the wrong ones on the sheets that are between points of one symbol of the solution.
+    pub within_symbol: usize,
     pub unknown_joined: usize,
     /// Those joined with a point the solution has: neither right nor wrong.
     pub unknown_with_known: usize,
@@ -237,10 +241,12 @@ struct Spot {
 }
 
 /// The drawing alone: without the connections of its tables, unless it has no wires. `alone`: without what joins sheets.
+/// A print has no tables: its import tells so which connections lie on another net and have no wire therefore.
 fn drawn(src: &Source, alone: bool) -> Source {
     let mut out = Source { strips: BTreeMap::new(), net_names: Vec::new(), ..src.clone() };
     if src.pages.iter().any(|p| !p.wires.is_empty()) {
-        (out.connections, out.same_net) = (Vec::new(), Vec::new());
+        out.connections.retain(|_| src.format == "pdf");
+        out.same_net.clear();
     } else if alone {
         let page: HashMap<&str, usize> = src.pages.iter().enumerate().flat_map(|(p, page)| page.placements.iter().map(move |q| (q.id.as_str(), p))).collect();
         out.connections.retain(|c| page.get(c.a.0.as_str()).is_some_and(|p| page.get(c.b.0.as_str()) == Some(p)));
@@ -716,6 +722,21 @@ fn count(points: &[(usize, Option<usize>)], wires: &[(usize, usize)], split: &mu
     out
 }
 
+/// How many of the wrong connections of a net of the import with points of these nets are between points of one symbol: where
+/// nets have a point of the same symbol each, the import joined the points of the symbol.
+fn within_symbol(parts: &[Vec<usize>], spot: impl Fn(usize) -> Spot) -> usize {
+    let mut same: Union<usize> = Union::default();
+    let mut first: HashMap<(usize, usize), usize> = HashMap::new();
+    for (n, part) in parts.iter().enumerate() {
+        for s in part.iter().map(|k| spot(*k)) {
+            for (placement, _) in &s.points {
+                same.join(*first.entry((s.page, *placement)).or_insert(n), n);
+            }
+        }
+    }
+    parts.len() - (0..parts.len()).map(|n| same.root(n)).collect::<HashSet<_>>().len()
+}
+
 /// The nets the tables of the solution say, against those of its drawing.
 fn table(src: &Source, spots: &[Spot]) -> Count {
     let mut nets: Union<(usize, usize)> = Union::default();
@@ -1084,6 +1105,7 @@ pub fn compare(solution: &Source, got: &Source) -> std::result::Result<Result, S
     compared.resize(got.pages.len(), false);
 
     let mut t = Totals::default();
+    t.without_wire = got.connections.len();
     let left: Vec<usize> = (0..all.len()).filter(|p| !compared[*p]).collect();
     t.left = Left { pages: left.len(), connections: left.iter().map(|p| all[*p]).sum(), without_wire: left.iter().filter(|p| wires && solution.pages[**p].wires.is_empty()).map(|p| all[*p]).sum(), of_pdf };
     let mut own = joined(got)?;
@@ -1142,10 +1164,17 @@ pub fn compare(solution: &Source, got: &Source) -> std::result::Result<Result, S
             let at = fits[p].at(a[i].at);
             format!("{}{} ({:.1}, {:.1})", describe(solution, &a[i]), if pairs[i].is_none() { " [no point]" } else { "" }, at.0, at.1)
         }).collect::<Vec<_>>().join(", ")).map(|p| if p.is_empty() { "a wire".to_string() } else { p }).collect::<Vec<_>>().join(" | ");
-        let (mut split, mut mixed) = (Vec::new(), Vec::new());
+        let (mut split, mut mixed, mut within) = (Vec::new(), Vec::new(), 0);
         let nets: HashSet<usize> = own.sheet.iter().filter(|w| w.page == p).map(|w| w.net).collect();
         let on_page: Vec<(usize, usize)> = on_sheet.iter().copied().filter(|w| nets.contains(&w.1)).collect();
-        let c = count(&points, &on_page, &mut |parts| split.push(text(parts)), &mut |parts| mixed.push(text(parts)));
+        let c = count(&points, &on_page, &mut |parts| split.push(text(parts)), &mut |parts| {
+            within += within_symbol(&parts, |k| a[here[k]].clone());
+            mixed.push(text(parts));
+        });
+        t.within_symbol += within;
+        if within > 0 {
+            t.list.push(format!("symbol  page {}: {within} of its wrong connections are between the points of one element", p + 1));
+        }
         t.list.extend(split.into_iter().map(|l| format!("missing page {} {l}", p + 1)));
         t.list.extend(mixed.into_iter().map(|l| format!("WRONG   page {} {l}", p + 1)));
         t.sheets.add(c);

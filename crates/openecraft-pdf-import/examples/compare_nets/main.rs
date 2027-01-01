@@ -37,6 +37,8 @@ fn main() {
     }
     line("on the sheets", r.sheets);
     line("in the whole plan", r.plan);
+    println!("Of the wrong ones on the sheets between the points of one element: {}", r.within_symbol);
+    println!("Connections of the import without a wire, on top of another net: {}", r.without_wire);
     println!("NOT COMPARED: {} of {} pages with {} connections, {} of these on pages without a conductor", r.left.pages, r.pages.len(), r.left.connections, r.left.without_wire);
     let of_pdf: Vec<String> = r.left.of_pdf.iter().map(|(p, n)| if *n > 0 { format!("{p} ({n} wires)") } else { p.to_string() }).collect();
     println!("Pages of the PDF without a page of the solution: {}{}{}", of_pdf.len(), if of_pdf.is_empty() { "" } else { ": " }, of_pdf.join(", "));
