@@ -6,7 +6,7 @@ use crate::labels::from_line;
 use crate::page::{bounds, dist, within, Page, Path, Point, Rect, Segment};
 use crate::symbols::{terminal_circle, Cells, Stretch};
 use crate::wires::TOUCH;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Part of the page the frame of the sheet takes at least, both ways.
 const SHARE: f64 = 0.6;
@@ -51,6 +51,11 @@ const AT_LINE: f64 = 0.2;
 const AT_CORNER: f64 = 0.35;
 /// How far the middle of a circle is off the line, and more pairs of long lines than any plan has.
 const OFF: f64 = 0.1;
+/// The open cup of a plug in the outline of a device: its radius, how far its middle is off the line, and how many radii it
+/// is at least from the next one; the arcs of a winding touch each other.
+const CUP: std::ops::RangeInclusive<f64> = 0.3..=1.25;
+const CUP_OFF: f64 = 0.35;
+const CUPS_APART: f64 = 3.0;
 const PAIRS: usize = 4_000_000;
 /// How many lines hang on each other at most.
 const ROUNDS: usize = 40;
@@ -358,9 +363,47 @@ struct Row {
     circles: Vec<usize>,
 }
 
-/// The nets among `runs` that lie wholly on the outline of a device, which the circles of its connections part.
+/// What parts the outline of a device at a connection, a circle or a cup: how far its middle may be off a line along either
+/// axis, if it parts such a line at all.
+struct Mark {
+    at: Point,
+    r: f64,
+    off: [Option<f64>; 2],
+}
+
+/// The cups of plugs whose mouth is open along an axis: half a circle in one arc or more.
+fn cups(page: &Page) -> Vec<Mark> {
+    let tenth = |v: f64| (v * 10.0).round() as i64;
+    let (mut all, mut by) = (Vec::<(Point, f64, Vec<Point>)>::new(), HashMap::<(i64, i64), Vec<usize>>::new());
+    for s in page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).flat_map(|p| &p.segments) {
+        let Segment::Arc { c, a, b, r, .. } = s else { continue };
+        if !CUP.contains(r) {
+            continue;
+        }
+        let (x, y) = (tenth(c[0]), tenth(c[1]));
+        let same = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (x + i, y + j))).filter_map(|k| by.get(&k)).flatten().copied().find(|n| dist(all[*n].0, *c) <= LEVEL && (all[*n].1 - r).abs() <= LEVEL);
+        match same {
+            Some(n) => all[n].2.extend([*a, *b]),
+            None => {
+                by.entry((x, y)).or_default().push(all.len());
+                all.push((*c, *r, vec![*a, *b]));
+            }
+        }
+    }
+    let open = |(c, r, ends): &(Point, f64, Vec<Point>), k: usize| {
+        let reach = |k: usize| ends.iter().fold((0.0_f64, 0.0_f64), |(low, high), p| (low.min(p[k] - c[k]), high.max(p[k] - c[k])));
+        let (along, across) = (reach(k), reach(1 - k));
+        -along.0 >= r - OFF && along.1 >= r - OFF && (-across.0).min(across.1) <= OFF
+    };
+    let cups: Vec<(Point, f64, usize)> = all.iter().flat_map(|a| (0..2).filter(|k| open(a, *k)).map(|k| (a.0, a.1, k))).collect();
+    let winding = |(c, r, k): &(Point, f64, usize)| cups.iter().any(|(d, _, j)| j == k && (d[1 - k] - c[1 - k]).abs() <= OFF && (LEVEL..CUPS_APART * r).contains(&(d[*k] - c[*k]).abs()));
+    cups.iter().filter(|c| !winding(c)).map(|(at, r, k)| Mark { at: *at, r: *r, off: [0, 1].map(|j| (j == *k).then_some(CUP_OFF)) }).collect()
+}
+
+/// The nets among `runs` that lie wholly on the outline of a device, which the circles and cups of its connections part.
 pub fn outlines(page: &Page, runs: &[Run]) -> HashSet<usize> {
-    let circles: Vec<(Point, f64)> = page.paths.iter().filter(|p| p.fill.is_none()).filter_map(|p| Some((terminal_circle(p)?, p.bounds()?))).map(|(c, r)| (c, (r[2] - r[0]).max(r[3] - r[1]) / 2.0)).collect();
+    let mut circles: Vec<Mark> = page.paths.iter().filter(|p| p.fill.is_none()).filter_map(|p| Some((terminal_circle(p)?, p.bounds()?))).map(|(at, r)| Mark { at, r: (r[2] - r[0]).max(r[3] - r[1]) / 2.0, off: [Some(OFF); 2] }).collect();
+    circles.extend(cups(page));
     if circles.len() < CIRCLES_AROUND || runs.is_empty() {
         return HashSet::new();
     }
@@ -388,7 +431,7 @@ pub fn outlines(page: &Page, runs: &[Run]) -> HashSet<usize> {
                     let device = on.len() >= CIRCLES && (top.to - top.from).min(foot.at - top.at) >= OUTLINE;
                     let outside = |p: Point| p[0] < top.from - AT_CORNER || p[0] > top.to + AT_CORNER || p[1] < top.at - AT_CORNER || p[1] > foot.at + AT_CORNER;
                     let comes = |n: &usize| {
-                        let (m, r) = circles[*n];
+                        let Mark { at: m, r, .. } = circles[*n];
                         drawn.iter().any(|(a, b)| dist(*a, m) <= r + AT_CIRCLE && outside(*b) || dist(*b, m) <= r + AT_CIRCLE && outside(*a))
                     };
                     let around = |r: &Run| c.iter().filter(|p| (0..2).all(|k| r.lines.iter().any(|(a, b)| (a[1 - k] - b[1 - k]).abs() <= LEVEL && dist(*a, **p).min(dist(*b, **p)) <= AT_CORNER))).count() >= 2;
@@ -405,7 +448,7 @@ pub fn outlines(page: &Page, runs: &[Run]) -> HashSet<usize> {
 }
 
 /// The rows along an axis that are long enough for the side of a device.
-fn rows(page: &Page, circles: &[(Point, f64)], k: usize) -> Vec<Row> {
+fn rows(page: &Page, circles: &[Mark], k: usize) -> Vec<Row> {
     let tenth = |v: f64| (v * 10.0).round() as i64;
     let mut by: BTreeMap<i64, Vec<(f64, f64, Option<usize>)>> = BTreeMap::new();
     for s in page.paths.iter().filter(|p| p.fill.is_none() && p.stroke.is_some()).flat_map(|p| &p.segments) {
@@ -418,9 +461,10 @@ fn rows(page: &Page, circles: &[(Point, f64)], k: usize) -> Vec<Row> {
             by.entry(tenth(a[1 - k])).or_default().push((a[k].min(b[k]), a[k].max(b[k]), None));
         }
     }
-    for (n, (c, r)) in circles.iter().enumerate() {
-        for at in tenth(c[1 - k]) - 1..=tenth(c[1 - k]) + 1 {
-            if let Some(row) = by.get_mut(&at).filter(|_| (c[1 - k] - at as f64 / 10.0).abs() <= OFF) {
+    for (n, Mark { at: c, r, off }) in circles.iter().enumerate() {
+        let Some(off) = off[k] else { continue };
+        for at in tenth(c[1 - k] - off)..=tenth(c[1 - k] + off) {
+            if let Some(row) = by.get_mut(&at).filter(|_| (c[1 - k] - at as f64 / 10.0).abs() <= off) {
                 row.push((c[k] - r, c[k] + r, Some(n)));
             }
         }

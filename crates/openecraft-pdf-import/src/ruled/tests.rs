@@ -112,6 +112,31 @@ fn the_outline_of_a_device_with_two_connections_is_no_conductor() {
     assert!(found(54.0, true).is_empty());
 }
 
+#[test]
+fn the_outline_of_a_device_parted_by_the_cups_of_its_plugs_is_no_conductor() {
+    // Three cups in the upper side with their middle a little above it, and what the cups leave of the outline.
+    let found = |apart: f64, turned: bool| {
+        let places = [0.0, 1.0, 2.0].map(|n| 110.0 + n * apart);
+        let (from, to) = (places[0] - 0.8, places[2] + 0.8);
+        let nets = [way(&[[from, 50.0], [100.0, 50.0], [100.0, 80.0], [150.0, 80.0], [150.0, 50.0], [to, 50.0]]), Run { net: 1, ..way(&[[places[0] + 0.8, 50.0], [places[1] - 0.8, 50.0]]) }];
+        let cup = |x: f64| {
+            let (c, r) = ([x, 49.8], 0.8);
+            let ends = if turned { [[x, 50.6], [x, 49.0]] } else { [[x + r, 49.8], [x - r, 49.8]] };
+            Path { segments: vec![Segment::Arc { c, a: ends[0], b: ends[1], r, start: 0.0, end: 180.0 }], ..path(&[]) }
+        };
+        let mut paths: Vec<Path> = places.iter().map(|x| cup(*x)).collect();
+        paths.extend(nets.iter().map(|r| path(&r.lines)));
+        paths.push(path(&[([places[1] + 0.8, 50.0], [places[2] - 0.8, 50.0])]));
+        let mut out: Vec<usize> = outlines(&Page { width: 420.0, height: 297.0, paths, ..Page::default() }, &nets).into_iter().collect();
+        out.sort_unstable();
+        out
+    };
+    assert_eq!(found(10.0, false), [0, 1]);
+    // The arcs of a winding in a loop of conductors, and cups that open along the line, as plugs within conductors.
+    assert!(found(1.7, false).is_empty());
+    assert!(found(10.0, true).is_empty());
+}
+
 /// A net along these points.
 fn way(points: &[Point]) -> Run {
     let ends = [points[0], points[points.len() - 1]].map(|p| (p, Vec::new())).to_vec();
