@@ -12,7 +12,7 @@ pub(crate) mod device_tree;
 pub(crate) mod form;
 mod reports;
 
-use crate::page::{dist, Document, Page, Point, Rect, Segment};
+use crate::page::{dist, Document, Page, Point, Rect, Rgb, Segment, Text};
 use crate::symbols::{without_crosses, Drawing, Group};
 use crate::terminals::is_circle;
 use crate::wires::{Doubt, NodeKind, Wiring};
@@ -85,6 +85,15 @@ const OPEN: std::ops::RangeInclusive<f64> = 2.0..=12.0;
 const HOOK: f64 = 1.0;
 const FREE: f64 = 0.3;
 const ON_AXIS: f64 = 0.15;
+/// Conductors from one symbol to another that show by themselves that they are some: with a name of their own in their own
+/// colour, or from a square with a cross in it, a terminal, to another one with a name at both. How many of them make a
+/// circuit, and their least share of all conductors between symbols.
+const SHOWN: usize = 4;
+const SHOWN_SHARE: f64 = 0.5;
+/// How far a colour is from grey, the sides of such a square, and how far its name is from it, in sizes of its letters.
+const COLOURED: u8 = 40;
+const CROSSED: std::ops::RangeInclusive<f64> = 1.0..=5.0;
+const AT_CROSSED: f64 = 1.0;
 /// How many lines that join symbols make it worth asking whether a page is a circuit.
 const JOINING: usize = 3;
 /// The section of all pages whose own has fewer than `SECTION` pages with wires: they are decided together.
@@ -201,7 +210,8 @@ struct Signs {
     devices: usize,
     /// Devices in line with their conductors, each with a name of its own beside it.
     named_devices: usize,
-    /// Devices in line with their conductors that show by themselves what they are, if enough of all are in line.
+    /// Devices in line with their conductors that show by themselves what they are, if enough of all are in line, or conductors
+    /// that do.
     electrical: usize,
     /// So many that show it, however few of all are in line.
     shown: usize,
@@ -254,6 +264,11 @@ pub(crate) fn is_potential(s: &str) -> bool {
     let number = &volts[..volts.len() - unit.len()];
     let voltage = number.ends_with(|c: char| c.is_ascii_digit()) && matches!(unit.trim_start(), "V" | "VAC" | "VDC" | "V AC" | "V DC" | "kV" | "KV");
     voltage || POTENTIALS.contains(&s)
+}
+
+/// A potential as it stands at the conductors of a supply.
+pub(crate) fn is_supply(s: &str) -> bool {
+    is_potential(s) || matches!(s.trim(), "L" | "N" | "L-")
 }
 
 fn gap(a: Rect, b: Rect) -> f64 {
@@ -515,6 +530,64 @@ fn motors(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
     fed.iter().filter(|touched| touched.iter().any(|k| named.contains(k))).count()
 }
 
+/// A square with both of its diagonals and nothing else, as a terminal.
+fn is_crossed(page: &Page, g: &Group) -> bool {
+    let (w, h) = (g.frame[2] - g.frame[0], g.frame[3] - g.frame[1]);
+    if !CROSSED.contains(&w) || (w - h).abs() > IN_LINE * w {
+        return false;
+    }
+    let mut slants = [0; 2];
+    for s in g.paths.iter().flat_map(|i| &page.paths[*i].segments) {
+        match s {
+            Segment::Rect(..) => {}
+            Segment::Line(a, b) if (a[0] - b[0]).abs() > SLANT && (a[1] - b[1]).abs() > SLANT => {
+                if dist(*a, *b) < 0.8 * w.hypot(h) {
+                    return false;
+                }
+                slants[usize::from((a[0] - b[0]) * (a[1] - b[1]) > 0.0)] += 1;
+            }
+            Segment::Line(..) => {}
+            _ => return false,
+        }
+    }
+    slants == [1, 1]
+}
+
+/// How many conductors between symbols show by themselves that they are some, when enough of all do.
+fn shown_conductors(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+    let w = &d.wiring;
+    let mut at: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for (g, group) in d.groups.iter().enumerate() {
+        for net in group.pins.iter().filter_map(|p| p.wire).map(|k| w.net_of[k]).filter(|n| real(*n)) {
+            at.entry(net).or_default().insert(g);
+        }
+    }
+    at.retain(|_, groups| groups.len() >= 2);
+    if at.len() < SHOWN {
+        return 0;
+    }
+    let coloured = |c: Rgb| c.iter().max().zip(c.iter().min()).is_some_and(|(a, b)| a - b >= COLOURED);
+    let lettered = |t: &&Text| t.size > 0.0 && t.text.contains(|c: char| c.is_ascii_alphabetic());
+    // Each name is that of the conductor nearest to it, and each conductor has one of its own.
+    let mut named: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+    for t in page.texts.iter().filter(lettered).filter(|t| coloured(t.color)) {
+        let r = t.bounds();
+        let along = |a: Point, b: Point| ((t.angle.rem_euclid(180.0) - 90.0).abs() > 45.0) == ((a[0] - b[0]).abs() > (a[1] - b[1]).abs()) && dist(a, b) >= t.width;
+        let near = w.wires.iter().zip(&w.net_of).filter(|(l, n)| at.contains_key(n) && l.color == t.color && along(l.a, l.b));
+        let away = |a: Point, b: Point| gap(r, [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]);
+        if let Some((_, n)) = near.map(|(l, n)| (away(l.a, l.b), *n)).filter(|n| n.0 <= AT_WIRE * t.size).min_by(|a, b| a.0.total_cmp(&b.0)) {
+            named.entry(n).or_default().insert(t.text.trim());
+        }
+    }
+    let names: BTreeSet<&str> = named.values().flatten().copied().collect();
+    let crossed: HashSet<usize> = at.values().flatten().copied().collect::<BTreeSet<_>>().into_iter().filter(|g| {
+        is_crossed(page, &d.groups[*g]) && page.texts.iter().filter(lettered).any(|t| gap(t.bounds(), d.groups[*g].frame) <= AT_CROSSED * t.size)
+    }).collect();
+    let between = at.values().filter(|groups| groups.iter().filter(|g| crossed.contains(g)).count() >= 2).count();
+    let shown = names.len().min(named.len()).max(between);
+    if shown as f64 >= SHOWN_SHARE * at.len() as f64 { shown } else { 0 }
+}
+
 /// How many different potentials are named at conductors.
 fn potentials_at(page: &Page, w: &Wiring, real: impl Fn(usize) -> bool) -> usize {
     let wires: Vec<Rect> = w.wires.iter().zip(&w.net_of).filter(|l| real(*l.1)).map(|(l, _)| [l.a[0].min(l.b[0]), l.a[1].min(l.b[1]), l.a[0].max(l.b[0]), l.a[1].max(l.b[1])]).collect();
@@ -561,12 +634,13 @@ impl Signs {
         let real = |n: usize| shows(d, n) && !form.contains(&n);
         let names: HashSet<&str> = page.texts.iter().map(|t| t.text.trim()).filter(|t| is_name(t)).collect();
         let (shown, enough) = electrical(page, d, real);
+        let conductors = shown_conductors(page, d, real);
         Signs {
             names: (page.texts.len() >= TEXTS).then_some(names.len()),
             devices: devices(page, d),
             named_devices: named_devices(page, d, real),
-            electrical: if enough { shown } else { 0 },
-            shown,
+            electrical: if enough { shown.max(conductors) } else { conductors },
+            shown: shown.max(conductors),
             motors: motors(page, d, real),
             potentials: potentials_at(page, w, real),
             potential: page.texts.iter().any(|t| is_potential(&t.text)),

@@ -583,3 +583,65 @@ fn lines_of_a_drawing_still_say_what_the_page_is() {
     // One of the form on every page says nothing.
     assert_eq!(Signs::of(&page, &d, &HashSet::from([1])).crossings, 0);
 }
+
+/// Conductors that meet and lead to nothing; they tell how wide a conductor is.
+fn meeting(s: &mut Sheet) {
+    for k in 0..4 {
+        s.line([200.0 + 10.0 * f64::from(k), 120.0], [200.0 + 10.0 * f64::from(k), 160.0]);
+    }
+    s.line([200.0, 160.0], [230.0, 160.0]);
+}
+
+/// Five conductors, each between two boxes of its own, with a name on it; `color` of the conductor and of its name.
+fn coloured(name: impl Fn(usize) -> String, color: [Rgb; 2]) -> Page {
+    let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+    for k in 0..5 {
+        let y = 30.0 + 20.0 * k as f64;
+        s.path(Segment::Rect([30.0, y - 5.0], [50.0, y + 5.0]), false);
+        s.path(Segment::Rect([110.0, y - 5.0], [130.0, y + 5.0]), false);
+        s.line([50.0, y], [110.0, y]);
+        s.0.paths.last_mut().unwrap().stroke.as_mut().unwrap().color = color[0];
+        s.text([70.0, y - 0.6], &name(k));
+        s.0.texts.last_mut().unwrap().color = color[1];
+    }
+    meeting(&mut s);
+    s.0
+}
+
+#[test]
+fn conductors_with_a_name_each_in_their_own_colour_make_a_circuit() {
+    const RED: Rgb = [200, 20, 20];
+    let kind = |name: &dyn Fn(usize) -> String, color| kinds(vec![coloured(name, color)], Vec::new());
+    let own = |k: usize| format!("W{k}");
+    assert_eq!(kind(&own, [RED, RED]), [Kind::Circuit]);
+    // In black, in another colour, with the same name at all, and with numbers only, as of a chart.
+    for (name, color) in [(&own as &dyn Fn(usize) -> String, [[0; 3]; 2]), (&own, [RED, [20, 20, 200]]), (&|_| "W1".to_string(), [RED, RED]), (&|k| (10 * k).to_string(), [RED, RED])] {
+        assert_ne!(kind(name, color), [Kind::Circuit], "{}", name(1));
+    }
+}
+
+#[test]
+fn conductors_between_crossed_squares_with_names_make_a_circuit() {
+    let page = |crossed: bool, named: bool| {
+        let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        for k in 0..5 {
+            let y = 30.0 + 20.0 * f64::from(k);
+            for (n, x) in [47.0, 110.0].into_iter().enumerate() {
+                s.path(Segment::Rect([x, y - 1.5], [x + 3.0, y + 1.5]), false);
+                if crossed {
+                    s.line([x, y - 1.5], [x + 3.0, y + 1.5]);
+                    s.line([x, y + 1.5], [x + 3.0, y - 1.5]);
+                }
+                if named {
+                    s.text([x, y - 2.5], &format!("X{k}{n}"));
+                }
+            }
+            s.line([50.0, y], [110.0, y]);
+        }
+        meeting(&mut s);
+        kinds(vec![s.0], Vec::new())
+    };
+    assert_eq!(page(true, true), [Kind::Circuit]);
+    assert_ne!(page(false, true), [Kind::Circuit]);
+    assert_ne!(page(true, false), [Kind::Circuit]);
+}

@@ -25,6 +25,9 @@ const ROW_OFFSET: f64 = 1.0;
 const ROW_DISTANCE: f64 = 15.0;
 /// How far the references of arrows below each other stand off them, compared with each other.
 const OFFSET_SPREAD: f64 = 3.0;
+/// How many arrows with their reference at the same place show that it belongs there, and how exactly.
+const STEADY: usize = 3;
+const STEADY_OFF: f64 = 0.3;
 /// Widest gap between the pieces of a line of text.
 const PIECE_GAP: f64 = 1.5;
 /// The name on the axis of a conductor: how far from the point of the arrow.
@@ -639,6 +642,39 @@ pub fn own_references<'a>(ends: &[Labelled], lines: &'a [Line]) -> Vec<(usize, &
         }
     }
     out
+}
+
+/// A program writes the reference at the same place beside each of its arrows. Where one is left over although arrows have
+/// it there, `STEADY` arrows or more with a reference each at just this place have those, whatever is nearer to them.
+pub fn steady_references<'a>(ends: &[Labelled], lines: &'a [Line]) -> Vec<(usize, &'a Line, Option<&'a Line>)> {
+    let claimed: Vec<Option<usize>> = ends.iter().map(|e| lines.iter().position(|t| refers(&t.text) && t.text == e.target && t.ids.iter().all(|i| e.ids.contains(i)))).collect();
+    let taken: HashSet<usize> = ends.iter().flat_map(|e| e.ids).copied().collect();
+    let refs: Vec<usize> = (0..lines.len()).filter(|t| refers(&lines[*t].text)).collect();
+    let mut now = claimed.clone();
+    for &left in refs.iter().filter(|t| !lines[**t].ids.iter().any(|i| taken.contains(i))) {
+        for first in (0..ends.len()).filter(|e| claimed[*e].is_some()) {
+            let off = [lines[left].at[0] - ends[first].at[0], lines[left].at[1] - ends[first].at[1]];
+            if from_text(ends[first].at, &lines[left]) > REFERENCE_DISTANCE || now.contains(&Some(left)) {
+                continue;
+            }
+            // The arrows in a row with this one and what each has at the same place.
+            let row = |e: usize| ends[e].at.iter().zip(&ends[first].at).any(|(a, b)| (a - b).abs() <= OFF_LINE);
+            let at = |e: usize, t: usize| (lines[t].angle - lines[left].angle).abs() < 1.0 && dist([ends[e].at[0] + off[0], ends[e].at[1] + off[1]], lines[t].at) <= STEADY_OFF;
+            let own: Vec<(usize, usize)> = (0..ends.len()).filter(|e| claimed[*e].is_some() && row(*e)).filter_map(|e| Some((e, single(refs.iter().copied().filter(|t| at(e, *t)))?))).collect();
+            let texts: HashSet<usize> = own.iter().map(|o| o.1).collect();
+            if own.len() < STEADY || texts.len() < own.len() {
+                continue;
+            }
+            for k in 0..ends.len() {
+                if let Some(o) = own.iter().find(|o| o.0 == k) {
+                    now[k] = Some(o.1);
+                } else if now[k].is_some_and(|t| texts.contains(&t)) {
+                    now[k] = None;
+                }
+            }
+        }
+    }
+    (0..ends.len()).filter(|k| now[*k] != claimed[*k]).filter_map(|k| Some((k, &lines[claimed[k]?], now[k].map(|t| &lines[t])))).collect()
 }
 
 /// The only one of several.

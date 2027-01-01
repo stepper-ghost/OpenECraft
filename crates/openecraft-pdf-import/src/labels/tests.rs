@@ -333,3 +333,24 @@ fn thousands_of_texts_are_joined_in_time() {
     assert!(ids.iter().copied().eq(0..40_000), "{} texts", ids.len());
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(5)), "{:?}", started.elapsed());
 }
+
+#[test]
+fn a_reference_at_the_same_place_beside_each_arrow_belongs_to_it() {
+    // Arrows below each other, every reference 4.8 below its arrow, but each nearer to the next arrow where one follows.
+    let arrows = [[60.0, 30.0], [60.0, 35.7], [60.0, 46.3], [60.0, 54.2]];
+    let text = |s: &str, y: f64| Text { text: s.to_string(), at: [56.0, y], width: 20.0, size: 2.4, ..Text::default() };
+    let all = [text("A/=C1/1.1", 34.8), text("B/=C1/1.2", 40.5), text("C/=C1/1.3", 51.1), text("D/=C1/1.4", 59.0), text("E/=C1/1.5", 43.7)];
+    let given = |texts: &[Text], had: &[usize]| {
+        let lines = lines(texts);
+        let of = |t: usize| lines.iter().find(|l| l.ids == [t]).unwrap();
+        let ends: Vec<Labelled> = had.iter().enumerate().map(|(k, t)| Labelled { at: arrows[k], target: &of(*t).text, ids: &of(*t).ids, net: k }).collect();
+        steady_references(&ends, &lines).into_iter().map(|(k, old, new)| (k, old.ids[0], new.map(|t| t.ids[0]))).collect::<Vec<_>>()
+    };
+    // The third took the one between, the fourth that of the third; its own is left over.
+    assert_eq!(given(&all, &[0, 1, 4, 2]), [(2, 4, Some(2)), (3, 2, Some(3))]);
+    // With its own at each nothing changes, and with nothing left over neither.
+    assert!(given(&all, &[0, 1, 2, 3]).is_empty());
+    assert!(given(&all[..3], &[0, 1, 2]).is_empty());
+    // Two arrows alone with a text at the same place may be chance.
+    assert!(given(&all[2..4], &[0, 0]).is_empty());
+}

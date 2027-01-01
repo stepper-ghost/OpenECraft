@@ -2611,3 +2611,69 @@ fn an_arrow_into_a_device_is_no_interruption_named_by_its_connection() {
     join_arrows(&mut page);
     assert!(recognise(&page).interruptions.is_empty());
 }
+
+/// What the conductor at (30, 30) to (30, 60) with a triangle on a lead at its lower end says, the reference at `at`.
+fn long_arrow(text: &str, at: Point) -> Vec<(String, Option<String>)> {
+    let tip = [[28.9, 62.0], [31.1, 62.0], [30.0, 65.0]];
+    let arrow = Path { segments: (0..3).map(|k| Segment::Line(tip[k], tip[(k + 1) % 3])).collect(), ..line(200, tip[0], tip[1]) };
+    let c = [[27.0, 24.0], [33.0, 24.0], [33.0, 30.0], [27.0, 30.0]];
+    let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+    let d = beside_conductors(vec![body, line(100, [30.0, 30.0], [30.0, 60.0]), line(201, [30.0, 60.0], [30.0, 62.0]), arrow], &[(text, at)]);
+    d.interruptions.iter().map(|i| (i.target.clone(), i.name.clone())).collect()
+}
+
+#[test]
+fn the_reference_beyond_a_long_arrow_is_that_of_its_conductor() {
+    assert_eq!(long_arrow("/24.1", [28.0, 70.5]), [("/24.1".to_string(), None)]);
+    // Farther away, and a text that is no reference.
+    assert!(long_arrow("/24.1", [28.0, 75.0]).is_empty());
+    assert!(long_arrow("-K1", [28.0, 70.5]).iter().all(|l| l.0.is_empty()));
+}
+
+#[test]
+fn a_supply_at_the_open_end_of_its_conductor_comes_in_there() {
+    // A conductor from the open end at (20, 30) to a box.
+    let found = |texts: &[(&str, Point)], more: Vec<Path>| {
+        let c = [[50.0, 27.0], [58.0, 27.0], [58.0, 33.0], [50.0, 33.0]];
+        let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+        let d = beside_conductors([vec![body, line(100, [20.0, 30.0], [50.0, 30.0])], more].concat(), texts);
+        d.interruptions.iter().map(|i| (i.name.clone().unwrap_or_default(), i.target.clone(), i.leaves)).collect::<Vec<_>>()
+    };
+    for name in ["L1", "N", "PE"] {
+        assert_eq!(found(&[(name, [16.5, 30.7])], Vec::new()), [(name.to_string(), String::new(), false)]);
+    }
+    // Another text, one beside the line of the conductor, one far from its end, and with a line that stands there.
+    assert!(found(&[("X7", [16.5, 30.7])], Vec::new()).is_empty());
+    assert!(found(&[("L1", [16.5, 34.0])], Vec::new()).is_empty());
+    assert!(found(&[("L1", [8.0, 30.7])], Vec::new()).is_empty());
+    assert!(found(&[("L1", [16.5, 30.7])], vec![line(300, [20.0, 27.0], [20.0, 33.0])]).is_empty());
+}
+
+/// A contact closed at rest between two conductors: its blade, its hook at the end of the leg, and the other leg.
+fn at_rest(hook: usize) -> Vec<Path> {
+    vec![line(0, [30.0, 10.0], [30.0, 30.0]), line(100, [30.0, 30.0], [30.0, 32.6]), line(hook, [30.0, 32.6], [27.6, 32.6]), line(102, [30.0, 38.0], [27.1, 32.2]), line(103, [30.0, 38.0], [30.0, 40.6]), line(200, [30.0, 40.6], [30.0, 60.0])]
+}
+
+#[test]
+fn the_hook_and_the_leg_of_a_contact_at_rest_are_one_path_with_its_blade() {
+    let joined = |paths: Vec<Path>| {
+        let mut page = Page { width: 200.0, height: 150.0, paths, ..Page::default() };
+        join_hooks(&mut page);
+        page.paths.iter().map(|p| p.segments.len()).collect::<Vec<_>>()
+    };
+    assert_eq!(joined(at_rest(101)), [1, 3, 1, 1]);
+    // The leg and its hook in one path.
+    let mut one = at_rest(101);
+    let hook = one.remove(2);
+    one[1].segments.extend(hook.segments);
+    assert_eq!(joined(one), [1, 3, 1, 1]);
+    // The line that couples it to another one runs over it.
+    assert_eq!(joined([at_rest(101), vec![line(104, [20.0, 35.3], [31.0, 35.3])]].concat()), [1, 3, 1, 1, 1]);
+    // Drawn at another time, a hook on the other side, nothing that goes on, and a conductor over the contact.
+    assert_eq!(joined(at_rest(150)).len(), 6);
+    let mut other = at_rest(101);
+    other[2] = line(101, [30.0, 32.6], [32.4, 32.6]);
+    assert_eq!(joined(other).len(), 6);
+    assert_eq!(joined(at_rest(101)[1..].to_vec()).len(), 5);
+    assert_eq!(joined([at_rest(101), vec![line(300, [30.0, 10.0], [30.0, 60.0])]].concat()).len(), 7);
+}
