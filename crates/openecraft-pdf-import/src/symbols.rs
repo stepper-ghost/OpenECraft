@@ -3134,6 +3134,16 @@ fn is_inside_device(page: &Page, groups: &[Group], w: &Wiring, net: usize, outli
     !at.is_empty() && outlines.iter().any(|r| w.nets[net].wires.iter().flat_map(|k| [w.wires[*k].a, w.wires[*k].b]).all(|p| holds(*r, p, -REACH)) && at.iter().all(|g| terminal(g, r)))
 }
 
+/// The name of a potential beside its mark: no number or colour of a core and no tag.
+fn names_potential(s: &str) -> bool {
+    let mut first = s.chars();
+    let begins = match first.next() {
+        Some('-') => first.next().is_some_and(|c| c.is_ascii_digit()),
+        c => c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '+'),
+    };
+    begins && s.chars().any(char::is_alphabetic) && openecraft_core::potentials::color_parts(s).is_empty()
+}
+
 /// How far a point is beside a rectangle.
 fn beside(r: Rect, p: Point) -> f64 {
     (0..2).map(|k| (r[k] - p[k]).max(p[k] - r[k + 2]).max(0.0)).fold(0.0, f64::max)
@@ -3262,7 +3272,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
                 let r = l.ids.iter().map(|i| page.texts[*i].bounds()).reduce(union)?;
                 Some(beside(r, tip))
             };
-            let name = lines.iter().filter(|l| l.text.trim().starts_with(|c: char| c.is_ascii_alphanumeric() || "+-".contains(c))).filter_map(|l| Some((off(l)?, l))).filter(|l| l.0 <= MARK_NAME).min_by(|a, b| a.0.total_cmp(&b.0))?.1;
+            let name = lines.iter().filter(|l| names_potential(l.text.trim())).filter_map(|l| Some((off(l)?, l))).filter(|l| l.0 <= MARK_NAME).min_by(|a, b| a.0.total_cmp(&b.0))?.1;
             Some((m.path, name))
         };
         if let Some((path, name)) = mark() {

@@ -2365,3 +2365,20 @@ fn a_blade_changes_only_between_the_corners_of_two_throws() {
     // The conductor goes on both ways.
     assert_eq!(found([27.9, 26.8], 27.2, 31.4, -1.0, &[([32.8, 27.2], [32.8, 60.0])]), 0);
 }
+
+#[test]
+fn a_core_number_beside_a_slant_is_no_potential() {
+    // A conductor from the slant at (20, 30) to a box at (50, 30), and the text at the tip of the slant.
+    let potential = |name: &str| {
+        let c = [[50.0, 27.0], [58.0, 27.0], [58.0, 33.0], [50.0, 33.0]];
+        let body = Path { segments: (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect(), ..line(0, c[0], c[1]) };
+        let d = beside_conductors(vec![body, line(100, [20.0, 30.0], [50.0, 30.0]), line(200, [20.0, 30.0], [18.7, 28.7])], &[(name, [17.5, 28.6])]);
+        d.interruptions.iter().any(|i| i.name.as_deref() == Some(name))
+    };
+    for name in ["L1", "N", "PE", "24V", "+24V", "-24V", "0V"] {
+        assert!(potential(name), "{name}");
+    }
+    for name in ["1", "12", "BK", "GNYE", "-W1", "-X1"] {
+        assert!(!potential(name), "{name}");
+    }
+}

@@ -1392,16 +1392,6 @@ fn goes_on_in(s: &Piece, t: &Piece, pieces: &[Piece], by_id: &HashMap<usize, &Pa
     if !((both_single || alone(s) && alone(t)) && s.width == t.width && s.dash.is_empty() && t.dash.is_empty()) || from - s.from <= TOUCH || t.to - to <= TOUCH || to - from > CORE_OVERLAP {
         return false;
     }
-    // Each of them ends at something of its own: the tip of an arrow, a terminal or the box of a symbol.
-    let own = |e: Point| by_id.values().flat_map(|q| &q.segments).any(|q| match q {
-        Segment::Line(a, b) => (a[0] - b[0]).abs() > SKEW && (a[1] - b[1]).abs() > SKEW && (dist(*a, e) <= TOUCH || dist(*b, e) <= TOUCH),
-        Segment::Circle { c, r, .. } => (dist(*c, e) - r).abs() <= TOUCH,
-        Segment::Rect(a, b) => {
-            let k = usize::from(!s.level);
-            (a[k] - e[k]).abs().min((b[k] - e[k]).abs()) <= TOUCH && a[1 - k].min(b[1 - k]) < e[1 - k] && e[1 - k] < a[1 - k].max(b[1 - k])
-        }
-        _ => false,
-    });
     if ends_of_their_own(s, t, &by_id.values().copied().collect::<Vec<_>>()) {
         return false;
     }
