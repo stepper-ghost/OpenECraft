@@ -19,6 +19,21 @@ fn pins_in_a_tagged_symbol_are_parts_of_its_device() {
 }
 
 #[test]
+fn the_name_of_a_conductor_that_goes_on_is_no_tag() {
+    let read = |tag: &str, goes_on: bool| {
+        let groups = vec![Group { frame: [60.0, 40.0, 70.0, 70.0], pins: vec![Pin { at: [65.0, 70.0], wire: None, dir: None }], ..Group::default() }];
+        let page = Page { width: 420.0, height: 297.0, texts: vec![Text { text: tag.into(), at: [52.0, 50.0], width: 6.0, size: 2.5, ..Text::default() }], ..Page::default() };
+        let arrow = crate::symbols::Interruption { at: [45.0, 52.0], target: "/5.5".into(), more: Vec::new(), name: Some(tag.into()), net: 0, leaves: true, path: 0, texts: vec![0] };
+        let d = Drawing { groups, interruptions: if goes_on { vec![arrow] } else { Vec::new() }, ..Drawing::default() };
+        super::read(&page, &d, Style::Signed).get(&0).map_or(String::new(), |t| t.tag.clone())
+    };
+    assert_eq!(read("-Up", true), "");
+    assert_eq!(read("-Up", false), "-Up");
+    // With a number it may name a device as well.
+    assert_eq!(read("-K1", true), "-K1");
+}
+
+#[test]
 fn names_of_connections_that_look_like_tags_are_no_other_devices() {
     let group = |frame: Rect, pins: &[Point]| Group { frame, pins: pins.iter().map(|at| Pin { at: *at, wire: None, dir: None }).collect(), ..Group::default() };
     let tags = |page: &Page, groups: Vec<Group>| {

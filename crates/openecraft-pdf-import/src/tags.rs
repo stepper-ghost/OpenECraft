@@ -1158,9 +1158,17 @@ struct Sheet {
 }
 
 impl Sheet {
-    fn of(page: &Page, w: &Wiring, style: Style) -> Sheet {
+    fn of(page: &Page, d: &Drawing, style: Style) -> Sheet {
         let mut blocks = blocks(page, style);
-        let cables = cable_tags(page, w, &blocks);
+        // `-Up` at the arrow of a conductor that goes on names the conductor, not the box above it. As at a sign of
+        // polarity, the symbol beside it is left without a tag in plans with signs.
+        let lines: Vec<Rect> = d.interruptions.iter().flat_map(|i| &i.texts).filter_map(|t| page.texts.get(*t)).filter(|t| !t.text.contains(|c: char| c.is_ascii_digit())).map(Text::bounds).collect();
+        if style == Style::Bare {
+            blocks.retain(|b| !lines.contains(&b.frame));
+        } else {
+            blocks.iter_mut().filter(|b| lines.contains(&b.frame)).for_each(|b| b.text.clear());
+        }
+        let cables = cable_tags(page, &d.wiring, &blocks);
         let cables: Vec<Block> = cables.into_iter().map(|k| blocks[k].clone()).collect();
         blocks.retain(|b| !cables.contains(b));
         let boxes = place_boxes(page, &blocks);
@@ -1595,7 +1603,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     if groups.is_empty() {
         return out;
     }
-    let sheet = Sheet::of(page, &d.wiring, style);
+    let sheet = Sheet::of(page, d, style);
     let bare = if style == Style::Bare { crate::bare::assign(page, d, &groups, &sheet.blocks) } else { BTreeMap::new() };
     for (g, k) in bare {
         let b = &sheet.blocks[k];
@@ -1855,7 +1863,7 @@ pub fn candidates(page: &Page, d: &Drawing, style: Style, tagged: &BTreeMap<usiz
     if without.is_empty() {
         return Vec::new();
     }
-    let sheet = Sheet::of(page, &d.wiring, style);
+    let sheet = Sheet::of(page, d, style);
     let free: Vec<&Block> = sheet.blocks.iter().filter(|b| !b.text.is_empty() && !tagged.values().any(|t| t.tag.ends_with(&b.text))).collect();
     without.iter().filter_map(|g| {
         let r = d.groups[*g].frame;
@@ -2178,7 +2186,7 @@ pub fn coils_of_contacts(page: &Page, d: &Drawing, style: Style, elsewhere: &dyn
             None => rows.push(vec![g]),
         }
     }
-    let sheet = Sheet::of(page, &d.wiring, style);
+    let sheet = Sheet::of(page, d, style);
     for row in rows.iter().filter(|r| r.len() >= ROW_COILS) {
         if row.iter().any(|g| !tagged[g].tag.is_empty()) {
             continue;
