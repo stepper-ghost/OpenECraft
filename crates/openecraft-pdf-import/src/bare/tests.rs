@@ -112,3 +112,43 @@ fn a_page_of_thousands_of_poles_gets_its_tags_in_time() {
     assert!(found.len() == 1500 && found.iter().all(|(g, t)| *t == names[g / 50]), "{} tags", found.len());
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(3)), "{:?}", started.elapsed());
 }
+
+/// Symbols in level conductors at x = 60 to 64 and these heights, each with these names at its left and right end, a dashed
+/// line through all of them and the first one's tag above it.
+fn stacked(ys: &[f64], names: &[[&str; 2]], link: bool, more: &[(&str, f64, f64)]) -> Vec<(usize, String)> {
+    let text = |s: &str, x: f64, y: f64| crate::page::Text { text: s.into(), at: [x, y], width: 1.5, size: 1.3, ..Default::default() };
+    let pin = |x: f64, y: f64, dir: Dir| Pin { at: [x, y + 1.0], wire: None, dir: Some(dir) };
+    let groups = ys.iter().map(|y| Group { frame: [60.0, *y, 64.0, y + 2.0], pins: vec![pin(60.0, *y, Dir::Left), pin(64.0, *y, Dir::Right)], ..Group::default() }).collect();
+    let mut page = Page { texts: more.iter().map(|(s, x, y)| text(s, *x, *y)).collect(), ..Page::default() };
+    page.texts.extend(ys.iter().zip(names).flat_map(|(y, n)| [text(n[0], 58.0, y + 0.5), text(n[1], 64.5, y + 0.5)]));
+    if link {
+        let stroke = Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: vec![1.0, 1.0] });
+        page.paths.push(crate::page::Path { segments: vec![Segment::Line([62.0, ys[0]], [62.0, ys[ys.len() - 1] + 2.0])], stroke, ..Default::default() });
+    }
+    let blocks = [Block { text: "-K3".into(), frame: [61.0, ys[0] - 2.5, 63.0, ys[0] - 1.2], terminal: false }];
+    let found = assign(&page, &Drawing { groups, ..Drawing::default() }, &(0..ys.len()).collect::<Vec<_>>(), &blocks);
+    found.into_iter().map(|(g, b)| (g, blocks[b].text.clone())).collect()
+}
+
+const POLE_NAMES: [[&str; 2]; 3] = [["1", "2"], ["3", "4"], ["5", "6"]];
+
+#[test]
+fn three_poles_below_each_other_have_one_tag_where_the_drawing_shows_it() {
+    let all = named(&[(0, "-K3"), (1, "-K3"), (2, "-K3")]);
+    assert_eq!(stacked(&[24.0, 28.0, 32.0], &POLE_NAMES, false, &[]), all);
+    assert_eq!(stacked(&[24.0, 28.0, 32.0], &[], true, &[]), all);
+}
+
+#[test]
+fn symbols_below_each_other_are_else_devices_of_their_own() {
+    let first = named(&[(0, "-K3")]);
+    // Nothing shows that they are one; the same names at each; names at one side alone.
+    assert_eq!(stacked(&[24.0, 28.0, 32.0], &[], false, &[]), first);
+    assert_eq!(stacked(&[24.0, 28.0, 32.0], &[["1", "2"]; 3], false, &[]), first);
+    assert_eq!(stacked(&[24.0, 28.0, 32.0], &[["1", ""], ["3", ""], ["5", ""]], false, &[]), first);
+    // A text at the second one that may be its tag, though its class is not known.
+    assert_eq!(stacked(&[24.0, 28.0, 32.0], &POLE_NAMES, true, &[("CR7", 66.5, 29.5)]), first);
+    // The rungs of a ladder, and steps that are not equal.
+    assert_eq!(stacked(&[24.0, 28.0, 32.0, 36.0], &POLE_NAMES, true, &[]), first);
+    assert_eq!(stacked(&[24.0, 28.0, 35.0], &POLE_NAMES, true, &[]), first);
+}

@@ -5,6 +5,7 @@ use crate::labels::from_line;
 use crate::page::{dist, holds, union, Page, Point, Rect, Segment};
 use crate::symbols::{Drawing, Group};
 use crate::tags::{between, is_strip, middle, tags_at_right, Block};
+use crate::wires::Dir;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Farthest a tag stands from its device.
@@ -124,7 +125,76 @@ pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> B
         }
         found.insert(v, k);
     }
+    // Where the conductors run level, the three poles of a device stand one below the other.
+    let alone: Vec<(usize, usize)> = found.iter().map(|(v, k)| (*v, *k)).collect();
+    for (v, k) in alone {
+        let Some(stack) = stack(d, groups, &of, &devices, v).filter(|s| s.iter().filter(|o| found.contains_key(*o)).count() == 1) else { continue };
+        let poles = stack.map(|o| pole(d, groups, &of, o));
+        if is_one(page, &poles) && !has_own_tag(page, &poles, stack.iter().position(|o| *o == v).unwrap_or(0), &blocks[k]) {
+            found.extend(stack.map(|o| (o, k)));
+        }
+    }
     (0..groups.len()).filter_map(|i| Some((groups[i], *found.get(&of[i])?))).collect()
+}
+
+/// The frame of a device and where the conductors at its left and its right end, in the order of these.
+type Pole = (Rect, [Point; 2]);
+
+fn pole(d: &Drawing, groups: &[usize], of: &[usize], v: usize) -> Option<Pole> {
+    let parts: Vec<&Group> = (0..groups.len()).filter(|i| of[*i] == v).map(|i| &d.groups[groups[i]]).collect();
+    let pins: Vec<&crate::symbols::Pin> = parts.iter().flat_map(|g| &g.pins).collect();
+    let to = |dir: Dir| pins.iter().find(|p| p.dir == Some(dir)).map(|p| p.at);
+    let ends = [to(Dir::Left)?, to(Dir::Right)?];
+    Some((parts.iter().map(|g| g.frame).reduce(union)?, ends)).filter(|_| pins.len() == 2)
+}
+
+/// The three devices of the same shape in level conductors that stand below each other in equal steps, `v` among them. With
+/// more or fewer they are contacts of different devices, as in the rungs of a ladder.
+fn stack(d: &Drawing, groups: &[usize], of: &[usize], devices: &[usize], v: usize) -> Option<[usize; 3]> {
+    let r = pole(d, groups, of, v)?.0;
+    if r[2] - r[0] <= SMALL && r[3] - r[1] <= SMALL {
+        return None;
+    }
+    let like = |s: &Rect| [0, 2].iter().all(|k| (r[*k] - s[*k]).abs() <= EQUAL) && (r[3] - r[1] - s[3] + s[1]).abs() <= EQUAL && (s[1] - r[1]).abs() <= 2.0 * POLES + EQUAL;
+    let mut all: Vec<(f64, usize)> = devices.iter().filter_map(|o| Some((pole(d, groups, of, *o)?.0, *o))).filter(|o| like(&o.0)).map(|o| (o.0[1], o.1)).collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let [a, b, c] = all[..] else { return None };
+    let (up, down) = (b.0 - a.0, c.0 - b.0);
+    (up <= POLES && (up - down).abs() <= EQUAL).then_some([a.1, b.1, c.1])
+}
+
+/// The names of the connections of a main circuit, those of the supply and those of the load.
+const MAIN: [[&str; 3]; 8] = [["1", "3", "5"], ["L1", "L2", "L3"], ["1/L1", "3/L2", "5/L3"], ["1L1", "3L2", "5L3"], ["2", "4", "6"], ["T1", "T2", "T3"], ["2/T1", "4/T2", "6/T3"], ["2T1", "4T2", "6T3"]];
+
+/// The drawing shows that the three are one device: a dashed line goes through them, or the names of their connections run
+/// on over all of them on both sides.
+fn is_one(page: &Page, poles: &[Option<Pole>; 3]) -> bool {
+    let [Some(a), Some(b), Some(c)] = poles else { return false };
+    let lines = page.paths.iter().filter(|p| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty())).flat_map(|p| &p.segments);
+    let through = |s: &Segment| {
+        let Segment::Line(p, q) = s else { return false };
+        let (top, bottom) = (p[1].min(q[1]), p[1].max(q[1]));
+        (p[0] - q[0]).abs() <= MEET && a.0[0] < p[0] && p[0] < a.0[2] && top <= middle(a.0)[1] && bottom >= middle(c.0)[1]
+    };
+    let side = |k: usize| {
+        let row = |names: &[&str; 3]| [a, b, c].iter().zip(names).all(|(pole, name)| page.texts.iter().any(|t| t.text.trim() == *name && crate::tags::from_frame(pole.1[k], t.bounds()) <= AT_PIN));
+        MAIN.iter().position(row).map(|n| n < MAIN.len() / 2)
+    };
+    lines.into_iter().any(through) || matches!((side(0), side(1)), (Some(x), Some(y)) if x != y)
+}
+
+/// A text in the form of another tag stands nearer to one of the other two than to the one with the tag.
+fn has_own_tag(page: &Page, poles: &[Option<Pole>; 3], tagged: usize, tag: &Block) -> bool {
+    let form = |s: &str| {
+        let s = s.trim_start_matches('-');
+        let class = letters(s);
+        (1..=4).contains(&class.len()) && s.len() > class.len() && s[class.len()..].starts_with(|c: char| c.is_ascii_digit()) && !MAIN.iter().flatten().any(|n| *n == s)
+    };
+    let frames: Vec<Rect> = poles.iter().flatten().map(|p| p.0).collect();
+    page.texts.iter().filter(|t| form(t.text.trim()) && t.text.trim().trim_start_matches('-') != tag.text.trim_start_matches('-')).map(|t| t.bounds()).any(|r| {
+        let far = |k: usize| between(r, frames[k]);
+        (0..frames.len()).any(|k| k != tagged && far(k) <= REACH && far(k) < far(tagged))
+    })
 }
 
 /// How far two devices of the same shape stand side by side, as poles are drawn.
