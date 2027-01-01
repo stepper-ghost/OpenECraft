@@ -15,6 +15,11 @@ const SHEET: f64 = 150.0;
 const NESTED: std::ops::RangeInclusive<f64> = -1.0..=20.0;
 /// Four lines that make a frame meet at its corners.
 const MEET: f64 = 0.3;
+/// The sides of a frame that goes on beyond its corners: how far the upper three are from the edges of the sheet.
+const RIM: f64 = 5.0;
+/// A line of a table drawn by hand, a little askew: how far off its axis at most for its length. It is as long as a box
+/// with partitions.
+const ASKEW: f64 = 0.02;
 /// More lines as long as the sheet are a hatch, more in one path a picture.
 const LONG_LINES: usize = 400;
 const PATH_LINES: usize = 200;
@@ -75,12 +80,17 @@ pub fn lines(page: &Page, used: &HashSet<usize>, runs: &[Run], others: &[Point])
     }
     let drawn: Vec<(usize, Vec<Stretch>)> = page.paths.iter().enumerate().filter_map(|(i, p)| Some((i, level_lines(p)?))).collect();
     let frame = frames(page, &drawn);
-    let start = drawn.iter().filter(|(i, _)| frame.contains(i)).flat_map(|(_, l)| l.iter().copied()).collect();
+    let start: Vec<Stretch> = drawn.iter().filter(|(i, _)| frame.contains(i)).flat_map(|(_, l)| l.iter().copied()).collect();
+    // What runs along the frame is a part of it, whatever is at its ends.
+    let in_frame = |l: &Stretch| dist(l.0, l.1) > MEET && start.iter().any(|f| [l.0, l.1].iter().all(|p| from_line(*p, f.0, f.1) <= TOUCH));
+    let sheet: HashSet<usize> = runs.iter().filter(|r| r.lines.iter().any(in_frame)).map(|r| r.net).collect();
     let free: Vec<Ruled> = drawn.iter().filter(|(i, _)| !frame.contains(i) && !used.contains(i)).filter_map(|(i, l)| ruled(*i, l)).collect();
     let all: Vec<usize> = (0..runs.len()).collect();
     let (more, ends) = grow(start, &free.iter().collect::<Vec<_>>(), runs, &all);
     let form: HashSet<usize> = frame.union(&more).copied().collect();
-    let mut out: HashSet<usize> = hanging(runs, &all, &ends, &form, true).into_iter().map(|k| runs[k].net).collect();
+    let mut out: HashSet<usize> = hanging(runs, &all, &ends, &form, &sheet, true).into_iter().map(|k| runs[k].net).collect();
+    out.extend(sheet.iter().copied());
+    out.extend(heads(page, used, runs));
     for (i, l) in drawn.iter().filter(|(i, _)| !form.contains(i) && !used.contains(i) && page.paths[*i].stroke.as_ref().is_some_and(|s| s.dash.is_empty())) {
         let Some(r) = closed(l).filter(|r| (r[2] - r[0]).max(r[3] - r[1]) > BOX_LONG && (r[2] - r[0]).min(r[3] - r[1]) > BOX_SHORT) else { continue };
         let inside = |lines: &[Stretch]| bounds(lines.iter().flat_map(|l| [l.0, l.1])).is_some_and(|b| within(b, r, BOX_SLACK));
@@ -95,7 +105,7 @@ pub fn lines(page: &Page, used: &HashSet<usize>, runs: &[Run], others: &[Point])
         let parts: Vec<&Ruled> = free.iter().filter(|f| f.path != *i && inside(&f.lines)).collect();
         let (mut ids, ends) = grow(l.clone(), &parts, runs, &inner);
         ids.insert(*i);
-        out.extend(hanging(runs, &inner, &ends, &ids, false).into_iter().map(|k| runs[k].net));
+        out.extend(hanging(runs, &inner, &ends, &ids, &sheet, false).into_iter().map(|k| runs[k].net));
     }
     out
 }
@@ -127,15 +137,44 @@ fn grow(start: Vec<Stretch>, free: &[&Ruled], runs: &[Run], of: &[usize]) -> (Ha
     (taken, on)
 }
 
-/// The runs `of` that end on the lines of the paths `ids` or on each other and are held by nothing else. `open`: an end
-/// without anything there does not matter.
-fn hanging(runs: &[Run], of: &[usize], on: &[Vec<bool>], ids: &HashSet<usize>, open: bool) -> Vec<usize> {
+/// The nets that join a table with its head, a long line drawn a little askew: each a single straight way from one end of
+/// it to lines of other paths. No conductor is drawn like the head, so it is no symbol between the two either.
+fn heads(page: &Page, used: &HashSet<usize>, runs: &[Run]) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, p) in page.paths.iter().enumerate().filter(|(i, p)| !used.contains(i) && p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty())) {
+        let [Segment::Line(a, b)] = p.segments[..] else { continue };
+        let (off, long) = ((a[0] - b[0]).abs().min((a[1] - b[1]).abs()), dist(a, b));
+        if long < BOX_LONG || off <= LEVEL || off > ASKEW * long {
+            continue;
+        }
+        let level = (a[1] - b[1]).abs() <= off;
+        // From the head to the table, across from the head.
+        let side = |end: Point| {
+            let mut there = runs.iter().filter(|r| r.ends.iter().any(|e| dist(e.0, end) <= TOUCH));
+            let (one, None) = (there.next()?, there.next()) else { return None };
+            let k = usize::from(!level);
+            let straight = one.lines.iter().all(|l| [l.0, l.1].iter().all(|q| (q[k] - end[k]).abs() <= TOUCH));
+            let [from, to] = &one.ends[..] else { return None };
+            let far = if dist(from.0, end) <= TOUCH { to } else { from };
+            let on_table = !far.1.is_empty() && far.1.iter().all(|(what, _)| matches!(what, Of::Path(j) if *j != i));
+            (straight && on_table && dist(far.0, end) > TOUCH).then_some(one.net)
+        };
+        if let (Some(m), Some(n)) = (side(a), side(b)) {
+            out.extend([m, n]);
+        }
+    }
+    out
+}
+
+/// The runs `of` that end on the lines of the paths `ids`, on the nets `sheet` or on each other and are held by nothing
+/// else. `open`: an end without anything there does not matter.
+fn hanging(runs: &[Run], of: &[usize], on: &[Vec<bool>], ids: &HashSet<usize>, sheet: &HashSet<usize>, open: bool) -> Vec<usize> {
     let mut out: Vec<(usize, &Vec<bool>)> = of.iter().copied().zip(on).filter(|(_, on)| on.contains(&true)).collect();
     loop {
         let nets: HashSet<usize> = out.iter().map(|(k, _)| runs[*k].net).collect();
         let foreign = |p: Point, on: bool, (what, l): &(Of, Stretch)| match what {
             Of::Path(i) if ids.contains(i) => false,
-            Of::Net(n) if nets.contains(n) => false,
+            Of::Net(n) if nets.contains(n) || sheet.contains(n) => false,
             // Something beside the line of the form does not hold what ends there.
             _ => !on || from_line(p, l.0, l.1) <= TOUCH,
         };
@@ -183,7 +222,8 @@ fn closed(lines: &[Stretch]) -> Option<Rect> {
 }
 
 /// The paths that are the frame of a sheet: one around most of the page, or two in each other, or four lines from
-/// corner to corner.
+/// corner to corner. Without one, four lines at the edge of the sheet that go on beyond their corners, down to the end of
+/// a title block without a line at its foot.
 fn frames(page: &Page, drawn: &[(usize, Vec<Stretch>)]) -> HashSet<usize> {
     let wide = [SHARE * page.width, SHARE * page.height];
     let boxes: Vec<(usize, Rect)> = drawn.iter().filter_map(|(i, l)| Some((*i, closed(l)?))).collect();
@@ -206,6 +246,20 @@ fn frames(page: &Page, drawn: &[(usize, Vec<Stretch>)]) -> HashSet<usize> {
         for left in from_top(top.0) {
             for right in from_top(top.1) {
                 for foot in level.iter().filter(|f| near(f.0, top.0) && near(f.1, top.1) && near(f.2, left.1) && near(f.2, right.1)) {
+                    out.extend([top.3, left.3, right.3, foot.3]);
+                }
+            }
+        }
+    }
+    if !out.is_empty() {
+        return out;
+    }
+    // A level line and an upright one that meet or cross.
+    let meet = |l: &(f64, f64, f64, usize), u: &(f64, f64, f64, usize)| l.0 - MEET <= u.2 && u.2 <= l.1 + MEET && u.0 - MEET <= l.2 && l.2 <= u.1 + MEET;
+    for top in level.iter().filter(|t| t.2 <= RIM) {
+        for left in upright.iter().filter(|u| u.2 <= RIM && meet(top, u)) {
+            for right in upright.iter().filter(|u| u.2 >= page.width - RIM && meet(top, u)) {
+                for foot in level.iter().filter(|f| f.2 - top.2 >= wide[1] && meet(f, left) && meet(f, right)) {
                     out.extend([top.3, left.3, right.3, foot.3]);
                 }
             }

@@ -115,3 +115,51 @@ fn an_outline_from_one_connection_of_a_device_to_the_other_is_told_from_a_bridge
     branched.ends.push(([50.0, 26.0], Vec::new()));
     assert!(!goes_around(&branched));
 }
+
+/// The frame of a sheet whose title block has no line at its foot: the sides go on below the line above it.
+fn open_below() -> Vec<Stretch> {
+    vec![([3.0, 3.0], [420.0, 3.0]), ([3.0, 3.0], [2.96, 270.0]), ([420.0, 0.0], [420.0, 290.0]), ([0.0, 270.0], [420.0, 270.0]), ([0.0, 0.0], [420.0, 0.0]), ([0.0, 0.0], [0.0, 290.0])]
+}
+
+#[test]
+fn a_frame_whose_sides_go_on_below_it_is_one() {
+    // One side is drawn as wide as conductors, with the ticks of the rows on it: a net with many ends.
+    let lines: Vec<Stretch> = open_below();
+    let tick = |y: f64| ([0.0, y], [3.0, y]);
+    let frame = |lines: &[Stretch]| -> Vec<usize> {
+        let paths: Vec<Path> = lines.iter().map(|l| path(&[*l])).collect();
+        let page = Page { width: 420.0, height: 297.0, paths, ..Page::default() };
+        let all: Vec<(Point, Vec<(Of, Stretch)>)> = [[3.0, 3.0], [2.96, 270.0], [0.0, 90.0], [0.0, 180.0]].iter().map(|p| (*p, page.paths.iter().enumerate().filter(|(i, _)| *i != 1).flat_map(|(i, p)| p.segments.iter().filter_map(Segment::ends).map(move |l| (Of::Path(i), l))).filter(|(_, l)| from_line(*p, l.0, l.1) <= REACH).collect())).collect();
+        let side = Run { net: 0, lines: vec![([2.98, 3.0], [2.98, 90.0]), ([2.98, 90.0], [2.98, 180.0]), ([2.98, 180.0], [2.98, 270.0]), tick(90.0), tick(180.0)], ends: all };
+        // A conductor between two devices stays one.
+        let wire = Run { net: 1, lines: vec![([102.0, 100.0], [148.0, 100.0])], ends: vec![([102.0, 100.0], Vec::new()), ([148.0, 100.0], Vec::new())] };
+        let mut out: Vec<usize> = super::lines(&page, &HashSet::from([1]), &[side, wire], &[]).into_iter().collect();
+        out.sort_unstable();
+        out
+    };
+    assert_eq!(frame(&lines), [0]);
+    // Lines as long away from the edges of the sheet may be rails with conductors between them.
+    let rails = |by: f64| lines.iter().take(4).map(|(a, b)| ([a[0] * by + 20.0, a[1] * by + 20.0], [b[0] * by + 20.0, b[1] * by + 20.0])).collect::<Vec<Stretch>>();
+    assert!(!frame(&rails(0.85)).contains(&1));
+    let drawn = |lines: &[Stretch]| lines.iter().enumerate().map(|(i, l)| (i, vec![*l])).collect::<Vec<_>>();
+    let page = Page { width: 420.0, height: 297.0, ..Page::default() };
+    assert_eq!(frames(&page, &drawn(&lines)).len(), 6);
+    assert!(frames(&page, &drawn(&rails(0.85))).is_empty());
+    // Without the line above the title block there is no frame, nor with one that is too far up.
+    assert!(frames(&page, &drawn(&[&lines[..3], &lines[4..]].concat())).is_empty());
+    let mut high = lines;
+    high[3] = ([0.0, 120.0], [420.0, 120.0]);
+    assert!(frames(&page, &drawn(&high)).is_empty());
+}
+
+#[test]
+fn the_head_of_a_table_drawn_askew_is_no_symbol() {
+    let table = || path(&boxed([24.0, 18.0, 129.0, 38.0]));
+    let sides = |right: f64| [([24.0, 12.0], [24.0, 18.0]), ([129.0, right], [129.0, 18.0])];
+    let head = |right: f64| path(&[([24.0, 12.0], [129.0, right])]);
+    assert_eq!(found(vec![table(), head(12.7)], &sides(12.7)), [0, 1]);
+    // As slanted as the blade of a contact, or a conductor beyond one of its ends.
+    assert!(found(vec![table(), head(15.0)], &sides(15.0)).is_empty());
+    let beyond = [sides(12.7)[0], sides(12.7)[1], ([129.0, 2.0], [129.0, 12.7])];
+    assert!(found(vec![table(), head(12.7)], &beyond).is_empty());
+}
