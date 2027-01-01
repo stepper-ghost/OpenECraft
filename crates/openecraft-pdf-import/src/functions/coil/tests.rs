@@ -183,3 +183,43 @@ fn the_contacts_of_a_round_coil_are_contacts() {
     devices.add_drawn(&[(&page, &coil, &own), (&page, &contact, &own)]);
     assert_eq!(devices.function(&page, &contact, &own), Function::Contact(openecraft_core::symbols::ContactKind::No));
 }
+
+#[test]
+fn a_hidden_text_or_an_empty_one_in_a_circle_says_nothing() {
+    let mut p = written("M");
+    assert_eq!(function(&p, "M1", ["", ""], "M1"), Function::Main);
+    p.0.texts[0].hidden = true;
+    assert_eq!(function(&p, "M1", ["", ""], "M1"), Function::Coil);
+    assert_eq!(function(&written(" "), "M1", ["", ""], "M1"), Function::Coil);
+}
+
+#[test]
+fn the_lines_of_a_round_coil_are_its_two_legs() {
+    let stays = |p: &(Page, Group, Group)| function(p, "K1", ["", ""], "K1") == Function::Main;
+    // The ends of its conductors above the middle or in the circle.
+    for pins in [[[12.0, 18.0], [28.0, 18.0]], [[18.0, 20.0], [22.0, 20.0]]] {
+        let mut p = round(4.0);
+        (p.1.paths, p.1.pins) = (vec![0], pins.map(pin).to_vec());
+        assert!(stays(&p), "{pins:?}");
+    }
+    // A line beside the axis, one that goes on into the circle, and a filled one.
+    for (a, b) in [([10.0, 17.0], [15.0, 17.0]), ([12.0, 20.0], [16.6, 20.0])] {
+        let mut p = round(4.0);
+        p.0.paths[1] = line(a, b);
+        assert!(stays(&p), "{a:?} {b:?}");
+    }
+    let mut p = round(4.0);
+    p.0.paths[1].fill = Some([0; 3]);
+    assert!(stays(&p));
+}
+
+#[test]
+fn another_device_of_the_tag_is_no_contact_by_any_drawing() {
+    // Lines without a slant and without the two bars.
+    for lines in [[line([50.0, 18.0], [50.0, 22.0]), line([56.0, 18.0], [56.0, 22.0])], [line([50.0, 20.0], [55.0, 20.0]), line([55.0, 18.0], [55.0, 22.0])]] {
+        let mut p = round(4.0);
+        p.0.paths.truncate(3);
+        p.0.paths.extend(lines);
+        assert_eq!(function(&p, "K1", ["", ""], "K1"), Function::Main);
+    }
+}

@@ -385,3 +385,31 @@ fn joints_in_a_row_stay_dots() {
     uneven.extend((1..6).map(|k| Path { segments: vec![Segment::Circle { c: [at(k), 20.0], r: 0.775 }], ..beaded()[7].clone() }));
     assert_eq!(dots(&tidied(uneven)), 5);
 }
+
+#[test]
+fn only_an_open_path_of_the_drawing_is_taken_apart() {
+    let parts = |change: fn(&mut Path)| {
+        let mut p = pen(&point_right(31.6, 140.0));
+        change(&mut p);
+        tidied(vec![p]).len()
+    };
+    assert_eq!(parts(|_| {}), 2);
+    assert_eq!((parts(|p| p.fill = Some([0; 3])), parts(|p| p.stroke = None), parts(|p| p.role = Role::Apart)), (1, 1, 1));
+}
+
+#[test]
+fn a_large_triangle_or_one_with_another_line_at_it_is_no_arrow() {
+    let whole = |more: &[(Point, Point)]| tidied(vec![pen(more)]).len() == 1;
+    let point = |long: f64| [([31.6, 139.6], [31.6 + long, 140.0]), ([31.6, 140.4], [31.6 + long, 140.0]), ([31.6, 139.6], [31.6, 140.4])];
+    assert!(!whole(&point(3.0)) && whole(&point(5.5)));
+    // A line crosswise behind its foot, and one along it but off its middle.
+    let arrow = point_right(31.6, 140.0);
+    assert!(whole(&[&arrow[..], &[([31.8, 137.0], [31.8, 139.7])]].concat()));
+    assert!(whole(&[&arrow[..], &[([25.0, 140.3], [31.6, 140.3])]].concat()));
+    // Two conductors are too few to tell.
+    let few = |n: usize| {
+        let lines = [([32.0, 140.0], [148.0, 140.0]), ([149.4, 103.0], [149.4, 118.4]), ([43.4, 78.0], [43.4, 101.6])];
+        tidied(vec![Path { segments: lines[..n].iter().chain(&arrow).map(|l| Segment::Line(l.0, l.1)).collect(), ..path(&[]) }]).len()
+    };
+    assert_eq!((few(2), few(3)), (1, 2));
+}

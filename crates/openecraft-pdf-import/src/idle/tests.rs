@@ -147,3 +147,36 @@ fn a_line_that_is_none_of_the_form_stays() {
     assert!(apart(more).iter().all(|a| !a));
     assert!(apart(form_sheet([5.0, 5.0, 150.0, 115.0], 155.0, 120.0)).iter().all(|a| !a));
 }
+
+#[test]
+fn a_line_that_only_looks_a_little_like_the_axis_of_a_drive_stays_a_conductor() {
+    let line = |a: Point, b: Point| Segment::Line(a, b);
+    let square = |x: f64, y: f64, wide: f64, high: f64| move |page: &mut Page, _: &mut Drawing| page.paths[1].segments = vec![Segment::Rect([x, y], [x + wide, y + high])];
+    // Two texts of which one may be its number.
+    assert!(driven(|_, d| d.wiring.unnumbered.push((2, vec!["7".into(), "8".into()]))));
+    // The square wider, higher, with a gap, with a round side, reaching over the outer and over the inner end of the line.
+    assert!(!driven(square(6.0, 18.5, 5.0, 3.0)));
+    assert!(driven(square(5.0, 18.5, 7.0, 3.0)) && driven(square(7.0, 16.5, 3.0, 7.0)));
+    assert!(driven(|page, _| page.paths[1].segments[3] = line([7.0, 21.5], [7.0, 20.5])));
+    assert!(driven(|page, _| page.paths[1].segments[1] = Segment::Arc { c: [10.0, 20.0], a: [10.0, 18.5], b: [10.0, 21.5], r: 1.5, start: -90.0, end: 90.0 }));
+    assert!(driven(|page, _| page.paths[1].segments = vec![line([7.0, 18.5], [10.0, 19.0]), line([10.0, 19.0], [10.0, 21.5]), line([10.0, 21.5], [7.0, 21.0]), line([7.0, 21.0], [7.0, 18.5])]));
+    assert!(driven(square(3.0, 18.5, 3.0, 3.0)) && driven(square(13.0, 18.5, 3.0, 3.0)));
+    // At its outer end a slanted line, and one that leads on from elsewhere.
+    assert!(driven(|_, d| d.wiring.wires[4].b = [2.0, 22.0]));
+    assert!(driven(|_, d| (d.wiring.wires[4].a, d.wiring.wires[4].b) = ([12.0, 20.0], [12.0, 23.0])));
+}
+
+#[test]
+fn a_dash_that_does_not_lead_to_a_contact_in_line_with_it_makes_no_drive() {
+    let dash = |a: Point, b: Point| move |page: &mut Page, _: &mut Drawing| page.paths[0].segments[3] = Segment::Line(a, b);
+    assert!(!driven(dash([19.2, 20.0], [16.4, 20.0])));
+    // It leans to one side at either end, begins too far away, and goes on past the contact.
+    assert!(driven(dash([16.4, 20.5], [19.2, 20.0])) && driven(dash([16.4, 20.0], [19.2, 20.5])));
+    assert!(driven(dash([18.0, 20.0], [19.2, 20.0])));
+    assert!(driven(dash([16.4, 20.0], [22.0, 20.0])));
+    // The connections are not above each other, and the symbol is around the outer end.
+    assert!(driven(|_, d| d.groups[0].pins[1].at[0] = 24.0));
+    assert!(driven(|_, d| d.groups[0].frame[0] = 2.0));
+    // The same from the other end of the line.
+    assert!(!driven(|_, d| { let w = &mut d.wiring.wires[2]; std::mem::swap(&mut w.a, &mut w.b); }));
+}

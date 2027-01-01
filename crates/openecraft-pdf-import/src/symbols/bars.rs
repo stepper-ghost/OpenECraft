@@ -46,7 +46,7 @@ fn device(s: &str) -> &str {
 /// The tag of a device with contacts.
 fn names_contact(s: &str) -> bool {
     let own = device(s);
-    let digits = |s: &str| !s.is_empty() && s.len() <= 5 && s.bytes().all(|b| b.is_ascii_digit());
+    let digits = |s: &str| !s.is_empty() && s.len() <= 5;
     let rest = own.trim_start_matches(|c: char| c.is_ascii_digit());
     let letters = rest.trim_end_matches(|c: char| c.is_ascii_digit());
     let (before, after) = (&own[..own.len() - rest.len()], &rest[letters.len()..]);

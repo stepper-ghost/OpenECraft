@@ -1442,3 +1442,67 @@ fn a_short_leg_behind_a_conductor_of_another_color_is_enough() {
     // In one color it may as well be a part of the line across.
     assert_eq!(nets([0; 3]), 1);
 }
+
+#[test]
+fn a_leg_leads_to_what_is_drawn_open_at_its_end() {
+    let blue = [0, 0, 255];
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], blue);
+    let leads = |other: Path| {
+        let all = [line([30.0, 38.0], [30.0, 42.0]), other];
+        let by_id = all.iter().enumerate().collect::<HashMap<usize, &Path>>();
+        leads_to_symbol(&Piece::new([30.0, 38.0], [30.0, 42.0], false, &all[0], 0), [30.0, 42.0], &by_id)
+    };
+    let circle = |y: f64| path(vec![Segment::Circle { c: [30.0, y], r: 1.0 }], blue);
+    assert!(leads(line([29.0, 42.0], [31.0, 42.0])) && leads(circle(43.0)));
+    // A bar that leans, one elsewhere, a long one, a dot of a line, and a circle it does not reach.
+    assert!(!leads(line([29.0, 41.9], [31.0, 42.1])) && !leads(line([29.0, 42.5], [31.0, 42.5])));
+    assert!(!leads(line([28.0, 42.0], [32.0, 42.0])) && !leads(line([29.95, 42.0], [30.05, 42.0])));
+    assert!(!leads(circle(43.5)));
+    // Filled ones, and the corner of a box of lines.
+    assert!(!leads(Path { fill: Some(blue), ..circle(43.0) }));
+    assert!(!leads(path(vec![Segment::Line([30.0, 42.0], [34.0, 42.0]), Segment::Line([34.0, 42.0], [34.0, 46.0])], blue)));
+}
+
+#[test]
+fn lines_that_overlap_go_on_in_each_other_only_when_both_are_single_and_solid() {
+    let bar = || path(vec![Segment::Line([29.0, 42.0], [31.0, 42.0])], [0, 0, 255]);
+    let goes_on = |s: [f64; 2], t: [f64; 2], change: fn(&mut Path, &mut Path)| {
+        let line = |y: [f64; 2], color: Rgb| path(vec![Segment::Line([30.0, y[0]], [30.0, y[1]])], color);
+        let mut all = [line(s, [0; 3]), line(t, [0, 0, 255]), bar()];
+        let [a, b, _] = &mut all;
+        change(a, b);
+        let pieces: Vec<Piece> = [(s, 0), (t, 1)].iter().map(|(y, k)| Piece::new([30.0, y[0]], [30.0, y[1]], false, &all[*k], *k)).collect();
+        let by_id = all.iter().enumerate().collect::<HashMap<usize, &Path>>();
+        goes_on_in(&pieces[0], &pieces[1], &pieces, &by_id)
+    };
+    assert!(goes_on([10.0, 40.0], [38.0, 42.0], |_, _| {}));
+    // One in the other at either end.
+    assert!(!goes_on([38.0, 40.0], [38.0, 42.0], |_, _| {}) && !goes_on([10.0, 42.0], [38.0, 42.0], |_, _| {}));
+    // A path of several lines, and a dashed one.
+    assert!(!goes_on([10.0, 40.0], [38.0, 42.0], |a, _| a.segments.push(Segment::Line([30.0, 10.0], [50.0, 10.0]))));
+    assert!(!goes_on([10.0, 40.0], [38.0, 42.0], |_, b| b.segments.push(Segment::Line([30.0, 42.0], [50.0, 42.0]))));
+    assert!(!goes_on([10.0, 40.0], [38.0, 42.0], |a, _| a.stroke.as_mut().unwrap().dash = vec![1.0, 1.0]));
+    assert!(!goes_on([10.0, 40.0], [38.0, 42.0], |_, b| b.stroke.as_mut().unwrap().dash = vec![1.0, 1.0]));
+}
+
+#[test]
+fn two_dashes_go_on_round_a_corner_in_lines_of_their_look_only() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    // Two outlines in one row.
+    let top = || [10.0, 30.0].into_iter().flat_map(|x| [line([x, 10.0], [x + 0.7, 10.0]), line([x + 0.9, 10.0], [x + 1.6, 10.0])]).collect::<Vec<_>>();
+    let dashes = |x: f64| (0..6).map(move |k| 10.0 + 1.5 * f64::from(k)).map(move |y| line([x, y], [x, y + 1.0]));
+    let joined = |change: fn(&mut Path), sides: &[f64], solid: &[f64]| {
+        let all: Vec<Path> = top().into_iter().chain(solid.iter().map(|x| line([*x, 10.0], [*x, 40.0]))).chain(sides.iter().flat_map(|x| dashes(*x)).map(|mut p| { change(&mut p); p })).collect();
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        let pieces = paths.iter().filter_map(|(k, p)| match p.segments[..] {
+            [Segment::Line(a, b)] => Some(Piece::new(a, b, a[1] == b[1], p, *k)),
+            _ => None,
+        });
+        dashed(pieces.collect(), &Marks::of(&paths, &[]), &mut Vec::new()).iter().filter(|p| p.level && !p.dash.is_empty()).count()
+    };
+    assert_eq!(joined(|_| {}, &[10.0, 11.6, 30.0, 31.6], &[]), 2);
+    assert_eq!(joined(|p| p.stroke.as_mut().unwrap().width = 0.7, &[10.0, 11.6, 30.0, 31.6], &[]), 0);
+    assert_eq!(joined(|p| p.stroke.as_mut().unwrap().color = [200, 0, 0], &[10.0, 11.6, 30.0, 31.6], &[]), 0);
+    // Dashes at one end and a conductor at the other.
+    assert_eq!((joined(|_| {}, &[10.0, 30.0], &[11.6, 31.6]), joined(|_| {}, &[11.6, 31.6], &[10.0, 30.0])), (0, 0));
+}

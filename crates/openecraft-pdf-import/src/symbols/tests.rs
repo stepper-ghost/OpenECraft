@@ -1731,3 +1731,195 @@ fn conductors_from_a_dashed_edge_stay_conductors() {
     // Nothing at the other end.
     assert!(unchanged(&|p| p[4].segments = vec![Segment::Line([150.0, 40.0], [150.0, 60.0])]));
 }
+
+#[test]
+fn a_row_of_filled_dashes_is_longer_than_a_sign() {
+    // Dashes of half a millimetre: with four of them 5 mm long, with seven 9.5 mm.
+    let row = |n: usize| {
+        let c = |x: f64| [[x, 20.0], [x + 0.5, 20.0], [x + 0.5, 20.3], [x, 20.3]];
+        Path { segments: (0..n).flat_map(|k| { let c = c(10.0 + 1.5 * k as f64); (0..4).map(move |i| Segment::Line(c[i], c[(i + 1) % 4])) }).collect(), fill: Some(Default::default()), ..Path::default() }
+    };
+    assert!(is_filled_row(&row(7)) && !is_filled_row(&row(4)));
+}
+
+#[test]
+fn a_blade_crosses_its_linkage_steeply() {
+    let row = filled(0, &(0..7).map(|k| (20.0 + 3.0 * k as f64, [24.8, 25.1])).collect::<Vec<_>>());
+    let moved = |a: Point, b: Point| is_moved_by(&line(1, a, b), &row, 0.15);
+    assert!(moved([24.5, 27.5], [22.5, 22.5]) && moved([22.5, 22.5], [24.5, 27.5]));
+    // An upright conductor, a short and a long line, one that ends above the row, a flat one, and one past each end.
+    assert!(!moved([24.5, 27.5], [24.5, 22.5]));
+    assert!(!moved([24.5, 25.7], [24.0, 24.3]) && !moved([27.0, 33.0], [22.0, 17.0]));
+    assert!(!moved([24.5, 24.5], [22.5, 19.5]));
+    assert!(!moved([27.0, 26.0], [22.0, 23.0]));
+    assert!(!moved([18.0, 27.5], [16.0, 22.5]) && !moved([44.0, 27.5], [42.0, 22.5]));
+    // A filled area is no blade.
+    assert!(!is_moved_by(&Path { fill: Some(Default::default()), ..line(1, [24.5, 27.5], [22.5, 22.5]) }, &row, 0.15));
+}
+
+#[test]
+fn a_blade_drawn_after_its_linkage_is_held_by_it_too() {
+    let row: Vec<(f64, [f64; 2])> = (0..7).map(|k| (20.0 + 3.0 * k as f64, [24.8, 25.1])).collect();
+    let d = beside_conductors(vec![filled(10, &row), line(11, [24.5, 27.5], [22.5, 22.5]), line(12, [33.5, 27.5], [31.5, 22.5])], &[]);
+    assert!(d.groups.iter().any(|g| g.paths.contains(&0) && g.paths.contains(&1) && g.paths.contains(&2)));
+}
+
+/// Short lines on a circle around (30, 40) of this radius, `n` of 24.
+fn rim(n: usize, r: f64) -> Path {
+    let on = |k: usize| { let (s, c) = (k as f64 * 15.0).to_radians().sin_cos(); [30.0 + r * c, 40.0 + r * s] };
+    Path { segments: (0..n).map(|k| Segment::Line(on(k), on(k + 1))).collect(), ..line(0, on(0), on(1)) }
+}
+
+/// Four curves around (30, 40) with these half axes, the last ones left out but for `n`.
+fn curves(rx: f64, ry: f64, n: usize) -> Path {
+    let (x, y, cx, cy) = (30.0, 40.0, 0.5523 * rx, 0.5523 * ry);
+    let quarters = [
+        [[x + rx, y], [x + rx, y + cy], [x + cx, y + ry], [x, y + ry]],
+        [[x, y + ry], [x - cx, y + ry], [x - rx, y + cy], [x - rx, y]],
+        [[x - rx, y], [x - rx, y - cy], [x - cx, y - ry], [x, y - ry]],
+        [[x, y - ry], [x + cx, y - ry], [x + rx, y - cy], [x + rx, y]],
+    ];
+    Path { segments: quarters[..n].iter().map(|q| Segment::Bezier(*q)).collect(), ..line(0, [x, y], [x, y]) }
+}
+
+fn dashed_line(p: Path) -> Path {
+    Path { stroke: p.stroke.map(|s| Stroke { dash: vec![1.0, 1.0], ..s }), ..p }
+}
+
+fn filled_area(p: Path) -> Path {
+    Path { fill: Some(Default::default()), ..p }
+}
+
+#[test]
+fn a_whole_circle_is_open_solid_and_closed() {
+    let near = |f: Option<(Point, f64)>| f.is_some_and(|(c, r)| dist(c, [30.0, 40.0]) < 0.05 && (r - 4.0).abs() < 0.05);
+    assert!(near(whole_circle(&rim(24, 4.0))) && near(whole_circle(&curves(4.0, 4.0, 4))));
+    // A part of one is round but no whole circle.
+    for part in [rim(20, 4.0), curves(4.0, 4.0, 3)] {
+        assert!(near(round_body(&part)) && whole_circle(&part).is_none());
+    }
+    for p in [dashed_line(rim(24, 4.0)), filled_area(rim(24, 4.0))] {
+        assert!(whole_circle(&p).is_none());
+    }
+    // One curve, lines in a row, and a star.
+    assert!(round_body(&curves(4.0, 4.0, 1)).is_none());
+    let row = (0..8).map(|k| Segment::Line([k as f64, 0.0], [k as f64 + 1.0, 0.0])).collect();
+    assert!(round_body(&Path { segments: row, ..line(0, [0.0; 2], [0.0; 2]) }).is_none());
+    let mut star = rim(24, 4.0);
+    star.segments[3] = Segment::Line(if let Segment::Line(a, _) = star.segments[3] { a } else { unreachable!() }, [30.0, 41.0]);
+    assert!(round_body(&star).is_none());
+}
+
+#[test]
+fn a_winding_is_a_whole_open_ring_larger_than_a_terminal() {
+    assert!(oval(&curves(4.2, 3.2, 4)).is_some() && oval(&Path { segments: vec![Segment::Circle { c: [30.0, 40.0], r: 4.0 }], ..line(0, [0.0; 2], [0.0; 2]) }).is_some());
+    // Filled, dashed, not closed, as small as a terminal, too long, and a box.
+    assert!(oval(&filled_area(curves(4.2, 3.2, 4))).is_none() && oval(&dashed_line(curves(4.2, 3.2, 4))).is_none());
+    assert!(oval(&curves(4.2, 3.2, 3)).is_none() && oval(&curves(1.2, 1.0, 4)).is_none() && oval(&curves(6.0, 3.0, 4)).is_none());
+    assert!(oval(&rim(24, 4.0)).is_none());
+}
+
+#[test]
+fn a_slanted_leg_leads_on_to_the_circle_of_a_motor() {
+    let leg = || line(1, [24.0, 32.0], [27.0, 36.0]);
+    let meets = |paths: Vec<Path>, dir: Dir| {
+        let ids: Vec<usize> = (0..paths.len()).collect();
+        meets_slanted_leg([24.0, 32.0], dir, &Page { paths, ..Page::default() }, &ids)
+    };
+    assert!(meets(vec![rim(24, 5.0), leg()], Dir::Up));
+    // The conductor comes from where the leg goes, another line begins there, and the leg starts elsewhere or is upright.
+    assert!(!meets(vec![rim(24, 5.0), leg()], Dir::Down));
+    assert!(!meets(vec![rim(24, 5.0), leg(), line(2, [24.0, 32.0], [21.0, 36.0])], Dir::Up));
+    assert!(!meets(vec![rim(24, 5.0), line(1, [24.0, 32.5], [27.0, 36.0])], Dir::Up));
+    let above = |p: Point| Path { segments: vec![Segment::Circle { c: [24.0, 41.0], r: 5.0 }], ..line(0, p, p) };
+    assert!(!meets(vec![above([0.0; 2]), line(1, [24.0, 32.0], [24.0, 36.0])], Dir::Up));
+    // The circle of a terminal, one it ends before, and a part of a circle that is open where the leg ends.
+    let small = Path { segments: vec![Segment::Circle { c: [27.6, 36.8], r: 1.0 }], ..line(0, [0.0; 2], [0.0; 2]) };
+    assert!(!meets(vec![small, leg()], Dir::Up));
+    assert!(!meets(vec![rim(24, 4.0), leg()], Dir::Up));
+    assert!(!meets(vec![rim(12, 5.0), leg()], Dir::Up));
+}
+
+#[test]
+fn a_cross_is_small_even_square_and_on_its_leg() {
+    let cross = |c: Point, u: Point, v: Point| [([c[0] - u[0], c[1] - u[1]], [c[0] + u[0], c[1] + u[1]]), ([c[0] - v[0], c[1] - v[1]], [c[0] + v[0], c[1] + v[1]])];
+    let leg: Stretch = ([30.0, 24.0], [30.0, 27.0]);
+    let count = |leg: Stretch, x: [Stretch; 2]| crosses(&[leg, x[0], x[1]]).len();
+    let at = [30.0, 27.0];
+    assert_eq!(count(leg, cross(at, [0.7, 0.7], [0.7, -0.7])), 1);
+    // Too small, too large, one line longer, not square to each other, and side by side.
+    assert_eq!(count(leg, cross(at, [0.2, 0.2], [0.2, -0.2])), 0);
+    assert_eq!(count(leg, cross(at, [1.6, 1.6], [1.6, -1.6])), 0);
+    assert_eq!(count(leg, cross(at, [0.7, 0.7], [1.0, -1.0])), 0);
+    assert_eq!(count(leg, cross(at, [0.9, 0.4], [0.9, -0.4])), 0);
+    let [a, _] = cross(at, [0.7, 0.7], [0.7, -0.7]);
+    let [_, b] = cross([30.4, 27.0], [0.7, 0.7], [0.7, -0.7]);
+    assert_eq!(count(leg, [a, b]), 0);
+    // The leg ends before the cross, begins behind it, or is as short as a dot.
+    let x = cross(at, [0.7, 0.7], [0.7, -0.7]);
+    assert_eq!(count(([30.0, 20.0], [30.0, 26.0]), x) + count(([30.0, 28.0], [30.0, 32.0]), x) + count(([30.0, 26.5], [30.0, 27.0]), x), 0);
+    // So many slants are a pattern.
+    let many: Vec<Stretch> = [leg].into_iter().chain((0..7).flat_map(|k| cross([30.0, 27.0 + 3.0 * k as f64], [0.7, 0.7], [0.7, -0.7]))).collect();
+    assert!(crosses(&many).is_empty());
+}
+
+#[test]
+fn only_the_lines_of_a_cross_are_taken_out() {
+    let leg: Stretch = ([30.0, 24.0], [30.0, 30.0]);
+    let (a, b) = (([29.3, 26.3], [30.7, 27.7]), ([30.7, 26.3], [29.3, 27.7]));
+    let blade: Stretch = ([27.0, 23.0], [33.0, 31.0]);
+    assert_eq!(without_crosses(&[leg, a, b, blade]), [leg, blade]);
+    // A leg with its middle in the cross.
+    let leg: Stretch = ([30.0, 25.5], [30.0, 28.5]);
+    assert_eq!(without_crosses(&[leg, a, b]), [leg]);
+}
+
+#[test]
+fn a_blade_before_a_cross_stands_on_its_leg_with_its_tip_beside_it() {
+    let before = |foot: Point, tip: Point| stands_before((foot, tip), [30.0, 27.0], 1);
+    assert!(before([30.0, 32.0], [28.0, 27.5]) && before([30.0, 20.0], [32.0, 26.5]));
+    // Its foot beside the leg, its tip on the leg, too far beside it or far below the cross, lying across, and too long.
+    assert!(!before([30.5, 32.0], [28.0, 27.5]) && !before([30.0, 32.0], [30.03, 27.5]));
+    assert!(!before([30.0, 32.0], [24.0, 27.5]) && !before([30.0, 34.0], [28.0, 29.5]));
+    assert!(!before([30.0, 28.0], [26.5, 26.5]) && !before([30.0, 43.0], [26.0, 27.5]));
+}
+
+#[test]
+fn a_cross_between_two_blades_belongs_to_none() {
+    let other = |foot: Point| line(70, [32.0, 27.5], foot);
+    assert!(below_a_cross(vec![open_blade(54, 30.0), other([34.0, 36.0])]).contains(&2));
+    assert!(!below_a_cross(vec![open_blade(54, 30.0), other([30.0, 36.0])]).contains(&2));
+    // A filled area is no blade.
+    assert_ne!(below_a_cross(vec![filled_area(open_blade(54, 30.0))]), [2]);
+}
+
+#[test]
+fn a_dash_meets_a_blade_well_before_its_ends() {
+    let wire = |a: Point, b: Point| wires::Wire { a, b, width: 0, color: Default::default(), dashed: false, paths: Vec::new(), number: None, texts: Vec::new(), graphic: false };
+    let meets = |y: f64| {
+        let w = Wiring { wires: vec![wire([26.3, y], [27.4, y])], net_of: vec![0], ..Wiring::default() };
+        is_linkage(&w, &Pin { at: [27.4, y], wire: Some(0), dir: Some(Dir::Left) }, [30.0, 30.0], [28.5, 25.2], 1)
+    };
+    assert!(meets(27.0) && !meets(25.4) && !meets(29.8) && !meets(24.0) && !meets(31.0));
+}
+
+#[test]
+fn rings_are_windings_by_twos_and_with_legs() {
+    let ring = |z: usize, y: f64| {
+        let moved = |s: &Segment| if let Segment::Bezier(q) = s { Segment::Bezier(q.map(|p| [p[0], p[1] - 40.0 + y])) } else { s.clone() };
+        let p = curves(4.2, 3.2, 4);
+        Path { segments: p.segments.iter().map(moved).collect(), z, ..p }
+    };
+    // Of each ring how many symbols there are at it.
+    let symbols = |ys: &[f64], legs: bool| {
+        let mut paths: Vec<Path> = ys.iter().enumerate().map(|(n, y)| ring(50 + n, *y)).collect();
+        if legs {
+            paths.extend(ys.iter().enumerate().map(|(n, y)| line(53 + n, [34.2, *y], [37.2, *y])));
+        }
+        paths.extend(ys.iter().enumerate().map(|(n, y)| line(100 + 40 * n, [if legs { 37.2 } else { 34.2 }, *y], [50.0, *y])));
+        beside_conductors(paths, &[]).groups.iter().filter(|g| (0..ys.len()).any(|p| g.paths.contains(&p))).count()
+    };
+    assert_eq!(symbols(&[30.0, 35.3], true), 1);
+    assert_eq!(symbols(&[30.0, 35.3, 40.6], true), 3);
+    assert_eq!(symbols(&[30.0, 35.3], false), 2);
+}

@@ -133,3 +133,107 @@ fn only_devices_with_contacts_have_such_names() {
         assert!(!names_capacitor(s), "{s}");
     }
 }
+
+#[test]
+fn a_slash_goes_through_the_middle_from_one_bar_to_the_other() {
+    let gap = [50.0, 28.0, 52.0, 32.0];
+    let is = |a: Point, b: Point| is_slash((a, b), gap, 1);
+    assert!(is([50.0, 32.0], [52.0, 28.0]) && is([50.0, 28.0], [52.0, 32.0]) && is([48.5, 33.0], [53.5, 27.0]));
+    // Off the middle to the side and upwards, too steep, too flat and too long.
+    assert!(!is([50.8, 32.0], [52.8, 28.0]) && !is([50.0, 31.0], [52.0, 27.0]));
+    assert!(!is([50.6, 32.0], [51.4, 28.0]) && !is([50.0, 30.4], [52.0, 29.6]));
+    assert!(!is([46.0, 34.0], [56.0, 26.0]));
+}
+
+#[test]
+fn a_value_is_digits_before_the_farad() {
+    assert!(names_capacitor("2,2 uF") && !names_capacitor("1K2NF") && !names_capacitor("3RD MF"));
+}
+
+/// The bars with these changes of the page, named as a contact: whether they are one.
+fn named_contact(change: impl Fn(&mut Page)) -> bool {
+    let mut page = sheet(&BARS, vec![text("CR1", [49.0, 26.0])]);
+    change(&mut page);
+    let g = found(&page).0;
+    g.is_some_and(|g| g.1 == [[50.0, 30.0], [52.0, 30.0]] && g.2 == 2)
+}
+
+#[test]
+fn the_bars_of_a_contact_are_two_open_lines_of_one_pen() {
+    assert!(named_contact(|_| {}));
+    // Dashed, filled, apart from the drawing, and one in another width.
+    assert!(!named_contact(|p| (0..2).for_each(|k| p.paths[k].stroke.as_mut().unwrap().dash = vec![1.0, 1.0])));
+    assert!(!named_contact(|p| (0..2).for_each(|k| p.paths[k].fill = Some([0; 3]))));
+    assert!(!named_contact(|p| (0..2).for_each(|k| p.paths[k].role = Role::Apart)));
+    assert!(!named_contact(|p| p.paths[1].stroke.as_mut().unwrap().width = 0.7));
+}
+
+#[test]
+fn the_name_of_a_contact_can_be_seen_and_stands_at_its_bars() {
+    assert!(!named_contact(|p| p.texts[0].hidden = true));
+    assert!(!named_contact(|p| p.texts[0].role = Role::Apart));
+    assert!(!named_contact(|p| p.texts[0].at[0] = 40.0));
+    // That of a capacitor that cannot be seen says nothing.
+    assert!(named_contact(|p| p.texts.push(Text { hidden: true, ..text("C1", [49.0, 36.0]) })));
+}
+
+#[test]
+fn bars_with_something_between_or_behind_them_are_no_contact() {
+    let with = |l: (usize, Point, Point)| named_contact(|p| p.paths.push(line(l.0, l.1, l.2)));
+    // A short line and a letter in the gap, which may be hidden, and two slashes.
+    assert!(!with((400, [51.0, 29.5], [51.0, 30.5])));
+    assert!(!named_contact(|p| p.texts.push(Text { width: 0.6, ..text("+", [50.7, 31.0]) })));
+    assert!(named_contact(|p| p.texts.push(Text { width: 0.6, hidden: true, ..text("+", [50.7, 31.0]) })));
+    assert!(!named_contact(|p| p.paths.extend([line(400, [50.0, 32.0], [52.0, 28.0]), line(440, [50.0, 28.0], [52.0, 32.0])])));
+    // A third bar as long as both, and a longer plate behind a free bar.
+    assert!(!with((302, [54.0, 28.0], [54.0, 32.0])));
+    let free = |l: Option<(Point, Point)>| {
+        let lines = [&BARS[..3], &l.map(|l| (302, l.0, l.1)).into_iter().collect::<Vec<_>>()].concat();
+        found(&sheet(&lines, vec![text("CR1", [49.0, 26.0])])).0.is_some()
+    };
+    assert!(free(None) && !free(Some(([53.5, 26.5], [53.5, 33.5]))));
+}
+
+#[test]
+fn a_leg_of_a_contact_is_short_open_and_level_with_it() {
+    // At the left bar a line in a width of its own, and the conductor from its end on.
+    let leg = |from: Point, filled: bool| named_bars(|p| {
+        p.paths[2] = line(0, [10.0, 30.0], from);
+        let mut l = line(302, from, [50.0, 30.0]);
+        l.stroke.as_mut().unwrap().width = 0.7;
+        l.fill = filled.then_some([0; 3]);
+        p.paths.push(l);
+    });
+    assert!(leg([46.0, 30.0], false));
+    assert!(!leg([43.0, 30.0], false) && !leg([46.0, 30.0], true) && !leg([46.0, 28.0], false));
+    // The conductor ends at the bar from the other side, through it.
+    assert!(!named_bars(|p| p.paths[2] = line(0, [50.0, 30.0], [51.0, 30.0])));
+}
+
+/// The same, with any two connections.
+fn named_bars(change: impl Fn(&mut Page)) -> bool {
+    let mut page = sheet(&BARS, vec![text("CR1", [49.0, 26.0])]);
+    change(&mut page);
+    found(&page).0.is_some_and(|g| g.1.len() == 2)
+}
+
+#[test]
+fn a_contact_opens_by_its_own_slash_only() {
+    let own = |lines: &[(usize, Point, Point)], paths: &[usize], pins: usize| {
+        let paths_of = lines.iter().map(|l| line(l.0, l.1, l.2)).collect();
+        let pins = [[50.0, 30.0], [52.0, 30.0], [51.0, 28.0]][..pins].iter().map(|at| Pin { at: *at, wire: None, dir: None }).collect();
+        opens(&Page { paths: paths_of, ..Page::default() }, &Group { paths: paths.to_vec(), pins, ..Group::default() })
+    };
+    let slash = (302, [50.0, 32.0], [52.0, 28.0]);
+    let all = |l| [&BARS[..2], &[l]].concat();
+    assert_eq!((own(&BARS[..2], &[0, 1], 2), own(&all(slash), &[0, 1], 2)), (Some(false), Some(true)));
+    // A slant elsewhere on the sheet, and one between the bars that is no slash.
+    assert_eq!(own(&all((302, [80.0, 32.0], [82.0, 28.0])), &[0, 1], 2), Some(false));
+    assert_eq!(own(&all((302, [46.0, 34.0], [56.0, 26.0])), &[0, 1], 2), None);
+    // A third connection, a line beside the axis, one that does not reach the bars, and a third bar.
+    assert_eq!(own(&BARS[..2], &[0, 1], 3), None);
+    assert_eq!(own(&all((302, [46.0, 31.0], [50.0, 31.0])), &[0, 1, 2], 2), None);
+    assert_eq!(own(&all((302, [44.0, 30.0], [48.0, 30.0])), &[0, 1, 2], 2), None);
+    assert_eq!(own(&all((302, [54.0, 28.0], [54.0, 32.0])), &[0, 1, 2], 2), None);
+    assert_eq!(own(&all((302, [46.0, 30.0], [50.0, 30.0])), &[0, 1, 2], 2), Some(false));
+}

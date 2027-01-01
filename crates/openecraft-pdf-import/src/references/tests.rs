@@ -415,3 +415,20 @@ fn the_number_behind_a_word_is_that_of_the_sheet_wherever_it_stands() {
     assert_eq!(names(["Sheet 7", "Sheet 9"]), 6);
     assert_eq!(names(["Sheet 7", "Sheet 8"]), 0);
 }
+
+#[test]
+fn a_link_that_leads_elsewhere_speaks_against_an_end() {
+    let of = Interruption { at: [200.0, 60.0], target: "/2.5".into(), more: Vec::new(), name: None, net: 0, leaves: true, path: 0, texts: Vec::new() };
+    let there = Interruption { at: [100.0, 80.0], ..of.clone() };
+    let place = || Place { structure: String::new(), sheet: "2".into(), column: "5".into(), row: String::new() };
+    let end = |page: usize, of, to: &[usize]| End { page, index: 0, of, inside: None, far: [0.0; 2], to: to.iter().map(|p| (*p, place())).collect() };
+    let leads = |page: usize, frame: Option<Rect>, to: &[usize]| {
+        let link = Link { bounds: [198.0, 58.0, 202.0, 62.0], page: Some(page), frame, ..Link::default() };
+        let sheet = || Page { width: 420.0, height: 297.0, ..Page::default() };
+        let doc = Document { pages: vec![Page { links: vec![link], ..sheet() }, sheet(), sheet(), sheet()], ..Document::default() };
+        !against(&doc, &end(0, &of, to), &end(1, &there, &[0]))
+    };
+    assert!(leads(1, None, &[1]) && !leads(2, None, &[1]));
+    // The link of an end with two references is that of one of them, whichever.
+    assert!(leads(2, None, &[1, 2]) && !leads(3, None, &[1, 2]));
+}

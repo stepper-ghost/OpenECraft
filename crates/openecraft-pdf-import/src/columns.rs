@@ -82,3 +82,6 @@ fn is_own(page: &Page, d: &Drawing, groups: &[usize], tagged: &BTreeMap<usize, T
     let poles = !path.is_empty() && path.iter().all(|(o, _)| same(*o)) && ends.windows(2).all(|w| w[1][1] - w[0][3] <= POLES);
     far <= FAR || listed || poles
 }
+
+#[cfg(test)]
+mod tests;

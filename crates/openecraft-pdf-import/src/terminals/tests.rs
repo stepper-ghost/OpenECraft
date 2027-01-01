@@ -219,3 +219,20 @@ fn a_terminal_with_one_line_has_its_free_side_there() {
     assert_eq!(free([30.0, 28.0], Vec::new()), None);
     assert_eq!(free([30.5, 30.0], Vec::new()), None);
 }
+
+#[test]
+fn the_connection_at_the_edge_of_a_device_leads_out_of_it() {
+    let device = [20.0, 40.0, 60.0, 80.0];
+    let of = |c: Point, end: Point, pin: Point| {
+        let way = [(end[0] - c[0]).signum(), (end[1] - c[1]).signum()];
+        let from = if end[0] == c[0] { [c[0], c[1] + 0.5 * way[1]] } else { [c[0] + 0.5 * way[0], c[1]] };
+        let page = Page { width: 200.0, height: 100.0, paths: vec![path(0, vec![Segment::Circle { c, r: 0.5 }]), line(1, from, end)], ..Page::default() };
+        on_side_of(&page, &group(2, &[(pin, 0, Dir::Up)]), device)
+    };
+    assert!(of([30.0, 40.0], [30.0, 35.0], [30.0, 35.0]) && of([30.0, 80.0], [30.0, 85.0], [30.0, 85.0]));
+    assert!(of([20.0, 50.0], [15.0, 50.0], [15.0, 50.0]) && of([60.0, 50.0], [65.0, 50.0], [65.0, 50.0]));
+    // Into the device, left and right of it at the same height, and a conductor that ends at the circle.
+    assert!(!of([30.0, 40.0], [30.0, 45.0], [30.0, 45.0]));
+    assert!(!of([10.0, 40.0], [10.0, 35.0], [10.0, 35.0]) && !of([70.0, 40.0], [70.0, 35.0], [70.0, 35.0]));
+    assert!(!of([30.0, 40.0], [30.0, 35.0], [29.5, 40.0]));
+}

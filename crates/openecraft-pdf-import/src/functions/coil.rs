@@ -96,7 +96,7 @@ fn is_round(page: &Page, g: &Group, tag: &str) -> bool {
 
 /// All but the circle are lines on the axis `k` outside of it, and nothing else on the sheet is drawn in it.
 fn legs(page: &Page, g: &Group, c: Point, r: f64, k: usize) -> bool {
-    let on_axis = |s: &Segment| matches!(*s, Segment::Line(a, b) if [a, b].iter().all(|p| (p[1 - k] - c[1 - k]).abs() <= MIDDLE && (p[k] - c[k]).abs() >= r - EDGE) && (a[k] - c[k]) * (b[k] - c[k]) > 0.0);
+    let on_axis = |s: &Segment| matches!(*s, Segment::Line(a, b) if [a, b].iter().all(|p| (p[1 - k] - c[1 - k]).abs() <= MIDDLE && (p[k] - c[k]).abs() >= r - EDGE));
     let inner = r - RIM;
     let enters = |s: &Segment| match *s {
         Segment::Line(a, b) => from_line(c, a, b) < inner,

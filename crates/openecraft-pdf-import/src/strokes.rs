@@ -568,7 +568,7 @@ fn arrow_point(lines: &[Stretch], i: usize, j: usize) -> Option<Vec<usize>> {
     let m = axis((foot, other))?;
     let k = 1 - m;
     let r = bounds([tip, foot, other])?;
-    if (foot[m] + other[m] - 2.0 * tip[m]).abs() > SKEW || r[k + 2] - r[k] <= SKEW || (r[2] - r[0]).max(r[3] - r[1]) > HEAD {
+    if (foot[m] + other[m] - 2.0 * tip[m]).abs() > SKEW || (r[2] - r[0]).max(r[3] - r[1]) > HEAD {
         return None;
     }
     let base: Vec<usize> = (0..lines.len()).filter(|n| ends(lines[*n]).iter().any(|(a, b)| dist(*a, foot) <= SKEW && dist(*b, other) <= SKEW)).collect();
@@ -583,7 +583,7 @@ fn arrow_point(lines: &[Stretch], i: usize, j: usize) -> Option<Vec<usize>> {
     let (shaft, on): (Vec<usize>, Vec<usize>) = at.into_iter().partition(|n| span(*n, k).0 >= r[k] - SHAFT && span(*n, k).1 <= r[k + 2] + SHAFT);
     let before = on.iter().map(|n| r[k] - span(*n, k).0).reduce(f64::max)?;
     let after = on.iter().map(|n| span(*n, k).1 - r[k + 2]).reduce(f64::max)?;
-    (before.min(after) <= SHAFT && before.max(after) > SHAFT).then(|| [i, j].into_iter().chain(base).chain(shaft).collect())
+    (before.min(after) <= SHAFT).then(|| [i, j].into_iter().chain(base).chain(shaft).collect())
 }
 
 /// Upright lines that enclose something: two places on them are joined in two ways.
