@@ -1903,7 +1903,9 @@ fn terminals_that_jumpers_join_to_a_strip_are_one_potential_without_its_name() {
         }
     }
 }
-mod parts;
+mod parts {
+    mod tests;
+}
 
 #[test]
 fn a_gap_is_passed_over_only_where_a_conductor_leads_through_it() {

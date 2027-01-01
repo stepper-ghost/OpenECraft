@@ -1,4 +1,4 @@
-use super::*;
+use super::super::*;
 
 /// A semicircle made of two quarter-circle curves.
 fn half(s: &mut Sheet, c: (f64, f64), r: f64, vertical: bool) {
