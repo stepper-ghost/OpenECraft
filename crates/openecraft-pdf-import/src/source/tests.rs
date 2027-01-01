@@ -1061,30 +1061,58 @@ fn a_terminal_keeps_its_number_where_ends_name_it_as_their_target() {
 }
 
 #[test]
-fn a_connection_shown_on_two_sheets_keeps_its_name_where_joined_ends_prove_one_net() {
+fn a_connection_in_two_nets_keeps_its_name_on_two_sheets_or_where_joined_ends_prove_one_net() {
     use crate::symbols::{Drawing, Group, Interruption, Pin};
     use crate::tags::Tagged;
-    // `-A1` with its connection `X1:7` on two sheets, each in a net that goes on at an arrow.
-    let kept = |ends: [&str; 2]| {
-        let mut sheets: Vec<_> = (0..2).map(|_| {
-            let group = Group { pins: vec![Pin { at: [50.0, 50.0], wire: Some(0), dir: None }], ..Group::default() };
-            let arrow = Interruption { at: [50.0, 90.0], target: String::new(), more: Vec::new(), name: None, net: 0, leaves: true, path: 0, texts: Vec::new() };
-            let mut drawing = Drawing { groups: vec![group], interruptions: vec![arrow], ..Drawing::default() };
-            drawing.wiring.net_of = vec![0];
-            let plan = crate::plan::Plan { symbols: vec![true], ..crate::plan::Plan::default() };
-            let tagged = Tagged { tag: "-A1".into(), names: vec!["X1:7".into()], ..Tagged::default() };
-            Some(super::Sheet { drawing, plan, tags: std::collections::BTreeMap::from([(0, tagged)]) })
+    // A device twice with its connection `7`, each in a net that goes on at an arrow. `pages`: the sheet of each.
+    let kept = |tag: &str, pages: [usize; 2], ends: [&str; 2]| {
+        let mut sheets: Vec<_> = (0..2).map(|page| {
+            let here = || (0..2).filter(|k| pages[*k] == page);
+            let group = |net: usize| Group { pins: vec![Pin { at: [50.0, 50.0], wire: Some(net), dir: None }], ..Group::default() };
+            let arrow = |net: usize| Interruption { at: [50.0, 90.0], target: String::new(), more: Vec::new(), name: None, net, leaves: true, path: 0, texts: Vec::new() };
+            let mut drawing = Drawing { groups: (0..here().count()).map(group).collect(), interruptions: (0..here().count()).map(arrow).collect(), ..Drawing::default() };
+            drawing.wiring.net_of = vec![0, 1];
+            let plan = crate::plan::Plan { symbols: vec![true; 2], ..crate::plan::Plan::default() };
+            let tags = (0..here().count()).map(|g| (g, Tagged { tag: tag.into(), names: vec!["7".into()], ..Tagged::default() })).collect();
+            Some(super::Sheet { drawing, plan, tags })
         }).collect();
-        let joined = ends.iter().enumerate().filter(|e| !e.1.is_empty()).map(|(p, name)| ((p, 0), name.to_string())).collect();
+        let place = |k: usize| (pages[k], if pages[0] == pages[1] { k } else { 0 });
+        let joined = ends.iter().enumerate().filter(|e| !e.1.is_empty()).map(|(k, name)| (place(k), name.to_string())).collect();
         let mut report = super::Report { names: vec![String::new(); 2], losses: Vec::new() };
         super::clear_conflicts(&mut sheets, &joined, &mut report);
-        (sheets.iter().flatten().filter(|s| !s.tags[&0].names[0].is_empty()).count(), report.losses.len())
+        (sheets.iter().flatten().flat_map(|s| s.tags.values()).filter(|t| !t.names[0].is_empty()).count(), report.losses.len())
     };
-    assert_eq!(kept(["L1", "L1"]), (2, 0));
     // Other nets of the same name, and ends that are not joined.
-    assert_eq!(kept(["L1", "L1#2"]), (0, 1));
-    assert_eq!(kept(["L1", ""]), (0, 1));
-    assert_eq!(kept(["", ""]), (0, 1));
+    for (ends, one) in [(["L1", "L1"], true), (["L1", "L1#2"], false), (["L1", ""], false), (["", ""], false)] {
+        let proved = if one { (2, 0) } else { (0, 1) };
+        assert_eq!(kept("-A1", [0, 1], ends), (2, 0), "{ends:?}");
+        assert_eq!(kept("-A1", [0, 0], ends), proved, "{ends:?}");
+        assert_eq!(kept("-X1", [0, 1], ends), proved, "{ends:?}");
+    }
+}
+
+#[test]
+fn a_device_printed_on_two_sheets_with_other_conductors_keeps_its_names_and_joins_nothing() {
+    use openecraft_core::symbols::Func;
+    let of = |pages: &[Sheet]| {
+        let src = read(&file(pages, None), "Demo").unwrap();
+        let prj = openecraft_import::output::project(&src).unwrap().0;
+        let nets = Netlist::build(&prj, true).nets;
+        // Where the connection `1` of `-F1` is: the page and the kind of the function.
+        let names: Vec<(usize, bool)> = prj.pages.iter().enumerate().flat_map(|(k, p)| p.symbols.iter().map(move |s| (k, s))).filter(|(_, s)| s.tag == "-F1" && s.pins.iter().any(|p| p == "1")).map(|(k, s)| (k, matches!(s.func(&prj.symbol(&s.sym).unwrap()), Func::Main { .. }))).collect();
+        assert!(nets.iter().all(|n| n.pins.iter().all(|p| p.page == n.pins[0].page)));
+        (names, src.losses.iter().filter(|l| l.text.starts_with("name of a connection")).count())
+    };
+    let branch = |tag: &str| {
+        let mut s = circuit();
+        s.line((200.0, 40.0), (200.0, 65.0)).line((200.0, 75.0), (200.0, 110.0)).line((200.0, 110.0), (230.0, 110.0)).device(200.0, 70.0, tag, ["1", "2"]);
+        s
+    };
+    // `-F1` has one main function, so the check of the project reports the other one.
+    assert_eq!(of(&[circuit(), branch("-F4")]), (vec![(0, true), (1, false)], 0));
+    // A third one on a sheet: one of its tags is wrong.
+    let (names, lost) = of(&[branch("-F1"), circuit()]);
+    assert!(lost > 0, "{names:?}");
 }
 
 #[test]

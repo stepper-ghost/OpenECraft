@@ -119,8 +119,10 @@ fn cleared(list: &[Numbered], through: impl Fn(&Numbered) -> bool) -> Vec<Number
     list.iter().filter(|n| !whole || !through(n)).copied().collect()
 }
 
-/// Takes names away that would join connections of different nets: a project joins equal names of one device. Nets of
-/// several sheets are one where an interruption of each has the same name in `joined`.
+/// Takes names away from connections of one device in different nets of a sheet, where one of the tags may be wrong. On
+/// several sheets each keeps what is printed at it: no net is joined by it, and the check of the project reports the
+/// connections that several functions use. Terminals of one strip and name are one point for the sizing of conductors
+/// and lose theirs. Nets of several sheets are one where an interruption of each has the same name in `joined`.
 fn clear_conflicts(sheets: &mut [Option<Sheet>], joined: &BTreeMap<(usize, usize), String>, report: &mut Report) {
     let mut reached: BTreeMap<(usize, usize), BTreeSet<&str>> = BTreeMap::new();
     for ((p, k), name) in joined {
@@ -165,6 +167,11 @@ fn clear_conflicts(sheets: &mut [Option<Sheet>], joined: &BTreeMap<(usize, usize
         }
         let names = |n: &Named| n.1.and_then(|net| reached.get(&(n.0 .0, net)));
         if names(first).is_some_and(|all| all.iter().any(|name| drawn.iter().all(|n| names(n).is_some_and(|o| o.contains(name))))) {
+            continue;
+        }
+        let strip = sheets[first.0 .0].as_ref().is_some_and(|s| tags::is_strip(&s.tags[&first.0 .1].tag));
+        let mut nets: HashMap<usize, Option<usize>> = HashMap::new();
+        if !strip && drawn.iter().all(|n| nets.insert(n.0 .0, n.1).is_none_or(|net| net.is_some() && net == n.1)) {
             continue;
         }
         let at = first.0 .0;
