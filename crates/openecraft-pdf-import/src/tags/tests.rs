@@ -331,7 +331,7 @@ fn the_text_of_a_tag_is_no_name_of_a_connection() {
 
 #[test]
 fn a_rating_is_no_connection() {
-    for s in ["250mA", "2.5A", "4.0A", "10AT", "1.5kW", "50Hz"] {
+    for s in ["250mA", "2.5A", "4.0A", "10AT", "1.5kW", "50Hz", "50uF", "100nF"] {
         assert!(!connection_name(s), "{s}");
     }
     for s in ["13", "A1", "1.2", "Q1.0", "5A", "0V", "PE", "X1A"] {
@@ -383,6 +383,33 @@ fn the_rating_of_a_symbol_with_two_connections_is_no_name() {
     // Both connections have such names, or there are more.
     assert_eq!(named(&[("1A", [106.0, 99.0]), ("2A", [106.0, 111.5])]), ["1A", "2A"]);
     assert_eq!(names_at(&[[105.0, 100.0], [105.0, 110.0], [110.0, 105.0]], &[("5V", [106.0, 111.5])], &[]), ["", "5V", ""]);
+}
+
+#[test]
+fn the_value_below_the_tag_of_a_resistor_names_no_connection() {
+    // The tag at the right of a part with a connection above and one below, the value below the tag.
+    let named = |tag: &str, value: &str, at: Point| {
+        let pin = |y: f64| Pin { at: [102.0, y], wire: None, dir: None };
+        let group = Group { frame: [100.0, 100.0, 104.0, 110.0], pins: vec![pin(100.0), pin(110.0)], ..Group::default() };
+        let text = |s: &str, at: Point, size: f64| Text { text: s.into(), at, width: 1.2 * s.len() as f64, size, ..Text::default() };
+        let page = Page { width: 420.0, height: 297.0, texts: vec![text(tag, [104.5, 107.5], 2.4), text(value, at, 1.9)], ..Page::default() };
+        let found = read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed).remove(&0).unwrap();
+        assert!(tag.ends_with(&found.tag), "{}", found.tag);
+        found.names
+    };
+    let below = [104.5, 109.9];
+    for (tag, value) in [("-R3", "560E"), ("=1A+S1-R3", "10K"), ("-RV1", "1M"), ("-C1", "100n")] {
+        assert!(named(tag, value, below).iter().all(String::is_empty), "{tag} {value}");
+    }
+    // Neither does a tag without a sign above it.
+    let text = |s: &str, y: f64| Text { text: s.into(), at: [50.0, y], width: 5.0, size: 2.0, ..Text::default() };
+    let found = |tag: &str| part_values(&[text(tag, 50.0), text("10K", 52.5), text("7", 60.0)]).iter().map(|t| t.text.clone()).collect::<Vec<_>>();
+    assert_eq!(found("R12"), ["R12", "10K"]);
+    assert!(found("K12").is_empty());
+    // A connection of a card, no value of this kind of part, a bare number, and a text that is not below the tag.
+    for (tag, value, at) in [("-K3", "1M", below), ("-C1", "1M", below), ("-R3", "2", below), ("-R3", "1M", [103.0, 112.5])] {
+        assert_eq!(named(tag, value, at), ["", value], "{tag} {value}");
+    }
 }
 
 #[test]

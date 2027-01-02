@@ -464,10 +464,39 @@ fn type_below(t: &Text, texts: &[&Text]) -> bool {
         let s = o.text.trim();
         let letters = s.trim_end_matches(|c: char| c.is_ascii_digit());
         let tag = (1..=3).contains(&letters.len()) && letters.bytes().all(|b| b.is_ascii_uppercase()) && (1..=4).contains(&(s.len() - letters.len()));
-        let q = o.bounds();
-        let even = (q[0] - r[0]).abs().min((q[2] - r[2]).abs()).min((middle(q)[0] - middle(r)[0]).abs()) <= TYPE_EVEN;
-        tag && t.size <= TYPE_SIZE * o.size && even && (-TYPE_EVEN..=TYPE_GAP * o.size).contains(&(r[1] - q[3]))
+        tag && t.size <= TYPE_SIZE * o.size && right_below(r, o)
     })
+}
+
+/// Below this text, even with it at one side or in the middle.
+fn right_below(r: Rect, o: &Text) -> bool {
+    let q = o.bounds();
+    let even = (q[0] - r[0]).abs().min((q[2] - r[2]).abs()).min((middle(q)[0] - middle(r)[0]).abs()) <= TYPE_EVEN;
+    even && (-TYPE_EVEN..=TYPE_GAP * o.size).contains(&(r[1] - q[3]))
+}
+
+/// The values of resistors and capacitors right below their tags, `560E` below `-R3` and `100n` below `C1`, and these tags:
+/// none of them names a connection. Elsewhere `1M` may be one.
+fn part_values(texts: &[Text]) -> Vec<&Text> {
+    let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.').len();
+    let unit = |t: &Text| Some(t.text.trim()).filter(|s| digits(s) > 0).map(|s| &s[digits(s)..]).filter(|u| matches!(*u, "E" | "R" | "K" | "k" | "M" | "n" | "p" | "u" | "nF" | "pF" | "uF")).map(str::to_string);
+    let class = |t: &Text| {
+        let own = t.text.trim().rsplit('-').next().unwrap_or_default();
+        Some(own.trim_end_matches(|c: char| c.is_ascii_digit())).filter(|c| matches!(*c, "R" | "RV" | "C") && own.len() > c.len()).map(str::to_string)
+    };
+    let tags: Vec<(String, &Text)> = texts.iter().filter(|t| level(t)).filter_map(|t| Some((class(t)?, t))).collect();
+    let mut out = Vec::new();
+    for (unit, t) in texts.iter().filter(|t| !tags.is_empty() && level(t)).filter_map(|t| Some((unit(t)?, t))) {
+        let farad = unit.starts_with(['n', 'p', 'u']);
+        let r = t.bounds();
+        let of = tags.iter().filter(|(c, o)| farad == (c == "C") && t.size <= 1.05 * o.size && right_below(r, o)).map(|o| o.1);
+        let before = out.len();
+        out.extend(of);
+        if out.len() > before {
+            out.push(t);
+        }
+    }
+    out
 }
 
 /// The name of a connection: `13`, `A1`, `1.2`, `PE`, `1/L1`.
@@ -484,8 +513,8 @@ fn connection_name(s: &str) -> bool {
         return false;
     }
     let mut rest = &rest[d..];
-    // `250mA` and `2.5A` rate a device; `5A` may be a connection.
-    if n == 0 && matches!(rest.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()), "mA" | "kA" | "AT" | "VA" | "kV" | "kW" | "Hz") {
+    // `250mA`, `50uF` and `2.5A` rate a device; `5A` may be a connection.
+    if n == 0 && matches!(rest.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()), "mA" | "kA" | "AT" | "VA" | "kV" | "kW" | "Hz" | "uF" | "nF" | "pF") {
         return false;
     }
     // `1W` is a connection of a motor, `36W` rates a lamp.
@@ -1670,6 +1699,7 @@ impl Naming<'_> {
         // Within a device an upright text over the axis of a connection says what the column is for.
         let of_column = |t: &Text, r: Rect| axes.iter().any(|p| covers(t, p[0]) && r[1] - NAME_DISTANCE <= p[1] && p[1] <= r[3] + NAME_DISTANCE);
         let units = Units::of(page);
+        let values = part_values(&page.texts);
         let texts: Vec<(&str, Rect, &Text)> = page.texts.iter().filter(|t| squarely(t) && connection_name(t.text.trim()) && t.at[1] < page.height - TITLE_BLOCK && !units.is_value(t)).map(|t| (t.text.trim(), t.bounds(), t)).filter(|(_, r, t)| level(t) || !of_column(t, *r)).collect();
         if texts.is_empty() || pins.is_empty() {
             return Names::new();
@@ -1696,6 +1726,10 @@ impl Naming<'_> {
         let mut out = Names::new();
         for (k, at, j) in nearest {
             let (name, r, t) = texts[j];
+            // What stands farther away is the name of something else.
+            if values.iter().any(|v| std::ptr::eq(*v, t)) {
+                continue;
+            }
             // Connections at one point are one place.
             let own = from_frame(at, r);
             if pins.iter().any(|(q, p)| ((p.at[0] - at[0]).abs() > 0.01 || (p.at[1] - at[1]).abs() > 0.01) && from_frame(p.at, r) - own <= 0.2 && *q != k && may(q, p, t)) {
