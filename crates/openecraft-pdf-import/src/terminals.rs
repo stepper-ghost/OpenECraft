@@ -123,7 +123,8 @@ pub fn rows_in_pieces(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
 }
 
 /// Dashed lines through the middles of terminals whose conductors lead across them: they show what belongs together and
-/// are no conductors. One through terminals that nothing else leads to is a conductor with these on it.
+/// are no conductors. One through terminals that nothing else leads to is a conductor with these on it, and so is one from
+/// the end of a conductor to that of another.
 pub fn dashed_over(page: &Page) -> BTreeSet<usize> {
     let dashed = |p: &Path| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty());
     let marks: Vec<Circle> = page.paths.iter().filter_map(mark).collect();
@@ -134,10 +135,11 @@ pub fn dashed_over(page: &Page) -> BTreeSet<usize> {
     // Dash by dash only where one of them lies in the ring: two lines that end at its sides are two conductors.
     let inside = |d: &Line| marks.iter().any(|c| from_line(c.0, d.0, d.1) < c.1 - EDGE);
     long.extend(dash_by_dash(page).into_iter().filter(|(_, _, dashes)| dashes.iter().any(inside)).map(|(ids, l, _)| (ids, l)));
-    let solid: Vec<Line> = page.paths.iter().filter(|p| p.stroke.is_some() && !dashed(p)).filter_map(only_line).collect();
-    let across = |l: &Line, c: &Circle| solid.iter().any(|s| axis(s).is_some() && axis(s) != axis(l) && [s.0, s.1].iter().any(|p| (dist(*p, c.0) - c.1).abs() <= EDGE));
+    let solid: Vec<(usize, Line)> = page.paths.iter().enumerate().filter(|p| p.1.stroke.is_some() && !dashed(p.1)).filter_map(|(i, p)| Some((i, only_line(p)?))).collect();
+    let across = |l: &Line, c: &Circle| solid.iter().any(|(_, s)| axis(s).is_some() && axis(s) != axis(l) && [s.0, s.1].iter().any(|p| (dist(*p, c.0) - c.1).abs() <= EDGE));
     long.into_iter()
         .filter(|(_, l)| marks.iter().any(|c| from_line(c.0, l.0, l.1) <= EDGE && [l.0, l.1].iter().all(|p| dist(*p, c.0) > c.1 + EDGE) && across(l, c)))
+        .filter(|(own, l)| ![l.0, l.1].iter().all(|p| solid.iter().any(|(i, s)| !own.contains(i) && [s.0, s.1].iter().any(|q| dist(*p, *q) <= EDGE))))
         .flat_map(|l| l.0)
         .collect()
 }
@@ -172,6 +174,28 @@ fn dash_by_dash(page: &Page) -> Vec<(Vec<usize>, Line, Vec<Line>)> {
         }
     }
     out
+}
+
+fn box_of(a: Point, b: Point) -> Rect {
+    [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]
+}
+
+/// The row lies in a side of a box: these are the connections of a device, and the lines between them its outline. Busbars
+/// drawn as a closed rectangle have the dot of a conductor on them.
+fn in_box_edge(page: &Page, row: &[Circle]) -> bool {
+    let k = usize::from((row[0].0[0] - row[1].0[0]).abs() <= EDGE);
+    let (at, low, high) = (row[0].0[1 - k], row.iter().map(|c| c.0[k]).fold(f64::MAX, f64::min), row.iter().map(|c| c.0[k]).fold(f64::MIN, f64::max));
+    let lines: Vec<Line> = page.paths.iter().filter(|p| p.stroke.as_ref().is_some_and(|s| s.dash.is_empty())).filter_map(only_line).collect();
+    let from = |p: Point| lines.iter().filter_map(move |l| if dist(l.0, p) <= EDGE { Some(l.1) } else { (dist(l.1, p) <= EDGE).then_some(l.0) });
+    let corner = |p: f64, q: f64| if k == 0 { [p, q] } else { [q, p] };
+    // The line from the outer ring to a corner, and where the side leads from there.
+    let sides = |end: f64, out: f64| {
+        let r = row[0].1;
+        from(corner(end + out * r, at)).filter(|c| (c[1 - k] - at).abs() <= EDGE && (c[k] - end) * out > r + EDGE).flat_map(|c| from(c).filter(move |f| (f[k] - c[k]).abs() <= EDGE && (f[1 - k] - at).abs() > EDGE)).collect::<Vec<Point>>()
+    };
+    let (left, right) = (sides(low, -1.0), sides(high, 1.0));
+    let dot = |r: Rect| page.paths.iter().filter(|p| crate::wires::is_dot(p)).filter_map(Path::bounds).map(crate::tags::middle).any(|c| (0..2).any(|k| ((c[k] - r[k]).abs() <= EDGE || (c[k] - r[k + 2]).abs() <= EDGE) && (r[1 - k] - EDGE..=r[3 - k] + EDGE).contains(&c[1 - k])));
+    left.iter().any(|l| right.iter().any(|r| (l[1 - k] - r[1 - k]).abs() <= EDGE && from(*l).any(|p| dist(p, *r) <= EDGE) && !dot(box_of(*l, corner(r[k], at)))))
 }
 
 /// The symbols drawn as the terminals `strips` to which a jumper leads from one of these, one after the other. Without a
@@ -402,7 +426,7 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
         return None;
     }
     let extent = circles.iter().fold((first, first), |e, c| (e.0.min(c.1), e.1.max(c.1)));
-    if extent.1 - extent.0 > RING {
+    if extent.1 - extent.0 > RING || circles.len() > 1 && in_box_edge(page, &circles) {
         return None;
     }
     let longest: Vec<Line> = lines.iter().filter(|l| !lines.iter().any(|m| covered(l, m))).copied().collect();

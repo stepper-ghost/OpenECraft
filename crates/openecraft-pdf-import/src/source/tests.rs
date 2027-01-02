@@ -2867,3 +2867,115 @@ fn the_tag_at_the_corner_of_a_box_is_not_that_of_the_trips_above_it() {
         }
     }
 }
+
+#[test]
+fn rings_in_a_side_of_a_box_are_the_connections_of_a_device_and_no_rail() {
+    let (r, y) = (0.53, 100.0);
+    // Each ring has a conductor to a device of its own. How many of these are in one net: with the whole box, and with the
+    // lower side only, which is a rail.
+    let joined = |n: usize, step: f64, rings_first: bool, whole: bool, up: bool| {
+        let mut s = framed(true, (20.0, 230.0));
+        let x = |k: usize| 258.0 + step * k as f64;
+        let (a, b, top) = (250.0, x(n - 1) + 8.0, if up { 130.0 } else { 70.0 });
+        let way = if up { -1.0 } else { 1.0 };
+        let sides = |s: &mut Sheet| {
+            if whole {
+                s.line((a, top), (b, top)).line((a, top), (a, y)).line((b, top), (b, y));
+            }
+        };
+        if !rings_first {
+            sides(&mut s);
+        }
+        for k in 0..n {
+            s.circle((x(k), y), r, "S");
+        }
+        for k in 0..n {
+            s.line((x(k), y + way * r), (x(k), y + way * 3.0));
+        }
+        for k in 0..=n {
+            s.line((if k == 0 { a } else { x(k - 1) + r }, y), (if k == n { b } else { x(k) - r }, y));
+        }
+        if rings_first {
+            sides(&mut s);
+        }
+        for k in 0..n {
+            let (level, out) = (y + way * (8.0 + 4.0 * (n - k) as f64), 259.0 + 18.0 * k as f64);
+            let (end, device) = if up { (55.0, 50.0) } else { (165.0, 170.0) };
+            s.line((x(k), y + way * 3.0), (x(k), level)).line((x(k), level), (out, level)).line((out, level), (out, end)).device(out, device, &format!("-R{k}"), ["1", "2"]);
+        }
+        let all = nets(&read(&file(&[s], None), "").unwrap());
+        all.iter().map(|n| n.iter().filter(|p| p.starts_with("-R") && !p.ends_with(':')).count()).max().unwrap_or(0)
+    };
+    for n in [4, 8] {
+        for step in [4.0, 8.0] {
+            for (rings_first, up) in [(false, false), (true, false), (true, true)] {
+                assert!(joined(n, step, rings_first, true, up) <= 1, "{n} {step} {rings_first} {up}");
+            }
+        }
+    }
+    assert_eq!(joined(4, 4.0, true, false, false), 4);
+}
+
+#[test]
+fn a_rail_in_a_rectangle_of_busbars_and_a_jumper_at_the_edge_of_a_strip_stay_conductors() {
+    let (r, y) = (0.53, 100.0);
+    let x = |k: usize| 258.0 + 4.0 * k as f64;
+    let (a, b, top) = (250.0, x(3) + 8.0, 80.0);
+    let rail = |bars: bool, dots: bool| {
+        let mut s = framed(true, (20.0, 230.0));
+        for k in 0..4 {
+            s.circle((x(k), y), r, "S");
+        }
+        for k in 0..4 {
+            s.line((x(k), y + r), (x(k), y + 3.0));
+        }
+        for k in 0..3 {
+            s.line((x(k) + r, y), (x(k + 1) - r, y));
+        }
+        if bars {
+            // The supply of the busbars comes in at the upper one.
+            s.line((a, y), (x(0) - r, y)).line((x(3) + r, y), (b, y)).line((a, top), (b, top)).line((a, top), (a, y)).line((b, top), (b, y));
+            s.line((260.0, 60.0), (260.0, top)).device(260.0, 55.0, "-Q1", ["1", "2"]);
+            if dots {
+                s.dot((260.0, top));
+            }
+        } else {
+            // The box of the strip goes on behind its terminals.
+            s.rect((a, top), (b - a, y - top)).text((a + 2.0, top + 4.0), "-X7");
+        }
+        for k in 0..4 {
+            let (level, out) = (y + 24.0 - 4.0 * k as f64, 259.0 + 18.0 * k as f64);
+            s.line((x(k), y + 3.0), (x(k), level)).line((x(k), level), (out, level)).line((out, level), (out, 165.0)).device(out, 170.0, &format!("-R{k}"), ["1", "2"]);
+        }
+        let all = nets(&read(&file(&[s], None), "").unwrap());
+        all.iter().map(|n| n.iter().filter(|p| p.starts_with("-R") && !p.ends_with(':')).count()).max().unwrap_or(0)
+    };
+    assert_eq!((rail(true, true), rail(false, false)), (4, 4));
+    // Without the dot it is the box of a device.
+    assert_eq!(rail(true, false), 1);
+}
+
+#[test]
+fn a_dashed_conductor_through_terminals_stays_one_where_one_of_them_has_a_branch() {
+    let (r, y) = (0.53, 100.0);
+    for rings in 1..=3 {
+        for branches in 0..=rings {
+            let mut s = framed(true, (20.0, 230.0));
+            let x = |k: usize| 250.0 + 80.0 * (k + 1) as f64 / (rings + 1) as f64;
+            for (k, x) in [250.0, 330.0].into_iter().enumerate() {
+                s.line((x, y), (x, 120.0)).device(x, 125.0, &format!("-Q{}", k + 1), ["1", "2"]);
+            }
+            for k in 0..rings {
+                s.circle((x(k), y), r, "S");
+            }
+            s.0 += "[4 2] 0 d\n";
+            s.line((250.0, y), (330.0, y));
+            s.0 += "[] 0 d\n";
+            for k in 0..branches {
+                s.line((x(k), y + r), (x(k), 165.0)).device(x(k), 170.0, &format!("-R{k}"), ["1", "2"]);
+            }
+            let all = nets(&read(&file(&[s], None), "").unwrap());
+            assert!(all.iter().any(|n| ["-Q1:1", "-Q2:1"].iter().all(|p| n.iter().any(|q| q == p))), "{rings} {branches} {all:?}");
+        }
+    }
+}
