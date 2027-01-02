@@ -183,21 +183,32 @@ pub fn word(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
 }
 
-/// Level and steep lines at least `least` long: from, to and where across.
+/// Level and steep lines at least `least` long, the sides of drawn rectangles too: from, to and where across.
 fn edges<'a>(paths: impl Iterator<Item = &'a Path>, least: f64, skip: impl Fn(Point, Point) -> bool) -> [Vec<[f64; 3]>; 2] {
     let mut out: [Vec<[f64; 3]>; 2] = Default::default();
-    for s in paths.flat_map(|p| &p.segments) {
-        let Segment::Line(a, b) = s else { continue };
+    let mut add = |a: Point, b: Point| {
         let (dx, dy) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
         let k = if dy <= BOX_TOUCH && dx >= least {
             0
         } else if dx <= BOX_TOUCH && dy >= least {
             1
         } else {
-            continue;
+            return;
         };
-        if !skip(*a, *b) {
+        if !skip(a, b) {
             out[k].push([a[k].min(b[k]), a[k].max(b[k]), (a[1 - k] + b[1 - k]) / 2.0]);
+        }
+    };
+    for p in paths {
+        for s in &p.segments {
+            match s {
+                Segment::Line(a, b) => add(*a, *b),
+                Segment::Rect(a, b) if p.stroke.is_some() => {
+                    let c = [*a, [b[0], a[1]], *b, [a[0], b[1]]];
+                    (0..4).for_each(|k| add(c[k], c[(k + 1) % 4]));
+                }
+                _ => {}
+            }
         }
     }
     out
@@ -228,7 +239,8 @@ pub fn plug_boxes(page: &Page, w: &Wiring) -> Vec<PlugBox> {
     }
     let key = |a: Point, b: Point| [a[0], a[1], b[0], b[1]].map(|v| (v * 10.0).round() as i64);
     let wires: HashSet<[i64; 4]> = w.wires.iter().flat_map(|l| [key(l.a, l.b), key(l.b, l.a)]).collect();
-    let [level, steep] = edges(page.paths.iter(), PLUG_EDGE, |a, b| wires.contains(&key(a, b)));
+    let lines = page.paths.iter().filter(|p| !p.segments.iter().any(|s| matches!(s, Segment::Rect(..))));
+    let [level, steep] = edges(lines, PLUG_EDGE, |a, b| wires.contains(&key(a, b)));
     let mut out = Vec::new();
     for (plug, c) in &names {
         let near = |all: &[[f64; 3]], along: f64, across: f64, before: bool| {
@@ -359,7 +371,7 @@ fn strip_and_number(s: &str) -> Option<(String, String)> {
     if whole_tag(tag) {
         return Some((tag.to_string(), number.to_string()));
     }
-    (is_connector(tag) && tag.contains(|c: char| c.is_ascii_digit())).then(|| (format!("-{tag}"), number.to_string()))
+    (is_connector(tag) && tag.contains(|c: char| c.is_ascii_digit())).then(|| (if tag.starts_with(['-', '=', '+']) { tag.to_string() } else { format!("-{tag}") }, number.to_string()))
 }
 
 /// `X1-7`, `X12-3.1` without a sign: the strip and the number of a terminal.
@@ -1970,7 +1982,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     let all_poles = poles(page, d, &groups, &out);
     out.extend(all_poles);
     let plugs = plug_boxes(page, &d.wiring);
-    let mut in_plug = plug_pins(&sheet, d, &groups, &plugs, &mut out);
+    let mut in_plug = plug_pins(page, &sheet, d, &groups, &plugs, &mut out);
     let in_cards = parts_of_boxes(page, &sheet, d, &groups, &own_names.into_values().flatten().collect::<Vec<_>>(), &mut out, &mut in_plug);
     if style == Style::Signed {
         parts_of_devices(page, d, &groups, &mut out, &mut in_plug);
@@ -2707,12 +2719,17 @@ fn parts_of_devices(page: &Page, d: &Drawing, groups: &[usize], out: &mut BTreeM
 
 /// The pins drawn as symbols of their own in the box of a plug get the tag of the device around it. With the tag of
 /// another device nearer to the plug, the device is not clear.
-fn plug_pins(sheet: &Sheet, d: &Drawing, groups: &[usize], plugs: &[PlugBox], out: &mut BTreeMap<usize, Tagged>) -> BTreeMap<usize, String> {
+fn plug_pins(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], plugs: &[PlugBox], out: &mut BTreeMap<usize, Tagged>) -> BTreeMap<usize, String> {
     let mut found = BTreeMap::new();
     let area = |r: Rect| (r[2] - r[0]) * (r[3] - r[1]);
     for &g in groups {
         let mut inside = plugs.iter().filter(|p| within(d.groups[g].frame, p.frame, 0.3));
         let (Some(plug), None) = (inside.next(), inside.next()) else { continue };
+        // A conductor leads through a terminal and ends at the pin of a plug.
+        let through = |g: &Group| [[Dir::Up, Dir::Down], [Dir::Left, Dir::Right]].iter().any(|w| w.iter().all(|e| g.pins.iter().any(|p| p.dir == Some(*e) && p.wire.is_some())));
+        if out.get(&g).is_some_and(|t| is_strip(&t.tag)) && terminals::is_circle(page, &d.groups[g]) && through(&d.groups[g]) {
+            continue;
+        }
         let mut around: Vec<Rect> = d.groups.iter().enumerate().filter(|(k, o)| *k != g && within(plug.frame, o.frame, 1.0)).map(|o| o.1.frame).collect();
         around.sort_by(|a, b| area(*a).total_cmp(&area(*b)));
         let device = around.into_iter().find_map(|r| sheet.tag(r, false, &[]).filter(|t| !is_connector(&t.tag)).map(|t| (r, t)));

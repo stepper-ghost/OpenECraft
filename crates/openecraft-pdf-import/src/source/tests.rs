@@ -2456,7 +2456,12 @@ fn bare() -> Sheet {
 
 /// The tags right of `x`, from left to right and from above.
 fn tags_behind(s: Sheet, x: f64) -> Vec<String> {
-    let src = read(&file(&[s], None), "").unwrap();
+    first_tags_behind(&[s], x)
+}
+
+/// Those of the first sheet.
+fn first_tags_behind(sheets: &[Sheet], x: f64) -> Vec<String> {
+    let src = read(&file(sheets, None), "").unwrap();
     let mut all: Vec<_> = src.pages[0].placements.iter().filter(|p| p.at.0 > x).collect();
     all.sort_by(|a, b| a.at.0.total_cmp(&b.at.0).then(a.at.1.total_cmp(&b.at.1)));
     all.iter().map(|p| p.tag.clone()).collect()
@@ -3190,4 +3195,53 @@ fn the_place_at_the_corner_of_a_frame_drawn_whole_holds_in_it() {
     for potential in ["+UB", "+PE", "+L1"] {
         assert_eq!([tag(true, corner, potential, large), tag(false, (281.0, 91.5), potential, large)], ["-K9"; 2], "{potential}");
     }
+}
+
+#[test]
+fn a_device_in_a_box_drawn_as_a_rectangle_has_the_names_of_both() {
+    for lines in [true, false] {
+        for (name, tag) in [("-S20-S1", "-S20-S1"), ("-S21-S1", "-S1")] {
+            let mut s = framed(true, (20.0, 230.0));
+            if lines {
+                s.sides((250.0, 60.0), (110.0, 60.0));
+            } else {
+                s.rect((250.0, 60.0), (110.0, 60.0));
+            }
+            s.text((243.0, 62.5), "-S20").line((290.0, 40.0), (290.0, 75.0)).line((290.0, 85.0), (290.0, 140.0)).device(290.0, 80.0, "-S1", ["1", "2"]);
+            let mut other = framed(true, (20.0, 230.0));
+            other.text((260.0, 60.0), name);
+            assert_eq!(first_tags_behind(&[s, other], 212.0), [tag], "{lines} {name}");
+        }
+    }
+}
+
+#[test]
+fn a_strip_in_a_box_keeps_its_tag_and_the_pins_of_a_plug_are_of_the_device() {
+    // Four rings in a box with `-X1` beside the first of them. The conductors lead through them or end there.
+    let read = |lines: bool, outer: bool, through: bool| {
+        let mut s = framed(true, (20.0, 230.0));
+        if lines {
+            s.sides((250.0, 60.0), (110.0, 60.0));
+        } else {
+            s.rect((250.0, 60.0), (110.0, 60.0));
+        }
+        if outer {
+            s.text((243.0, 62.5), "-S20");
+        }
+        for k in 0..4 {
+            let x = 285.0 + 15.0 * f64::from(k);
+            s.circle((x, 80.0), 0.6, "S").line((x, 80.6), (x, 140.0)).text((x + 1.2, 81.0), &format!("{}", k + 1));
+            if through {
+                s.line((x, 50.0), (x, 79.4));
+            }
+        }
+        s.text((273.0, 81.0), "-X1");
+        first_tags_behind(&[s], 212.0)
+    };
+    for outer in [true, false] {
+        for lines in [true, false] {
+            assert_eq!(read(lines, outer, true), ["-X1"; 4], "{lines} {outer}");
+        }
+    }
+    assert_eq!(read(true, true, false), ["-S20"; 4]);
 }

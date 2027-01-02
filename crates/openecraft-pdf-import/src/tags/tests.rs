@@ -156,6 +156,8 @@ fn a_terminal_has_its_strip_and_number_in_one_text() {
     let of = |s: &str| strip_and_number(s).map(|(a, b)| format!("{a} {b}"));
     assert_eq!(of("=A1+S1-X1:7").as_deref(), Some("=A1+S1-X1 7"));
     assert_eq!((of("X24:PE").as_deref(), of("-X1:0V").as_deref()), (Some("-X24 PE"), Some("-X1 0V")));
+    // A strip in a device has its sign already.
+    assert_eq!((of("-A1-X1:3").as_deref(), of("=S1+P1-A1-X1:3").as_deref(), of("A1-X1:3").as_deref()), (Some("-A1-X1 3"), Some("=S1+P1-A1-X1 3"), Some("-A1-X1 3")));
     for s in ["K1:5", "12:30", "X:1", "-X1:", "-X1:7?", "Note:7"] {
         assert_eq!(of(s), None, "{s}");
     }
