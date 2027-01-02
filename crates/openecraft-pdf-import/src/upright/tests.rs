@@ -50,3 +50,20 @@ fn a_terminal_or_a_symbol_with_a_tag_or_another_one_near_gets_none() {
     let ring = Group { paths: vec![0], ..symbol([99.0, 80.0, 101.0, 82.0]) };
     assert!(found(vec![ring], vec![text("-G1", 98.5, 82.0, 2.0)], &[], &[]).is_empty());
 }
+
+#[test]
+fn a_wide_box_has_an_upright_tag_at_its_left_alone() {
+    let frame = [100.0, 80.0, 130.0, 104.0];
+    let of = |t: Text, closed: bool| {
+        let c = [[100.0, 80.0], [130.0, 80.0], [130.0, 104.0], [100.0, 104.0]];
+        let sides = (0..if closed { 4 } else { 3 }).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect();
+        let page = Page { width: 420.0, height: 297.0, texts: vec![t], paths: vec![Path { segments: sides, ..Path::default() }], ..Page::default() };
+        let group = Group { paths: vec![0], ..symbol(frame) };
+        find(&page, &Drawing { groups: vec![group], ..Drawing::default() }, &[0], &[], &BTreeMap::new()).len()
+    };
+    assert_eq!(of(text("-R1", 98.0, 92.0, 6.0), true), 1);
+    // At its right, over its upper edge, a strip, and at a symbol that is no box.
+    for (t, closed) in [(text("-R1", 133.5, 92.0, 6.0), true), (text("-R1", 98.0, 84.0, 6.0), true), (text("-X1", 98.0, 92.0, 6.0), true), (text("-R1", 98.0, 92.0, 6.0), false)] {
+        assert_eq!(of(t.clone(), closed), 0, "{}", t.text);
+    }
+}
