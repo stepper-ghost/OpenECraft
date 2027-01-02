@@ -5,6 +5,9 @@ use crate::plants::Shown;
 use crate::tags::{closed_boxes, DeviceBox};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// How far a contact of a plug in the side of a box stands out of it at most, as the half of the socket does.
+const OUT: f64 = 3.0;
+
 /// `=S1+P1-K1` → `=S1`, `+P1`, `-K1`.
 fn parts(tag: &str) -> Option<[&str; 3]> {
     let (plant, device) = tag.split_at(tag.find('-')?);
@@ -32,6 +35,11 @@ pub fn assign(doc: &Document, pages: &mut [Shown]) {
         return;
     }
     let holds = |f: Rect, r: Rect| f[0] <= r[0] && f[1] <= r[1] && r[2] <= f[2] && r[3] <= f[3];
+    // In the box, or across one side of it.
+    let in_side = |f: Rect, r: Rect| {
+        let out = [f[0] - r[0], f[1] - r[1], r[2] - f[2], r[3] - f[3]];
+        out.iter().filter(|o| **o > 0.0).count() <= 1 && (0..4).all(|k| out[k] <= OUT && out[k] < r[2 + k % 2] - r[k % 2])
+    };
     for (page, shown) in doc.pages.iter().zip(pages) {
         let Some((d, tags)) = shown else { continue };
         let boxes: Vec<(DeviceBox, &str)> = closed_boxes(page);
@@ -39,7 +47,7 @@ pub fn assign(doc: &Document, pages: &mut [Shown]) {
             let (Some((at, _)), Some([function, place, device])) = (t.block, parts(&t.tag)) else { continue };
             // Only a tag written alone: all before it is of the sheet.
             let alone = page.texts.iter().any(|x| x.bounds() == at && x.text.trim() == device);
-            let around: BTreeSet<&str> = boxes.iter().filter(|(b, _)| holds(b.frame, at) && holds(b.frame, d.groups[*g].frame)).map(|b| b.1).filter(|o| *o != device).collect();
+            let around: BTreeSet<&str> = boxes.iter().filter(|(b, _)| holds(b.frame, at) && in_side(b.frame, d.groups[*g].frame)).map(|b| b.1).filter(|o| *o != device).collect();
             let (true, 1, Some(outer)) = (alone, around.len(), around.first()) else { continue };
             let name = format!("{outer}{device}");
             let same = |[f, p]: &[&str; 2]| (*f == function || f.is_empty() && without_plant(&written, &name)) && (p.is_empty() || *p == place);
