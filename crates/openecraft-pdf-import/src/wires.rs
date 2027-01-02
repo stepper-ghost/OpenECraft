@@ -2418,6 +2418,11 @@ fn fans(pieces: &[Piece], texts: &[Text], slashes: &[Point], joints: &[Point], d
     out
 }
 
+/// The places where the document draws two joints on purpose: a slant to both sides.
+fn twice(joints: &[Point]) -> Vec<Point> {
+    joints.iter().enumerate().filter(|(k, j)| joints[..*k].iter().filter(|o| dist(**o, **j) <= TOUCH).count() == 1).map(|j| *j.1).collect()
+}
+
 /// What lines are that branch to both sides of another one with a slant each, at the places that are twice in `joints`.
 #[derive(Default)]
 struct Gathered {
@@ -2432,7 +2437,7 @@ struct Gathered {
 /// core is named there, and the same cores gathered once more at the other end of this line.
 fn gathered(pieces: &[Piece], every: &[Piece], texts: &[Text], joints: &[Point]) -> Gathered {
     let mut out = Gathered::default();
-    let twice: Vec<Point> = joints.iter().enumerate().filter(|(k, j)| joints[..*k].iter().filter(|o| dist(**o, **j) <= TOUCH).count() == 1).map(|j| *j.1).collect();
+    let twice = twice(joints);
     if twice.is_empty() {
         return out;
     }
@@ -3171,6 +3176,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }
     // Cut at the dots and branches: then wires are joined at their ends only.
     let mut cuts: Vec<Point> = dots.iter().map(|d| d.0).chain(st.iter().flat_map(|p| [p.a(), p.b()])).collect();
+    // Two lines that go through a slant to both sides have no end there.
+    cuts.extend(twice(joints));
     // A cable and its core in one line part where the others begin.
     let bundled: Vec<&Piece> = halves.iter().zip(&in_bundle).filter(|h| *h.1).map(|h| h.0).collect();
     cuts.extend((1..halves.len()).filter(|k| of_line[*k] == of_line[k - 1]).map(|k| halves[k].a()).filter(|p| bundled.iter().any(|b| b.holds(*p))));

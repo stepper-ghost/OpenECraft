@@ -3100,16 +3100,16 @@ fn conductors_side_by_side_are_joined_by_slants_from_one_to_the_next() {
 
 #[test]
 fn a_text_below_several_arrows_names_none_of_them() {
-    // Conductors that come from below at y = 50, each with an arrow into it, and a text centred below the one at x = 30.
+    // Conductors that end at y = 50, each with an arrow into it, and a text centred below the one at x = 30, 7.2 mm wide.
     let names = |at: &[f64]| {
         let up = |(k, x): (usize, &f64)| {
             let c = [[x - 0.8, 50.0], [x + 0.8, 50.0], [*x, 47.0]];
             let head = Path { stroke: None, fill: Some(Default::default()), segments: (0..3).map(|k| Segment::Line(c[k], c[(k + 1) % 3])).collect(), ..line(0, c[0], c[1]) };
             [line(20 * k, [*x, 20.0], [*x, 50.0]), Path { z: 20 * k + 5, ..head }]
         };
-        let d = beside_conductors(at.iter().enumerate().flat_map(up).collect(), &[("SUPPLY", [22.0, 55.0])]);
+        let d = beside_conductors(at.iter().enumerate().flat_map(up).collect(), &[("SUPPLY", [26.4, 55.0])]);
         d.interruptions.into_iter().filter_map(|i| i.name).collect::<Vec<_>>()
     };
     assert_eq!(names(&[30.0]), ["SUPPLY"]);
-    assert!(names(&[25.0, 30.0, 35.0]).is_empty());
+    assert!(names(&[27.5, 30.0, 32.5]).is_empty());
 }
