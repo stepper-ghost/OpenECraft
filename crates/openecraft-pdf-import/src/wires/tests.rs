@@ -2169,3 +2169,52 @@ fn a_logo_of_thousands_of_strokes_is_read_in_time() {
     wiring(&all);
     assert!(started.elapsed() < openecraft_base::timing::limit(std::time::Duration::from_secs(12)), "{:?}", started.elapsed());
 }
+
+/// A rectangle with this many level and upright lines from side to side, the sides of which are wider: how many wires are read.
+fn ruled(level: usize, upright: usize, more: &[Path]) -> usize {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let wide = Path { stroke: Some(Stroke { color: [0; 3], width: 0.7, dash: Vec::new() }), ..path(vec![Segment::Rect([20.0, 20.0], [120.0, 100.0])], [0; 3]) };
+    let head = Path { stroke: None, fill: Some([200; 3]), ..path(vec![Segment::Rect([20.0, 20.0], [120.0, 20.0 + 80.0 / (level + 1) as f64])], [0; 3]) };
+    let mut all = vec![wide, head];
+    all.extend((1..=level).map(|k| 20.0 + 80.0 * k as f64 / (level + 1) as f64).map(|y| line([20.0, y], [120.0, y])));
+    all.extend((1..=upright).map(|k| 20.0 + 100.0 * k as f64 / (upright + 1) as f64).map(|x| line([x, 20.0], [x, 100.0])));
+    all.extend(more.iter().cloned());
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    with_joints(&paths, &[], &BTreeSet::from([250, 350]), &HashSet::from([0, 1]), &[]).wires.len()
+}
+
+#[test]
+fn the_lines_of_a_table_in_one_rectangle_are_no_conductors() {
+    assert_eq!((ruled(5, 3, &[]), ruled(2, 4, &[])), (0, 0));
+    // Lines one way only, few, a dot on one of them, and a conductor that leads on from the rectangle.
+    assert!(ruled(6, 0, &[]) > 0 && ruled(6, 1, &[]) > 0 && ruled(2, 2, &[]) > 0);
+    let dot = Path { segments: vec![Segment::Circle { c: [45.0, 60.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), ..Path::default() };
+    assert!(ruled(3, 3, &[dot]) > 0);
+    assert!(ruled(3, 3, &[path(vec![Segment::Line([70.0, 100.0], [70.0, 150.0])], [0; 3])]) > 0);
+}
+
+/// Six level conductors with these numbers over them that end at the left side of a box 60 high, drawn in pieces from one to the
+/// next. How many nets the conductors are.
+fn plug(numbers: &[&str; 6], dot: bool) -> usize {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let at = |k: usize| 30.0 + 10.0 * k as f64;
+    let mut all: Vec<Path> = (0..6).map(|k| line([20.0, at(k)], [60.0, at(k)])).collect();
+    let edges: Vec<f64> = [25.0].into_iter().chain((0..6).map(at)).chain([85.0]).collect();
+    all.extend([60.0, 75.0].iter().flat_map(|x| edges.windows(2).map(|w| line([*x, w[0]], [*x, w[1]]))));
+    all.extend([25.0, 85.0].map(|y| line([60.0, y], [75.0, y])));
+    if dot {
+        all.push(Path { segments: vec![Segment::Circle { c: [60.0, 50.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), ..Path::default() });
+    }
+    // The numbers stand in the box too.
+    let texts: Vec<Text> = [40.0, 60.5].iter().flat_map(|x| (0..6).map(|k| Text { text: numbers[k].into(), at: [*x, at(k) - 0.5], width: 1.2, size: 1.9, sure: true, ..Text::default() })).collect();
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let w = with_joints(&paths, &texts, &BTreeSet::from([250, 350]), &HashSet::new(), &[]);
+    (0..w.wires.len()).filter(|k| w.wires[*k].a[0] == 20.0).map(|k| w.net_of[k]).collect::<HashSet<_>>().len()
+}
+
+#[test]
+fn a_long_box_where_numbered_conductors_end_does_not_join_them() {
+    assert_eq!(plug(&["1", "2", "3", "4", "5", "6"], false), 6);
+    // Conductors that go round without numbers, with the same ones, and with a dot.
+    assert_eq!((plug(&["", "", "", "", "", ""], false), plug(&["7", "7", "7", "7", "7", "7"], false), plug(&["1", "2", "3", "4", "5", "6"], true)), (1, 1, 1));
+}
