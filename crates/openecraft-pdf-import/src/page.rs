@@ -168,7 +168,7 @@ pub struct Picture {
     /// `png` or `jpg`; empty when it could not be unpacked.
     pub format: &'static str,
     /// The same for each time the file draws it.
-    pub data: std::rc::Rc<Vec<u8>>,
+    pub data: std::sync::Arc<Vec<u8>>,
     pub pixels: (usize, usize),
     pub z: usize,
 }

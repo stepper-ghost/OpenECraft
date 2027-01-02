@@ -4,15 +4,19 @@ use crate::content::{apply, Matrix, Reader, Shared};
 use crate::font::utf16;
 use crate::notes::Drawn;
 use crate::page::{bounds, round_to, Attachment, Bookmark, Document, Link, Note, NoteKind, Page, Point};
+use openecraft_core::parallel::{par_map_n, threads};
 use openecraft_i18n::tr;
 use openecraft_scan::pdf::{Dict, File, Obj};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::{Mutex, PoisonError};
 
 const MM: f64 = 25.4 / 72.0;
 /// The last bytes of a file in which its end is looked for.
 const END: usize = 2048;
 const MAX_NODES: usize = 200_000;
+/// So many pages are in work at once at most: each takes memory of its own.
+const AT_ONCE: usize = 8;
 /// How deep the tree of the pages may be.
 const MAX_DEPTH: usize = 200;
 /// Content of a page and files attached to the document are taken over up to this size.
@@ -294,6 +298,18 @@ impl Reading<'_> {
     }
 }
 
+/// `f` of every page, in their order: several pages at once where the machine has threads, one after the other in the
+/// browser. Nothing in `f` may need what it finds on the other pages.
+pub(crate) fn of_each<T: Sync, R: Send>(pages: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    par_map_n(pages, threads().min(AT_ONCE), f)
+}
+
+/// The same for what changes the page.
+fn each(pages: &mut [Page], f: impl Fn(&mut Page) + Sync) {
+    let pages: Vec<Mutex<&mut Page>> = pages.iter_mut().map(Mutex::new).collect();
+    of_each(&pages, |p| f(&mut p.lock().unwrap_or_else(PoisonError::into_inner)));
+}
+
 /// Reads a PDF file.
 pub fn read(bytes: &[u8]) -> Result<Document, String> {
     let (file, trailer) = crate::objects::read(bytes)?;
@@ -346,11 +362,10 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         doc.notes.extend(notes.into_iter().map(|n| Note { page: Some(k), ..n }));
     }
     crate::layers::settle(&mut doc.pages);
-    for (k, page) in doc.pages.iter_mut().enumerate() {
+    each(&mut doc.pages, |page| {
         page.crowded = crate::crowded::is_crowded(page);
         if page.crowded {
-            doc.notes.push(Note { kind: NoteKind::GraphicOnly, text: "The page has too many lines over each other to recognise a circuit; it is taken over as a drawing".to_string(), page: Some(k), count: 1 });
-            continue;
+            return;
         }
         crate::hidden::uncover(page);
         crate::hidden::drop_repeats(page);
@@ -375,13 +390,16 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         crate::symbols::part_beside(page);
         crate::symbols::part_diodes(page);
         crate::symbols::drop_sides_drawn_again(page);
+    });
+    for k in (0..doc.pages.len()).filter(|k| doc.pages[*k].crowded) {
+        doc.notes.push(Note { kind: NoteKind::GraphicOnly, text: "The page has too many lines over each other to recognise a circuit; it is taken over as a drawing".to_string(), page: Some(k), count: 1 });
     }
     crate::wires::mark_symbol_widths(&mut doc.pages);
-    doc.pages.iter_mut().for_each(crate::other_widths::mark);
+    each(&mut doc.pages, crate::other_widths::mark);
     // The widths above are counted with the lines of the form.
-    doc.pages.iter_mut().for_each(crate::idle::leave_form);
-    doc.pages.iter_mut().for_each(crate::idle::leave_supply_contacts);
-    doc.pages.iter_mut().for_each(crate::wires::mark_dash_dots);
+    each(&mut doc.pages, crate::idle::leave_form);
+    each(&mut doc.pages, crate::idle::leave_supply_contacts);
+    each(&mut doc.pages, crate::wires::mark_dash_dots);
     Ok(doc)
 }
 

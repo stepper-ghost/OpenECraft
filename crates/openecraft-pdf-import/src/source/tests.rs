@@ -486,6 +486,26 @@ fn ends_without_a_name_are_joined_when_only_they_can_be_meant() {
 }
 
 #[test]
+fn pages_read_at_once_stay_in_their_order() {
+    // The fifth has too many lines over each other.
+    let sheets: Vec<Sheet> = (0..12).map(|k| {
+        let mut s = circuit();
+        s.text((300.0, 50.0 + 9.0 * f64::from(k)), &format!("sheet {k}"));
+        for _ in 0..if k == 4 { 5000 } else { 0 } {
+            s.line((250.0, 200.0), (255.0, 200.0));
+        }
+        s
+    }).collect();
+    let doc = document::read(&file(&sheets, None)).unwrap();
+    let src = read(&file(&sheets, None), "").unwrap();
+    for (k, page) in src.pages.iter().enumerate() {
+        assert!(page.texts.iter().any(|t| t.text == format!("sheet {k}")), "{k}");
+        assert_eq!((page.wires.is_empty(), doc.pages[k].crowded), (k == 4, k == 4), "{k}");
+    }
+    assert_eq!(doc.notes.iter().map(|n| n.page).collect::<Vec<_>>(), [Some(4)]);
+}
+
+#[test]
 fn sheets_with_one_number_are_told_apart_by_the_structure() {
     // The name of the conductor and its reference are one text.
     let rows = [(50.0, "L1/=F2/1.0", "L1/=F1/1.9"), (80.0, "L2/=F2/1.0", "L2/=F1/1.9"), (105.0, "L3/=F2/1.0", "L3/=F1/1.9")];

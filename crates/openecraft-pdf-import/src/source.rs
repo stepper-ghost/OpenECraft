@@ -1,6 +1,7 @@
 //! Puts together the project a PDF file shows: its drawing, and wires, symbols, designations and
 //! cross-references recognised in it instead of their lines.
 
+use crate::document::of_each;
 use crate::functions::Devices;
 use crate::kinds::{self, device_tree, Kind};
 use crate::listed::Here;
@@ -17,6 +18,7 @@ use openecraft_core::symbols::{Anchor, ContactKind};
 use openecraft_import::model::{self, Definition, Frame, Function, Loss, LossKind, Pin, Placement, Source};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
 
 pub(crate) const INTERRUPTION: &str = "pdf.interruption";
 /// The place where a conductor goes on, and the end of its run.
@@ -431,7 +433,7 @@ pub fn source(doc: &Document, name: &str) -> Source {
 pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let titles = titles::read(doc);
     let mut report = Report { names: page_names(doc, &titles), losses: Vec::new() };
-    let mut drawings: Vec<Option<Drawing>> = doc.pages.iter().map(|p| (!p.scan && !p.crowded).then(|| symbols::recognise(p))).collect();
+    let mut drawings: Vec<Option<Drawing>> = of_each(&doc.pages, |p| (!p.scan && !p.crowded).then(|| symbols::recognise(p)));
     let kinds = kinds::decide(doc, &mut drawings);
     let joined = references::join(doc, &drawings, &kinds);
     let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
@@ -439,8 +441,10 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let circuits = doc.pages.iter().zip(&drawings).zip(&kinds).filter(|p| *p.1 == Kind::Circuit).filter_map(|p| Some((p.0 .0, p.0 .1.as_ref()?)));
     let words = if style == Style::Bare { crate::words::names(circuits) } else { BTreeSet::new() };
     let listed = device_tree::listed(doc);
-    let mut sheets: Vec<Option<Sheet>> = drawings.into_iter().zip(&doc.pages).zip(&kinds).enumerate().map(|(k, ((d, page), kind))| {
-        let mut drawing = d?;
+    let of_pages: Vec<_> = drawings.into_iter().map(Mutex::new).zip(&doc.pages).zip(&kinds).enumerate().collect();
+    let mut sheets: Vec<Option<Sheet>> = of_each(&of_pages, |(k, ((d, page), kind))| {
+        let (page, kind) = (*page, *kind);
+        let mut drawing = d.lock().unwrap_or_else(PoisonError::into_inner).take()?;
         if *kind != Kind::Circuit {
             drawing.groups = terminals::marks(page);
             drawing.interruptions.clear();
@@ -459,7 +463,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             let page = named.as_ref().unwrap_or(page);
             let signed = tags::with_signs(page, &known);
             let page = signed.as_ref().unwrap_or(page);
-            let here = listed.get(&k).filter(|_| style == Style::Signed).and_then(|l| Here::of(page, l));
+            let here = listed.get(k).filter(|_| style == Style::Signed).and_then(|l| Here::of(page, l));
             let told = here.as_ref().and_then(|h| h.with_signs(page));
             let mut tags = tags::read(told.as_ref().unwrap_or(page), &drawing, style);
             if let Some(here) = &here {
@@ -481,7 +485,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             idle::leave_rings(page, &drawing, &mut plan, &mut tags);
         }
         Some(Sheet { drawing, plan, tags })
-    }).collect();
+    });
     if style == Style::Signed {
         let mut shown: Vec<_> = sheets.iter_mut().zip(&kinds).map(|(s, k)| s.as_mut().filter(|_| *k == Kind::Circuit).map(|s| (&s.drawing, &mut s.tags))).collect();
         crate::plants::assign(doc, &mut shown);
