@@ -378,3 +378,13 @@ fn a_protective_conductor_on_one_net_with_a_phase_gets_a_remark() {
     d.wiring.nets[0].real = false;
     assert_eq!(found(&d, ["L", "N", "PE"], &none), (vec![], 0));
 }
+
+#[test]
+fn arrows_joined_by_their_name_alone_get_a_remark() {
+    let src = with_lines(&[([20.0, 50.0], [80.0, 50.0])]);
+    let page = |by_name| OfPage { by_name, ..OfPage::default() };
+    let (prj, _) = asked(&src, Doubts { pages: vec![page(vec![([20.0, 50.0], "Motor on".into(), 0)])], ..Doubts::default() });
+    let [comment] = &prj.review.comments[..] else { panic!("{:?}", prj.review.comments) };
+    assert!(comment.text.starts_with("Motor on ") && comment.question.is_none());
+    assert!(asked(&src, Doubts { pages: vec![page(Vec::new())], ..Doubts::default() }).0.review.comments.is_empty());
+}

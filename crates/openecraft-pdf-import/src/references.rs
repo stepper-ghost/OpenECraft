@@ -78,6 +78,8 @@ pub enum Doubt {
     SameName,
     /// An arrow with the name of its conductor alone, and not just one other that fits.
     NameOnly,
+    /// Two of them are joined, though nothing but their name says so.
+    ByName,
 }
 
 /// The names of the joined ends by their page and index, and what is not clear.
@@ -89,6 +91,8 @@ pub struct Joined {
     pub bundles: Vec<Bundle>,
     /// The ends without a name that are not joined, by their page and index.
     pub nameless: Vec<(usize, usize)>,
+    /// The ends joined by their name alone, by their page and index.
+    pub by_name: Vec<[(usize, usize); 2]>,
 }
 
 /// Ends of one name that may belong together, by their page and index: the first one is not joined.
@@ -853,6 +857,9 @@ pub fn join_with(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], b
     doubts.extend(by_name.open.iter().map(|p| (Doubt::NameOnly, *p)));
     let mut out = Joined { doubts, open: open(&ends, &pairs, kinds, &sheets), ..Joined::default() };
     out.bundles = bundles(doc, &ends, &pairs, &grids);
+    let end = |k: usize| (ends[k].page, ends[k].index);
+    out.by_name = by_name.pairs.iter().copied().filter(|p| pairs.iter().any(|(a, b)| [end(*a), end(*b)] == *p || [end(*b), end(*a)] == *p)).collect();
+    out.doubts.extend(out.by_name.iter().map(|p| (Doubt::ByName, p[0].0)));
     let structure = |e: &End| sheets.get(&e.page).map_or("", |s| s.structure.as_str());
     let joined: HashSet<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
     out.nameless = ends.iter().enumerate().filter(|(k, e)| !joined.contains(k) && e.name().trim().is_empty()).map(|(_, e)| (e.page, e.index)).collect();

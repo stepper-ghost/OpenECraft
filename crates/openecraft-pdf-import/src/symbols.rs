@@ -3862,8 +3862,7 @@ const HEADING: f64 = 8.0;
 /// Short bars across the end of a conductor with a reference beyond them: an arrow drawn another way. Nothing else is at
 /// them. Each with its middle, where the conductor ends.
 fn end_bars(page: &Page) -> BTreeMap<usize, Point> {
-    let texts = labels::with_points(&page.texts);
-    let lines = labels::lines(&texts);
+    let lines = labels::lines(&page.texts);
     let plain = |p: &Path| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
     let frames: Vec<Option<Rect>> = page.paths.iter().map(Path::bounds).collect();
     let bars = page.paths.iter().enumerate().filter_map(|(i, p)| {
@@ -3873,7 +3872,7 @@ fn end_bars(page: &Page) -> BTreeMap<usize, Point> {
         let text = |away: f64| {
             let mut dir = [0.0, 0.0];
             dir[1 - k] = away;
-            labels::beyond_bar(c, &lines, &texts, dir).map(|_| dir)
+            labels::beyond_bar(c, &lines, &page.texts, dir).map(|_| dir)
         };
         let dir = text(1.0).or_else(|| text(-1.0))?;
         let near = |r: Rect| (0..2).all(|k| r[k] - TOUCH <= a[k].max(b[k]) && a[k].min(b[k]) <= r[k + 2] + TOUCH);
@@ -4236,8 +4235,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
     marks.extend(w.wires.iter().enumerate().map(|(k, l)| Mark { a: l.a, b: l.b, net: Some(w.net_of[k]), path: usize::MAX, slant: false }));
     let cells = Cells::new(marks.iter().map(|m| (m.a, m.b)));
     let near = |p: Point| cells.at(p).map(|k| &marks[k]);
-    let texts = labels::with_points(&page.texts);
-    let lines: Vec<Line> = labels::lines(&texts);
+    let lines: Vec<Line> = labels::lines(&page.texts);
     let ladder = lines.iter().any(|l| labels::ladder_line(&l.text).is_some());
     let breaks = if ladder { wires::breaks(&page.paths.iter().enumerate().collect::<Vec<_>>()) } else { Vec::new() };
     // A conductor that leads away from the edge of a symbol is no part of it.
@@ -4296,13 +4294,13 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
         let broken = breaks.iter().find(|b| b.level == (dir[0] == 0.0) && dist(b.at, p) <= BREAK_REACH);
         let l = &w.wires[e.wire];
         let free = || broken.is_some() || dist(l.a, l.b) >= NO_ARROW_LONG && symbol_at(e).is_none();
-        if let (Some((label, leaves)), [path, ..]) = ((ladder && free()).then_some(e).and_then(|_| labels::at_ladder_line(p, &lines, &texts, broken.is_some())), &l.paths[..]) {
+        if let (Some((label, leaves)), [path, ..]) = ((ladder && free()).then_some(e).and_then(|_| labels::at_ladder_line(p, &lines, &page.texts, broken.is_some())), &l.paths[..]) {
             held.insert(k);
             goes_on.insert(net);
             d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves, path: broken.map_or(*path, |b| b.paths[0]), texts: label.ids });
             continue;
         }
-        if let Some((label, path)) = bars.iter().find(|b| dist(*b.1, p) <= TOUCH).and_then(|b| Some((labels::beyond_bar(p, &lines, &texts, dir)?, *b.0))) {
+        if let Some((label, path)) = bars.iter().find(|b| dist(*b.1, p) <= TOUCH).and_then(|b| Some((labels::beyond_bar(p, &lines, &page.texts, dir)?, *b.0))) {
             held.insert(k);
             goes_on.insert(net);
             d.interruptions.push(Interruption { at: p, target: label.target, more: label.more, name: label.name, net, leaves: true, path, texts: label.ids });
@@ -4330,7 +4328,7 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
             let over = |q: Point| r[1 - k] <= q[1 - k] && q[1 - k] <= r[3 - k] && (r[k] - q[k]).max(q[k] - r[k + 2]) <= HEADING;
             over(p) && w.ends.iter().any(|o| w.net_of[o.wire] != net && o.dir.vector() == dir && (o.at[1 - k] - p[1 - k]).abs() > TOUCH && over(o.at))
         });
-        let at_arrow = |h: Head| labels::at_arrow(p, &lines, &texts, h.0, dir).filter(|l| !heading(l)).map(|l| (l, h));
+        let at_arrow = |h: Head| labels::at_arrow(p, &lines, &page.texts, h.0, dir).filter(|l| !heading(l)).map(|l| (l, h));
         // A symbol with a leg may be anything, only the reference makes it an arrow.
         // The first piece of the conductor may be taken for a part of the arrow.
         let led = |root: Point| dist(root, p) <= REACH || dist(root, p) <= FIRST_PIECE + REACH && near(p).filter(|m| m.net.is_none() && m.path != usize::MAX && !m.slant).any(|m| [(m.a, m.b), (m.b, m.a)].iter().any(|(a, b)| dist(*a, p) <= TOUCH && dist(*b, root) <= REACH && dist(*a, *b) <= FIRST_PIECE && along(*b) < 0.0));
@@ -4367,11 +4365,11 @@ fn take_over(d: &mut Drawing, page: &Page, dashes: &HashSet<usize>, contacts: &H
                 let blade = || near(root).any(|o| o.slant && dist(o.a, root).min(dist(o.b, root)) <= TOUCH);
                 // Nothing but itself, drawn once more.
                 let free = || near(outer).all(|o| from_line(outer, o.a, o.b) > TOUCH || [o.a, o.b].iter().all(|q| from_line(*q, m.a, m.b) <= SKEW));
-                fits && blade() && free() && labels::beyond_end(outer, &lines, &texts, [-dir[0], -dir[1]]).is_none()
+                fits && blade() && free() && labels::beyond_end(outer, &lines, &page.texts, [-dir[0], -dir[1]]).is_none()
             };
             own.len() <= 2 && own.iter().all(|n| dist(w.wires[*n].a, w.wires[*n].b) <= MIRROR_LEG) && marks.iter().any(leg)
         };
-        let label = if head.is_none() && open() { labels::beyond_end(p, &lines, &texts, dir).filter(|l| l.name.is_some() || !mirrored()) } else { None };
+        let label = if head.is_none() && open() { labels::beyond_end(p, &lines, &page.texts, dir).filter(|l| l.name.is_some() || !mirrored()) } else { None };
         if let (Some(label), [path, ..]) = (label, &l.paths[..]) {
             held.insert(k);
             goes_on.insert(net);

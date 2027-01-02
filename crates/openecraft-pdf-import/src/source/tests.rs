@@ -549,6 +549,27 @@ fn a_reference_with_the_column_behind_a_second_slash_joins_sheets() {
 }
 
 #[test]
+fn a_reference_with_slashes_is_shown_as_it_is_printed() {
+    let rows = [(50.0, "L1"), (80.0, "L2"), (105.0, "")];
+    let mut sheets = between([1, 1], 17.4, &rows.map(|(y, name)| (y, name, name)));
+    for (y, _) in rows {
+        sheets[0].text((403.5, y + 0.8), "/ =F2/1/0");
+        sheets[1].text((6.5, y + 0.8), "=F1/1/9");
+    }
+    for (s, function) in sheets.iter_mut().zip(["=F1", "=F2"]) {
+        s.text((370.0, 284.0), function).text((370.0, 288.0), "+P1").text((410.0, 294.0), "1");
+    }
+    let src = read(&file(&sheets, None), "").unwrap();
+    // The conductor without a name has that of its reference.
+    let labels = |p: &openecraft_import::model::Page| p.placements.iter().filter(|q| q.definition == crate::source::INTERRUPTION).map(|q| q.label.clone()).collect::<std::collections::BTreeSet<_>>();
+    let found = labels(&src.pages[0]);
+    assert_eq!((found.len(), found.iter().any(|l| l.contains("/1/"))), (3, true), "{found:?}");
+    assert_eq!(found, labels(&src.pages[1]));
+    let shown = src.pages.iter().flat_map(|p| p.texts.iter().map(|t| t.text.clone()).chain(p.placements.iter().flat_map(|q| [q.label.clone(), q.tag.clone()])));
+    assert!(shown.into_iter().all(|t| !t.contains("1.")), "{found:?}");
+}
+
+#[test]
 fn a_tab_in_the_characters_of_a_font_is_a_space() {
     let mut s = circuit();
     s.text((220.0, 100.0), "Sheet 1 of 2");

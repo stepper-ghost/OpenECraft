@@ -4,6 +4,7 @@
 
 use crate::page::{Document, Page};
 use crate::references::{columns, completed, number, sheet_places};
+use crate::symbols::Drawing;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How many whole references show that a plan writes them so.
@@ -57,6 +58,29 @@ pub fn with_dots(doc: &Document) -> Option<Document> {
         out.pages[p].texts[k].text = text;
     }
     Some(out)
+}
+
+/// What is printed at the ends of conductors whose reference was read from a text with a dot, by what was read.
+pub fn printed(doc: &Document, dotted: &Document, drawings: &[Option<Drawing>]) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for ((page, read), d) in doc.pages.iter().zip(&dotted.pages).zip(drawings) {
+        for i in d.iter().flat_map(|d| &d.interruptions) {
+            let changed = i.texts.iter().filter_map(|k| Some((page.texts.get(*k)?.text.trim(), read.texts.get(*k)?.text.trim()))).filter(|t| t.0 != t.1);
+            let shown = changed.fold(i.target.trim().to_string(), |s, (was, is)| s.replacen(is, was, 1));
+            if shown != i.target.trim() {
+                out.entry(i.target.trim().to_string()).or_insert(shown);
+            }
+        }
+    }
+    out
+}
+
+/// A name made of such a reference as it is printed; a number behind a `#` tells several of one name apart.
+pub fn as_printed(name: &mut String, printed: &BTreeMap<String, String>) {
+    let (own, more) = name.split_at(name.rfind('#').unwrap_or(name.len()));
+    if let Some(shown) = printed.get(own) {
+        *name = format!("{shown}{more}");
+    }
 }
 
 #[cfg(test)]

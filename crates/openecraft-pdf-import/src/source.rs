@@ -438,7 +438,11 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let mut drawings: Vec<Option<Drawing>> = of_each(&referring.pages, |p| (!p.scan && !p.crowded).then(|| symbols::recognise(p)));
     let kinds = kinds::decide(referring, &mut drawings);
     let by_name = references::names::add(referring, &mut drawings, &kinds);
-    let joined = references::join_with(referring, &drawings, &kinds, &by_name);
+    let mut joined = references::join_with(referring, &drawings, &kinds, &by_name);
+    if let Some(dotted) = &dotted {
+        let printed = crate::slashes::printed(doc, dotted, &drawings);
+        joined.names.values_mut().chain(joined.bundles.iter_mut().map(|b| &mut b.name)).for_each(|name| crate::slashes::as_printed(name, &printed));
+    }
     let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
     let known = if style == Style::Signed { tags::signed_names(&doc.pages) } else { BTreeSet::new() };
     let circuits = doc.pages.iter().zip(&drawings).zip(&kinds).filter(|p| *p.1 == Kind::Circuit).filter_map(|p| Some((p.0 .0, p.0 .1.as_ref()?)));
@@ -514,11 +518,15 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         }
     }
     clear_conflicts(&mut sheets, &joined.names, &mut report);
-    let pages = sheets.iter().zip(&doc.pages).zip(&kinds).map(|((s, page), kind)| match s {
+    let mut pages: Vec<questions::OfPage> = sheets.iter().zip(&doc.pages).zip(&kinds).map(|((s, page), kind)| match s {
         Some(s) if *kind == Kind::Circuit => questions::of_page(page, &s.drawing, &s.plan, &s.tags, style),
         Some(s) => questions::OfPage { maybe: s.drawing.maybe.first().map(|at| (*at, s.drawing.maybe.len())), ..questions::OfPage::default() },
         None => questions::OfPage::default(),
     }).collect();
+    for [(page, index), (other, _)] in &joined.by_name {
+        let at = sheets[*page].as_ref().and_then(|s| s.drawing.interruptions.get(*index)).map(|i| i.at);
+        pages[*page].by_name.extend(at.zip(joined.names.get(&(*page, *index))).map(|(at, name)| (at, name.clone(), *other)));
+    }
     let doubts = Doubts { pages, ends: joined.open, bundles: joined.bundles, nameless: joined.nameless };
 
     let mut src = Source { name: name.into(), format: "pdf".into(), ..Source::default() };
@@ -595,6 +603,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             Reference::Several => "cross-reference with several possible other ends, not connected",
             Reference::Link => "cross-reference and link of the file lead to different places, not connected",
             Reference::SameName => "interruption without a reference, though just one other one has its name; not connected",
+            Reference::ByName => "arrows joined because both have this name and no other one in the plan does",
             Reference::NameOnly => "arrow with the name of its conductor alone, without just one other that fits; not connected",
         }, 1, page);
     }

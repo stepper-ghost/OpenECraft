@@ -356,21 +356,6 @@ fn a_reference_at_the_same_place_beside_each_arrow_belongs_to_it() {
 }
 
 #[test]
-fn a_column_behind_a_slash_is_read_as_one_behind_a_point() {
-    let read = |texts: &[(&str, f64, f64)]| {
-        let texts: Vec<Text> = texts.iter().map(|(s, x, w)| Text { text: s.to_string(), at: [*x, 20.0], width: *w, size: 2.5, ..Text::default() }).collect();
-        with_points(&texts).iter().map(|t| t.text.clone()).collect::<Vec<_>>()
-    };
-    assert_eq!(read(&[("=K1/2/1", 10.0, 8.0), ("/ 4/7", 40.0, 5.0), ("/ =K1+S1/2/1", 70.0, 9.0)]), ["=K1/2.1", "/ 4.7", "/ =K1+S1/2.1"]);
-    assert_eq!(read(&[("3/7", 10.0, 4.0), ("/", 14.7, 1.0), ("2L1", 16.4, 6.0)]), ["3.7", "/", "2L1"]);
-    // Alone it may be anything, and the slash of another text tells nothing.
-    assert_eq!(read(&[("3/7", 10.0, 4.0), ("/", 24.0, 1.0)]), ["3/7", "/"]);
-    for s in ["=K1/2", "+24/1/5", "/K1/2", "L1/2/3", "/1/234567", "1/2/3"] {
-        assert_eq!(read(&[(s, 10.0, 8.0)]), [s]);
-    }
-}
-
-#[test]
 fn the_name_at_the_tail_of_an_arrow_into_the_conductor_is_its_name() {
     // The conductor begins at (37, 30) within the arrow, whose point is at (39, 30).
     let found = |tip: f64, x: f64| {

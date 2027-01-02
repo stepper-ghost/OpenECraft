@@ -79,6 +79,8 @@ pub struct OfPage {
     pub addresses: Vec<(Point, Vec<String>)>,
     /// Where the cores of a cable run into one line.
     pub bundles: Vec<Point>,
+    /// Arrows joined with one of another page by their name alone: where, the name and that page.
+    pub by_name: Vec<(Point, String, usize)>,
     /// A page that is taken over as a drawing but may be a circuit: where the first line that joins symbols begins, and how
     /// many do.
     pub maybe: Option<(Point, usize)>,
@@ -395,6 +397,10 @@ pub fn add(prj: &mut Project, src: &Source, doubts: &Doubts) -> Vec<String> {
             let more = if names.len() > NAMED { ", …" } else { "" };
             let some = names[..names.len().min(NAMED)].join(", ") + more;
             asked.push(Asked { settles: names.len(), page: k, pos: of(*at), question: None, text: tr_fmt!("The inputs or outputs {} are joined here: are these lines the cores of a cable?", some) });
+        }
+        for (at, name, other) in &page.by_name {
+            let text = tr_fmt!("{} goes on at page {} here because both ends have this name and no other one in the plan does; no reference says so: check that it is the same conductor", name, prj.pages[*other].name);
+            asked.push(Asked { settles: 2, page: k, pos: of(*at), question: None, text });
         }
         for at in &page.bundles {
             asked.push(Asked { settles: 2, page: k, pos: of(*at), question: None, text: tr("The cores of a cable run into one line here and are not connected: which of them go on to which others?").into() });

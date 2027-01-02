@@ -141,3 +141,17 @@ fn an_arrow_with_a_reference_is_never_joined_by_its_name() {
     // It counts as a third one of the name.
     assert!(named_as(vec![sheet(&[(30.0, "Motor on", true)]), sheet(&[(90.0, "Motor on", false)]), sheet(&[(60.0, name, false)])]).0.is_empty());
 }
+
+#[test]
+fn what_is_joined_by_its_name_alone_is_told_as_unsure() {
+    let told = |pages: Vec<Page>| {
+        let doc = Document { pages, ..Document::default() };
+        let mut drawings: Vec<Option<Drawing>> = doc.pages.iter().map(|p| Some(recognise(p))).collect();
+        let kinds = vec![Kind::Circuit; doc.pages.len()];
+        let found = add(&doc, &mut drawings, &kinds);
+        let joined = join_with(&doc, &drawings, &kinds, &found);
+        (joined.by_name.iter().map(|p| p.map(|e| e.0)).collect::<Vec<_>>(), joined.doubts.iter().filter(|d| d.0 == Doubt::ByName).count())
+    };
+    assert_eq!(told(vec![sheet(&[(30.0, "Motor on", true)]), sheet(&[(90.0, "Motor on", false)])]), (vec![[0, 1]], 1));
+    assert_eq!(told(vec![sheet(&[(30.0, "Motor on", true)]), sheet(&[(90.0, "Motor off", false)])]), (Vec::new(), 0));
+}
