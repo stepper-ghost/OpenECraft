@@ -724,7 +724,7 @@ fn a_single_sheet_with_two_coils_needs_one_crossing() {
 #[test]
 fn a_sheet_with_coils_is_a_circuit_only_with_all_its_signs() {
     let circuit = |change: fn(&mut Signs)| {
-        let mut s = Signs { wires: 5, crossings: 0, dots: 1, tables: 0, references: 0, names: None, devices: 2, coils: 0, named_devices: 0, electrical: 0, shown: 0, motors: 0, potentials: 0, potential: true, ruled: false, idle: false };
+        let mut s = Signs { wires: 5, crossings: 0, dots: 1, tables: 0, references: 0, names: None, devices: 2, coils: 0, named_devices: 0, electrical: 0, shown: 0, motors: 0, potentials: 0, potential: true, ruled: false, idle: false, joined_contacts: 0 };
         change(&mut s);
         s.circuit_by_coils()
     };
@@ -871,5 +871,37 @@ fn a_list_with_its_name_upright_beside_the_table_is_no_circuit() {
         assert_eq!(third("Lista Collegamento", angle), Kind::Unclear);
         // The name of a strip stands so in a circuit.
         assert_eq!(third("Terminal strip", angle), Kind::Circuit);
+    }
+}
+
+#[test]
+fn two_contacts_at_a_card_make_a_sheet_beside_circuits_one() {
+    // A card below and a supply above, and contacts between them, as many as there are columns.
+    let switches = |columns: &[f64], name: &str, cards: bool, width: f64| {
+        // Three branches without a name make the lines conductors.
+        let mut s = Sheet(Page { width, ..sheet(&[""; 6], "", BOX, NEAR, false) });
+        for &x in columns {
+            s.line([x, 45.0], [x, 70.0]);
+            s.line([x - 2.5, 71.5], [x, 76.0]);
+            let blade = s.0.paths.len() - 1;
+            s.0.paths[blade].segments.extend([Segment::Line([x, 76.0], [x, 78.0]), Segment::Line([x, 70.0], [x, 72.0])]);
+            s.line([x, 78.0], [x, 130.0]);
+            if cards {
+                s.path(Segment::Rect([x - 6.0, 35.0], [x + 6.0, 45.0]), false);
+                s.path(Segment::Rect([x - 6.0, 130.0], [x + 6.0, 140.0]), false);
+            }
+            s.text([x - 14.0, 75.0], name);
+        }
+        for k in 0..10 {
+            s.text([20.0 + 20.0 * f64::from(k), 180.0], "text");
+        }
+        let circuit = || sheet(&NAMED, "24VDC", BOX, NEAR, false);
+        kinds(vec![circuit(), circuit(), s.0], Vec::new())
+    };
+    let wide = 297.0;
+    assert_eq!(switches(&[170.0, 220.0], "-S1", true, wide), [Kind::Circuit; 3]);
+    // One contact, no name of a device, conductors that lead to nothing, and a sheet of another size.
+    for page in [switches(&[170.0], "-S1", true, wide), switches(&[170.0, 220.0], "switch", true, wide), switches(&[170.0, 220.0], "-S1", false, wide), switches(&[170.0, 220.0], "-S1", true, 420.0)] {
+        assert_ne!(page[2], Kind::Circuit);
     }
 }

@@ -101,6 +101,8 @@ const SWING: std::ops::RangeInclusive<f64> = 80.0..=100.0;
 const LEAF: std::ops::RangeInclusive<f64> = 6.0..=60.0;
 const AT_LEAF: f64 = 0.05;
 const DOORS: usize = 2;
+/// Contacts joined with other symbols that make a sheet beside circuits one.
+const JOINED_CONTACTS: usize = 2;
 /// How many lines that join symbols make it worth asking whether a page is a circuit.
 const JOINING: usize = 3;
 /// The section of all pages whose own has fewer than `SECTION` pages with wires: they are decided together.
@@ -234,6 +236,8 @@ struct Signs {
     ruled: bool,
     /// None of its conductors joins anything.
     idle: bool,
+    /// Contacts by their blade whose conductors lead on to other symbols, if most conductors join some.
+    joined_contacts: usize,
 }
 
 /// `-K1`, `Q101`, `24VDC`.
@@ -638,6 +642,28 @@ fn joins_nothing(d: &Drawing, real: impl Fn(usize) -> bool) -> bool {
     d.interruptions.is_empty() && !nets.values().any(|at| joins(at, false)) && (few() || drawn())
 }
 
+/// Contacts by their blade, from which conductors lead on to other symbols, if most conductors of the page lead from one
+/// symbol to another or to another place. A list of symbols has contacts as well, but joins none.
+fn joined_contacts(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> usize {
+    let w = &d.wiring;
+    let mut at: BTreeMap<usize, BTreeSet<usize>> = (0..w.nets.len()).filter(|n| real(*n)).map(|n| (n, BTreeSet::new())).collect();
+    for (g, net) in d.groups.iter().enumerate().flat_map(|(g, group)| group.pins.iter().filter_map(move |p| Some((g, w.net_of[p.wire?])))) {
+        if let Some(groups) = at.get_mut(&net) {
+            groups.insert(g);
+        }
+    }
+    let on: HashSet<usize> = d.interruptions.iter().map(|i| i.net).collect();
+    let joins: HashSet<usize> = at.iter().filter(|(n, groups)| groups.len() >= 2 || on.contains(n)).map(|n| *n.0).collect();
+    if 2 * joins.len() <= at.len() {
+        return 0;
+    }
+    let (blades, _) = by_blade(page, d, &real);
+    d.groups.iter().enumerate().filter(|(k, g)| {
+        let all = || g.pins.iter().filter_map(|p| p.wire).map(|k| w.net_of[k]).filter(|n| at.contains_key(n)).all(|n| joins.contains(&n));
+        (blades.contains(k) || in_line(g, w, &real).iter().any(|l| has_blade(page, g, l))) && all()
+    }).count()
+}
+
 /// Where each line begins that joins two symbols or more.
 fn joining(d: &Drawing, real: impl Fn(usize) -> bool) -> Vec<Point> {
     let w = &d.wiring;
@@ -707,6 +733,7 @@ impl Signs {
             references: d.interruptions.iter().filter(|i| !i.target.trim_matches([' ', '/']).is_empty()).count(),
             ruled: false,
             idle: joins_nothing(d, real),
+            joined_contacts: joined_contacts(page, d, real),
         }
     }
 
@@ -811,6 +838,15 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Other
         }
     }).collect();
+    // A sheet with a switch or two at a card has no crossing, no dot and no voltage. It is one of the circuits by its size.
+    let size = |p: usize| [doc.pages[p].width, doc.pages[p].height];
+    let sizes: Vec<[f64; 2]> = (0..kinds.len()).filter(|p| kinds[*p] == Kind::Circuit).map(size).collect();
+    for (p, kind) in kinds.iter_mut().enumerate() {
+        let few = signs[p].is_some_and(|s| s.joined_contacts >= JOINED_CONTACTS && s.names.is_some_and(|n| n > 0) && s.tables < TABLES);
+        if *kind != Kind::Circuit && few && sizes.iter().filter(|s| (0..2).all(|k| (s[k] - size(p)[k]).abs() <= SAME_SHEET)).count() >= SECTION {
+            *kind = Kind::Circuit;
+        }
+    }
     if let Some(places) = device_tree::connections(doc) {
         let of = |p: usize| places.get(&p).copied().unwrap_or(0);
         for (p, kind) in kinds.iter_mut().enumerate() {
