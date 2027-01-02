@@ -67,8 +67,11 @@ fn overviews<'a>(sheets: &BTreeMap<usize, Sheet<'a>>) -> Vec<Card<'a>> {
     out
 }
 
+/// Addresses, each with its way from the tag of its card.
+type Found<'a> = Vec<(&'a str, Point)>;
+
 /// The addresses at the symbols of each mark, with how far each is from the tag; none for one that is as near to another mark.
-fn at_marks<'a>(sheet: &Sheet<'a>, marks: &[Mark]) -> Vec<Vec<(&'a str, Point)>> {
+fn at_marks<'a>(sheet: &Sheet<'a>, marks: &[Mark]) -> Vec<Found<'a>> {
     let mut out = vec![Vec::new(); marks.len()];
     for (name, r) in sheet.page.texts.iter().filter_map(|t| Some((address(&t.text)?, t.bounds()))) {
         let mut near: Vec<(f64, usize)> = marks.iter().enumerate().filter_map(|(k, m)| m.symbols.iter().map(|s| between(s.0, r)).min_by(f64::total_cmp).map(|d| (d, k))).collect();
@@ -110,7 +113,7 @@ pub(super) fn cards<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, pages: &[Shown], kn
         let mut of = cards.iter().enumerate().filter(|c| c.1.addresses.contains_key(name));
         of.next().filter(|_| of.next().is_none()).map(|c| c.0)
     };
-    let drawn: Vec<(usize, Vec<Mark>, Vec<Vec<(&str, Point)>>)> = sheets.iter().filter(|s| !s.1.function.is_empty()).map(|(p, sheet)| {
+    let drawn: Vec<(usize, Vec<Mark>, Vec<Found>)> = sheets.iter().filter(|s| !s.1.function.is_empty()).map(|(p, sheet)| {
         let marks = all_marks(sheet, &pages[*p]);
         let addresses = at_marks(sheet, &marks);
         (*p, marks, addresses)
