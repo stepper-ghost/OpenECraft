@@ -2626,6 +2626,67 @@ pub struct Wiring {
     pub heaters: Vec<Vec<usize>>,
 }
 
+/// Lines that cannot be told in print from the side of a closed outline they lie on, where conductors end at several places
+/// from outside: they would join them. Such a line may be the end of one of these, and the box drawn in single lines:
+/// `single` are the lines of symbols. A dot shows a conductor.
+fn on_sides(st: &[Piece], all: &Paths, single: &[Piece], dots: &[(Point, usize)]) -> HashSet<usize> {
+    let row = |v: f64| (v / TOUCH).round() as i64;
+    let whole = |p: &Path| if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { rectangle(p) };
+    let single: Vec<Piece> = merged(single.iter().filter(|p| p.dash.is_empty()).cloned().collect());
+    // The sides at the top, at the bottom, at the left and at the right, with the way out of the box.
+    let mut sides: HashMap<(bool, i64), Vec<(Piece, f64)>> = HashMap::new();
+    let boxes = all.iter().filter(|p| !p.1.form && p.1.role != Role::Conductor && p.1.stroke.is_some()).filter_map(|(id, p)| {
+        let r = whole(p)?;
+        let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+        Some([(0, 1, true), (3, 2, true), (0, 3, false), (1, 2, false)].map(|(i, j, level)| Piece::new(c[i], c[j], level, p, *id)))
+    });
+    for four in boxes.chain(rings(&single).into_iter().map(|r| r.map(|k| single[k].clone()))) {
+        let way = |k: usize| if four[k].at < four[k ^ 1].at { -1.0 } else { 1.0 };
+        for (k, l) in four.iter().enumerate().filter(|l| l.1.dash.is_empty()) {
+            sides.entry((l.level, row(l.at))).or_default().push((l.clone(), way(k)));
+        }
+    }
+    let near = |level: bool, at: f64| (-1..=1).map(move |d| (level, row(at) + d));
+    let same = |p: &Piece, l: &Piece| (p.at - l.at).abs() <= TOUCH && l.from - TOUCH <= p.from && p.to <= l.to + TOUCH && p.width <= l.width && p.color == l.color && !p.paths.iter().any(|i| l.paths.contains(i));
+    // The lines on a side by their place, each with the ways out there.
+    let mut on: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
+    for (k, p) in st.iter().enumerate().filter(|p| p.1.dash.is_empty() && !dots.iter().any(|d| p.1.holds(d.0))) {
+        let ways: Vec<f64> = near(p.level, p.at).filter_map(|c| sides.get(&c)).flatten().filter(|l| same(p, &l.0)).map(|l| l.1).collect();
+        if !ways.is_empty() {
+            on.insert(k, ways);
+        }
+    }
+    let mut ends: HashMap<(bool, i64), Vec<(Point, f64)>> = HashMap::new();
+    let mut rows: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
+    for (k, p) in st.iter().enumerate() {
+        if on.contains_key(&k) {
+            rows.entry((p.level, row(p.at))).or_default().push(k);
+            continue;
+        }
+        for (tip, far) in [(p.a(), p.to), (p.b(), p.from)] {
+            ends.entry((!p.level, row(if p.level { tip[0] } else { tip[1] }))).or_default().push((tip, far));
+        }
+    }
+    // Several in a row are one, as where each cell of a strip has its own.
+    let mut union = Union::new(st.len());
+    for (k, p) in on.keys().map(|k| (*k, &st[*k])) {
+        for j in near(p.level, p.at).filter_map(|c| rows.get(&c)).flatten().filter(|j| st[**j].from <= p.to + TOUCH && p.from <= st[**j].to + TOUCH) {
+            union.join(k, *j);
+        }
+    }
+    let mut reached: HashMap<usize, (f64, f64)> = HashMap::new();
+    for (k, ways) in &on {
+        let p = &st[*k];
+        for (tip, far) in near(p.level, p.at).filter_map(|c| ends.get(&c)).flatten() {
+            if p.holds(*tip) && ways.iter().any(|way| (far - p.at) * way > TOUCH) {
+                let (v, r) = (p.along(*tip).0, reached.entry(union.find(*k)).or_insert((f64::MAX, f64::MIN)));
+                *r = (r.0.min(v), r.1.max(v));
+            }
+        }
+    }
+    on.into_keys().filter(|k| reached.get(&union.find(*k)).is_some_and(|r| r.1 - r.0 > 2.0 * TOUCH)).collect()
+}
+
 /// Recognises the wires among `paths` in the line widths `widths`, those in `without` left out.
 pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without: &HashSet<usize>) -> Wiring {
     with_joints(all, texts, widths, without, &[])
@@ -2844,6 +2905,12 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     st.retain(|p| {
         k += 1;
         sure(p) || !boxed.contains(&(k - 1))
+    });
+    let hidden = on_sides(&st, all, &legs_of_symbols, &dots);
+    let mut k = 0;
+    st.retain(|p| {
+        k += 1;
+        sure(p) || !hidden.contains(&(k - 1))
     });
     let found = heaters(&st, &dots);
     for (at, _) in &found {

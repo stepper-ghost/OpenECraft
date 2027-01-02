@@ -1837,6 +1837,47 @@ fn six_equal_boxes_of_a_supply_keep_their_conductors() {
 }
 
 #[test]
+fn a_conductor_drawn_on_along_the_side_of_a_device_joins_no_others() {
+    // Three poles in a box, the conductor of the first one goes on in one stroke over its side to `to`.
+    let nets = |to: f64, body: &str, outline: &str, line: &str| {
+        let mut s = circuit();
+        s.0 += outline;
+        match body {
+            "single lines" => s.sides((240.0, 60.0), (10.0, 24.0)),
+            "cells" => s.rect((240.0, 60.0), (10.0, 8.0)).rect((240.0, 68.0), (10.0, 8.0)).rect((240.0, 76.0), (10.0, 8.0)).line((240.0, 68.0), (240.0, 76.0)).line((240.0, 76.0), (240.0, 84.0)),
+            _ => s.rect((240.0, 60.0), (10.0, 24.0)),
+        };
+        s.0 += "[] 0 d\n";
+        s.line((240.0, 68.0), (250.0, 68.0)).line((240.0, 76.0), (250.0, 76.0)).text((241.0, 57.0), "-Q7");
+        for (k, y) in [64.0, 72.0, 80.0].into_iter().enumerate() {
+            let (left, right) = (220.0 - 4.0 * k as f64, 270.0 + 4.0 * k as f64);
+            s.line((243.0, y + 2.0), (247.0, y - 2.0)).line((left, y), (left, 110.0)).line((250.0, y), (right, y)).line((right, y), (right, 110.0));
+            if k > 0 {
+                s.line((left, y), (240.0, y));
+            }
+        }
+        s.0 += line;
+        s.0 += &format!("{:.4} {:.4} m {:.4} {:.4} l {:.4} {:.4} l S\n", 220.0 * MM, (HEIGHT - 64.0) * MM, 240.0 * MM, (HEIGHT - 64.0) * MM, 240.0 * MM, (HEIGHT - to) * MM);
+        let doc = crate::document::read(&file(&[s], None)).unwrap();
+        let w = crate::symbols::recognise(&doc.pages[0]).wiring;
+        let net = |y: f64| (0..w.wires.len()).find(|k| crate::labels::from_line([235.0, y], w.wires[*k].a, w.wires[*k].b) < 0.1).map(|k| w.net_of[k]);
+        let found: Vec<Option<usize>> = [64.0, 72.0, 80.0].into_iter().map(net).collect();
+        assert!(found.iter().all(Option::is_some), "{to} {body} {found:?}");
+        found.iter().collect::<std::collections::BTreeSet<_>>().len()
+    };
+    for body in ["one stroke", "single lines"] {
+        assert_eq!(nets(80.4, body, "", ""), 3, "{body}");
+    }
+    // Each cell of a strip may have a line of its own there.
+    assert_eq!(nets(68.0, "cells", "", ""), 3);
+    // One that goes on past the device is a conductor they end at.
+    assert_eq!(nets(110.0, "one stroke", "", ""), 1);
+    // So is one that is seen on the outline: a solid one on dashes, or one of another colour.
+    assert_eq!(nets(80.4, "one stroke", "[3 2] 0 d\n", ""), 1);
+    assert_eq!(nets(80.4, "one stroke", "", "1 0 0 RG\n"), 1);
+}
+
+#[test]
 fn sensors_one_above_the_other_keep_their_leads() {
     let at = |n: usize, k: usize| (150.0 + 60.0 * n as f64, 60.0 + 20.0 * k as f64);
     let all = || (0..3).flat_map(move |n| (0..5).map(move |k| at(n, k)));
