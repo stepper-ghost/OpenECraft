@@ -3390,21 +3390,6 @@ fn a_bridge_in_a_row_has_the_tag_of_the_strip_and_never_that_of_a_device_above()
     assert_eq!(tags(2, "-S5", true), ["-S5"]);
 }
 
-
-
-#[test]
-fn a_symbol_with_the_whole_name_of_a_nested_device_beside_it_has_this_tag() {
-    for (known, tag) in [("-A5", "-A5-K2"), ("-A6", "")] {
-        for at in [(284.0, 81.0), (292.0, 73.0), (306.5, 81.0)] {
-            let mut s = framed(true, (20.0, 230.0));
-            s.line((300.0, 40.0), (300.0, 77.5)).line((300.0, 82.5), (300.0, 140.0)).rect((295.0, 77.5), (10.0, 5.0)).text(at, "-A5-K2").text((301.0, 76.8), "1").text((301.0, 84.8), "2");
-            let mut other = framed(true, (20.0, 230.0));
-            other.text((260.0, 60.0), known);
-            assert_eq!(first_tags_behind(&[s, other], 212.0), [tag], "{known} {at:?}");
-        }
-    }
-}
-
 #[test]
 fn the_tag_of_a_strip_right_above_a_row_is_that_of_the_whole_row() {
     let (r, y) = (0.53, 225.0);

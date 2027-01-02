@@ -3697,6 +3697,69 @@ fn under_contacts(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
     }).flatten().collect()
 }
 
+/// How exactly the leg of a device ends on a conductor that runs past it.
+const ON_RAIL: f64 = 0.02;
+
+/// Devices that hang on a conductor which runs past them, as breakers on the rail before them or a motor between two
+/// conductors: a leg amid one side of the symbol ends squarely right on the conductor, no other line of the symbol reaches it,
+/// and nothing goes on beyond it. Only of a device that is connected with another net besides, and only of a solid line that
+/// other connections are at.
+fn on_rails(page: &Page, d: &Drawing) -> Vec<(usize, Pin)> {
+    let w = &d.wiring;
+    let solid = |p: &&Path| p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.dash.is_empty());
+    let mut out = Vec::new();
+    // An outline or a link is no conductor: these are dashed, or nothing else ends at them.
+    let used: HashSet<usize> = d.groups.iter().filter(|g| !g.mark).flat_map(|g| &g.pins).filter_map(|p| p.wire).chain(d.interruptions.iter().filter_map(|i| w.nets[i.net].wires.first().copied())).map(|k| w.net_of[k]).collect();
+    let plain = |i: usize| !w.wires[i].dashed && used.contains(&w.net_of[i]) && w.wires[i].paths.iter().all(|k| solid(&&page.paths[*k]));
+    let real: Vec<usize> = (0..w.wires.len()).filter(|i| w.nets[w.net_of[*i]].real && !w.wires[*i].graphic && plain(*i)).collect();
+    let rails = Cells::new(real.iter().map(|i| (w.wires[*i].a, w.wires[*i].b)));
+    let drawn: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| solid(p)).flat_map(|(i, p)| p.segments.iter().filter_map(is_line).map(move |l| (i, l))).collect();
+    let around = Cells::new(drawn.iter().map(|l| l.1));
+    for (n, g) in d.groups.iter().enumerate().filter(|(_, g)| !g.mark && g.pins.len() < 2 && g.paths.len() > 1 && size(g.frame) <= SYMBOL_SIZE) {
+        // The leg of a terminal is as often open.
+        if terminals::is_circle(page, g) || g.paths.iter().any(|i| crate::contacts::is_earth(&page.paths[*i])) {
+            continue;
+        }
+        let lines = each_once(g.paths.iter().map(|i| &page.paths[*i]).filter(solid).flat_map(all_stretches).collect());
+        let mut found: Vec<(Pin, usize)> = Vec::new();
+        for (m, l) in lines.iter().enumerate().filter(|(_, l)| LEADS.contains(&dist(l.0, l.1))) {
+            let Some(k) = axis(*l) else { continue };
+            for (end, from) in [(l.0, l.1), (l.1, l.0)] {
+                let way = (end[k] - from[k]).signum();
+                let edge = if way > 0.0 { g.frame[k + 2] } else { g.frame[k] };
+                let alone = lines.iter().enumerate().all(|(o, l)| o == m || [l.0, l.1].iter().all(|p| (p[k] - end[k]).abs() > TOUCH));
+                let amid = g.frame[1 - k] + TOUCH < end[1 - k] && end[1 - k] < g.frame[3 - k] - TOUCH;
+                // It leads to the body of the device, other than a bar of an earth.
+                let body = || g.paths.iter().flat_map(|i| &page.paths[*i].segments).any(|s| {
+                    let r = s.bounds();
+                    holds(r, from, TOUCH) && r[3 - k] - r[1 - k] > TOUCH
+                });
+                if !alone || !amid || !body() || (end[k] - edge).abs() > TOUCH || g.pins.iter().any(|p| dist(p.at, end) <= SEARCH) {
+                    continue;
+                }
+                let here: BTreeSet<usize> = rails.at(end).map(|r| real[r]).filter(|i| from_line(end, w.wires[*i].a, w.wires[*i].b) <= ON_RAIL).collect();
+                let nets: BTreeSet<usize> = here.iter().map(|i| w.net_of[*i]).collect();
+                let across = here.iter().all(|i| axis((w.wires[*i].a, w.wires[*i].b)) == Some(1 - k));
+                let Some(net) = nets.first().copied().filter(|_| nets.len() == 1 && across) else { continue };
+                let to = |side: f64| here.iter().flat_map(|i| [w.wires[*i].a, w.wires[*i].b]).any(|p| (p[1 - k] - end[1 - k]) * side > REACH);
+                // A line that goes on beyond, or the leg of another symbol there.
+                let on = |(a, b): Stretch| axis((a, b)) == Some(k) && from_line(end, a, b) <= TOUCH && [a, b].iter().any(|p| (p[k] - end[k]) * way > REACH);
+                let beyond = around.at(end).map(|s| drawn[s]).any(|(i, l)| !g.paths.contains(&i) && on(l));
+                if to(1.0) && to(-1.0) && !beyond {
+                    let wire = here.iter().next().copied();
+                    found.push((Pin { at: end.map(r3), wire, dir: None }, net));
+                }
+            }
+        }
+        let own = g.pins.iter().filter_map(|p| p.wire).map(|i| w.net_of[i]).filter(|n| w.nets[*n].real);
+        let nets: BTreeSet<usize> = own.chain(found.iter().map(|f| f.1)).collect();
+        if nets.len() == 2 && g.pins.len() + found.len() == 2 {
+            out.extend(found.into_iter().map(|f| (n, f.0)));
+        }
+    }
+    out
+}
+
 /// Connections of a device at its dashed outline that a conductor runs over on its way into the device: a short line of its
 /// own from the outline outwards, as long as another one the device has and drawn with that one. The connection is at its
 /// outer end, unless there is one on the line already.
@@ -4004,6 +4067,9 @@ pub fn recognise(page: &Page) -> Drawing {
         out.groups[g].pins.push(pin);
     }
     for (g, pin) in terminals::rows_in_pieces(page, &out) {
+        out.groups[g].pins.push(pin);
+    }
+    for (g, pin) in on_rails(page, &out) {
         out.groups[g].pins.push(pin);
     }
     out

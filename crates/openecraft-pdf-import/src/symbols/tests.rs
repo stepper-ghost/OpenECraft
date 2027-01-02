@@ -3160,3 +3160,38 @@ fn conductors_that_meet_in_a_diode_for_both_ways_are_apart() {
     let whole = [([30.0, 10.0], [30.0, 30.0]), ([30.0, 60.0], [30.0, 30.0])];
     assert_eq!((sheet([1.5, 1.5], &[]), sheet([1.5, 5.0], &[27.0])), (whole.to_vec(), whole.to_vec()));
 }
+
+/// Two devices on a rail at 30: their legs end there or this far beyond it, and a conductor ends at the other side of each.
+/// `change` the paths, of which the rail is the second and the first device the third to the fifth.
+fn on_the_rail(beyond: f64, change: fn(&mut Vec<Path>)) -> Vec<usize> {
+    let mut paths = vec![device(700, [3.0, 30.0]), line(0, [5.0, 30.0], [55.0, 30.0])];
+    for (n, x) in [(1, 20.0), (2, 35.0)] {
+        let z = 100 * n;
+        paths.extend([line(z, [x, 30.0 - beyond], [x, 32.0]), many(z + 1, &[[x - 1.5, 32.0], [x + 1.5, 32.0], [x + 1.5, 38.0], [x - 1.5, 38.0], [x - 1.5, 32.0]]), line(z + 2, [x, 38.0], [x, 40.0])]);
+        paths.push(line(z + 50, [x, 40.0], [x, 58.0]));
+    }
+    change(&mut paths);
+    let d = beside_conductors(paths, &[]);
+    d.groups.iter().filter(|g| g.paths.len() > 1).map(|g| g.pins.len()).collect()
+}
+
+#[test]
+fn devices_that_hang_on_a_rail_are_connected_with_it() {
+    assert_eq!(on_the_rail(0.0, |_| ()), [2, 2]);
+    // A leg that goes on beyond the rail crosses it, and one that ends before it does not reach it.
+    for beyond in [1.5, -0.1] {
+        assert!(on_the_rail(beyond, |_| ()).iter().all(|n| *n < 2), "{beyond}");
+    }
+}
+
+#[test]
+fn what_only_touches_a_line_is_not_connected_with_it() {
+    let first = |change: fn(&mut Vec<Path>)| on_the_rail(0.0, change)[0];
+    // The dashed outline of a place.
+    assert!(first(|p| p[1].stroke.as_mut().unwrap().dash = vec![2.0, 1.0]) < 2);
+    // A second leg at the other end of its body, and a line of the device along the rail.
+    assert!(first(|p| p[2].segments.push(Segment::Line([21.5, 32.0], [21.5, 30.0]))) < 2);
+    assert!(first(|p| p[2].segments.push(Segment::Line([20.0, 30.0], [21.5, 30.0]))) < 2);
+    // A leg at the very side of the device.
+    assert!(first(|p| p[2] = line(100, [18.5, 30.0], [18.5, 32.0])) < 2);
+}
