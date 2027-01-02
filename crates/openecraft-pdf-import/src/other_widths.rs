@@ -4,7 +4,7 @@
 //! there are two at least, and not all of them are contacts. Hoses lead from port to port in the same way; a text at
 //! them tells.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::layers::Role;
 use crate::page::{dist, Page, Path, Point, Rect, Segment, Text};
@@ -29,6 +29,8 @@ const LEADING_SHARE: f64 = 0.5;
 /// The least length of a rail, and how many of them come from it.
 const RAIL: f64 = 40.0;
 const BRANCHES: usize = 3;
+/// How many conductors end in dots at one in a width of its own.
+const RAIL_DOTS: usize = 2;
 /// The leg of a symbol between a conductor and what it leads to, and how many follow each other.
 const LEG: f64 = 6.5;
 const LEGS: usize = 2;
@@ -521,6 +523,7 @@ pub fn mark(page: &mut Page) {
     own.extend(wires::widths_in_line(&page.paths.iter().enumerate().collect::<Vec<_>>(), &page.symbol_widths, &known));
     let leading = leading_widths(&sheet, &others(&known));
     let pictures = sheet.inside_devices(&leading);
+    found.push(rails(&sheet, &known, &others(&known)));
     own.extend(leading);
     page.wire_widths = own.into_iter().collect();
     for i in found.into_iter().flatten() {
@@ -529,6 +532,25 @@ pub fn mark(page: &mut Page) {
     for i in pictures {
         page.paths[i].role = Role::Apart;
     }
+}
+
+/// The rails in a width of their own: single long lines at which conductors end in dots. The side of a box, which may have
+/// dots as well, has other lines at both its ends.
+fn rails(sheet: &Sheet, known: &BTreeSet<Width>, open: &HashSet<usize>) -> BTreeSet<usize> {
+    let mut dots: HashMap<usize, BTreeSet<[i64; 2]>> = HashMap::new();
+    for r in sheet.page.paths.iter().filter(|p| wires::is_dot(p)).filter_map(Path::bounds) {
+        let c = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        let here: Vec<usize> = sheet.near.at(c).filter(|i| sheet.lines[*i].holds(c)).collect();
+        for &i in here.iter().filter(|i| open.contains(&sheet.lines[**i].path) && sheet.lines[**i].length() >= RAIL) {
+            let ends = |l: &Line| known.contains(&l.width) && l.axis != sheet.lines[i].axis && l.ends().iter().any(|e| dist(*e, c) <= TOUCH);
+            if here.iter().any(|j| ends(&sheet.lines[*j])) {
+                dots.entry(i).or_default().insert(c.map(|v| (v / TOUCH).round() as i64));
+            }
+        }
+    }
+    let single = |i: usize| sheet.page.paths[sheet.lines[i].path].segments.len() == 1;
+    let free = |i: usize| sheet.lines[i].ends().iter().any(|e| !sheet.near.at(*e).any(|j| j != i && sheet.lines[j].axis != sheet.lines[i].axis && sheet.lines[j].width == sheet.lines[i].width && sheet.lines[j].holds(*e)));
+    dots.into_iter().filter(|(i, n)| n.len() >= RAIL_DOTS && single(*i) && free(*i)).map(|(i, _)| sheet.lines[i].path).collect()
 }
 
 /// The widths whose long lines lead to symbols, and those of the rails they come from. A rail with its name at the end leads

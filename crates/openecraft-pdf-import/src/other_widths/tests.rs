@@ -340,3 +340,26 @@ fn what_is_drawn_in_a_device_joins_none_of_its_terminals() {
         assert!(roles[..3].iter().all(|r| *r == Role::Apart) && roles[3] != Role::Apart, "{around} {roles:?}");
     }
 }
+
+#[test]
+fn a_thick_rail_with_conductors_in_dots_at_it_is_one_of_them() {
+    // A line in a width of its own over the conductors down from it, with dots at so many of them, and with `more`.
+    let rail = |dots: usize, more: &[Path]| {
+        let dot = |x: f64| Path { stroke: None, fill: Some([0; 3]), segments: vec![Segment::Circle { c: [x, 20.0], r: 0.6 }], ..Path::default() };
+        let at = |k: usize| 60.0 + 30.0 * k as f64;
+        let mut paths = vec![drawn(0.45, &[[30.0, 20.0], [180.0, 20.0]])];
+        paths.extend((0..3).map(|k| line([at(k), 20.0], [at(k), 50.0])));
+        paths.extend((0..dots).map(|k| dot(at(k))));
+        paths.extend(more.iter().cloned());
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        // The conductors' width is that of a grid of lines elsewhere.
+        page.paths.push(line([10.0, 90.0], [190.0, 90.0]));
+        page.paths.extend((0..20).map(|k| line([12.0 + 8.0 * k as f64, 90.0], [12.0 + 8.0 * k as f64, 70.0])));
+        mark(&mut page);
+        page.paths[0].role == Role::Conductor
+    };
+    assert!(rail(3, &[]) && rail(2, &[]));
+    // One dot, and the upper side of a box.
+    let sides = [drawn(0.45, &[[30.0, 20.0], [30.0, 60.0]]), drawn(0.45, &[[180.0, 20.0], [180.0, 60.0]])];
+    assert!(!rail(1, &[]) && !rail(3, &sides));
+}
