@@ -658,14 +658,22 @@ fn a_voltage_with_a_number_is_no_place_but_in_a_whole_tag() {
 
 /// The tag of the symbol in the middle of a sheet with a frame from 40, 60 to 160, 160 and a text with its box.
 fn in_frame(dash: &[f64], place: &str, angle: f64, left: f64, top: f64) -> String {
-    let stroke = Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: dash.to_vec() });
+    beside_others(dash, &[(place, angle, left, top)], &[], &[])
+}
+
+/// The same with several texts, other frames as the first one, and lines drawn through.
+fn beside_others(dash: &[f64], places: &[(&str, f64, f64, f64)], frames: &[Rect], lines: &[(Point, Point)]) -> String {
+    let stroke = |dash: &[f64]| Some(crate::page::Stroke { color: [0; 3], width: 0.25, dash: dash.to_vec() });
+    let line = |(a, b): (Point, Point), dash: &[f64]| Path { segments: vec![Segment::Line(a, b)], stroke: stroke(dash), ..Path::default() };
     let mut page = drawn_page(&[], &[("-K1", [88.0, 104.0])]);
-    let c = [[40.0, 60.0], [160.0, 60.0], [160.0, 160.0], [40.0, 160.0]];
-    page.paths = (0..4).map(|k| Path { segments: vec![Segment::Line(c[k], c[(k + 1) % 4])], stroke: stroke.clone(), ..Path::default() }).collect();
-    let mut text = Text { text: place.into(), at: [100.0, 100.0], width: 17.0, size: 2.5, angle, ..Text::default() };
-    let r = text.bounds();
-    text.at = [100.0 + left - r[0], 100.0 + top - r[1]];
-    page.texts.push(text);
+    page.paths = [[40.0, 60.0, 160.0, 160.0]].iter().chain(frames).flat_map(|f| sides(*f)).map(|l| line(l, dash)).collect();
+    page.paths.extend(lines.iter().map(|l| line(*l, &[])));
+    for (place, angle, left, top) in places {
+        let mut text = Text { text: place.to_string(), at: [100.0, 100.0], width: 17.0, size: 2.5, angle: *angle, ..Text::default() };
+        let r = text.bounds();
+        text.at = [100.0 + left - r[0], 100.0 + top - r[1]];
+        page.texts.push(text);
+    }
     let group = Group { frame: [100.0, 100.0, 104.0, 108.0], pins: vec![Pin { at: [102.0, 100.0], wire: None, dir: None }, Pin { at: [102.0, 108.0], wire: None, dir: None }], ..Group::default() };
     read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed).get(&0).map_or(String::new(), |t| t.tag.clone())
 }
@@ -683,6 +691,43 @@ fn the_name_of_a_place_above_or_upright_beside_a_frame_of_dashes_holds_in_it() {
     for (place, angle, left, top) in [("+DOOR", 0.0, 70.0, 55.0), ("+DOOR", 0.0, 40.0, 48.0), ("+DOOR", 0.0, 41.0, 61.5), ("+DOOR", -90.0, 35.0, 90.0), ("+DOOR", -90.0, 28.0, 60.0), ("+DOOR", -90.0, 41.5, 60.0), ("+24V1", 0.0, 40.0, 55.0)] {
         assert_eq!(in_frame(&dash, place, angle, left, top), "-K1", "{place} {angle} {left} {top}");
     }
+}
+
+#[test]
+fn a_place_near_a_frame_of_dashes_that_is_of_something_else_does_not_hold_in_it() {
+    let dash = [4.0, 1.0, 1.0, 1.0];
+    let with = |places: &[(&str, f64, f64, f64)], frames: &[Rect], lines: &[(Point, Point)]| beside_others(&dash, places, frames, lines);
+    let above = [("+FIELD", 0.0, 40.0, 56.0)];
+    assert_eq!(with(&above, &[], &[]), "+FIELD-K1");
+    // Another frame above: with the text in it, and with the text at its foot.
+    assert_eq!(with(&[("+FIELD", 0.0, 40.0, 54.5)], &[[40.0, 20.0, 110.0, 58.5]], &[]), "-K1");
+    assert_eq!(with(&above, &[[40.0, 20.0, 110.0, 55.0]], &[]), "-K1");
+    assert_eq!(with(&above, &[[40.0, 20.0, 110.0, 50.0]], &[]), "+FIELD-K1");
+    // One at the left, the text upright between both, nearer to that one; and one far enough away.
+    let upright = [("+FIELD", -90.0, 36.5, 60.0)];
+    assert_eq!(with(&upright, &[[5.0, 60.0, 36.0, 120.0]], &[]), "-K1");
+    assert_eq!(with(&upright, &[[5.0, 60.0, 30.0, 120.0]], &[]), "+FIELD-K1");
+    // A conductor that ends above the text, and one between the text and the frame.
+    assert_eq!(with(&above, &[], &[([45.0, 20.0], [45.0, 55.5])]), "-K1");
+    assert_eq!(with(&above, &[], &[([20.0, 59.7], [90.0, 59.7])]), "-K1");
+    // A frame around both changes nothing.
+    assert_eq!(with(&above, &[[10.0, 10.0, 300.0, 250.0]], &[]), "+FIELD-K1");
+    for potential in ["+PE", "+UB", "+L1", "+V", "+10", "+N"] {
+        assert_eq!([with(&[(potential, 0.0, 40.0, 56.0)], &[], &[]), with(&[(potential, -90.0, 36.0, 60.0)], &[], &[])], ["-K1", "-K1"], "{potential}");
+    }
+    assert_eq!(with(&[("+Pump", 0.0, 40.0, 56.0)], &[], &[]), "+Pump-K1");
+}
+
+#[test]
+fn the_place_at_the_corner_itself_counts_before_one_above_it() {
+    let dash = [4.0, 1.0, 1.0, 1.0];
+    let corner = ("+DOOR", 0.0, 22.0, 60.0);
+    for dash in [&dash[..], &[]] {
+        assert_eq!(beside_others(dash, &[corner], &[], &[]), "+DOOR-K1");
+        assert_eq!(beside_others(dash, &[corner, ("+FIELD", 0.0, 40.0, 56.0)], &[], &[]), "+DOOR-K1");
+    }
+    // Without one there two that differ leave it open.
+    assert_eq!(beside_others(&dash, &[("+DOOR", 0.0, 40.0, 56.0), ("+FIELD", -90.0, 36.0, 60.0)], &[], &[]), "-K1");
 }
 
 /// Coils 10 mm wide with a conductor above and below, and their tags 8 mm at the right as in the middle between two.

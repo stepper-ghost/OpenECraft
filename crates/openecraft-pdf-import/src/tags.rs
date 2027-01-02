@@ -882,43 +882,80 @@ struct PlaceBox {
     frame: Rect,
 }
 
-/// The boxes of places: all in them is at the place written at their upper left corner. At a frame of dashes it may also stand
-/// above the corner, or upright beside it.
+/// The name of a potential behind a `+`, or a number alone: `+PE`, `+UB`, `+V`, `+10`. Beside the corner of a frame it is no place.
+fn names_potential(place: &str) -> bool {
+    let name = place.trim_start_matches('+');
+    crate::kinds::is_supply(name) || matches!(name, "PEN" | "UB" | "V" | "M" | "VS" | "US" | "UN") || name.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+}
+
+/// The sides of a box: both level ones from `x0` to `x1`, both steep ones from `y0` to `y1`.
+fn closed(rows: &[[f64; 3]], columns: &[[f64; 3]]) -> Vec<Rect> {
+    let same = |a: f64, b: f64| (a - b).abs() <= BOX_TOUCH;
+    let upright = |x: f64, y0: f64, y1: f64| columns.iter().any(|v| same(v[2], x) && same(v[0], y0) && same(v[1], y1));
+    let (mut out, mut seen) = (Vec::new(), HashSet::new());
+    for &[x0, x1, y0] in rows {
+        for &[u0, u1, y1] in rows {
+            if y1 - y0 < PLACE_SIDE || !same(u0, x0) || !same(u1, x1) || !upright(x0, y0, y1) || !upright(x1, y0, y1) {
+                continue;
+            }
+            if seen.insert([x0, y0, x1, y1].map(|v| (v * 10.0).round() as i64)) {
+                out.push([x0, y0, x1, y1]);
+            }
+        }
+    }
+    out
+}
+
+/// The boxes of places: all in them is at the place written at their upper left corner. At a frame of dashes without one there
+/// it may also stand above the corner, or upright beside it, if it is of nothing else: no line on its other side is as near,
+/// and it is in no other box.
 fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
     let upright_text = |t: &Text| (t.angle.rem_euclid(180.0) - 90.0).abs() < 0.5;
     let places: Vec<(&str, Rect, bool)> = page.texts.iter().filter(|t| (level(t) || upright_text(t)) && is_place(t.text.trim())).map(|t| (t.text.trim(), t.bounds(), level(t))).collect();
     if places.is_empty() {
         return Vec::new();
     }
+    // A line of a tag is no place of a box.
+    let of_tag = |s: &str, r: Rect| blocks.iter().any(|b| b.text != s && within(r, b.frame, 0.1));
+    let places: Vec<(&str, Rect, bool)> = places.into_iter().filter(|(s, r, _)| !of_tag(s, *r)).collect();
     let [rows, columns] = edges(page.paths.iter(), PLACE_SIDE, |_, _| false);
-    let broken = edges(page.paths.iter().filter(|p| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty())), PLACE_SIDE, |_, _| false);
-    let same = |a: f64, b: f64| (a - b).abs() <= BOX_TOUCH;
-    let dashed = |k: usize, from: f64, to: f64, across: f64| broken[k].iter().any(|l| same(l[0], from) && same(l[1], to) && same(l[2], across));
-    let upright = |x: f64, y0: f64, y1: f64| columns.iter().any(|v| same(v[2], x) && same(v[0], y0) && same(v[1], y1));
-    let (mut out, mut seen) = (Vec::new(), HashSet::new());
-    for &[x0, x1, y0] in &rows {
-        for &[u0, u1, y1] in &rows {
-            if y1 - y0 < PLACE_SIDE || !same(u0, x0) || !same(u1, x1) || !upright(x0, y0, y1) || !upright(x1, y0, y1) {
-                continue;
-            }
-            if !seen.insert([x0, y0, x1, y1].map(|v| (v * 10.0).round() as i64)) {
-                continue;
-            }
-            let of_dashes = dashed(0, x0, x1, y0) && dashed(0, x0, x1, y1) && dashed(1, y0, y1, x0) && dashed(1, y0, y1, x1);
-            let at_corner = |r: &Rect, level: bool| {
-                let beside = x0 - PLACE_CORNER <= r[2] && r[2] <= x0 + 0.5;
-                let above = y0 - PLACE_CORNER <= r[3] && r[3] <= y0 + 0.5 && (r[0] - x0).abs() <= PLACE_EDGE;
-                if level { beside && r[1] - PLACE_CORNER <= y0 && y0 <= r[3] + 0.5 || of_dashes && above } else { of_dashes && beside && (r[1] - y0).abs() <= PLACE_EDGE }
-            };
-            // A line of a tag is no place of a box.
-            let of_tag = |s: &str, r: Rect| blocks.iter().any(|b| b.text != s && within(r, b.frame, 0.1));
-            let found: BTreeSet<&str> = places.iter().filter(|(s, r, level)| at_corner(r, *level) && !of_tag(s, *r)).map(|p| p.0).collect();
-            if let Some(first) = found.first() {
-                out.push(PlaceBox { place: if found.len() == 1 { first.to_string() } else { String::new() }, frame: [x0, y0, x1, y1] });
-            }
+    let frames = closed(&rows, &columns);
+    let [level_dashes, steep_dashes] = edges(page.paths.iter().filter(|p| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty())), PLACE_SIDE, |_, _| false);
+    let dashed: HashSet<[i64; 4]> = closed(&level_dashes, &steep_dashes).into_iter().map(|f| f.map(|v| (v * 10.0).round() as i64)).collect();
+    let mut out = Vec::new();
+    for &frame in &frames {
+        let [x0, y0, ..] = frame;
+        let left = |r: &Rect| x0 - PLACE_CORNER <= r[2] && r[2] <= x0 + 0.5;
+        let at_corner = |r: &Rect| left(r) && r[1] - PLACE_CORNER <= y0 && y0 <= r[3] + 0.5;
+        let mut found: BTreeSet<&str> = places.iter().filter(|p| p.2 && at_corner(&p.1)).map(|p| p.0).collect();
+        if found.is_empty() && dashed.contains(&frame.map(|v| (v * 10.0).round() as i64)) {
+            let above = |r: &Rect| y0 - PLACE_CORNER <= r[3] && r[3] <= y0 + 0.5 && (r[0] - x0).abs() <= PLACE_EDGE;
+            let beside = |r: &Rect| left(r) && (r[1] - y0).abs() <= PLACE_EDGE;
+            let near = places.iter().filter(|(s, r, level)| !names_potential(s) && if *level { above(r) } else { beside(r) });
+            found = near.filter(|(_, r, level)| of_frame(page, &frames, frame, *r, usize::from(*level))).map(|p| p.0).collect();
+        }
+        if let Some(first) = found.first() {
+            out.push(PlaceBox { place: if found.len() == 1 { first.to_string() } else { String::new() }, frame });
         }
     }
     out
+}
+
+/// The text `r` before a frame in the direction `k`, 0 left of it and 1 above it, is of this frame: no other line is between
+/// them or as near to the text, and no box has it that does not have the frame too.
+fn of_frame(page: &Page, frames: &[Rect], frame: Rect, r: Rect, k: usize) -> bool {
+    let gap = (frame[k] - r[k + 2]).max(PLACE_EDGE) + BOX_TOUCH;
+    // All round the text up to the frame, which has its own side there.
+    let mut room = [r[0] - PLACE_EDGE, r[1] - PLACE_EDGE, r[2] + PLACE_EDGE, r[3] + PLACE_EDGE];
+    (room[k], room[k + 2]) = (r[k] - gap, frame[k] - BOX_TOUCH);
+    let other = page.paths.iter().flat_map(|p| &p.segments).any(|s| {
+        let b = s.bounds();
+        // Around both, as the frame of the sheet.
+        let around = !matches!(s, Segment::Line(..)) && within(frame, b, 0.0) && within(r, b, 0.0);
+        !around && b[0] <= room[2] && room[0] <= b[2] && b[1] <= room[3] && room[1] <= b[3]
+    });
+    let inside = frames.iter().any(|f| holds(*f, middle(r), 0.0) && !within(frame, *f, BOX_TOUCH));
+    !other && !inside
 }
 
 /// The closed boxes with the tag of a device, written alone, left of the upper end of their left side.
