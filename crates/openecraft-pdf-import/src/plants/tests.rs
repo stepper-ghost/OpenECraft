@@ -55,6 +55,16 @@ fn a_part_belongs_to_the_plant_its_reference_leads_to() {
 }
 
 #[test]
+fn the_reference_may_stand_above_the_tag_of_a_box() {
+    let main = || page("=S2", "1", &[("-A5", 188.0, 100.0)]);
+    assert_eq!(read(vec![page("=S1", "1", &[("-A5", 50.0, 200.0), ("=S2/1/4", 50.0, 196.5)]), main()]), ["=S2+P1-A5"]);
+    // Between two tags it is that of the upper one; the one below the tag says more, and one farther up nothing.
+    assert_eq!(read(vec![page("=S1", "1", &[("-A6", 50.0, 193.0), ("=S2/1/4", 50.0, 196.5), ("-A5", 50.0, 200.0)]), main()])[1], "=S1+P1-A5");
+    assert_eq!(read(vec![page("=S1", "1", &[("=S2/1/4", 50.0, 196.5), ("-A5", 50.0, 200.0), ("/2/4", 50.0, 203.5)]), main()]), ["=S1+P1-A5"]);
+    assert_eq!(read(vec![page("=S1", "1", &[("=S2/1/4", 50.0, 190.0), ("-A5", 50.0, 200.0)]), main()]), ["=S1+P1-A5"]);
+}
+
+#[test]
 fn a_reference_within_the_plant_leaves_the_tag() {
     let first = page("=S1", "1", &[("-K1", 50.0, 200.0), ("/2/4", 50.0, 203.5)]);
     let others = [page("=S1", "2", &[("-K1", 188.0, 100.0)]), page("=S2", "2", &[("-K1", 188.0, 100.0)])];
@@ -81,6 +91,31 @@ fn a_card_in_the_row_of_a_part_is_one_more_of_it() {
     assert_eq!(read(vec![cards(&[("-A5", 250.0, 200.0), ("/1/2", 250.0, 203.5)]), main()]), ["=S2+P1-A5", "=S1+P1-A5", "=S1+P1-A5"]);
     let other = page("=S3", "1", &[("-A5", 20.0, 100.0)]);
     assert_eq!(read(vec![cards(&[("-A5", 250.0, 200.0), ("=S3/1/0", 250.0, 203.5)]), main(), other]), ["=S2+P1-A5", "=S1+P1-A5", "=S3+P1-A5"]);
+}
+
+#[test]
+fn cards_of_one_device_on_two_sheets_say_together_whose_they_are() {
+    // On each of two sheets of `=S1` a card with a reference and one without; the tags of the first sheet.
+    let of = |more: Vec<Page>, names: [&str; 4]| {
+        let cards = |number: &str| page("=S1", number, &[("-A5", 50.0, 200.0), ("=S2/1/4", 50.0, 203.5), ("-A5", 150.0, 200.0)]);
+        let doc = Document { pages: [vec![cards("1"), cards("2"), page("=S2", "1", &[("-A5", 188.0, 100.0)])], more].concat(), ..Document::default() };
+        let at = |p: usize| doc.pages[p].texts.iter().filter(|t| t.text.starts_with('-')).collect::<Vec<_>>();
+        let mut all: Vec<(Drawing, BTreeMap<usize, Tagged>)> = (0..2).map(|p| {
+            let groups = at(p).iter().map(|t| Group { frame: [t.at[0], t.at[1] - 30.0, t.at[0] + 30.0, t.at[1] - 5.0], ..Group::default() }).collect();
+            let tags = at(p).iter().enumerate().map(|(k, t)| (k, Tagged { tag: "=S1+P1-A5".into(), block: Some((t.bounds(), Side::Below)), names: vec![names[2 * p + k].into()], ..Tagged::default() })).collect();
+            (Drawing { groups, ..Drawing::default() }, tags)
+        }).collect();
+        let mut shown: Vec<Shown> = all.iter_mut().map(|(d, t)| Some((&*d, t))).collect();
+        shown.extend((2..doc.pages.len()).map(|_| None));
+        assign(&doc, &mut shown);
+        drop(shown);
+        all.iter().flat_map(|a| a.1.values().map(|t| t.tag.clone())).collect::<Vec<_>>()
+    };
+    let (own, other) = ("=S1+P1-A5", "=S2+P1-A5");
+    assert_eq!(of(Vec::new(), ["1", "2", "3", "4"]), [other; 4]);
+    // The plant has one of its own on a third sheet, or a connection is shown on both.
+    assert_eq!(of(vec![page("=S1", "3", &[("-A5", 50.0, 90.0)])], ["1", "2", "3", "4"]), [other, own, other, own]);
+    assert_eq!(of(Vec::new(), ["1", "2", "3", "2"]), [other, own, other, own]);
 }
 
 /// The names of the connections of each symbol.

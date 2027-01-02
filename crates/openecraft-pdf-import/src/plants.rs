@@ -1,5 +1,5 @@
 //! The plant of a part of a device that is drawn on a sheet of another one. Such a part has its short tag (`-K1`) and right
-//! below it the place of its main function (`=S2/1/4`, `=S2+P1/1.4`): plant, sheet and column. The device is one of that
+//! below it, or above a tag over its box, the place of its main function (`=S2/1/4`, `=S2+P1/1.4`): plant, sheet and column. The device is one of that
 //! plant when the sheet shows the same short tag there.
 
 mod addresses;
@@ -69,19 +69,30 @@ struct Sheet<'a> {
 }
 
 impl Sheet<'_> {
-    /// The text right below a tag that begins, ends or has its middle as the tag, and is none of a conductor.
-    fn below(&self, tag: Rect) -> Option<&Text> {
-        let under = |(k, t): &(usize, &Text)| {
+    /// The next text right below a tag, or right above it, that begins, ends or has its middle as the tag and is none of a
+    /// conductor.
+    fn beside(&self, tag: Rect, above: bool) -> Option<&Text> {
+        let gap = |r: Rect| if above { tag[1] - r[3] } else { r[1] - tag[3] };
+        let next = |(k, t): &(usize, &Text)| {
             let r = t.bounds();
             let even = (r[0] - tag[0]).abs().min((r[2] - tag[2]).abs()).min((r[0] + r[2] - tag[0] - tag[2]).abs() / 2.0);
-            t.angle.abs() < 0.5 && !self.arrows.contains(k) && !t.text.trim().is_empty() && even <= EDGE && (-0.5..=1.2 * t.size.max(1.0)).contains(&(r[1] - tag[3]))
+            t.angle.abs() < 0.5 && !self.arrows.contains(k) && !t.text.trim().is_empty() && even <= EDGE && (-0.5..=1.2 * t.size.max(1.0)).contains(&gap(r))
         };
-        self.page.texts.iter().enumerate().filter(under).map(|t| t.1).min_by(|a, b| a.bounds()[1].total_cmp(&b.bounds()[1]))
+        self.page.texts.iter().enumerate().filter(next).map(|t| t.1).min_by(|a, b| gap(a.bounds()).total_cmp(&gap(b.bounds())))
     }
 
-    /// The reference to another plant right below a tag.
+    /// The place of the main function at a tag: below it, or above one that stands over its box. A text between two tags is
+    /// that of the upper one.
+    fn told(&self, tag: Rect) -> Option<&Text> {
+        let place = |t: &&Text| reference(&t.text).is_some() || within(&t.text);
+        let below = |r: Rect| self.beside(r, false).filter(place);
+        let other = |t: &Text| self.page.texts.iter().filter(|o| o.angle.abs() < 0.5 && crate::tags::whole_tag(o.text.trim())).any(|o| o.bounds() != tag && below(o.bounds()).is_some_and(|b| b.bounds() == t.bounds()));
+        below(tag).or_else(|| self.beside(tag, true).filter(place).filter(|t| !other(t)))
+    }
+
+    /// The reference to another plant at a tag.
     fn leads(&self, tag: Rect) -> Option<Reference> {
-        reference(&self.below(tag)?.text)
+        reference(&self.told(tag)?.text)
     }
 }
 
@@ -106,8 +117,12 @@ impl Mark<'_> {
 
     /// No connection of both has one name.
     fn apart(&self, o: &Mark) -> bool {
-        let names = |m: &Mark| m.symbols.iter().flat_map(|s| &s.1.names).filter(|n| !n.is_empty()).cloned().collect::<BTreeSet<String>>();
-        names(self).is_disjoint(&names(o))
+        self.names().is_disjoint(&o.names())
+    }
+
+    /// The names of its connections.
+    fn names(&self) -> BTreeSet<String> {
+        self.symbols.iter().flat_map(|s| &s.1.names).filter(|n| !n.is_empty()).cloned().collect()
     }
 
     /// Both have the text of one type at the same place.
@@ -163,17 +178,24 @@ fn main_function(sheets: &BTreeMap<usize, Sheet>, pages: &[Shown], to: &Referenc
     if named.len() == 1 { named.into_iter().next()? } else { None }
 }
 
-/// The plant has a device of that name: a tag without a reference to another plant that is none of `but` on its sheet `p`, or
-/// one written with the plant.
-fn own_device(sheets: &BTreeMap<usize, Sheet>, p: usize, short: &str, but: &[Rect]) -> bool {
-    let function = &sheets[&p].function;
+/// The plant has a device of that name: a tag without a reference to another plant that is none of `but`, each with its page,
+/// or one written with the plant.
+fn own_device(sheets: &BTreeMap<usize, Sheet>, function: &str, short: &str, but: &[(usize, Rect)]) -> bool {
     sheets.iter().any(|(o, s)| {
         s.page.texts.iter().any(|t| {
             let text = t.text.trim();
-            let whole = text.strip_suffix(short).is_some_and(|plant| !plant.is_empty() && (plant == function || plant.strip_prefix(function.as_str()).is_some_and(|r| r.starts_with('+'))));
-            whole || s.function == *function && device_text(t) == Some(short) && s.leads(t.bounds()).is_none() && !(*o == p && but.contains(&t.bounds()))
+            let whole = text.strip_suffix(short).is_some_and(|plant| !plant.is_empty() && (plant == function || plant.strip_prefix(function).is_some_and(|r| r.starts_with('+'))));
+            whole || s.function == function && device_text(t) == Some(short) && s.leads(t.bounds()).is_none() && !but.contains(&(*o, t.bounds()))
         })
     })
+}
+
+/// A part of a device of another plant: its page and the place of its tag, whether it has no reference itself but stands
+/// beside one that has, and the names of its connections.
+struct Beside {
+    at: (usize, Rect),
+    joined: bool,
+    names: BTreeSet<String>,
 }
 
 /// Gives the parts of devices of other plants the tags of their main functions.
@@ -185,10 +207,13 @@ pub fn assign(doc: &Document, pages: &mut [Shown]) {
         (p, Sheet { page, function: or(&structure[..k], sheet_function(page)), place: or(&structure[k..], sheet_place(page)), number, arrows })
     }).collect();
     let mut given: Vec<(usize, Rect, String)> = Vec::new();
+    // Those without a reference beside a part that has one, by the plant, the short tag and the device: the sheets of a plant
+    // say together that it has no device of its own of that name.
+    let mut beside: BTreeMap<(&str, String, String), Vec<Beside>> = BTreeMap::new();
     for (p, own) in &sheets {
         let marks = marks(own.page, &pages[*p]);
         let told: Vec<Option<Option<String>>> = marks.iter().map(|m| {
-            let to = own.below(m.frame).filter(|t| reference(&t.text).is_some() || within(&t.text))?;
+            let to = own.told(m.frame)?;
             Some(reference(&to.text).filter(|_| !m.coil()).and_then(|to| main_function(&sheets, pages, &to, own, m.short)))
         }).collect();
         for (m, t) in marks.iter().zip(&told) {
@@ -205,10 +230,15 @@ pub fn assign(doc: &Document, pages: &mut [Shown]) {
             while let Some(k) = free.iter().position(|m| parts.iter().any(|o| m.beside(o)) && parts.iter().all(|o| m.apart(o))) {
                 parts.push(free.remove(k));
             }
-            let joined: Vec<Rect> = parts[told..].iter().map(|m| m.frame).collect();
-            if !own_device(&sheets, *p, short, &joined) {
-                given.extend(joined.into_iter().map(|f| (*p, f, one.clone())));
-            }
+            beside.entry((&own.function, short.to_string(), one.clone())).or_default().extend(parts.iter().enumerate().map(|(k, m)| Beside { at: (*p, m.frame), joined: k >= told, names: m.names() }));
+        }
+    }
+    for ((function, short, one), all) in beside {
+        // A connection shown on two sheets may be one of two devices.
+        let twice = all.iter().enumerate().any(|(k, a)| all[..k].iter().any(|b| a.at.0 != b.at.0 && (a.joined || b.joined) && !a.names.is_disjoint(&b.names)));
+        let joined: Vec<(usize, Rect)> = all.iter().filter(|a| a.joined).map(|a| a.at).collect();
+        if !twice && !own_device(&sheets, function, &short, &joined) {
+            given.extend(joined.into_iter().map(|(p, f)| (p, f, one.clone())));
         }
     }
     given.extend(addresses::cards(&sheets, pages, &given));
