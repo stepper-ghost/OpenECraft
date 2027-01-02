@@ -123,6 +123,28 @@ fn lines_in_a_row_that_do_not_touch_in_print_stay_apart() {
 }
 
 #[test]
+fn lines_whose_ends_cover_each_other_a_trace_beside_are_one_conductor() {
+    // The leg begins at `leg`, so far beside the end of the conductor at y = 20, and with a pen of 0.25 mm.
+    let nets = |leg: f64, aside: f64, cap: f64, color: Rgb| {
+        let mut all = before_a_leg(20.0);
+        all.iter_mut().for_each(|p| p.cap = cap);
+        all[2] = Path { cap, ..path(vec![Segment::Line([30.0 + aside, leg], [30.0 + aside, 23.0])], color) };
+        let w = wiring(&all);
+        // Each node is at an end of each of its wires.
+        assert!(w.nodes.iter().all(|n| n.wires.iter().all(|k| dist(w.wires[*k].a, n.at).min(dist(w.wires[*k].b, n.at)) < 1e-3)));
+        assert_eq!(w.nodes.len(), if w.nets.len() == 1 { 3 } else { 1 });
+        (w.nets.len(), w.ends.len())
+    };
+    assert_eq!(nets(19.9, 0.17, 0.0, [0; 3]), (1, 2));
+    // Apart, but the round ends of the lines cover.
+    assert_eq!(nets(20.2, 0.12, 0.125, [0; 3]), (1, 2));
+    // Beside each other with no ink in common, apart without caps, side by side for longer, and of another colour.
+    for (leg, aside, cap, color) in [(19.9, 0.26, 0.0, [0; 3]), (20.2, 0.12, 0.0, [0; 3]), (19.0, 0.17, 0.125, [0; 3]), (19.9, 0.17, 0.0, [200, 0, 0])] {
+        assert_eq!(nets(leg, aside, cap, color), (2, 4), "{leg} {aside}");
+    }
+}
+
+#[test]
 fn a_conductor_that_ends_at_a_round_outline_does_not_join_the_leg_inside() {
     let joined = |outline: Vec<Segment>| {
         let mut all = before_a_leg(20.25);

@@ -132,6 +132,8 @@ const OUTLINE: usize = 12;
 const CELL: f64 = 10.0;
 /// Widest gap that the caps of two lines close.
 const CAPS: f64 = 1.0;
+/// How far beside each other the ends of two lines are in print at most to be one, in widths of the pen.
+const SLIP: f64 = 0.75;
 /// How far a conductor runs on in the leg of a symbol at most.
 const OVERLAP: f64 = 5.0;
 /// The same for the core of a cable, which has a stroke across it where one of its lines ends.
@@ -3522,7 +3524,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         out.nodes.push(Node { at, kind, wires: ids });
     }
 
-    join_at_caps(&st, all, &mut union, &mut out);
+    let links = join_at_caps(&st, all, &mut union, &mut out, st.len() + slants.len());
+    slants.extend(links);
     let turned = slants.len();
     for (path, [one, other]) in twisted(&st, all, &out.ends) {
         let [e, f] = [out.ends[one], out.ends[other]];
@@ -3618,8 +3621,9 @@ fn twisted(st: &[Piece], all: &Paths, ends: &[End]) -> Vec<(usize, [usize; 2])> 
 
 /// Joins loose ends in a row that touch in print through their caps: some programs draw a conductor only up to the width of
 /// the pen before the leg of a symbol or the next conductor. Both then end where the shorter line does, as that is the leg.
-/// With a line across the gap, the round outline of a symbol there or another end as near it is not clear.
-fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) {
+/// With a line across the gap, the round outline of a symbol there or another end as near it is not clear. Ends a trace beside
+/// each other, whose ink covers in print, are joined by a short wire; these are given back with a wire each belongs to, the first one will be the wire `next`.
+fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring, next: usize) -> Vec<(usize, Wire)> {
     let square = |p: Point| ((p[0] / CAPS).floor() as i64, (p[1] / CAPS).floor() as i64);
     let ends: Vec<End> = std::mem::take(&mut out.ends);
     let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
@@ -3635,7 +3639,10 @@ fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) 
             let f = &ends[*j];
             let d = [f.at[0] - e.at[0], f.at[1] - e.at[1]];
             let (gap, aside) = (d[0] * v[0] + d[1] * v[1], (d[0] * v[1] - d[1] * v[0]).abs());
-            f.dir == way && aside <= SKEW && gap > 0.0 && gap <= (st[e.wire].cap + st[f.wire].cap + SKEW).min(CAPS)
+            let (p, q) = (&st[e.wire], &st[f.wire]);
+            let pen = p.width as f64 / 1000.0;
+            let beside = aside > SKEW && aside <= SLIP * pen && -gap <= pen && (gap <= 0.0 || gap.hypot(aside) <= p.cap + q.cap) && p.width == q.width && p.color == q.color && p.dash.is_empty() && q.dash.is_empty();
+            f.dir == way && (aside <= SKEW && gap > 0.0 && gap <= (p.cap + q.cap + SKEW).min(CAPS) || beside)
         };
         around(square(e.at)).filter_map(|c| at.get(&c)).flatten().copied().filter(meets).collect()
     };
@@ -3656,12 +3663,19 @@ fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) 
             Segment::Bezier(p) => crate::graphics::curve(p).windows(2).any(|l| within(l[0], l[1], near + SKEW)),
         })
     };
-    let mut joined = HashSet::new();
+    let (mut joined, mut links) = (HashSet::new(), Vec::new());
     for (k, e) in ends.iter().enumerate() {
         let near = facing(k);
         let [j] = near[..] else { continue };
         let f = &ends[j];
         if j < k || facing(j) != [k] || across(e.at, f.at, st[e.wire].level) {
+            continue;
+        }
+        if (st[e.wire].at - st[f.wire].at).abs() > SKEW {
+            union.join(e.wire, f.wire);
+            joined.extend([k, j]);
+            out.nodes.extend([e, f].map(|end| Node { at: end.at, kind: NodeKind::Corner, wires: vec![end.wire, next + links.len()] }));
+            links.push((e.wire, Wire { a: e.at, b: f.at, number: None, texts: Vec::new(), ..out.wires[e.wire].clone() }));
             continue;
         }
         let to = if st[e.wire].length() <= st[f.wire].length() { e.at } else { f.at };
@@ -3685,6 +3699,7 @@ fn join_at_caps(st: &[Piece], all: &Paths, union: &mut Union, out: &mut Wiring) 
         out.nodes.push(Node { at: to, kind: NodeKind::Straight, wires: ids.into_iter().collect() });
     }
     out.ends = ends.into_iter().enumerate().filter(|(k, _)| !joined.contains(k)).map(|e| e.1).collect();
+    links
 }
 
 /// Gives the wires their numbers: a short text along exactly one wire next to it. A wire with
