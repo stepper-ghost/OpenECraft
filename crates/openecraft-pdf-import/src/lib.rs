@@ -14,6 +14,7 @@ pub mod forms;
 mod functions;
 pub mod graphics;
 mod hidden;
+mod hints;
 mod idle;
 mod in_line;
 mod joints;

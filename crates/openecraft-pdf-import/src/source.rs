@@ -475,6 +475,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let words = if style == Style::Bare { crate::words::names(circuits) } else { BTreeSet::new() };
     let strips = if style == Style::Signed { tags::signed_strips(&doc.pages) } else { BTreeSet::new() };
     let listed = device_tree::listed(doc);
+    let alone = if style == Style::Signed { crate::hints::alone(doc) } else { BTreeSet::new() };
     let of_pages: Vec<_> = drawings.into_iter().map(Mutex::new).zip(&doc.pages).zip(&kinds).enumerate().collect();
     let mut sheets: Vec<Option<Sheet>> = of_each(&of_pages, |(k, ((d, page), kind))| {
         let (page, kind) = (*page, *kind);
@@ -500,6 +501,8 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             let page = signed.as_ref().unwrap_or(page);
             let headed = crate::rows::with_signs(page, &drawing, &strips);
             let page = headed.as_ref().unwrap_or(page);
+            let hinted = crate::hints::without(page, &drawing, &alone);
+            let page = hinted.as_ref().unwrap_or(page);
             let here = listed.get(k).filter(|_| style == Style::Signed).and_then(|l| Here::of(page, l));
             let told = here.as_ref().and_then(|h| h.with_signs(page));
             let mut tags = crate::spare::beside(page, &mut drawing, &free, |drawing| {
