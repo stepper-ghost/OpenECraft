@@ -2437,16 +2437,20 @@ impl Sheet<'_> {
         let (lines, signs): (Vec<usize>, Vec<usize>) = ids.iter().copied().filter(|i| !marks.contains_key(i)).partition(|i| line(*i).is_some_and(|l| axis(l) == Some(k) || dash(l)));
         // The slash of a ring goes through its middle.
         let ring_of = |i: usize| line(i).filter(|l| axis(*l).is_none()).and_then(|(a, b)| own.iter().position(|m| dist([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], m.1) <= SKEW));
-        if signs.iter().any(|i| ring_of(*i).is_none()) || lines.iter().any(|i| !could_be_wire(&self.page.paths[*i], self.widths)) {
+        // More than two rings without one may be the connections at the edge of a device, which is drawn from ring to ring.
+        let slashed: BTreeSet<usize> = signs.iter().filter_map(|i| ring_of(*i)).collect();
+        if signs.iter().any(|i| ring_of(*i).is_none()) || slashed.len() < own.len() && own.len() > 2 || lines.iter().any(|i| !could_be_wire(&self.page.paths[*i], self.widths)) {
             return vec![ids];
         }
         // A line may end where its stroke and that of the ring touch.
         let touch = |m: &(usize, Point, f64), half: f64| SKEW + half + pen(&self.page.paths[m.0]);
-        let crossed = drawn.iter().any(|(l, half)| axis(*l) == Some(1 - k) && !dash(*l) && own.iter().any(|m| [l.0, l.1].iter().any(|p| (dist(*p, m.1) - m.2).abs() <= touch(m, *half))));
+        // Also conductors that are one path with their corners.
+        let all: Vec<(Stretch, f64)> = self.paths.iter().filter(|p| could_be_wire(p.1, self.widths)).flat_map(|p| all_stretches(p.1).into_iter().map(move |l| (l, pen(p.1)))).collect();
+        let crossed = all.iter().any(|(l, half)| axis(*l) == Some(1 - k) && !dash(*l) && own.iter().any(|m| [l.0, l.1].iter().any(|p| (dist(*p, m.1) - m.2).abs() <= touch(m, *half))));
         let (low, high) = own.iter().fold((first, first), |e, m| (if m.1[k] < e.0 .1[k] { *m } else { e.0 }, if m.1[k] > e.1 .1[k] { *m } else { e.1 }));
         let goes_on = |m: (usize, Point, f64), side: f64| {
             let rim = m.1[k] + side * m.2;
-            drawn.iter().filter(|(l, _)| axis(*l) == Some(k) && (l.0[1 - k] - m.1[1 - k]).abs() <= SKEW).any(|(l, half)| {
+            all.iter().filter(|(l, _)| axis(*l) == Some(k) && (l.0[1 - k] - m.1[1 - k]).abs() <= SKEW).any(|(l, half)| {
                 let ends = [l.0[k], l.1[k]].map(|v| (v - rim) * side);
                 ends[0].min(ends[1]) <= touch(&m, *half) && ends[0].max(ends[1]) > m.2
             })

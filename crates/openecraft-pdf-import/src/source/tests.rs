@@ -3427,3 +3427,76 @@ fn the_tag_of_a_strip_right_above_a_row_is_that_of_the_whole_row() {
         }
     }
 }
+
+#[test]
+fn rings_at_the_edge_of_a_device_drawn_from_ring_to_ring_join_no_conductors() {
+    let (r, width) = (0.6004, 0.24);
+    let out = r + width / 2.0;
+    // The edge of a box in pieces that end half their width before the rings on it, a conductor from outside at each ring but
+    // `unused`, `bent` ones as one path, maybe through two terminals with a slash. The nets that lead to two rings of the edge,
+    // and the names of the terminals.
+    let edge = |count: usize, pitch: f64, upright: bool, closed: bool, unused: usize, bent: bool, pairs: bool| {
+        let mut s = framed(true, (20.0, 230.0));
+        s.0.insert_str(0, &format!("{:.4} w\n", width * MM));
+        let p = |along: f64, across: f64| if upright { (200.0 + across, 110.0 + along) } else { (200.0 + along, 130.0 + across) };
+        let end = pitch * (count - 1) as f64;
+        s.line(p(-7.0, 0.0), p(-out, 0.0)).line(p(end + out, 0.0), p(end + 7.0, 0.0));
+        if closed {
+            s.line(p(end + 7.0, 0.0), p(end + 7.0, 50.0)).line(p(-7.0, 0.0), p(-7.0, 50.0)).line(p(-7.0, 50.0), p(end + 7.0, 50.0));
+        }
+        for k in 0..count {
+            let a = pitch * k as f64;
+            s.circle(p(a, 0.0), r, "S");
+            let t = p(a, 3.4);
+            s.text((t.0, t.1 + 0.9), &format!("E51.{k}"));
+            if k + 1 < count {
+                s.line(p(a + out, 0.0), p(a + pitch - out, 0.0));
+            }
+            if k == unused {
+                continue;
+            }
+            let mut from = -out;
+            if pairs {
+                for (strip, d) in [("A", -8.0), ("P", -10.1)] {
+                    let c = p(a, d);
+                    s.circle(c, r, "S").line((c.0 - 0.7, c.1 + 0.7), (c.0 + 0.7, c.1 - 0.7)).text((c.0 + 1.5, c.1 + 0.9), &format!("{}{strip}1", k + 1));
+                }
+                s.line(p(a, -out), p(a, -8.0 + out)).line(p(a, -8.0 - out), p(a, -10.1 + out));
+                from = -10.1 - out;
+            }
+            if bent {
+                let [a, b, c] = [p(a, from), p(a, -20.0 - k as f64), p(a + 30.0, -20.0 - k as f64)].map(|q| format!("{:.4} {:.4}", q.0 * MM, (HEIGHT - q.1) * MM));
+                s.0 += &format!("{a} m {b} l {c} l S\n");
+            } else {
+                s.line(p(a, from), p(a, -40.0));
+            }
+        }
+        for c in ["F", "K", "Q", "R"] {
+            s.0 = s.0.replace(&format!("(-{c}"), &format!("(4{c}"));
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        let placed = &src.pages[0].placements;
+        let here = |i: usize| placed.get(i).is_some_and(|q| {
+            let (along, across) = if upright { (q.at.1 - 110.0, q.at.0 - 200.0) } else { (q.at.0 - 200.0, q.at.1 - 130.0) };
+            (-5.0..52.0).contains(&across) && (-9.0..end + 9.0).contains(&along)
+        });
+        let project = openecraft_import::output::project(&src).unwrap().0;
+        let joined = Netlist::build(&project, true).nets.iter().filter(|n| n.pins.iter().filter(|q| here(q.sym)).count() > 1).count();
+        let mut names: Vec<String> = placed.iter().map(|q| q.tag.clone()).filter(|t| t.ends_with("A1") || t.ends_with("P1")).collect();
+        names.sort();
+        (joined, names)
+    };
+    for upright in [true, false] {
+        for (count, pitch, closed) in [(3, 4.8, true), (8, 4.8, true), (3, 4.8, false), (8, 4.8, false), (3, 9.0, true), (8, 9.0, true)] {
+            for unused in [count, 1, 0] {
+                for (bent, pairs) in [(false, false), (true, false), (false, true), (true, true)] {
+                    assert_eq!(edge(count, pitch, upright, closed, unused, bent, pairs).0, 0, "{upright} {count} {pitch} {closed} {unused} {bent} {pairs}");
+                }
+            }
+        }
+    }
+    // The terminals in the conductors that lead there have a name each.
+    for bent in [false, true] {
+        assert_eq!(edge(3, 12.0, false, true, 3, bent, true).1, ["1A1", "1P1", "2A1", "2P1", "3A1", "3P1"], "{bent}");
+    }
+}
