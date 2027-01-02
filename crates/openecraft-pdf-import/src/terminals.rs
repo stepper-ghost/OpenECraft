@@ -303,6 +303,25 @@ pub fn free_side(page: &Page, d: &Drawing, g: &Group) -> Option<Point> {
     if !opposite || !row(own.0) || !circles.iter().all(|c| row(c.0)) {
         return None;
     }
+    unused(page, d, g, end).then_some(end)
+}
+
+/// The connections of a terminal with conductors at its other lines: the free ends of those without one, where nothing
+/// else is.
+pub fn free_stubs(page: &Page, d: &Drawing, g: &Group) -> Vec<Point> {
+    let Some((_, free)) = parts(page, g) else { return Vec::new() };
+    let mut out: Vec<Point> = Vec::new();
+    for (end, start) in free {
+        let taken = g.pins.iter().any(|p| from_line(p.at, end, start) <= BEFORE) || out.iter().any(|p| dist(*p, end) <= BEFORE);
+        if !taken && dist(end, start) <= LEAD && unused(page, d, g, end) {
+            out.push(end);
+        }
+    }
+    out
+}
+
+/// No conductor, no connection and no line of anything else is at the end of a line of the symbol.
+fn unused(page: &Page, d: &Drawing, g: &Group, end: Point) -> bool {
     let crossed = |s: &Segment| match *s {
         Segment::Line(a, b) => from_line(end, a, b) <= MIDDLE,
         Segment::Rect(a, b) => {
@@ -316,7 +335,7 @@ pub fn free_side(page: &Page, d: &Drawing, g: &Group) -> Option<Point> {
     };
     let drawn = || page.paths.iter().enumerate().filter(|(i, p)| p.stroke.is_some() && !g.paths.contains(i)).flat_map(|(_, p)| &p.segments).any(crossed);
     let wired = d.wiring.wires.iter().any(|w| from_line(end, w.a, w.b) <= BEFORE) || d.groups.iter().flat_map(|g| &g.pins).any(|p| dist(p.at, end) <= BEFORE);
-    (!wired && !drawn()).then_some(end)
+    !wired && !drawn()
 }
 
 /// `I0.2`, `Q4.0`.
@@ -367,6 +386,23 @@ pub fn leads_through(page: &Page, g: &Group, names: &[String]) -> bool {
         dist([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], c) <= r
     });
     in_line && named.len() < 2 && is_circle(page, g) && !letter()
+}
+
+/// Conductors at both ends of a row of rings that lines join, each ring with a stub to the side: a terminal with several
+/// places, whatever its tag. The two rings of a contact have no stubs.
+pub fn leads_along(page: &Page, g: &Group, names: &[String]) -> bool {
+    let [a, b] = &g.pins[..] else { return false };
+    let (Some(one), Some(other)) = (a.dir, b.dir) else { return false };
+    if one != other.back() || a.wire == b.wire || g.paths.iter().any(|i| square(&page.paths[*i].segments).is_some()) {
+        return false;
+    }
+    let Some((circles, free)) = parts(page, g).filter(|p| p.0.len() > 1) else { return false };
+    let k = usize::from(one.vector()[0].abs() < 0.5);
+    let in_row = |p: Point| (p[1 - k] - circles[0].0[1 - k]).abs() <= EDGE;
+    let stub = |(c, r): &Circle| free.iter().any(|l| axis(l) == Some(1 - k) && (l.0[k] - c[k]).abs() <= EDGE && dist(l.1, *c) <= r + BEFORE);
+    let ends = |p: Point, q: Point| circles.iter().all(|(c, r)| p[k] <= c[k] - r + EDGE && q[k] >= c[k] + r - EDGE);
+    let named: BTreeSet<&str> = names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()).collect();
+    named.len() < 2 && is_circle(page, g) && in_row(a.at) && in_row(b.at) && circles.iter().all(|c| in_row(c.0) && stub(c)) && (ends(a.at, b.at) || ends(b.at, a.at))
 }
 
 /// One conductor is drawn on over the only circle of a symbol, from one of its two connections to the other.
@@ -590,6 +626,56 @@ pub fn joins_plug(page: &Page, g: &Group) -> bool {
     let [a, b] = &g.pins[..] else { return false };
     let (Some(one), Some(other)) = (a.dir, b.dir) else { return false };
     one == other.back() && is_mated(page, &g.paths)
+}
+
+/// A contact of a plug drawn as a filled bar with a ring behind it, a conductor on each side of both: one potential. The
+/// bar, the ring and the lines at them lie on one axis without a gap, and there is nothing else.
+pub fn joins_pin(page: &Page, g: &Group, names: &[String]) -> bool {
+    let [a, b] = &g.pins[..] else { return false };
+    let (Some(one), Some(other)) = (a.dir, b.dir) else { return false };
+    if one != other.back() || a.wire == b.wire || distinct(names) > 1 {
+        return false;
+    }
+    let paths: Vec<&Path> = g.paths.iter().map(|i| &page.paths[*i]).collect();
+    let circle = |p: &Path| match p.segments[..] {
+        _ if p.fill.is_some() => None,
+        [Segment::Circle { c, r }] => Some((c, r)),
+        _ => ring(&p.segments),
+    };
+    let area = |p: &Path| rectangle(p).or_else(|| if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { None });
+    let circles: Vec<Circle> = paths.iter().filter_map(|p| circle(p)).collect();
+    let bars: Vec<Rect> = paths.iter().filter(|p| p.fill.is_some()).filter_map(|p| area(p)).collect();
+    let ([(c, r)], [bar]) = (&circles[..], &bars[..]) else { return false };
+    let k = usize::from(one.vector()[0].abs() < 0.5);
+    let way = ((bar[k] + bar[k + 2]) / 2.0 - c[k]).signum();
+    // From the middle of the ring towards the bar.
+    let ahead = |v: f64| (v - c[k]) * way;
+    let on = |p: Point| (p[1 - k] - c[1 - k]).abs() <= EDGE;
+    let (near, far) = (ahead(bar[k]).min(ahead(bar[k + 2])), ahead(bar[k]).max(ahead(bar[k + 2])));
+    let (long, across) = (far - near, bar[3 - k] - bar[1 - k]);
+    let shaped = (LEAST..=RADIUS + ROUNDED).contains(r) && across > 0.0 && across < 2.0 * r && long >= BAR_RATIO * across && long <= BAR;
+    if !shaped || near < r - EDGE || ((bar[1 - k] + bar[3 - k]) / 2.0 - c[1 - k]).abs() > EDGE {
+        return false;
+    }
+    let (mut joined, mut alone) = (near - r <= EDGE, true);
+    for p in paths.iter().filter(|p| circle(p).is_none() && p.fill.is_none()) {
+        if area(p).is_some_and(|q| (0..4).all(|n| (q[n] - bar[n]).abs() <= EDGE)) {
+            continue;
+        }
+        let Some((u, v)) = only_line(p).filter(|l| on(l.0) && on(l.1)) else { return false };
+        let (from, to) = (ahead(u[k]).min(ahead(v[k])), ahead(u[k]).max(ahead(v[k])));
+        let between = (from - r).abs() <= EDGE && (to - near).abs() <= EDGE;
+        joined |= between;
+        alone &= between || to - from <= LEAD && ((from - far).abs() <= EDGE || (to + r).abs() <= EDGE);
+    }
+    let behind = |p: &Pin| ahead(p.at[k]) <= EDGE - r;
+    let before = |p: &Pin| ahead(p.at[k]) >= far - EDGE;
+    joined && alone && on(a.at) && on(b.at) && (behind(a) && before(b) || behind(b) && before(a))
+}
+
+/// How many different names there are.
+fn distinct(names: &[String]) -> usize {
+    names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()).collect::<BTreeSet<_>>().len()
 }
 
 /// The connections of a sheet without conductors, as overviews of cards show them: each a symbol with

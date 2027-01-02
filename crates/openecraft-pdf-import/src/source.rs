@@ -285,14 +285,20 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         let t = s.tags.get(&g).unwrap_or(&nothing);
         let from = place([group.frame[0], group.frame[1]]);
         let one = terminals::ends_at(page, group, &t.tag, &t.number);
-        let free = if one { terminals::free_side(page, &s.drawing, group) } else { None };
-        let pins: Vec<Pin> = group.pins.iter().map(|p| p.at).chain(free).map(|p| {
+        let terminal = terminals::is_terminal(page, group, &t.tag) || one;
+        let free = if one {
+            terminals::free_side(page, &s.drawing, group).into_iter().collect()
+        } else if terminal || terminals::leads_along(page, group, &t.names) {
+            terminals::free_stubs(page, &s.drawing, group)
+        } else {
+            Vec::new()
+        };
+        let pins: Vec<Pin> = group.pins.iter().map(|p| p.at).chain(free.iter().copied()).map(|p| {
             let at = place(p);
             Pin { at: ((at.0 - from.0) as f64 / 100.0, (at.1 - from.1) as f64 / 100.0), ..Pin::default() }
         }).collect();
         held.extend(group.pins.iter().map(|p| point(place(p.at))));
-        let terminal = terminals::is_terminal(page, group, &t.tag) || one;
-        let joined = terminals::joins_plug(page, group) || terminals::leads_through(page, group, &t.names) || terminals::runs_through(page, group, &s.drawing.wiring) || jumpered.contains(&g);
+        let joined = terminals::joins_plug(page, group) || terminals::joins_pin(page, group, &t.names) || terminals::leads_through(page, group, &t.names) || terminals::leads_along(page, group, &t.names) || terminals::runs_through(page, group, &s.drawing.wiring) || jumpered.contains(&g);
         let across = if terminal { terminals::dashes_across(page, group, &s.drawing.wiring) } else { Vec::new() };
         let mut one_potential = (0..pins.len()).filter(|i| !across.contains(i));
         let bridges = if terminal || joined { one_potential.next().map(|i| one_potential.map(|j| (i, j)).collect()).unwrap_or_default() } else { Vec::new() };
@@ -303,7 +309,7 @@ fn electrical(number: usize, page: &Page, s: &Sheet, names: &BTreeMap<(usize, us
         let order = drawn.or_else(|| changeover::by_names(&t.names).filter(|_| function == Function::Contact(ContactKind::Changeover)));
         let pins = order.map_or(pins.clone(), |o| o.map(|i| pins[i].clone()).to_vec());
         let pin_names = order.filter(|_| !t.names.is_empty()).map_or(t.names.clone(), |o| o.map(|i| t.names[i].clone()).to_vec());
-        pinned.extend(group.pins.iter().map(|p| (place(p.at), p.wire.map(|k| w.net_of[k]))).chain(free.map(|p| (place(p), None))));
+        pinned.extend(group.pins.iter().map(|p| (place(p.at), p.wire.map(|k| w.net_of[k]))).chain(free.iter().map(|p| (place(*p), None))));
         for (i, p) in group.pins.iter().enumerate() {
             let net = p.wire.map(|k| w.net_of[k]).filter(|n| s.plan.apart.contains(n));
             let index = order.map_or(Some(i), |o| o.iter().position(|k| *k == i));

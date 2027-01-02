@@ -86,6 +86,40 @@ fn a_plug_joins_only_what_comes_from_both_sides() {
     assert!(!joins_plug(&page, &group(5, &[left, right, right])));
 }
 
+#[test]
+fn a_bar_with_a_ring_behind_it_is_one_contact_of_a_plug() {
+    // The ring from 29 to 31, its line to the bar from 31.8 to 34, and a line behind the ring.
+    let fill = |r: Rect| Path { stroke: None, fill: Some([0; 3]), ..sides(2, r) };
+    let pin = |r: Rect| vec![path(0, vec![Segment::Circle { c: [30.0, 30.0], r: 1.0 }]), line(1, [31.0, 30.0], [r[0], 30.0]), fill(r), sides(3, r), line(4, [28.0, 30.0], [29.0, 30.0])];
+    let (ring, tip) = (([28.0, 30.0], 0, Dir::Left), ([34.0, 30.0], 1, Dir::Right));
+    let bar = [31.8, 29.3, 34.0, 30.7];
+    let joins = |paths: Vec<Path>, pins: &[(Point, usize, Dir)], names: &[&str]| {
+        let g = group(paths.len(), pins);
+        joins_pin(&Page { width: 200.0, height: 100.0, paths, ..Page::default() }, &g, &names.iter().map(|n| n.to_string()).collect::<Vec<_>>())
+    };
+    assert!(joins(pin(bar), &[ring, tip], &[]) && joins(pin(bar), &[tip, ring], &["4", "4"]));
+    // Two names, one side alone, both on one side, one conductor.
+    assert!(!joins(pin(bar), &[ring, tip], &["1", "2"]) && !joins(pin(bar), &[ring], &[]));
+    assert!(!joins(pin(bar), &[ring, ([34.0, 30.0], 1, Dir::Up)], &[]) && !joins(pin(bar), &[ring, ([34.0, 30.0], 0, Dir::Right)], &[]));
+    // A bar beside the axis, one as wide as the ring, a square one, an open one.
+    for r in [[31.8, 29.8, 34.0, 31.2], [31.8, 29.0, 34.4, 31.0], [31.8, 29.3, 33.2, 30.7]] {
+        assert!(!joins(pin(r), &[ring, ([r[2], 30.0], 1, Dir::Right)], &[]), "{r:?}");
+    }
+    let mut open = pin(bar);
+    open.remove(2);
+    assert!(!joins(open, &[ring, tip], &[]));
+    // Nothing between the ring and the bar, a slanted line there, something else with them.
+    let mut gap = pin(bar);
+    gap.remove(1);
+    assert!(!joins(gap, &[ring, tip], &[]));
+    let mut slanted = pin(bar);
+    slanted[1] = line(1, [31.0, 30.0], [31.8, 29.4]);
+    assert!(!joins(slanted, &[ring, tip], &[]));
+    let mut more = pin(bar);
+    more.push(line(5, [32.0, 28.0], [32.0, 32.0]));
+    assert!(!joins(more, &[ring, tip], &[]));
+}
+
 /// A terminal of one circle with a line of 1 mm on both sides.
 fn terminal(r: f64) -> Page {
     let circle = path(0, vec![Segment::Circle { c: [30.0, 30.0], r }]);
@@ -147,6 +181,33 @@ fn what_may_be_a_device_is_not_led_through() {
     assert!(!leads_through(&boxed, &both(), &[]));
 }
 
+/// Two rings in a level row with a line between them, and a stub above and below each.
+fn row() -> Vec<Path> {
+    let ring = |z: usize, x: f64| path(z, vec![Segment::Circle { c: [x, 30.0], r: 0.75 }]);
+    let stubs = |z: usize, x: f64| [line(z, [x, 28.0], [x, 29.25]), line(z + 1, [x, 30.75], [x, 32.0])];
+    [vec![ring(0, 30.0), ring(1, 34.0), line(2, [30.75, 30.0], [33.25, 30.0])], stubs(3, 34.0).to_vec(), stubs(5, 30.0).to_vec()].concat()
+}
+
+const LEFT: (Point, usize, Dir) = ([29.25, 30.0], 0, Dir::Left);
+const RIGHT: (Point, usize, Dir) = ([34.75, 30.0], 1, Dir::Right);
+
+#[test]
+fn conductors_at_both_ends_of_a_row_of_rings_with_stubs_are_one() {
+    let along = |paths: Vec<Path>, pins: &[(Point, usize, Dir)], names: &[&str]| {
+        let g = group(paths.len(), pins);
+        leads_along(&Page { width: 200.0, height: 100.0, paths, ..Page::default() }, &g, &names.iter().map(|n| n.to_string()).collect::<Vec<_>>())
+    };
+    assert!(along(row(), &[LEFT, RIGHT], &[]) && along(row(), &[RIGHT, LEFT], &["", "6"]));
+    // A contact: two names, or a ring without a stub. No line from one ring to the other.
+    assert!(!along(row(), &[LEFT, RIGHT], &["13", "14"]));
+    assert!(!along(row()[..3].to_vec(), &[LEFT, RIGHT], &[]) && !along(row()[..5].to_vec(), &[LEFT, RIGHT], &[]));
+    let mut open = row();
+    open.remove(2);
+    assert!(!along(open, &[LEFT, RIGHT], &[]));
+    // One side alone, a conductor at a stub, one conductor at both.
+    assert!(!along(row(), &[LEFT], &[]) && !along(row(), &[LEFT, ([34.0, 28.0], 1, Dir::Up)], &[]) && !along(row(), &[LEFT, (RIGHT.0, 0, Dir::Right)], &[]));
+}
+
 #[test]
 fn a_terminal_of_a_strip_may_be_connected_on_one_side() {
     let one = || group(3, &[ABOVE]);
@@ -180,6 +241,22 @@ fn a_terminal_has_a_connection_at_its_free_side() {
     let mut corner = terminal(1.0);
     corner.paths[2] = line(2, [31.0, 30.0], [32.0, 30.0]);
     assert_eq!(free_side(&corner, &Drawing::default(), &one), None);
+}
+
+#[test]
+fn a_wired_terminal_has_a_connection_at_each_stub_without_a_conductor() {
+    let g = group(7, &[LEFT, RIGHT, ([34.0, 32.0], 2, Dir::Down)]);
+    let free = |others: Vec<Path>, more: Vec<Group>| {
+        let page = Page { width: 200.0, height: 100.0, paths: [row(), others].concat(), ..Page::default() };
+        free_stubs(&page, &Drawing { groups: [vec![g.clone()], more].concat(), ..Drawing::default() }, &g)
+    };
+    assert_eq!(free(Vec::new(), Vec::new()), [[34.0, 28.0], [30.0, 28.0], [30.0, 32.0]]);
+    // A line past two of the ends, and the connection of another symbol at the third.
+    assert_eq!(free(vec![line(7, [20.0, 28.0], [40.0, 28.0])], Vec::new()), [[30.0, 32.0]]);
+    assert_eq!(free(Vec::new(), vec![group(0, &[([30.0, 32.0], 3, Dir::Down)])]), [[34.0, 28.0], [30.0, 28.0]]);
+    // Nothing but the rings and the line between them.
+    let page = Page { width: 200.0, height: 100.0, paths: row(), ..Page::default() };
+    assert!(free_stubs(&page, &Drawing::default(), &group(3, &[LEFT, RIGHT])).is_empty());
 }
 
 #[test]
