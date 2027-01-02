@@ -913,7 +913,8 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
     let cards = Cards::of(page);
     // Tags that stand below a box, and the boxes of them.
     let mut low: Vec<(&Block, Rect)> = Vec::new();
-    let mut out = Vec::new();
+    // The tag, its box, and the other tags in it with the boxes around them.
+    let mut found: Vec<(Rect, Rect, Vec<(Rect, Option<Rect>)>)> = Vec::new();
     for b in devices.iter().filter(|b| !b.text.is_empty()) {
         let r = b.frame;
         let over = if names_a_card(&b.text) { cards.over(r) } else { None };
@@ -942,9 +943,24 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
         let area = |r: Rect| (r[2] - r[0]) * (r[3] - r[1]);
         let is_box = |f: &Rect| within(*f, frame, 0.3) && (f[2] - f[0]).min(f[3] - f[1]) >= DEVICE_SIDE && area(*f) <= OWN_SHARE * area(frame);
         let of_its_own = |tag: Rect| frames.iter().copied().filter(|f| is_box(f) && within(tag, *f, 0.0)).max_by(|a, b| area(*a).total_cmp(&area(*b)));
-        let others: Option<Vec<Rect>> = devices.iter().filter(|o| holds(frame, middle(o.frame), 0.0)).map(|o| of_its_own(o.frame)).collect();
-        out.extend(others.map(|others| (DeviceBox { tag: r, frame, below: false }, others)));
+        found.push((r, frame, devices.iter().filter(|o| holds(frame, middle(o.frame), 0.0)).map(|o| (o.frame, of_its_own(o.frame))).collect()));
     }
+    // A device in the box may have its tag beside a box of its own, as the brake in that of a motor. The smallest first: what
+    // is in that one has to be clear as well.
+    let area = |r: Rect| (r[2] - r[0]) * (r[3] - r[1]);
+    let mut by_size: Vec<usize> = (0..found.len()).collect();
+    by_size.sort_by(|a, b| area(found[*a].1).total_cmp(&area(found[*b].1)));
+    let mut clear: Vec<Option<Vec<Rect>>> = vec![None; found.len()];
+    for k in by_size {
+        let frame = found[k].1;
+        let beside = |tag: Rect| {
+            let own = found.iter().zip(&clear).find(|(o, others)| o.0 == tag && others.is_some()).map(|o| o.0.1);
+            own.filter(|f| !frames.is_empty() && within(*f, frame, 0.3) && area(*f) <= OWN_SHARE * area(frame))
+        };
+        let others: Option<Vec<Rect>> = found[k].2.iter().map(|(tag, own)| own.or_else(|| beside(*tag))).collect();
+        clear[k] = others;
+    }
+    let mut out: Vec<(DeviceBox, Vec<Rect>)> = found.iter().zip(clear).filter_map(|(f, others)| Some((DeviceBox { tag: f.0, frame: f.1, below: false }, others?))).collect();
     // The lowest first: what is below a tag is no rival where it has its own.
     low.sort_by(|a, b| b.0.frame[1].total_cmp(&a.0.frame[1]));
     for (b, frame) in low {

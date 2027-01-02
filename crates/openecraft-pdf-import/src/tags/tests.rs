@@ -1271,6 +1271,23 @@ fn in_the_box_of_a_drive_only_its_control_unit_has_another_tag() {
 }
 
 #[test]
+fn a_motor_with_a_brake_in_its_box_has_its_own_connections() {
+    let (whole, brake) = ([60.0, 50.0, 300.0, 90.0], [240.0, 60.0, 290.0, 76.0]);
+    let tags = |lines: Vec<(Point, Point)>, inner: &str| {
+        let page = drawn_page(&[sides(whole), lines].concat(), &[("-M1", [46.0, 55.0]), (inner, [226.0, 66.0])]);
+        let group = |x: f64, y: f64| Group { frame: [x, y, x + 6.0, y + 6.0], pins: vec![Pin { at: [x, y], wire: None, dir: None }], ..Group::default() };
+        let groups = vec![group(90.0, 60.0), group(160.0, 78.0), group(260.0, 62.0)];
+        let found = read(&page, &Drawing { groups, ..Drawing::default() }, Style::Signed);
+        (0..3).map(|g| found.get(&g).map_or(String::new(), |t| t.tag.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(tags(sides(brake), "-Y2"), ["-M1", "-M1", "-Y2"]);
+    // No box beside the other tag, an open one, and one that goes on beyond that of the motor.
+    for lines in [vec![], sides(brake)[1..].to_vec(), sides([240.0, 60.0, 290.0, 100.0])] {
+        assert_eq!(tags(lines, "-Y2")[1], "");
+    }
+}
+
+#[test]
 fn the_power_of_a_lamp_is_no_connection() {
     assert!(["36W", "100W"].iter().all(|s| !connection_name(s)));
     assert!(["1W", "2W", "W1", "24V"].iter().all(|s| connection_name(s)));
