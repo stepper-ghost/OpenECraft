@@ -111,6 +111,8 @@ const NO_POTENTIAL: &str = "BJVGO";
 const LETTER_BEYOND: f64 = 14.0;
 /// How far from the line its cores run into the line of a cable with its type may begin.
 const CABLE_GAP: f64 = 1.0;
+/// How far from the line of a cable the numbers of its cores stand at most.
+const CORE_NUMBER: f64 = 20.0;
 /// The heater of a relay or an oven drawn as one line: how far it goes along its row and beside it, and how many lines it
 /// has at most.
 const HEATER: std::ops::RangeInclusive<f64> = 1.0..=8.0;
@@ -2266,7 +2268,7 @@ fn bundles(pieces: &[Piece], every: &[Piece], texts: &[Text], dots: &[Point]) ->
     (out, at)
 }
 
-/// How many cores a cable of this type has: `4G1.5`, `19G1`, `12 G1` or `7x0,75mm²`, also with the name of the cable before it.
+/// How many cores a cable of this type has: `4G1.5`, `19G1`, `12 G1`, `27G 1.5` or `7x0,75mm²`, also with the name of the cable before it.
 /// A text that names a cable without any number does not tell how many: `Cable type`.
 pub(crate) fn cores_of_type(s: &str) -> Option<usize> {
     if !s.contains(|c: char| c.is_ascii_digit()) && s.split_whitespace().any(|w| ["cable", "câble", "kabel"].contains(&w.to_lowercase().as_str())) {
@@ -2275,7 +2277,8 @@ pub(crate) fn cores_of_type(s: &str) -> Option<usize> {
     let words: Vec<&str> = s.split_whitespace().collect();
     // The number of cores may stand as a word of its own before the letter of a protective conductor.
     let split = words.windows(2).filter(|w| w[1].starts_with(['G', 'g'])).map(|w| (w[0], &w[1][1..]));
-    words.iter().filter_map(|w| w.split_once(['G', 'g', 'x', 'X'])).chain(split).find_map(|(count, size)| {
+    let apart = words.windows(2).filter_map(|w| Some((w[0].strip_suffix(['G', 'g'])?, w[1])));
+    words.iter().filter_map(|w| w.split_once(['G', 'g', 'x', 'X'])).chain(split).chain(apart).find_map(|(count, size)| {
         let size = size.trim_end_matches("mm²").trim_end_matches("mm2");
         let number = size.starts_with(|c: char| c.is_ascii_digit()) && size.replace(',', ".").parse::<f64>().is_ok_and(|v| v > 0.0 && v < 100.0);
         (number && count.len() <= 2 && count.chars().all(|c| c.is_ascii_digit())).then(|| count.parse().ok()).flatten()
@@ -2370,6 +2373,66 @@ fn fans(pieces: &[Piece], texts: &[Text], slashes: &[Point], joints: &[Point], d
             }
             let part = |k: &usize| if forth { pieces[*k].to > p.at + TOUCH } else { pieces[*k].from < p.at - TOUCH };
             out.push((p.point(c.at), lines[bar].1.iter().chain(lines[cable].1.iter().filter(|k| part(k))).copied().collect()));
+        }
+    }
+    out
+}
+
+/// The numbers of cores and terminals: one or two digits, none in front.
+fn core_numbers(texts: &[Text]) -> Vec<(usize, Rect)> {
+    let known = texts.iter().filter(|t| t.sure && t.role != Role::Apart).map(|t| (t.text.trim(), t.bounds()));
+    known.filter(|t| t.0.len() <= 2 && !t.0.starts_with('0')).filter_map(|(s, r)| Some((s.parse().ok()?, r))).collect()
+}
+
+/// The lines that end at the line `p`, in their order, and which of them have numbers beside them, where these count on from
+/// 1: they are never those of one potential. None goes through the line.
+fn counted(whole: &[Piece], grid: &Grid, p: &Piece, numbers: &[(usize, Rect)]) -> Option<(Vec<usize>, BTreeSet<usize>)> {
+    let mut ends: Vec<usize> = grid.near(p).into_iter().filter(|k| whole[*k].level != p.level && p.holds(p.point(whole[*k].at)) && whole[*k].holds(p.point(whole[*k].at))).collect();
+    if ends.len() < MANY || ends.iter().any(|k| whole[*k].inside(p.point(whole[*k].at))) {
+        return None;
+    }
+    ends.sort_by(|a, b| whole[*a].at.total_cmp(&whole[*b].at));
+    // A number is that of the nearest line.
+    let (along, across) = (usize::from(!p.level), usize::from(p.level));
+    let mut named: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for (number, r) in numbers.iter().filter(|n| (n.1[across] - p.at).max(p.at - n.1[across + 2]) <= CORE_NUMBER) {
+        let gap = |k: usize| (r[along] - whole[k].at).max(whole[k].at - r[along + 2]).max(0.0);
+        let beside = |k: &usize| gap(*k) <= TYPE_BESIDE && whole[*k].from <= r[across] && r[across + 2] <= whole[*k].to;
+        if let Some(k) = (0..ends.len()).filter(|k| beside(&ends[*k])).min_by(|a, b| gap(ends[*a]).total_cmp(&gap(ends[*b]))) {
+            named.entry(k).or_default().insert(*number);
+        }
+    }
+    let order: Vec<usize> = named.values().filter_map(|n| n.first().copied().filter(|_| n.len() == 1)).collect();
+    let counts = |n: &mut dyn Iterator<Item = usize>| n.enumerate().all(|(k, n)| n == k + 1);
+    let on = order.len() >= MANY && order.len() == named.len() && (counts(&mut order.iter().copied()) || counts(&mut order.iter().rev().copied()));
+    on.then(|| (ends, named.into_keys().collect()))
+}
+
+/// Cores numbered from 1 in the order they end at one line, where the only line more leads on with the type of a cable
+/// along it that has as many: both are this cable, also where it turns to the side of its cores. Dots join nothing there.
+/// The protective conductor may have no number. Where each of these is, and which pieces the line and the cable have.
+fn numbered_cores(pieces: &[Piece], texts: &[Text], joints: &[Point]) -> Vec<(Point, Vec<usize>)> {
+    let known = texts.iter().filter(|t| t.sure && t.role != Role::Apart);
+    let types: Vec<(usize, Rect)> = known.filter_map(|t| Some((cores_of_type(&t.text).filter(|n| (MANY..usize::MAX).contains(n))?, t.bounds()))).collect();
+    let mut out = Vec::new();
+    if types.is_empty() {
+        return out;
+    }
+    let numbers = core_numbers(texts);
+    let lines = whole_lines(pieces);
+    let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
+    let grid = Grid::new(&whole);
+    for (bar, p) in whole.iter().enumerate().filter(|(_, p)| !joints.iter().any(|j| p.holds(*j))) {
+        let Some((ends, named)) = counted(&whole, &grid, p, &numbers) else { continue };
+        let (along, across) = (usize::from(!p.level), usize::from(p.level));
+        let more: Vec<usize> = (0..ends.len()).filter(|k| !named.contains(k)).map(|k| ends[k]).collect();
+        let typed = |k: &usize| {
+            let c = &whole[*k];
+            types.iter().any(|(count, r)| named.len() <= *count && r[across + 2] - r[across] >= r[along + 2] - r[along] && r[across] <= c.to && c.from <= r[across + 2] && r[along] - TYPE_BESIDE <= c.at && c.at <= r[along + 2] + TYPE_BESIDE)
+        };
+        let cable: Vec<usize> = more.iter().copied().filter(typed).collect();
+        if let (true, [cable], Some(first)) = (more.len() <= 2, &cable[..], named.first()) {
+            out.push((p.point(whole[ends[*first]].at), lines[bar].1.iter().chain(&lines[*cable].1).copied().collect()));
         }
     }
     out
@@ -2934,7 +2997,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let on_purpose: Vec<Point> = dots.iter().map(|d| d.0).chain(joints.iter().copied()).collect();
     let (halves, of_line) = cut_at_bars(&st);
     let (mut in_bundle, mut begin) = bundles(&halves, &lines, texts, &on_purpose);
-    for (at, ids) in fans(&halves, texts, &marks, joints, &on_purpose) {
+    for (at, ids) in fans(&halves, texts, &marks, joints, &on_purpose).into_iter().chain(numbered_cores(&halves, texts, joints)) {
         if ids.iter().any(|k| !in_bundle[*k]) {
             begin.push(at);
         }

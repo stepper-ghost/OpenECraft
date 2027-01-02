@@ -890,7 +890,7 @@ fn fan(at: &[f64], on: &[f64], text: &str) -> (Vec<Path>, Vec<Text>) {
 #[test]
 fn cores_that_run_into_a_line_with_the_type_of_a_cable_stay_apart() {
     let four = [20.0, 25.0, 30.0, 35.0];
-    for text in ["4G1.5", "7x0,75mm²", "Cable 4G25 mm2", "Cable type", "4 G1.5", "Cable 12 G1"] {
+    for text in ["4G1.5", "7x0,75mm²", "Cable 4G25 mm2", "Cable type", "4 G1.5", "Cable 12 G1", "4G 1.5"] {
         assert_eq!(apart(&fan(&four, &[25.0], text)), (4, 4, 1), "{text}");
     }
     // The cable leads on below the first core.
@@ -903,7 +903,7 @@ fn cores_that_run_into_a_line_with_the_type_of_a_cable_stay_apart() {
 fn conductors_on_one_potential_beside_the_type_of_a_cable_are_joined() {
     let four = [20.0, 25.0, 30.0, 35.0];
     // More of them than the cable has cores, a text that is no type of a cable, and none at all.
-    for text in ["3G1.5", "3 G1.5", "4G", "4 G", "24V", "24 V", "120x40", "120 G40", "Cabled", ""] {
+    for text in ["3G1.5", "3 G1.5", "3G 1.5", "4G", "4 G", "24V", "24 V", "120x40", "120 G40", "Cabled", ""] {
         assert_eq!(apart(&fan(&four, &[25.0], text)), (1, 0, 0), "{text}");
     }
     // Two cores of it lead on, and the type is written across.
@@ -911,6 +911,48 @@ fn conductors_on_one_potential_beside_the_type_of_a_cable_are_joined() {
     let mut level = fan(&four, &[25.0], "4G1.5");
     level.1[0].angle = 0.0;
     assert_eq!(apart(&level), (1, 0, 0));
+}
+
+/// Upright conductors down from a line at y = 20 with these numbers beside them and a dot at each, and a line that turns
+/// down at its left end with this text along it. How many nets the conductors are, and how often a cable is told of.
+fn numbered(numbers: &[&str], text: &str, more: &[Path], joints: &[Point]) -> (usize, usize) {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let at: Vec<f64> = (0..numbers.len()).map(|k| 40.0 + 12.0 * k as f64).collect();
+    let mut all: Vec<Path> = at.iter().map(|x| line([*x, 20.0], [*x, 60.0])).collect();
+    all.extend([line([15.0, 20.0], [at[at.len() - 1], 20.0]), line([15.0, 20.0], [15.0, 150.0])]);
+    all.extend(at.iter().map(|x| Path { segments: vec![Segment::Circle { c: [*x, 20.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), ..Path::default() }));
+    all.extend(more.iter().cloned());
+    let mut texts: Vec<Text> = at.iter().zip(numbers).filter(|n| !n.1.is_empty()).map(|(x, n)| Text { text: n.to_string(), at: [x - 2.5, 28.0], width: 1.2, size: 1.9, sure: true, ..Text::default() }).collect();
+    texts.push(Text { text: text.into(), at: [20.0, 140.0], width: 8.0, size: 2.0, angle: -90.0, sure: true, ..Text::default() });
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let w = with_joints(&paths, &texts, &BTreeSet::from([250, 350]), &HashSet::new(), joints);
+    let nets: HashSet<usize> = (0..w.wires.len()).filter(|k| w.wires[*k].b[1] == 60.0 || w.wires[*k].a[1] == 60.0).map(|k| w.net_of[k]).collect();
+    (nets.len(), w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).count())
+}
+
+#[test]
+fn numbered_cores_that_run_into_a_cable_that_turns_stay_apart() {
+    assert_eq!(numbered(&["1", "2", "3", "4", "5"], "7G 1.5", &[], &[]), (5, 1));
+    assert_eq!(numbered(&["1", "2", "3", "4"], "4G1.5", &[], &[]), (4, 1));
+    assert_eq!(numbered(&["5", "4", "3", "2", "1"], "7x0,75", &[], &[]), (5, 1));
+    // The protective conductor has no number.
+    assert_eq!(numbered(&["1", "2", "3", "4", ""], "5G1.5", &[], &[]), (5, 1));
+}
+
+#[test]
+fn a_rail_beside_the_type_of_a_cable_stays_one_net() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    // Without numbers, with one of them twice, one left out, all the same, too few, and with more than the cable has.
+    for numbers in [&["", "", "", "", ""][..], &["1", "2", "3", "3", "4"], &["1", "2", "4", "5", "6"], &["5", "5", "5", "5", "5"], &["1", "2", "3"], &["101", "102", "103", "104"], &["1", "2", "3", "4", "5", "6", "7", "8"], &["1", "2", "3", "4", "", ""]] {
+        assert_eq!(numbered(numbers, "7G 1.5", &[], &[]), (1, 0), "{numbers:?}");
+    }
+    let five = ["1", "2", "3", "4", "5"];
+    for text in ["0V", "230 V", "Cable", "3G1.5", ""] {
+        assert_eq!(numbered(&five, text, &[], &[]), (1, 0), "{text}");
+    }
+    // A joint drawn on purpose, and a conductor that goes through the line.
+    assert_eq!(numbered(&five, "7G 1.5", &[], &[[52.0, 20.0]]), (1, 0));
+    assert_eq!(numbered(&five, "7G 1.5", &[line([40.0, 5.0], [40.0, 20.0])], &[]), (1, 0));
 }
 
 /// Cores down from a line at y = 40 with these letters beside them, and one line up from it at `on`, with a dot there or not.
