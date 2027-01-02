@@ -2239,10 +2239,10 @@ fn the_cores_of_a_twisted_pair_go_on_in_each_other() {
     assert!(twist(60.0, vec![path(vec![Segment::Line([20.0, 35.0], [32.0, 35.0])], [0; 3])]).1);
     // The lamp: a circle around the cross. A dot on it.
     for r in [2.0 * 2f64.sqrt(), 0.5] {
-        assert_eq!(twist(60.0, vec![path(vec![Segment::Circle { c: [32.0, 32.0], r }], [0; 3])]).1, false, "{r}");
+        assert!(!twist(60.0, vec![path(vec![Segment::Circle { c: [32.0, 32.0], r }], [0; 3])]).1, "{r}");
     }
     // A conductor that comes to one of its ends from the side.
-    assert_eq!(twist(60.0, vec![path(vec![Segment::Line([30.0, 34.0], [20.0, 34.0])], [0; 3])]).1, false);
+    assert!(!twist(60.0, vec![path(vec![Segment::Line([30.0, 34.0], [20.0, 34.0])], [0; 3])]).1);
     // One that is missing: the strokes end at three conductors.
     let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
     let w = wiring(&[line([30.0, 10.0], [30.0, 30.0]), line([34.0, 10.0], [34.0, 30.0]), line([30.0, 34.0], [30.0, 60.0]), line([30.0, 30.0], [34.0, 34.0]), line([34.0, 30.0], [30.0, 34.0])]);

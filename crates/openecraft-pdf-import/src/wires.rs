@@ -2522,6 +2522,8 @@ pub struct Break {
 
 /// A half of such a mark from one of its ends: its path, that end, and the ways to the other end and to its middle.
 type Half = (usize, Point, Point, Point);
+/// A slanted stroke of a twisted pair: the path, its ends, and the end of a conductor at each and whether that is steep.
+type Crossing = (usize, Point, Point, [(usize, bool); 2]);
 
 /// The marks `~` of conductors broken off: two single curves alone that meet, as long as each other, to opposite sides
 /// and bent opposite ways. Where a line goes on from their other ends they are the edge of a body.
@@ -3474,7 +3476,7 @@ fn twisted(st: &[Piece], all: &Paths, ends: &[End]) -> Vec<(usize, [usize; 2])> 
         let away = (toward[0] - p[0]) * v[0] + (toward[1] - p[1]) * v[1] < 0.0;
         (away && Some(w.width) == width_of(pen) && w.dash.is_empty()).then_some((k, v[0] == 0.0))
     };
-    let strokes: Vec<(usize, Point, Point, [(usize, bool); 2])> = all.iter().filter(|(_, p)| p.fill.is_none()).filter_map(|(i, p)| {
+    let strokes: Vec<Crossing> = all.iter().filter(|(_, p)| p.fill.is_none()).filter_map(|(i, p)| {
         let [Segment::Line(a, b)] = p.segments[..] else { return None };
         let sides = [(a[0] - b[0]).abs(), (a[1] - b[1]).abs()];
         if !sides.iter().all(|s| TWIST.contains(s)) {

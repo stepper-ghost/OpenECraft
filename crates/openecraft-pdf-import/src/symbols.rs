@@ -193,6 +193,8 @@ const BOX_AREA: f64 = 0.1;
 const INNER_SIZE: f64 = 5.0;
 const CORNER: f64 = 5.0;
 const BOX_SIDE: f64 = 2.0;
+/// The lines that begin in a cell: the path, from there and to.
+type LinesAt = HashMap<(i64, i64), Vec<(usize, Point, Point)>>;
 /// Most pieces of an outline that are followed.
 const MOST_PIECES: usize = 400;
 /// The shorter side of a box that may have partitions.
@@ -2951,7 +2953,7 @@ impl Sheet<'_> {
         let solid = |i: &usize| self.page.paths[*i].stroke.as_ref().is_some_and(|s| s.dash.is_empty()) && self.page.paths[*i].fill.is_none();
         let free: BTreeSet<usize> = w.wires.iter().flat_map(|l| l.paths.iter().copied()).filter(|i| !without.contains(i) && !self.sure(*i) && solid(i)).collect();
         let cell = |p: Point| ((p[0] / REACH).floor() as i64, (p[1] / REACH).floor() as i64);
-        let mut from: HashMap<(i64, i64), Vec<(usize, Point, Point)>> = HashMap::new();
+        let mut from: LinesAt = HashMap::new();
         for i in free.iter().copied().chain(symbols.iter().flat_map(|s| s.paths.iter().copied()).filter(solid)) {
             for (a, b) in all_stretches(&self.page.paths[i]).into_iter().filter(|l| crate::strokes::axis(*l).is_some() && dist(l.0, l.1) > TOUCH) {
                 from.entry(cell(a)).or_default().push((i, a, b));
@@ -3019,7 +3021,7 @@ impl Sheet<'_> {
 
     /// The rectangle that lines lead round, each from the end of the one before, from the end of this stroke with a corner
     /// back to its beginning. At each end the next one is the one that turns in, before the one that leads straight on.
-    fn round_from(&self, of: usize, from: &HashMap<(i64, i64), Vec<(usize, Point, Point)>>) -> Option<Rect> {
+    fn round_from(&self, of: usize, from: &LinesAt) -> Option<Rect> {
         let p = &self.page.paths[of];
         let lines: Vec<Stretch> = p.segments.iter().map(is_line).collect::<Option<_>>()?;
         let way = |(a, b): Stretch| {
@@ -3096,7 +3098,7 @@ impl Sheet<'_> {
         let stroke = &self.page.paths[of].stroke;
         let lines: Vec<Stretch> = paths.iter().map(|i| &self.page.paths[*i]).filter(|p| p.stroke == *stroke).flat_map(|p| p.segments.iter().filter_map(Segment::ends)).collect();
         let cell = |p: Point| ((p[0] / REACH).floor() as i64, (p[1] / REACH).floor() as i64);
-        let mut at: HashMap<(i64, i64), Vec<(usize, Point, Point)>> = HashMap::new();
+        let mut at: LinesAt = HashMap::new();
         for (k, (a, b)) in lines.iter().enumerate() {
             at.entry(cell(*a)).or_default().push((k, *a, *b));
             at.entry(cell(*b)).or_default().push((k, *b, *a));

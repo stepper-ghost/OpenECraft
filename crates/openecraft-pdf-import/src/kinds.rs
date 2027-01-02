@@ -860,9 +860,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }
-        } else if circuit || s.circuit_alone() || alone.contains(&p) && s.circuit_by_coils() || with_circuit.contains(&section) && (s.circuit_beside() || numbered(p) >= NUMBERED) {
-            Kind::Circuit
-        } else if !circuits.is_empty() && s.references >= GOES_ON && s.potential {
+        } else if circuit || s.circuit_alone() || alone.contains(&p) && s.circuit_by_coils() || with_circuit.contains(&section) && (s.circuit_beside() || numbered(p) >= NUMBERED) || !circuits.is_empty() && s.references >= GOES_ON && s.potential {
             Kind::Circuit
         } else if s.circuit(true) || own && alone.contains(&p) {
             Kind::Unclear
