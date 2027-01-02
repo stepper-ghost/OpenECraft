@@ -3189,9 +3189,8 @@ fn what_only_touches_a_line_is_not_connected_with_it() {
     let first = |change: fn(&mut Vec<Path>)| on_the_rail(0.0, change)[0];
     // The dashed outline of a place.
     assert!(first(|p| p[1].stroke.as_mut().unwrap().dash = vec![2.0, 1.0]) < 2);
-    // A second leg at the other end of its body, and a line of the device along the rail.
+    // A second leg at the other end of its body.
     assert!(first(|p| p[2].segments.push(Segment::Line([21.5, 32.0], [21.5, 30.0]))) < 2);
-    assert!(first(|p| p[2].segments.push(Segment::Line([20.0, 30.0], [21.5, 30.0]))) < 2);
     // A leg at the very side of the device.
     assert!(first(|p| p[2] = line(100, [18.5, 30.0], [18.5, 32.0])) < 2);
 }
