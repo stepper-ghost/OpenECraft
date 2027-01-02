@@ -3135,3 +3135,28 @@ fn the_dots_on_the_line_of_a_cable_are_no_symbols() {
     // On a rail they join.
     assert_eq!((on_line(&rail), cores(&rail)), (0, 1));
 }
+
+#[test]
+fn conductors_that_meet_in_a_diode_for_both_ways_are_apart() {
+    // The bar at y = 30 in two halves, a triangle on each side of it, and conductors that end in its middle.
+    let sheet = |bar: [f64; 2], feet: &[f64]| {
+        let tip = [30.0, 30.0];
+        let mut paths = vec![line(0, [30.0 - bar[0], 30.0], tip), line(1, tip, [30.0 + bar[1], 30.0])];
+        paths.extend(feet.iter().enumerate().map(|(k, y)| {
+            let (left, right) = ([28.5, *y], [31.5, *y]);
+            Path { segments: vec![Segment::Line(left, tip), Segment::Line(tip, right), Segment::Line(right, left)], ..line(2 + k, tip, left) }
+        }));
+        paths.extend([line(100, [30.0, 10.0], tip), line(101, [30.0, 60.0], tip)]);
+        paths.extend((0..4).map(|k| line(200 + 20 * k, [60.0 + 10.0 * k as f64, 5.0], [60.0 + 10.0 * k as f64, 60.0])));
+        paths.push(line(300, [60.0, 5.0], [90.0, 5.0]));
+        let mut page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        part_diodes(&mut page);
+        page.paths.iter().filter_map(only_line).filter(|l| l.0[0] == 30.0 && l.1[0] == 30.0).collect::<Vec<Stretch>>()
+    };
+    assert_eq!(sheet([1.5, 1.5], &[27.0, 33.0]), [([30.0, 10.0], [30.0, 27.0]), ([30.0, 60.0], [30.0, 33.0])]);
+    // One triangle only: the other conductor leads to the bar.
+    assert_eq!(sheet([1.5, 1.5], &[33.0]), [([30.0, 10.0], [30.0, 30.0]), ([30.0, 60.0], [30.0, 33.0])]);
+    // A conductor that branches to both sides without a triangle, and halves of different lengths.
+    let whole = [([30.0, 10.0], [30.0, 30.0]), ([30.0, 60.0], [30.0, 30.0])];
+    assert_eq!((sheet([1.5, 1.5], &[]), sheet([1.5, 5.0], &[27.0])), (whole.to_vec(), whole.to_vec()));
+}

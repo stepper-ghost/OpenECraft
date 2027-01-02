@@ -1355,27 +1355,39 @@ pub fn part_beside(page: &mut Page) {
 }
 
 /// Ends a line drawn straight through a diode at its bar and at the foot of its triangle. As drawn it would bridge the
-/// diode, also the one within a transistor.
+/// diode, also the one within a transistor. The bar may be drawn as two halves, and a diode for both ways has a triangle on
+/// each side of it.
 pub fn part_diodes(page: &mut Page) {
     let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_some() || p.stroke.is_some()).flat_map(|(i, p)| p.segments.iter().filter_map(is_line).map(move |l| (i, l))).collect();
     let cells = Cells::new(lines.iter().map(|l| l.1));
     // Along which axis a line goes through, where across, and from where to where it is no conductor.
     let mut cuts: Vec<(usize, f64, [f64; 2], BTreeSet<usize>)> = Vec::new();
-    for &(i, bar) in &lines {
+    // The other half of a bar goes on from either end of a line, as long as it.
+    let halves = lines.iter().enumerate().flat_map(|(n, &(i, l))| {
+        let (lines, cells) = (&lines, &cells);
+        [(l.0, l.1), (l.1, l.0)].into_iter().filter(move |_| axis(l).is_some()).flat_map(move |(far, tip)| {
+            let to = [2.0 * tip[0] - far[0], 2.0 * tip[1] - far[1]];
+            cells.at(tip).filter(move |m| *m > n).map(move |m| lines[m].1).filter(move |(a, b)| dist(*a, tip).max(dist(*b, to)).min(dist(*b, tip).max(dist(*a, to))) <= TOUCH).map(move |_| (i, (far, to)))
+        })
+    });
+    let bars: Vec<(usize, Stretch)> = lines.iter().copied().chain(halves).collect();
+    for (i, bar) in bars {
         let Some(k) = axis(bar).filter(|_| page.paths[i].fill.is_none() && DIODE_BAR.contains(&dist(bar.0, bar.1))) else { continue };
         let tip = [(bar.0[0] + bar.1[0]) / 2.0, (bar.0[1] + bar.1[1]) / 2.0];
         let x = 1 - k;
         // The far ends of the two sides that meet in the middle of the bar.
         let far: Vec<Point> = cells.at(tip).map(|n| lines[n].1).filter(|l| axis(*l).is_none()).filter_map(|(a, b)| if dist(a, tip) <= TOUCH { Some(b) } else { (dist(b, tip) <= TOUCH).then_some(a) }).collect();
-        let foot = far.iter().filter(|u| u[k] < tip[k]).find_map(|u| {
+        let feet = [-1.0, 1.0].map(|side| far.iter().filter(|u| u[k] < tip[k] && (u[x] - tip[x]) * side > 0.0).find_map(|u| {
             let v = far.iter().find(|v| (u[x] - v[x]).abs() <= TOUCH && (u[k] + v[k] - 2.0 * tip[k]).abs() <= TOUCH)?;
             let (wide, high) = (v[k] - u[k], (u[x] - tip[x]).abs());
             let closed = cells.at(*u).map(|n| lines[n].1).any(|(a, b)| dist(a, *u).max(dist(b, *v)).min(dist(b, *u).max(dist(a, *v))) <= TOUCH);
             (closed && DIODE_FOOT.contains(&(wide / dist(bar.0, bar.1))) && DIODE_HIGH.contains(&(high / wide))).then_some(u[x])
-        });
-        let Some(foot) = foot else { continue };
-        let through = cells.at(tip).map(|n| lines[n]).filter(|(j, l)| page.paths[*j].fill.is_none() && axis(*l) == Some(x) && [l.0, l.1].iter().all(|p| (p[k] - tip[k]).abs() <= SKEW)).map(|l| l.0).collect();
-        cuts.push((x, tip[k], [foot.min(tip[x]), foot.max(tip[x])], through));
+        }));
+        if feet == [None, None] {
+            continue;
+        }
+        let through: BTreeSet<usize> = cells.at(tip).map(|n| lines[n]).filter(|(j, l)| page.paths[*j].fill.is_none() && axis(*l) == Some(x) && [l.0, l.1].iter().all(|p| (p[k] - tip[k]).abs() <= SKEW)).map(|l| l.0).collect();
+        cuts.extend(feet.into_iter().flatten().map(|foot| (x, tip[k], [foot.min(tip[x]), foot.max(tip[x])], through.clone())));
     }
     let mut single: BTreeSet<usize> = BTreeSet::new();
     for (x, across, ends, through) in cuts {
