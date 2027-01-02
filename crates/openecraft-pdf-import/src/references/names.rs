@@ -7,10 +7,10 @@
 //! that was not understood. With a sheet that was not read, as it is a picture, nobody knows how many there are. All others
 //! stay open and are told.
 
-use super::{named, same_name, sheets, target, NAME_LENGTH};
+use super::{named, rows, same_name, sheets, target, DEEP_HEAD, NAME_LENGTH};
 use crate::kinds::{is_supply, Kind};
 use crate::labels::{lines, Line};
-use crate::page::{dist, union, Document, Page, Point};
+use crate::page::{dist, union, Document, Page, Point, Text};
 use crate::questions::names_potential;
 use crate::symbols::{arrow_head, Drawing, Interruption};
 use crate::wires::{is_core, of_conductor, r3, Wiring, SKEW, TOUCH};
@@ -103,6 +103,13 @@ fn name_along(page: &Page, lines: &[Line], w: &Wiring, net: usize, at: Point) ->
     Some(one.clone())
 }
 
+/// One of the letters at the edge of the sheet that tell its rows.
+fn of_frame(page: &Page, t: &Text) -> bool {
+    let r = t.bounds();
+    let at_edge = r[0] <= DEEP_HEAD || r[2] >= page.width - DEEP_HEAD;
+    at_edge && rows(page).iter().any(|(y, letter)| t.text.trim() == letter && ((r[1] + r[3]) / 2.0 - y).abs() <= TOUCH)
+}
+
 /// A text beyond the end of a conductor that is none of `known`.
 fn text_beyond(page: &Page, w: &Wiring, net: usize, at: Point, known: &[usize]) -> bool {
     let ends = w.nets[net].wires.iter().map(|k| (w.wires[*k].a, w.wires[*k].b)).find_map(|(a, b)| if dist(a, at) <= TOUCH { Some((b, a)) } else if dist(b, at) <= TOUCH { Some((a, b)) } else { None });
@@ -111,7 +118,7 @@ fn text_beyond(page: &Page, w: &Wiring, net: usize, at: Point, known: &[usize]) 
     page.texts.iter().enumerate().filter(|(i, t)| !known.contains(i) && t.text.contains(char::is_alphanumeric)).any(|(_, t)| {
         let r = t.bounds();
         let (near, far) = if away > 0.0 { (r[k] - at[k], r[k + 2] - at[k]) } else { (at[k] - r[k + 2], at[k] - r[k]) };
-        far > TOUCH && near <= BEYOND && r[1 - k] - ASIDE <= at[1 - k] && at[1 - k] <= r[3 - k] + ASIDE
+        far > TOUCH && near <= BEYOND && r[1 - k] - ASIDE <= at[1 - k] && at[1 - k] <= r[3 - k] + ASIDE && !of_frame(page, t)
     })
 }
 

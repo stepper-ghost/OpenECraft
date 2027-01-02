@@ -166,3 +166,25 @@ fn a_name_on_a_third_sheet_and_what_is_written_about_a_conductor_join_nothing() 
         assert_eq!(pair(name, sheet(&[])), joined, "{name}");
     }
 }
+
+#[test]
+fn the_letters_of_the_frame_are_no_text_beyond_an_arrow() {
+    // The second arrow ends near the left edge of its sheet, beside the letters of the frame.
+    let joined = |letters: &str| {
+        let mut second = sheet(&[(90.0, "Motor on", false)]);
+        for s in &mut second.paths {
+            for p in &mut s.segments {
+                if let Segment::Line(a, b) = p {
+                    (a[0], b[0]) = (80.0 - a[0], 80.0 - b[0]);
+                }
+            }
+        }
+        second.texts[0].at[0] = 35.0;
+        second.texts.extend(letters.chars().enumerate().map(|(k, c)| Text { text: c.to_string(), at: [5.0, 15.8 + 25.0 * k as f64], width: 2.0, size: 2.0, sure: true, ..Text::default() }));
+        named_as(vec![sheet(&[(30.0, "Motor on", true)]), second]).0.len()
+    };
+    assert_eq!(joined(""), 2);
+    assert_eq!(joined("ABCDE"), 2);
+    // Without the rows of a frame the letter may belong to the arrow.
+    assert_eq!(joined("XBQDZ"), 0);
+}
