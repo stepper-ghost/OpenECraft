@@ -3065,3 +3065,49 @@ fn terminals_one_after_the_other_on_a_conductor_have_a_name_each() {
         assert_eq!(found, want, "{off}");
     }
 }
+
+#[test]
+fn a_place_at_the_end_of_a_conductor_is_its_target_and_not_that_of_the_frame_below() {
+    // A frame of dashes, a place above its corner, and a conductor that ends in the row of the text.
+    let tag = |end: f64, joined: bool, y: f64| {
+        let mut s = framed(true, (20.0, 230.0));
+        s.0 += "[4 1 1 1] 0 d\n";
+        s.sides((290.0, 90.0), (70.0, 60.0));
+        s.0 += "[] 0 d\n";
+        s.device(325.0, 125.0, "-K9", ["A1", "A2"]).line((325.0, 130.0), (325.0, 200.0)).device(325.0, 205.0, "-R9", ["1", "2"]);
+        s.text((290.5, 87.0), "+FIELD").line((325.0, 120.0), (325.0, y)).line((325.0, y), (end, y));
+        if joined {
+            s.line((end, y), (end, 60.0)).device(end, 55.0, "-R8", ["1", "2"]);
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        src.pages[0].placements.iter().map(|p| p.tag.clone()).find(|t| t.ends_with("-K9")).unwrap()
+    };
+    for end in [303.0, 306.0] {
+        assert_eq!(tag(end, false, 86.0), "-K9", "{end}");
+        // It goes on to a device, or ends in another row.
+        assert_eq!([tag(end, true, 86.0), tag(end, false, 82.0)], ["+FIELD-K9", "+FIELD-K9"], "{end}");
+    }
+    assert_eq!(tag(316.0, false, 86.0), "+FIELD-K9");
+}
+
+#[test]
+fn the_place_at_the_corner_of_a_frame_drawn_whole_holds_in_it() {
+    let tag = |dashed: bool, at: (f64, f64), place: &str, size: (f64, f64)| {
+        let mut s = framed(true, (20.0, 230.0));
+        if dashed {
+            s.0 += "[4 1 1 1] 0 d\n";
+        }
+        s.rect((290.0, 90.0), size);
+        s.0 += "[] 0 d\n";
+        s.device(310.0, 97.0, "-K9", ["A1", "A2"]).line((310.0, 102.0), (310.0, 200.0)).device(310.0, 205.0, "-R9", ["1", "2"]).text(at, place);
+        let src = read(&file(&[s], None), "").unwrap();
+        src.pages[0].placements.iter().map(|p| p.tag.clone()).find(|t| t.ends_with("-K9")).unwrap()
+    };
+    let (corner, above, large) = ((277.0, 91.5), (290.0, 89.0), (70.0, 60.0));
+    assert_eq!([tag(true, corner, "+DOOR", large), tag(false, corner, "+DOOR", large), tag(true, above, "+DOOR", large)], ["+DOOR-K9"; 3]);
+    // Above one drawn through, at one that is too low, and the name of a potential.
+    assert_eq!([tag(false, above, "+DOOR", large), tag(true, corner, "+DOOR", (70.0, 14.0))], ["-K9"; 2]);
+    for potential in ["+UB", "+PE", "+L1"] {
+        assert_eq!([tag(true, corner, potential, large), tag(false, (281.0, 91.5), potential, large)], ["-K9"; 2], "{potential}");
+    }
+}

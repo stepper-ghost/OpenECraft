@@ -124,6 +124,8 @@ pub const SHEET_FRAME: f64 = 0.85;
 const PLACE_SIDE: f64 = 15.0;
 const PLACE_CORNER: f64 = 5.0;
 const PLACE_EDGE: f64 = 1.5;
+/// How far before a text a conductor ends whose target it may be.
+const PLACE_LEAD: f64 = 10.0;
 /// Units that some plans write as a text of their own, and how much wider than high the wave of `3~` is at least.
 const UNITS: [&str; 5] = ["A", "mA", "kA", "kW", "VA"];
 const WAVE: f64 = 1.8;
@@ -1010,17 +1012,26 @@ fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
     // A line of a tag is no place of a box.
     let of_tag = |s: &str, r: Rect| blocks.iter().any(|b| b.text != s && within(r, b.frame, 0.1));
     let places: Vec<(&str, Rect, bool)> = places.into_iter().filter(|(s, r, _)| !of_tag(s, *r)).collect();
-    let [rows, columns] = edges(page.paths.iter(), PLACE_SIDE, |_, _| false);
-    let frames = closed(&rows, &columns);
-    let [level_dashes, steep_dashes] = edges(page.paths.iter().filter(|p| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty())), PLACE_SIDE, |_, _| false);
-    let dashed: HashSet<[i64; 4]> = closed(&level_dashes, &steep_dashes).into_iter().map(|f| f.map(|v| (v * 10.0).round() as i64)).collect();
+    let key = |f: &Rect| f.map(|v| (v * 10.0).round() as i64);
+    // Drawn in single lines, or whole.
+    let boxes = |paths: &[&Path]| -> Vec<Rect> {
+        let [rows, columns] = edges(paths.iter().copied(), PLACE_SIDE, |_, _| false);
+        let mut out = closed(&rows, &columns);
+        let mut seen: HashSet<[i64; 4]> = out.iter().map(key).collect();
+        let whole = paths.iter().filter(|p| p.stroke.is_some()).flat_map(|p| &p.segments).filter(|s| matches!(s, Segment::Rect(..))).map(Segment::bounds);
+        out.extend(whole.filter(|r| r[2] - r[0] >= PLACE_SIDE && r[3] - r[1] >= PLACE_SIDE && seen.insert(key(r))));
+        out
+    };
+    let frames = boxes(&page.paths.iter().collect::<Vec<_>>());
+    let dashes: Vec<&Path> = page.paths.iter().filter(|p| p.stroke.as_ref().is_some_and(|s| !s.dash.is_empty())).collect();
+    let dashed: HashSet<[i64; 4]> = boxes(&dashes).iter().map(key).collect();
     let mut out = Vec::new();
     for &frame in &frames {
         let [x0, y0, ..] = frame;
         let left = |r: &Rect| x0 - PLACE_CORNER <= r[2] && r[2] <= x0 + 0.5;
         let at_corner = |r: &Rect| left(r) && r[1] - PLACE_CORNER <= y0 && y0 <= r[3] + 0.5;
-        let mut found: BTreeSet<&str> = places.iter().filter(|p| p.2 && at_corner(&p.1)).map(|p| p.0).collect();
-        if found.is_empty() && dashed.contains(&frame.map(|v| (v * 10.0).round() as i64)) {
+        let mut found: BTreeSet<&str> = places.iter().filter(|p| p.2 && at_corner(&p.1) && !names_potential(p.0)).map(|p| p.0).collect();
+        if found.is_empty() && dashed.contains(&key(&frame)) {
             let above = |r: &Rect| y0 - PLACE_CORNER <= r[3] && r[3] <= y0 + 0.5 && (r[0] - x0).abs() <= PLACE_EDGE;
             let beside = |r: &Rect| left(r) && (r[1] - y0).abs() <= PLACE_EDGE;
             let near = places.iter().filter(|(s, r, level)| !names_potential(s) && if *level { above(r) } else { beside(r) });
@@ -1034,7 +1045,7 @@ fn place_boxes(page: &Page, blocks: &[Block]) -> Vec<PlaceBox> {
 }
 
 /// The text `r` before a frame in the direction `k`, 0 left of it and 1 above it, is of this frame: no other line is between
-/// them or as near to the text, and no box has it that does not have the frame too.
+/// them or as near to the text, no conductor ends in front of it, and no box has it that does not have the frame too.
 fn of_frame(page: &Page, frames: &[Rect], frame: Rect, r: Rect, k: usize) -> bool {
     let gap = (frame[k] - r[k + 2]).max(PLACE_EDGE) + BOX_TOUCH;
     // All round the text up to the frame, which has its own side there.
@@ -1047,7 +1058,20 @@ fn of_frame(page: &Page, frames: &[Rect], frame: Rect, r: Rect, k: usize) -> boo
         !around && b[0] <= room[2] && room[0] <= b[2] && b[1] <= room[3] && room[1] <= b[3]
     });
     let inside = frames.iter().any(|f| holds(*f, middle(r), 0.0) && !within(frame, *f, BOX_TOUCH));
-    !other && !inside
+    !other && !inside && !led_to(page, r, 1 - k)
+}
+
+/// A line in the row of the text, which runs in the direction `k`, ends before it or behind it at no other line.
+fn led_to(page: &Page, r: Rect, k: usize) -> bool {
+    let lines = || page.paths.iter().flat_map(|p| &p.segments).filter_map(Segment::ends);
+    let at = |p: Point, q: Point| (p[0] - q[0]).abs() <= BOX_TOUCH && (p[1] - q[1]).abs() <= BOX_TOUCH;
+    lines().any(|(a, b)| {
+        let in_row = (a[1 - k] - b[1 - k]).abs() <= BOX_TOUCH && (r[1 - k]..=r[3 - k]).contains(&a[1 - k]);
+        in_row && [(a, b), (b, a)].into_iter().any(|(end, from)| {
+            let faces = (end[k] - r[k + 2] >= 0.0 && from[k] > end[k] && end[k] - r[k + 2] <= PLACE_LEAD) || (r[k] - end[k] >= 0.0 && from[k] < end[k] && r[k] - end[k] <= PLACE_LEAD);
+            faces && lines().filter(|(c, d)| at(*c, end) || at(*d, end)).count() == 1
+        })
+    })
 }
 
 /// The closed boxes with the tag of a device, written alone, left of the upper end of their left side.
