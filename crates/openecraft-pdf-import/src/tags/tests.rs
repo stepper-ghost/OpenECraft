@@ -188,6 +188,22 @@ fn a_row_with_tags_at_the_right_is_told_by_its_ends() {
 }
 
 #[test]
+fn a_row_behind_a_symbol_of_another_height_has_its_tags_at_the_right_as_well() {
+    // A button with its drive is taller than the contacts beside it.
+    let contacts = in_a_row(&[56.0, 72.0]);
+    let button = (2, [36.0, 43.0, contacts[0].1[2] - 16.0, 66.0]);
+    let (row, tags) = ([&contacts[..], &[button]].concat(), [tag("-S1", 47.0, 54.0), tag("-K2", 63.0, 54.0), tag("-K3", 79.0, 54.0)]);
+    assert_eq!(tags_at_right(&row, &tags), BTreeMap::from([(0, 1), (1, 2)]));
+    let below = tag("-X7", 36.0, 68.0);
+    assert_eq!(tags_at_right(&row, &[&tags[..], &[below]].concat()).len(), 2);
+    assert!(tags_at_right(&row, &[&tags[..], &[tag("-F1", 36.0, 68.0)]].concat()).is_empty());
+    // A tag at the left of the button, its tag at another place, and no button there.
+    assert!(tags_at_right(&row, &[&tags[..], &[tag("-F1", 28.0, 54.0)]].concat()).is_empty());
+    assert!(tags_at_right(&row, &[tag("-S1", 48.0, 54.0), tags[1].clone(), tags[2].clone()]).is_empty());
+    assert!(tags_at_right(&contacts, &tags).is_empty());
+}
+
+#[test]
 fn a_row_that_may_have_its_tags_at_the_left_is_left_alone() {
     let (row, tags) = (in_a_row(&[40.0, 56.0, 72.0]), [tag("-F2", 47.0, 54.0), tag("-F3", 63.0, 54.0), tag("-F4", 79.0, 54.0)]);
     // A tag at the left of the first one, a symbol behind the last tag, a last symbol without one.

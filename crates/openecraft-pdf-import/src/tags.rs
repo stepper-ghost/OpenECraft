@@ -1482,16 +1482,29 @@ pub fn tags_at_right(symbols: &[(usize, Rect)], blocks: &[Block]) -> BTreeMap<us
         let texts: BTreeSet<&str> = row.iter().map(|s| blocks[s.2].text.as_str()).filter(|t| !t.is_empty()).collect();
         let others: Vec<Rect> = symbols.iter().filter(|s| row.iter().all(|r| r.0 != s.0)).map(|s| s.1).collect();
         // A tag at the left of the first, if it is not that of a symbol nearer to it.
-        let before = blocks.iter().enumerate().filter(|b| b.0 != first.2).any(|(_, b)| {
-            let (b, gap) = (b.frame, first.1[0] - b.frame[2]);
-            let at_left = beside(b, first.1) && b[0] < first.1[0] && gap <= pitch;
-            between(b, first.1) <= RIGHT + UNCLEAR || at_left && !others.iter().any(|o| beside(b, *o) && (-RIGHT_OVERLAP..gap).contains(&(b[0] - o[2])))
-        });
+        let strips = texts.iter().any(|t| is_strip(t));
+        let before = |r: Rect, known: &[usize]| {
+            // That of a terminal above or below a device is not its own.
+            let of_terminal = |b: &Block| !strips && is_strip(&b.text) && !beside(b.frame, r);
+            blocks.iter().enumerate().filter(|b| !known.contains(&b.0) && !of_terminal(b.1)).any(|(_, b)| {
+                let (b, gap) = (b.frame, r[0] - b.frame[2]);
+                let at_left = beside(b, r) && b[0] < r[0] && gap <= pitch;
+                between(b, r) <= RIGHT + UNCLEAR || at_left && !others.iter().any(|o| beside(b, *o) && (-RIGHT_OVERLAP..gap).contains(&(b[0] - o[2])))
+            })
+        };
+        // A symbol of another height before the first, whose tag stands at its right just so: the row begins there.
+        let mut start = (first.1, first.2);
+        while before(start.0, &[start.1]) {
+            let even = |k: usize, r: Rect| (offset(k, r) - offsets[0]).abs() <= ROW_EVEN && [1, 3].iter().all(|i| (blocks[k].frame[*i] - blocks[first.2].frame[*i]).abs() <= ROW_EVEN);
+            let prior = others.iter().filter(|o| o[2] < start.0[0]).filter_map(|o| right(*o).filter(|k| even(*k, *o) && blocks[*k].frame[2] <= start.0[0]).map(|k| (*o, k)));
+            let Some(prior) = prior.max_by(|a, b| a.0[2].total_cmp(&b.0[2])).filter(|p| !before(start.0, &[start.1, p.1])) else { return false };
+            start = prior;
+        }
         let end = blocks[last.2].frame;
         // One behind the last tag that is clearly farther from it than the last symbol of the row has no tag here.
         let own = offsets.iter().copied().fold(0.0, f64::max);
         let behind = others.iter().any(|o| beside(end, *o) && o[2] >= end[0] && o[0] - end[2] <= pitch.min(TWICE * (own + UNCLEAR)) && !(o[0] <= last.1[0] && o[2] >= end[2]));
-        even && texts.len() == row.len() && !before && !behind
+        even && texts.len() == row.len() && !behind
     };
     let (mut out, mut seen) = (BTreeMap::new(), BTreeSet::new());
     for (g, r) in symbols {
