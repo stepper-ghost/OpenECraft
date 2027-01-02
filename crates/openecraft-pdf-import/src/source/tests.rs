@@ -2979,3 +2979,16 @@ fn a_dashed_conductor_through_terminals_stays_one_where_one_of_them_has_a_branch
         }
     }
 }
+
+#[test]
+fn a_breaker_takes_the_tag_left_of_its_drive_where_the_one_below_is_that_of_a_box() {
+    // The tag of the box is nearer to the breaker than its own one.
+    let of = |count: usize, named: bool, x: f64| tags_behind(breakers(count, named, &|k| [(x, 71.0, format!("-91Q{}", k + 1)), (4.0, 95.0, format!("-91U{}", k + 1))], false, false), 200.0);
+    for named in [true, false] {
+        for count in [1, 2] {
+            assert_eq!(of(count, named, -14.0), (1..=count).map(|k| format!("-91Q{k}")).collect::<Vec<_>>(), "{count} {named}");
+        }
+        // Too far at the left for a tag: it has none rather than that of the box.
+        assert!(!of(1, named, -20.0).contains(&"-91U1".to_string()), "{named}");
+    }
+}

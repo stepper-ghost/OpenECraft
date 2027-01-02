@@ -2,7 +2,7 @@
 
 use crate::page::{within, Page, Point, Rect, Segment};
 use crate::symbols::{Drawing, Stretch};
-use crate::tags::{between, is_strip, long_edges, middle, Block, Tagged};
+use crate::tags::{at_box_corner, between, is_strip, long_edges, middle, Block, Tagged};
 use crate::terminals;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +27,8 @@ const SLANT: f64 = 5.0;
 const EDGE: f64 = 0.5;
 
 /// The tags of devices that no symbol has, by their place in the list, and the symbol without one that is clearly the
-/// nearest, with the other poles of the device. Each is the nearest of the other, and no line of a box is between them.
+/// nearest, with the other poles of the device. Each is the nearest of the other, and no line of a box is between them nor a
+/// box right below the tag.
 /// A symbol whose own tag is nearer to it asks for no other one.
 pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], tagged: &BTreeMap<usize, Tagged>) -> Vec<(usize, Vec<usize>)> {
     let frame = |g: usize| d.groups[g].frame;
@@ -37,6 +38,7 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], tagged
     let devices: Vec<usize> = groups.iter().copied().filter(|g| device(*g)).collect();
     let free = |g: usize| tagged.get(&g).is_none_or(|t| t.tag.is_empty() && !t.plug_unclear);
     let mut lines = None;
+    let mut edges = None;
     let mut out = Vec::new();
     for (k, b) in blocks.iter().enumerate().filter(|(_, b)| !b.text.is_empty() && !b.terminal && !is_strip(&b.text) && !is_cable(&b.text)) {
         if tagged.values().any(|t| t.block.is_some_and(|o| o.0 == b.frame)) {
@@ -65,7 +67,7 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], tagged
         let corner = b.frame[2] < r[0] && b.frame[3] < r[1] && far > CORNER;
         // Slanting away it is as likely the tag of something that is no symbol here.
         let off = (0..2).map(|k| (b.frame[k] - r[k + 2]).max(r[k] - b.frame[k + 2])).fold(f64::INFINITY, f64::min);
-        if rival || corner || off > SLANT || at_an_end(d, b.frame) || at_a_leader(page, b.frame) || parted(lines.get_or_insert_with(|| box_lines(page, d)), b.frame, r) {
+        if rival || corner || off > SLANT || at_an_end(d, b.frame) || at_a_leader(page, b.frame) || parted(lines.get_or_insert_with(|| box_lines(page, d)), b.frame, r) || r[3] < b.frame[1] && at_box_corner(edges.get_or_insert_with(|| long_edges(page.paths.iter())), b.frame, far) {
             continue;
         }
         let mut row: Vec<usize> = devices.iter().copied().filter(|o| pole(*o)).collect();

@@ -1081,7 +1081,7 @@ fn beside(b: Rect, g: Rect) -> Option<(Side, f64)> {
 }
 
 /// Right below the tag is the upper left corner of a box, nearer than `far`: it is the tag of that.
-fn at_box_corner([level, steep]: &[Vec<[f64; 3]>; 2], tag: Rect, far: f64) -> bool {
+pub fn at_box_corner([level, steep]: &[Vec<[f64; 3]>; 2], tag: Rect, far: f64) -> bool {
     let side = |x: f64, y: f64| steep.iter().any(|s| (s[2] - x).abs() <= BOX_TOUCH && (s[0] - y).abs() <= BOX_TOUCH);
     level.iter().any(|l| (l[0] - tag[0]).abs() <= BOX_CORNER && (-OVERLAP..far).contains(&(l[2] - tag[3])) && side(l[0], l[2]) && side(l[1], l[2]))
 }
@@ -1911,16 +1911,19 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         out.insert(g, Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Left)), ..Tagged::default() });
     }
     let own_names: BTreeMap<usize, Vec<Rect>> = groups.iter().filter(|_| style == Style::Signed).map(|g| (*g, names_like_tags(page, &d.groups[*g]))).filter(|n| !n.1.is_empty()).collect();
+    let mut edges = None;
     for &g in groups.iter().filter(|_| style != Style::Bare) {
-        if let Some(t) = sheet.tag(d.groups[g].frame, terminals::is_circle(page, &d.groups[g]), own_names.get(&g).map_or(&[][..], Vec::as_slice)) {
+        let r = d.groups[g].frame;
+        // What stands below it but is the tag of a box leaves it the next one.
+        let mut others = own_names.get(&g).cloned().unwrap_or_default();
+        others.extend(sheet.blocks.iter().map(|b| b.frame).filter(|b| beside(*b, r).is_some_and(|s| s.0 == Side::Below) && at_box_corner(edges.get_or_insert_with(|| long_edges(page.paths.iter())), *b, b[1] - r[3])));
+        if let Some(t) = sheet.tag(r, terminals::is_circle(page, &d.groups[g]), &others) {
             out.insert(g, t);
         }
     }
     // A tag above a symbol or at its left is not that of the one above it too.
     let others: Vec<Rect> = out.values().filter_map(|t| t.block).filter(|b| b.1 != Side::Below).map(|b| b.0).collect();
     out.retain(|_, t| !t.block.is_some_and(|b| b.1 == Side::Below && others.contains(&b.0)));
-    let mut edges = None;
-    out.retain(|g, t| !t.block.is_some_and(|b| b.1 == Side::Below && at_box_corner(edges.get_or_insert_with(|| long_edges(page.paths.iter())), b.0, b.0[1] - d.groups[*g].frame[3])));
     for g in if style == Style::Bare { Vec::new() } else { hidden(d, &out) } {
         out.remove(&g);
     }
