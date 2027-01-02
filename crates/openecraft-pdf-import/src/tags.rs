@@ -2158,6 +2158,9 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         for (tag, frame, g) in crate::upright::find(page, d, &groups, &sheet.blocks, &out) {
             out.insert(g, sheet.placed(&tag, frame, Side::Own, d.groups[g].frame));
         }
+        for (tag, frame, g) in crate::sides::find(page, d, &groups, &sheet.blocks, &out) {
+            out.insert(g, sheet.placed(&tag, frame, Side::Own, d.groups[g].frame));
+        }
     }
     // The number beside a terminal or a plug is its own.
     let named: Vec<usize> = groups.iter().copied().filter(|g| in_plug.contains_key(g) || size(d.groups[*g].frame) > TERMINAL_SIZE && !out.get(g).is_some_and(|t| is_connector(&t.tag))).collect();
