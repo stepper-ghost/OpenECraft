@@ -1453,3 +1453,30 @@ fn a_dot_between_strip_and_number_is_read_at_terminals_alone() {
     assert!(read(&["X0.1", "X0.2", "X1.10"], 1).iter().all(|s| !s.contains("-X")));
     assert!(read(&["X0.1", "X0.2"], 2).iter().all(|s| !s.contains("-X")));
 }
+
+#[test]
+fn a_tag_with_what_the_device_is_behind_it_is_that_of_the_symbol_beside_it() {
+    let pin = |x: f64, y: f64| Pin { at: [x, y], wire: None, dir: None };
+    let of = |texts: &[(&str, Point)]| {
+        let at = |x: f64| Group { frame: [x, 60.0, x + 4.0, 76.0], pins: vec![pin(x + 2.0, 60.0), pin(x + 2.0, 76.0)], ..Group::default() };
+        let texts = [texts, &[("K9", [155.0, 69.0])]].concat().iter().map(|(s, at)| Text { text: s.to_string(), at: *at, width: 1.5 * s.chars().count() as f64, size: 2.5, ..Text::default() }).collect();
+        let page = Page { width: 420.0, height: 297.0, texts, ..Page::default() };
+        let found = read(&page, &Drawing { groups: vec![at(50.0), at(150.0)], ..Drawing::default() }, Style::Bare);
+        found.get(&0).map_or(String::new(), |t| t.tag.clone())
+    };
+    for (s, tag) in [("F4 · thermostat", "-F4"), ("KT1: delay", "-KT1"), ("B2 - door", "-B2")] {
+        assert_eq!(of(&[(s, [57.0, 69.0])]), tag);
+    }
+    // A rating, a strip, a number, a word, and a class that may be a connection.
+    for s in ["F4 10A", "X1 - door", "K1 - 24", "Door: open", "U1 - motor"] {
+        assert_eq!(of(&[(s, [57.0, 69.0])]), "", "{s}");
+    }
+    // Too far, the heading of several parts, the tag at its own place, twice, and a symbol with a tag.
+    assert_eq!(of(&[("F4 · thermostat", [62.0, 69.0])]), "");
+    for other in ["F4.1", "F4", "F4 · spare"] {
+        assert_eq!(of(&[("F4 · fuses", [57.0, 69.0]), (other, [200.0, 69.0])]), "", "{other}");
+    }
+    assert_eq!(of(&[("F4 · fuse", [57.0, 69.0]), ("K1", [46.0, 69.0])]), "-K1");
+    // The lines of a list.
+    assert_eq!(of(&[("K1 - coil", [57.0, 69.0]), ("K2 - coil", [57.0, 73.0])]), "");
+}

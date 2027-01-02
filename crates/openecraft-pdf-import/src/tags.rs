@@ -58,6 +58,8 @@ const TYPE_EVEN: f64 = 0.5;
 const TYPE_GAP: f64 = 0.5;
 /// How far apart the lines of a list stand, by their size.
 const LIST_LINE: f64 = 2.5;
+/// Farthest a tag with what the device is behind it stands from its symbol.
+const TOLD: f64 = 5.0;
 /// A sign alone in a title block and its value.
 const SIGN_GAP: f64 = 4.0;
 /// How far apart `+UP` and `-UP` stand as the two poles of one potential.
@@ -457,6 +459,60 @@ fn bare_tag(s: &str) -> bool {
     let letters = s.len() - rest.len();
     let class = s.starts_with(['B', 'F', 'G', 'H', 'K', 'M', 'P', 'Q', 'S', 'T', 'X']) || letters >= 3;
     class && (1..=4).contains(&letters) && (1..=4).contains(&(rest.len() - end.len())) && (end.is_empty() || end.len() == 1 && end.as_bytes()[0].is_ascii_uppercase())
+}
+
+/// The tag in `F4 · KSD301` right beside a symbol without one, or in it, where it stands nowhere alone and is as large as the
+/// tags of the sheet. No other symbol and no connection is near.
+fn told_tags(page: &Page, d: &Drawing, groups: &[usize], sheet: &Sheet, out: &mut BTreeMap<usize, Tagged>) {
+    let here: Vec<&Text> = page.texts.iter().filter(|t| level(t) && t.at[1] < page.height - TITLE_BLOCK).collect();
+    // `F4.1` is a part of it.
+    let heads = |s: &str| here.iter().any(|t| t.text.trim().strip_prefix(s).is_some_and(|n| n.is_empty() || n.starts_with('.')));
+    let high = |r: Rect| r[3] - r[1];
+    let Some(least) = sheet.blocks.iter().filter(|b| !is_strip(&b.text)).map(|b| high(b.frame)).min_by(f64::total_cmp) else { return };
+    let all = told_devices(&here);
+    let once = |s: &str| all.iter().filter(|o| o.1 == s).count() == 1;
+    let told = all.iter().filter(|(_, s, r)| bare_tag(s) && !is_strip(s) && !numbered_signal(s) && !heads(s) && once(s) && high(*r) >= TYPE_SIZE * least);
+    let frame = |g: usize| d.groups[g].frame;
+    let devices: Vec<usize> = groups.iter().copied().filter(|g| !terminals::is_circle(page, &d.groups[*g])).collect();
+    // The frame around several devices is none of them.
+    let around = |g: usize, r: Rect| holds(frame(g), middle(r), 0.0) && devices.iter().any(|o| *o != g && within(frame(*o), frame(g), 0.0));
+    let mut of: BTreeMap<usize, Vec<(&str, Rect)>> = BTreeMap::new();
+    for (_, s, r) in told {
+        if groups.iter().flat_map(|g| &d.groups[*g].pins).any(|p| from_frame(p.at, *r) <= AT_PIN) {
+            continue;
+        }
+        let mut near: Vec<(f64, usize)> = devices.iter().filter(|g| !around(**g, *r)).map(|g| (between(*r, frame(*g)), *g)).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let clear = near.get(1).is_none_or(|n| n.0 - near[0].0 >= UNCLEAR);
+        // In a symbol with other tags it is one of its parts.
+        let parts = |g: usize| sheet.blocks.iter().any(|b| holds(frame(g), middle(b.frame), 0.0));
+        if let Some(&(_, g)) = near.first().filter(|n| clear && n.0 <= TOLD && !(n.0 == 0.0 && parts(n.1))) {
+            of.entry(g).or_default().push((s, *r));
+        }
+    }
+    for (g, names) in of {
+        if let [(s, r)] = names[..] {
+            out.entry(g).or_insert_with(|| Tagged { tag: format!("-{s}"), block: Some((r, Side::Own)), ..Tagged::default() });
+        }
+    }
+}
+
+/// The tag in texts that say what the device is after it, `F4 · KSD301` and `B1: door`, with the place of the tag. Lines of
+/// a list below each other stand beside no symbol.
+pub fn told_devices<'a>(texts: &[&'a Text]) -> Vec<(&'a Text, &'a str, Rect)> {
+    let split = |t: &'a Text| {
+        let (head, rest) = t.text.trim().split_once(' ')?;
+        let (tag, mark) = head.strip_suffix(':').map_or((head, None), |h| (h, Some(rest)));
+        let rest = mark.or_else(|| ["· ", "- ", "– ", "— "].iter().find_map(|m| rest.strip_prefix(m)))?;
+        rest.contains(|c: char| c.is_alphabetic()).then_some((t, tag))
+    };
+    let all: Vec<(&Text, &str)> = texts.iter().filter_map(|t| split(t)).collect();
+    let in_list = |t: &Text| all.iter().any(|(o, _)| !std::ptr::eq(*o, t) && (o.at[0] - t.at[0]).abs() <= TYPE_EVEN && (o.at[1] - t.at[1]).abs() <= LIST_LINE * t.size);
+    let part = |t: &Text, s: &str| {
+        let r = t.bounds();
+        [r[0], r[1], r[0] + (r[2] - r[0]) * s.chars().count() as f64 / t.text.trim().chars().count().max(1) as f64, r[3]]
+    };
+    all.iter().filter(|(t, _)| !in_list(t)).map(|(t, s)| (*t, *s, part(t, s))).collect()
 }
 
 /// The type of a part in smaller letters right below its tag, both even at one side or in the middle: `OTP16` below `Q01`.
@@ -2074,6 +2130,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     if style == Style::Bare {
         bare_headings(page, d, &groups, &sheet, &mut out);
         dotted_rows(page, d, &groups, &sheet, &mut out);
+        told_tags(page, d, &groups, &sheet, &mut out);
     }
     // Without signs such a text is often a signal or the type of a part.
     let nearest = if style == Style::Bare { Vec::new() } else { crate::nearest::find(page, d, &groups, &sheet.blocks, &out) };

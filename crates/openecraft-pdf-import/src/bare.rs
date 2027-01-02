@@ -2,9 +2,9 @@
 //! Each tag goes to one device, those nearest to each other first; what is as near to two is left out.
 
 use crate::labels::from_line;
-use crate::page::{dist, holds, union, Page, Point, Rect, Segment};
+use crate::page::{dist, holds, union, Page, Point, Rect, Segment, Text};
 use crate::symbols::{Drawing, Group};
-use crate::tags::{between, is_strip, middle, tags_at_right, Block};
+use crate::tags::{between, is_strip, level, middle, tags_at_right, told_devices, Block};
 use crate::wires::Dir;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,7 +62,10 @@ pub fn name_connections(blocks: &[Block], g: &Group) -> Vec<usize> {
 pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> BTreeMap<usize, usize> {
     let frame = |g: usize| d.groups[g].frame;
     // The frame of a sheet or an area with several devices is none.
-    let groups: Vec<usize> = groups.iter().copied().filter(|g| blocks.iter().filter(|b| holds(frame(*g), middle(b.frame), 0.0)).map(|b| &b.text).collect::<BTreeSet<_>>().len() < 2).collect();
+    let texts: Vec<&Text> = page.texts.iter().filter(|t| level(t)).collect();
+    let told: Vec<(&str, Rect)> = told_devices(&texts).into_iter().map(|t| (t.1, t.2)).collect();
+    let all = || blocks.iter().map(|b| (b.text.trim_start_matches('-'), b.frame)).chain(told.iter().copied());
+    let groups: Vec<usize> = groups.iter().copied().filter(|g| all().filter(|b| holds(frame(*g), middle(b.1), 0.0)).map(|b| b.0).collect::<BTreeSet<_>>().len() < 2).collect();
     let groups: Vec<usize> = groups.into_iter().filter(|g| !is_line(page, &d.groups[*g])).collect();
     let groups = &groups[..];
     let mut names: Vec<usize> = groups.iter().flat_map(|g| name_connections(blocks, &d.groups[*g])).collect();
