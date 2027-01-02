@@ -136,6 +136,8 @@ const DEVICE_TAG: f64 = 4.0;
 /// The box of another device in that of one takes at most this share of it.
 const OWN_SHARE: f64 = 0.8;
 const DASH_GAP: f64 = 1.6;
+/// How far to the side a tag above the left corner of its box starts from there.
+const BOX_CORNER: f64 = 4.0;
 /// A tag below the left corner of its box: how far it is at most, in heights of the text, and how even with the side.
 const BELOW_BOX: f64 = 1.5;
 const BELOW_EVEN: f64 = 1.0;
@@ -955,6 +957,12 @@ fn beside(b: Rect, g: Rect) -> Option<(Side, f64)> {
     } else {
         None
     }
+}
+
+/// Right below the tag is the upper left corner of a box, nearer than `far`: it is the tag of that.
+fn at_box_corner([level, steep]: &[Vec<[f64; 3]>; 2], tag: Rect, far: f64) -> bool {
+    let side = |x: f64, y: f64| steep.iter().any(|s| (s[2] - x).abs() <= BOX_TOUCH && (s[0] - y).abs() <= BOX_TOUCH);
+    level.iter().any(|l| (l[0] - tag[0]).abs() <= BOX_CORNER && (-OVERLAP..far).contains(&(l[2] - tag[3])) && side(l[0], l[2]) && side(l[1], l[2]))
 }
 
 /// A text `-X1:7` beside a terminal or the connection of a plug.
@@ -1790,6 +1798,8 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     // A tag above a symbol or at its left is not that of the one above it too.
     let others: Vec<Rect> = out.values().filter_map(|t| t.block).filter(|b| b.1 != Side::Below).map(|b| b.0).collect();
     out.retain(|_, t| !t.block.is_some_and(|b| b.1 == Side::Below && others.contains(&b.0)));
+    let mut edges = None;
+    out.retain(|g, t| !t.block.is_some_and(|b| b.1 == Side::Below && at_box_corner(edges.get_or_insert_with(|| long_edges(page.paths.iter())), b.0, b.0[1] - d.groups[*g].frame[3])));
     for g in if style == Style::Bare { Vec::new() } else { hidden(d, &out) } {
         out.remove(&g);
     }

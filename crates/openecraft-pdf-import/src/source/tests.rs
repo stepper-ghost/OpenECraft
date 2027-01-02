@@ -2724,3 +2724,85 @@ fn a_spare_card_with_names_at_its_rings_is_a_module() {
         assert!(!with(names, up).contains(&"-IO1".to_string()), "{names:?} {up}");
     }
 }
+
+/// Motor protection switches in a row: three poles named 1, 3, 5 on a box of trips with 2, 4, 6 below, a drive at the left, and
+/// the box of a drive unit below. `feet`: `2`, `4`, `6` where the contacts meet the box as well.
+fn breakers(count: usize, named: bool, tags: &dyn Fn(usize) -> [(f64, f64, String); 2], feet: bool, closed: bool) -> Sheet {
+    let (mut s, mut lines) = (circuit(), Sheet::default());
+    s.0 = s.0.replace("(-", "(-91");
+    for k in 0..count {
+        let x0 = 222.0 + 52.0 * k as f64;
+        let at = [12.0, 17.6, 23.3].map(|x| x0 + x);
+        for (i, x) in at.into_iter().enumerate() {
+            lines.line((x, 40.0), (x, 69.0)).line((x, 80.4), (x, 102.0));
+            let y = |y: f64| (HEIGHT - y) * MM;
+            s.0 += &format!("{:.4} {:.4} m {:.4} {:.4} l {:.4} {:.4} m {:.4} {:.4} l S\n", x * MM, y(69.0), x * MM, y(70.0), (x - 2.0) * MM, y(70.0), x * MM, y(74.0));
+            if named {
+                s.text((x + 0.6, 70.0), ["1", "3", "5"][i]).text((x + 0.6, 82.6), ["2", "4", "6"][i]);
+            }
+            if feet {
+                s.text((x + 0.6, 75.0), ["2", "4", "6"][i]);
+            }
+        }
+        // The box of the trips in two rows of cells, the drive and its dashes.
+        s.rect((x0 + 7.7, 74.7), (18.3, 5.7)).line((x0 + 7.7, 74.7), (x0 + 7.7, 73.9)).line((x0 + 7.7, 77.5), (x0 + 26.0, 77.5));
+        for (i, x) in at.into_iter().enumerate() {
+            if i > 0 {
+                s.line((x - 2.8, 74.7), (x - 2.8, 80.4));
+            }
+            s.text((x - 1.0, 80.0), "I>").line((x - 1.0, 75.4), (x + 1.0, 75.4)).line((x + 1.0, 75.4), (x + 1.0, 76.8));
+        }
+        s.line((x0 + 3.0, 71.0), (x0 + 3.0, 73.5)).line((x0 + 3.0, 72.3), (x0 + 5.0, 72.3));
+        for j in 0..6 {
+            let x = x0 + 5.5 + 2.6 * f64::from(j);
+            s.line((x, 72.3), (x + 1.6, 72.3));
+        }
+        for (x, y, t) in tags(k) {
+            s.text((x0 + x, y), &t);
+        }
+        // The drive unit below.
+        s.line((x0 + 4.0, 102.0), (x0 + 46.0, 102.0)).line((x0 + 4.0, 102.0), (x0 + 4.0, 132.0)).line((x0 + 46.0, 102.0), (x0 + 46.0, 132.0));
+        if closed {
+            s.line((x0 + 4.0, 132.0), (x0 + 46.0, 132.0));
+        }
+        for (i, x) in at.into_iter().enumerate() {
+            s.text((x - 1.0, 105.0), ["L1", "L2", "L3"][i]);
+            if closed {
+                lines.line((x, 132.0), (x, 140.0));
+            }
+        }
+    }
+    let to = 222.0 + 52.0 * (count - 1) as f64 + 23.3;
+    lines.line((200.0, 40.0), (to, 40.0)).line((220.0, 140.0), (to, 140.0));
+    s.0 += &lines.0;
+    s
+}
+
+#[test]
+fn the_numbers_of_its_connections_make_contacts_and_trips_one_breaker() {
+    // The box has a tag of its own, as that of an overload relay.
+    let tags = |k: usize| [(-5.0, 71.0, format!("-91Q{}", k + 1)), (-5.0, 79.0, format!("-91F{}", k + 1))];
+    for count in [1, 2, 3] {
+        let of = |letter: &str| tags_behind(breakers(count, true, &tags, false, true), 212.0).iter().filter(|t| t.starts_with(&format!("-91{letter}"))).count();
+        assert_eq!((of("Q"), of("F")), (count, 0), "{count}");
+        // Contacts with both of their numbers are those of a contactor, and without any the tags tell.
+        for (named, feet) in [(true, true), (false, false)] {
+            let all = tags_behind(breakers(count, named, &tags, feet, true), 212.0);
+            assert_eq!([0, 1].map(|i| all.iter().filter(|t| t.starts_with(["-91Q", "-91F"][i])).count()), [3 * count, count], "{count} {named}");
+        }
+    }
+}
+
+#[test]
+fn the_tag_at_the_corner_of_a_box_is_not_that_of_the_trips_above_it() {
+    for count in [1, 2, 3] {
+        for closed in [true, false] {
+            for y in [100.5, 95.0] {
+                let s = breakers(count, false, &|k| [(-5.0, 71.0, format!("-91Q{}", k + 1)), (4.0, y, format!("-91U{}", k + 1))], false, closed);
+                let all = tags_behind(s, 212.0);
+                let of = |letter: &str| all.iter().filter(|t| t.starts_with(letter)).count();
+                assert_eq!((of("-91Q"), of("-91U")), (count, if closed { count } else { 0 }), "{count} {closed} {y} {all:?}");
+            }
+        }
+    }
+}

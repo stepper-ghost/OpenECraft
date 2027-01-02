@@ -21,6 +21,8 @@ const COUPLING: f64 = 2.5;
 const TRIPS: f64 = 20.0;
 /// How far from its connection a number stands.
 const NUMBER: f64 = 1.5;
+/// Farthest the number of a pole stands from its connection.
+const NAMED: f64 = 3.0;
 /// The contact that hands the supply on through a module: how long its line is, its socket and its knife, how near to the
 /// line these are drawn, and how far the body of the module goes on beside the line on both sides.
 const THROUGH: std::ops::RangeInclusive<f64> = 4.0..=15.0;
@@ -310,8 +312,8 @@ fn leave_couplings(page: &Page, d: &mut Drawing, squares: &[Rect]) {
 }
 
 /// The contacts of a breaker stand on its trips, each above the connection below them, without a conductor between: they
-/// are one symbol with the trips. Two at least stand there side by side. With tags of their own they are other devices: the
-/// contactor right above its overload relay, relays above a card.
+/// are one symbol with the trips. Two at least stand there side by side. With tags of their own they are other devices, unless
+/// the numbers of their connections say that they are one: the contactor right above its overload relay, relays above a card.
 fn join_poles(page: &Page, d: &mut Drawing, style: tags::Style) {
     // Where the slanted line of a contact with one connection ends in line with it, and along what.
     let foot = |g: &Group| -> Option<(Point, Point, usize)> {
@@ -346,7 +348,21 @@ fn join_poles(page: &Page, d: &mut Drawing, style: tags::Style) {
     }
     let tagged = tags::read(page, d, style);
     let near = |g: &usize| tagged.get(g).filter(|t| !t.tag.is_empty() && t.block.is_some_and(|b| tags::between(b.0, d.groups[*g].frame) <= TRIPS)).map(|t| t.tag.as_str());
-    joined.retain(|(b, poles)| poles.iter().chain([b]).filter_map(near).collect::<HashSet<_>>().len() <= 1);
+    // The nearest text of one digit, by its place in the list, and the digit.
+    let digit = |p: Point| {
+        let all = page.texts.iter().enumerate().filter_map(|(i, t)| Some((tags::from_frame(p, t.bounds()), i, t.text.trim().parse::<u8>().ok().filter(|n| *n < 10)?)));
+        all.filter(|t| t.0 <= NAMED).min_by(|a, b| a.0.total_cmp(&b.0)).map(|t| (t.1, t.2))
+    };
+    // `1`, `3`, `5` at the contacts and `2`, `4`, `6` at the box, with none where they meet: the connections of one device.
+    let pairs = |b: usize, poles: &[usize]| {
+        let named = poles.iter().filter_map(|h| feet.iter().find(|f| f.0 == *h)).filter_map(|(_, (at, foot, k))| {
+            let trip = d.groups[b].pins.iter().find(|p| (p.at[1 - k] - at[1 - k]).abs() <= ON_AXIS && conducts(&d.wiring, p))?;
+            let (own, other) = (digit(*at)?, digit(trip.at)?);
+            Some(own.1.min(other.1) % 2 == 1 && own.1.abs_diff(other.1) == 1 && digit(*foot).is_none_or(|n| n.0 == own.0))
+        }).collect::<Vec<bool>>();
+        named.len() >= 2 && named.iter().all(|n| *n)
+    };
+    joined.retain(|(b, poles)| pairs(*b, poles) || poles.iter().chain([b]).filter_map(near).collect::<HashSet<_>>().len() <= 1);
     for (b, poles) in joined {
         for h in poles {
             let Group { frame, paths, pins, .. } = d.groups[h].clone();
