@@ -52,10 +52,12 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], fixed:
     if strips.is_empty() {
         return Vec::new();
     }
-    let large: Vec<Rect> = groups.iter().map(|g| d.groups[*g].frame).filter(|r| size(*r) > SMALL).collect();
+    // Terminals joined by a bridge may be one symbol, as high as the others.
+    let joined = |g: usize| terminals::is_row(page, &d.groups[g]);
+    let large: Vec<Rect> = groups.iter().filter(|g| !joined(**g)).map(|g| d.groups[*g].frame).filter(|r| size(*r) > SMALL).collect();
     // A circle in a larger symbol is a connection of that one.
     let alone = |r: Rect| !large.iter().any(|b| holds(*b, middle(r), 0.0));
-    let small: Vec<(usize, Rect)> = groups.iter().map(|g| (*g, d.groups[*g].frame)).filter(|(g, r)| size(*r) <= SMALL && alone(*r) && terminals::is_circle(page, &d.groups[*g])).collect();
+    let small: Vec<(usize, Rect)> = groups.iter().map(|g| (*g, d.groups[*g].frame)).filter(|(g, r)| (size(*r) <= SMALL || joined(*g)) && alone(*r) && terminals::is_circle(page, &d.groups[*g])).collect();
     let texts = || page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).map(|t| (t.text.trim(), t.bounds()));
     let numbers: Vec<(&str, Rect)> = texts().filter_map(|(s, r)| Some((terminal_number(s)?, r))).collect();
     let names: Vec<(&str, Rect)> = texts().filter(|t| names_strip(t.0)).collect();
@@ -77,7 +79,7 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], fixed:
         let members: Vec<usize> = row.iter().take_while(|(g, r)| found.contains_key(g) && !other(*r)).map(|r| r.0).collect();
         if members.len() > 1 && members.iter().map(|g| found[g]).collect::<BTreeSet<_>>().len() == members.len() {
             let free: Vec<usize> = members.into_iter().filter(|g| !fixed.contains(g)).collect();
-            let numbers = free.iter().filter(|_| clear).map(|g| (*g, found[g].to_string())).collect();
+            let numbers = free.iter().filter(|g| clear && !joined(**g)).map(|g| (*g, found[g].to_string())).collect();
             out.push(Row { block: k, new: free.into_iter().filter(|g| tag(*g) != own).collect(), numbers });
         }
     }

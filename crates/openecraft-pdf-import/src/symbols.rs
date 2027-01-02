@@ -2415,9 +2415,10 @@ impl Sheet<'_> {
         let line = |i: usize| only_line(&self.page.paths[i]);
         let [first, .., last] = own[..] else { return vec![ids] };
         let Some(k) = axis((first.1, last.1)).filter(|k| own.iter().all(|m| (m.1[1 - k] - first.1[1 - k]).abs() <= SKEW && terminal_circle(&self.page.paths[m.0]).is_some())) else { return vec![ids] };
-        let drawn: Vec<Stretch> = self.paths.iter().filter(|p| could_be_wire(p.1, self.widths)).filter_map(|p| only_line(p.1)).collect();
+        let pen = |p: &Path| p.stroke.as_ref().map_or(0.0, |s| s.width / 2.0);
+        let drawn: Vec<(Stretch, f64)> = self.paths.iter().filter(|p| could_be_wire(p.1, self.widths)).filter_map(|p| Some((only_line(p.1)?, pen(p.1)))).collect();
         // One of the dashes of a line across the conductor, as the edge of a box that the terminals stand at.
-        let dash = |l: Stretch| axis(l) == Some(1 - k) && drawn.iter().any(|o| {
+        let dash = |l: Stretch| axis(l) == Some(1 - k) && drawn.iter().any(|(o, _)| {
             let gap = (o.0[1 - k].min(o.1[1 - k]) - l.0[1 - k].max(l.1[1 - k])).max(l.0[1 - k].min(l.1[1 - k]) - o.0[1 - k].max(o.1[1 - k]));
             axis(*o) == Some(1 - k) && (o.0[k] - l.0[k]).abs() <= SKEW && (dist(o.0, o.1) - dist(l.0, l.1)).abs() <= SKEW && gap > SKEW && gap <= dist(l.0, l.1)
         });
@@ -2427,14 +2428,15 @@ impl Sheet<'_> {
         if signs.iter().any(|i| ring_of(*i).is_none()) || lines.iter().any(|i| !could_be_wire(&self.page.paths[*i], self.widths)) {
             return vec![ids];
         }
-        let at_rim = |p: Point, m: &(usize, Point, f64)| (dist(p, m.1) - m.2).abs() <= SKEW;
-        let crossed = drawn.iter().any(|l| axis(*l) == Some(1 - k) && !dash(*l) && own.iter().any(|m| at_rim(l.0, m) || at_rim(l.1, m)));
+        // A line may end where its stroke and that of the ring touch.
+        let touch = |m: &(usize, Point, f64), half: f64| SKEW + half + pen(&self.page.paths[m.0]);
+        let crossed = drawn.iter().any(|(l, half)| axis(*l) == Some(1 - k) && !dash(*l) && own.iter().any(|m| [l.0, l.1].iter().any(|p| (dist(*p, m.1) - m.2).abs() <= touch(m, *half))));
         let (low, high) = own.iter().fold((first, first), |e, m| (if m.1[k] < e.0 .1[k] { *m } else { e.0 }, if m.1[k] > e.1 .1[k] { *m } else { e.1 }));
         let goes_on = |m: (usize, Point, f64), side: f64| {
             let rim = m.1[k] + side * m.2;
-            drawn.iter().filter(|l| axis(**l) == Some(k) && (l.0[1 - k] - m.1[1 - k]).abs() <= SKEW).any(|l| {
+            drawn.iter().filter(|(l, _)| axis(*l) == Some(k) && (l.0[1 - k] - m.1[1 - k]).abs() <= SKEW).any(|(l, half)| {
                 let ends = [l.0[k], l.1[k]].map(|v| (v - rim) * side);
-                ends[0].min(ends[1]) <= SKEW && ends[0].max(ends[1]) > m.2
+                ends[0].min(ends[1]) <= touch(&m, *half) && ends[0].max(ends[1]) > m.2
             })
         };
         if crossed || !goes_on(low, -1.0) || !goes_on(high, 1.0) {

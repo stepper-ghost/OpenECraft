@@ -2055,6 +2055,9 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         let bare = || Tagged { tag: sheet.whole(&b.text), block: Some((b.frame, Side::Left)), ..Tagged::default() };
         out.insert(g, if style == Style::Bare { bare() } else { sheet.placed(&b.text, b.frame, Side::Left, d.groups[g].frame) });
     }
+    for g in if style == Style::Bare { Vec::new() } else { bridges_of_others(page, d, &groups, &fixed, &out) } {
+        out.remove(&g);
+    }
     for (g, k) in if style == Style::BySheet { strips_by_sheet(page, d, &groups, &sheet.blocks, &out) } else { Vec::new() } {
         let b = &sheet.blocks[k];
         out.insert(g, sheet.placed(&b.text, b.frame, Side::Own, d.groups[g].frame));
@@ -2458,6 +2461,17 @@ fn hidden(d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<usize> {
         }
     }
     out
+}
+
+/// Terminals joined by a bridge that have the tag of a device: one farther away than the text of a strip is, or one that is
+/// nearer to another symbol with it.
+fn bridges_of_others(page: &Page, d: &Drawing, groups: &[usize], fixed: &BTreeSet<usize>, out: &BTreeMap<usize, Tagged>) -> Vec<usize> {
+    let away = |g: usize, tag: Rect| between(tag, d.groups[g].frame);
+    let taken = |g: usize| {
+        let Some((tag, _)) = out.get(&g).filter(|t| !is_strip(&t.tag)).and_then(|t| t.block) else { return false };
+        away(g, tag) > STRIP_TEXT || out.iter().any(|(o, t)| *o != g && t.block.is_some_and(|b| b.0 == tag) && away(*o, tag) < away(g, tag))
+    };
+    groups.iter().copied().filter(|g| !fixed.contains(g) && terminals::is_row(page, &d.groups[*g]) && taken(*g)).collect()
 }
 
 /// Symbols far behind the others of their tag or the tag itself, with nothing that shows the device goes on to them.

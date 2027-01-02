@@ -383,6 +383,11 @@ pub fn is_circle(page: &Page, g: &Group) -> bool {
     circle(page, g).is_some()
 }
 
+/// Several terminals of a row with the lines from one to the next, one symbol.
+pub fn is_row(page: &Page, g: &Group) -> bool {
+    g.paths.iter().filter(|i| mark(&page.paths[**i]).is_some()).count() > 1 && is_circle(page, g)
+}
+
 /// The middle of the circles of a terminal.
 pub fn circle(page: &Page, g: &Group) -> Option<Point> {
     let (circles, free) = parts(page, g)?;

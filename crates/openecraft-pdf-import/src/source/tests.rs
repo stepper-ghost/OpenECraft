@@ -3255,3 +3255,81 @@ fn a_strip_in_a_box_keeps_its_tag_and_the_pins_of_a_plug_are_of_the_device() {
     }
     assert_eq!(read(true, true, false), ["-S20"; 4]);
 }
+
+#[test]
+fn a_conductor_that_ends_half_its_width_before_the_rings_leads_through_them() {
+    let (r, width) = (0.5825, 0.233);
+    // Pairs as above in lines of this width, which end `gap` before the circles; the edge of a box through the upper ones.
+    let tags = |count: usize, gap: f64, far: f64, edge: bool| {
+        let mut s = framed(true, (20.0, 230.0));
+        s.0.insert_str(0, &format!("{:.4} w\n", width * MM));
+        let (top, out) = (220.0, r + gap);
+        let mut want = Vec::new();
+        for k in 0..count {
+            let x = 65.0 + 12.0 * k as f64;
+            s.line((x, 200.0), (x, top - 2.3)).line((x, top - 2.3), (x, top - out)).line((x, top + out), (x, top + far - out)).line((x, top + far + out), (x, top + far + 2.3)).line((x, top + far + 2.3), (x, 245.0));
+            for (strip, y) in [("A", top), ("P", top + far)] {
+                s.circle((x, y), r, "S").line((x - 0.7, y + 0.7), (x + 0.7, y - 0.7)).text((x + 1.5, y + 0.9), &format!("{}{strip}1", 7 - k));
+                want.push(format!("{}{strip}1", 7 - k));
+            }
+            s.device(x, 195.0, &format!("-Q{k}"), ["1", "2"]).device(x, 250.0, &format!("-R{k}"), ["1", "2"]);
+        }
+        if edge {
+            s.0 += "[4 2] 0 d\n";
+            s.line((55.0, top), (69.0 + 12.0 * count as f64, top));
+            s.0 += "[] 0 d\n";
+        }
+        for c in ["F", "K", "Q", "R"] {
+            s.0 = s.0.replace(&format!("(-{c}"), &format!("(4{c}"));
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        let all = src.pages[0].placements.iter().filter(|q| q.at.0 > 50.0 && (203.0..242.0).contains(&q.at.1)).map(|q| q.tag.clone());
+        want.sort();
+        (all.collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(), want)
+    };
+    for count in [1, 3, 6] {
+        for (gap, far) in [(width / 2.0, 2.097), (width, 2.097), (width / 2.0, 6.0), (width, 6.0)] {
+            for edge in [false, true] {
+                let (found, want) = tags(count, gap, far, edge);
+                assert_eq!(found, want, "{count} {gap} {far} {edge}");
+            }
+        }
+    }
+    // A gap wider than the strokes: nothing shows that the conductor goes through.
+    for gap in [0.35, 0.5] {
+        assert_eq!(tags(1, gap, 2.097, false).0, [""], "{gap}");
+    }
+}
+
+#[test]
+fn a_bridge_in_a_row_has_the_tag_of_the_strip_and_never_that_of_a_device_above() {
+    let (r, y) = (0.53, 225.0);
+    let x = |k: usize| 60.0 + 6.0 * k as f64;
+    // Rings with a line to the next one but after each third, a device above every second one. The tags in the row.
+    let tags = |count: usize, row: &str, number: bool| {
+        let mut s = framed(true, (20.0, 230.0));
+        s.text((x(0) - 7.0, y + 0.9), row);
+        for k in 0..count {
+            s.circle((x(k), y), r, "S");
+            if number {
+                s.text((x(k) + 0.8, y - 1.4), &format!("{}", k + 1));
+            }
+            if k % 2 == 0 {
+                s.line((x(k), y - r), (x(k), 200.0)).device(x(k), 195.0, &format!("-Q{k}"), ["2", "1"]);
+            }
+            if k % 3 < 2 && k + 1 < count {
+                s.line((x(k) + r, y), (x(k + 1) - r, y));
+            }
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        src.pages[0].placements.iter().filter(|p| (p.at.1 - y).abs() < 5.0).map(|p| p.tag.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(tags(12, "-X1", true), ["-X1"; 4]);
+    // Without numbers nothing says that the row goes on, and without a strip there is none.
+    for (row, number) in [("-X1", false), ("", true), ("", false)] {
+        let all = tags(12, row, number);
+        assert!(!all.is_empty() && all.iter().all(|t| t.is_empty() || t == "-X1"), "{row} {number} {all:?}");
+    }
+    // A link of two rings beside its own tag is a device.
+    assert_eq!(tags(2, "-S5", true), ["-S5"]);
+}
