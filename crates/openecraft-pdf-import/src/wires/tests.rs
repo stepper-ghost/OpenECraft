@@ -2338,3 +2338,38 @@ fn a_dot_of_a_conductor_across_a_cable_joins_this_conductor() {
     // Two lines that meet there may be two cores.
     assert_eq!(crossed(&[line([5.0, 80.0], [15.0, 80.0]), line([30.0, 80.0], [15.0, 80.0])]), (7, 1));
 }
+
+/// A conductor down x = 30 from y = 10 to `end`, half circles to its left from y = 30 on and a lead to the right at the first
+/// and the last end of them. How many nets the conductor and its leads are.
+fn transformer(half_circles: usize, end: f64, more: &[Path], joints: &[Point]) -> usize {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let to = 30.0 + 2.5 * half_circles as f64;
+    let mut all = vec![line([30.0, 10.0], [30.0, end]), line([30.0, 30.0], [60.0, 30.0]), line([30.0, to], [60.0, to])];
+    all.extend((0..half_circles).map(|k| 30.0 + 2.5 * k as f64).map(|y| path(vec![Segment::Arc { c: [30.0, y + 1.25], a: [30.0, y + 2.5], b: [30.0, y], r: 1.25, start: 90.0, end: 270.0 }], [0; 3])));
+    all.extend(more.iter().cloned());
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let w = with_joints(&paths, &[], &BTreeSet::from([250, 350]), &HashSet::new(), joints);
+    (0..w.wires.len()).filter(|k| w.wires[*k].paths.iter().any(|p| *p < 3)).map(|k| w.net_of[k]).collect::<HashSet<_>>().len()
+}
+
+#[test]
+fn the_leads_of_a_current_transformer_are_apart_from_the_conductor_through_it() {
+    assert_eq!((transformer(2, 70.0, &[], &[]), transformer(3, 70.0, &[], &[])), (3, 3));
+    // The last half circle as two quarters.
+    let quarter = |a: Point, b: Point, start: f64| Segment::Arc { c: [30.0, 33.75], a, b, r: 1.25, start, end: start + 90.0 };
+    let two = path(vec![quarter([28.75, 33.75], [30.0, 32.5], 180.0), quarter([30.0, 35.0], [28.75, 33.75], 90.0)], [0; 3]);
+    let lead = path(vec![Segment::Line([30.0, 35.0], [60.0, 35.0])], [0; 3]);
+    let line = path(vec![Segment::Line([30.0, 10.0], [30.0, 70.0])], [0; 3]);
+    let first = path(vec![Segment::Arc { c: [30.0, 31.25], a: [30.0, 32.5], b: [30.0, 30.0], r: 1.25, start: 90.0, end: 270.0 }], [0; 3]);
+    assert_eq!(wiring(&[line, lead, first, two]).nets.len(), 2);
+}
+
+#[test]
+fn conductors_that_branch_beside_half_circles_are_joined() {
+    // Half circles to the side of the leads, none, one alone, and a conductor that ends at the winding: its lead.
+    let right = |y: f64| path(vec![Segment::Arc { c: [30.0, y + 1.25], a: [30.0, y], b: [30.0, y + 2.5], r: 1.25, start: 270.0, end: 450.0 }], [0; 3]);
+    assert_eq!(transformer(0, 70.0, &[right(30.0), right(32.5)], &[]), 1);
+    assert_eq!((transformer(0, 70.0, &[], &[]), transformer(1, 70.0, &[], &[]), transformer(2, 35.0, &[], &[])), (1, 1, 1));
+    // A joint drawn on purpose at one of both.
+    assert_eq!(transformer(2, 70.0, &[], &[[30.0, 30.0]]), 2);
+}

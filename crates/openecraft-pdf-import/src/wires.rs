@@ -128,6 +128,8 @@ const HEATER_LEG: f64 = 2.5;
 /// How far before a side the curve of a rounded corner may end that goes on to it, and how many lines and curves an
 /// outline has at most.
 const ROUND_GAP: f64 = 0.3;
+/// How long a half circle of the winding of a current transformer is along its conductor.
+const HALF_TURN: std::ops::RangeInclusive<f64> = 0.8..=10.0;
 /// The length of each half of the mark of a conductor broken off, and how much they may differ and lie aslant.
 const BREAK_HALF: std::ops::RangeInclusive<f64> = 0.2..=3.0;
 const BREAK_ASLANT: f64 = 0.1;
@@ -2585,6 +2587,70 @@ fn numbered_cores(pieces: &[Piece], texts: &[Text], joints: &[Point]) -> Vec<(Po
     out
 }
 
+/// A half circle that stands on a line: whether this line is level, whether it bulges forth, where the line is, from where to
+/// where along it, and how far it bulges.
+type HalfTurn = (bool, bool, f64, f64, f64, f64);
+
+/// The winding of a current transformer: half circles in a row to one side of a conductor that passes them all. Its leads
+/// begin on this conductor, which goes through the transformer and has no connection with them. The first and the last end
+/// of each with the way the half circles bulge, and how far.
+fn windings(paths: &Paths, pieces: &[Piece]) -> Vec<(Point, Dir, f64)> {
+    let bow = |s: &Segment| -> Option<(Point, Point, Point)> {
+        match s {
+            Segment::Bezier(q) => Some((q[0], q[3], [0, 1].map(|k| (q[0][k] + 3.0 * q[1][k] + 3.0 * q[2][k] + q[3][k]) / 8.0))),
+            Segment::Arc { c, a, b, r, start, end } => {
+                let (sin, cos) = ((start + end) / 2.0).to_radians().sin_cos();
+                Some((*a, *b, [c[0] + r * cos, c[1] + r * sin]))
+            }
+            _ => None,
+        }
+    };
+    // A half circle may be drawn as two quarters, which meet in its middle.
+    let two = |s: &[Segment]| {
+        let ((a, b, _), (c, d, _)) = (bow(&s[0])?, bow(&s[1])?);
+        [(a, b, c, d), (a, b, d, c), (b, a, c, d), (b, a, d, c)].into_iter().find(|q| dist(q.1, q.2) <= TOUCH).map(|q| (q.0, q.3, q.1))
+    };
+    let bows = paths.iter().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()).flat_map(|(_, p)| p.segments.iter().filter_map(bow).chain(p.segments.windows(2).filter_map(two)));
+    let halves = bows.filter_map(|(a, b, middle)| {
+        let level = (a[1] - b[1]).abs() <= TOUCH;
+        let (along, across) = (usize::from(!level), usize::from(level));
+        let (long, deep) = ((a[along] - b[along]).abs(), middle[across] - a[across]);
+        let round = HALF_TURN.contains(&long) && (a[across] - b[across]).abs() <= TOUCH && (deep.abs() / long - 0.5).abs() <= 0.15;
+        round.then(|| (level, deep > 0.0, a[across], a[along].min(b[along]), a[along].max(b[along]), deep.abs()))
+    });
+    let mut rows: Vec<Vec<HalfTurn>> = Vec::new();
+    let mut halves: Vec<HalfTurn> = halves.collect();
+    halves.sort_by(|a, b| a.3.total_cmp(&b.3));
+    // The rows by where they end: a page may have thousands of letters of curves.
+    let mut last: HashMap<(bool, bool, (i64, i64)), usize> = HashMap::new();
+    for h in halves {
+        let before = around(cell([h.2, h.3])).filter_map(|c| last.get(&(h.0, h.1, c)).copied()).find(|k| rows[*k].last().is_some_and(|l| (l.2 - h.2).abs() <= TOUCH && (l.4 - h.3).abs() <= TOUCH));
+        let k = before.unwrap_or(rows.len());
+        if k == rows.len() {
+            rows.push(Vec::new());
+        }
+        rows[k].push(h);
+        last.insert((h.0, h.1, cell([h.2, h.4])), k);
+    }
+    rows.retain(|r| r.len() > 1);
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let whole = whole_lines(pieces);
+    rows.iter().flat_map(|r| {
+        let (level, forth, at, from, deep) = (r[0].0, r[0].1, r[0].2, r[0].3, r[0].5);
+        let to = r[r.len() - 1].4;
+        let passed = whole.iter().any(|(p, _)| p.level == level && (p.at - at).abs() <= TOUCH && p.from < from - TOUCH && to + TOUCH < p.to);
+        let way = match (level, forth) {
+            (true, true) => Dir::Down,
+            (true, false) => Dir::Up,
+            (false, true) => Dir::Right,
+            (false, false) => Dir::Left,
+        };
+        [from, to].into_iter().filter(move |_| passed).map(move |e| (if level { [e, at] } else { [at, e] }, way, deep))
+    }).collect()
+}
+
 /// The end of a curve, the way it goes on from there, and whether that is only roughly so.
 type CurveEnd = (Point, Point, bool);
 /// Where the leg of a symbol goes on, its direction, its length and its width.
@@ -3213,6 +3279,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         cable.resize(parts.len(), *marks);
         bundle.extend(parts[bundle.len()..].iter().map(|q| bundled.iter().any(|k| halves[*k].from <= (q.from + q.to) / 2.0 && (q.from + q.to) / 2.0 <= halves[*k].to)));
     }
+    let coils = windings(all, &st);
     let st = parts;
     out.wires = st.iter().map(|p| Wire { a: p.a().map(r3), b: p.b().map(r3), width: p.width, color: p.color, dashed: !p.dash.is_empty(), paths: p.paths.clone(), number: None, texts: Vec::new(), graphic: false }).collect();
 
@@ -3332,6 +3399,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let (on, aside) = ((to[0] - from[0]) * v[0] + (to[1] - from[1]) * v[1], ((to[0] - from[0]) * v[1] - (to[1] - from[1]) * v[0]).abs());
         (on >= LEG && aside <= ASLANT * on && !joints.iter().any(|j| dist(*j, at) <= TOUCH)).then_some(on)
     };
+    // The lead of a current transformer ends at its winding, not on the conductor that goes through.
+    let wound = |at: Point, way: Dir| coils.iter().find(|t| t.1 == way && dist(t.0, at) <= TOUCH && !joints.iter().any(|j| dist(*j, at) <= TOUCH)).map(|t| t.2);
     // A dot may be drawn as pieces around its middle or as a hatched circle; then it is no crossing. The tick of a
     // dimension does not reach to all sides, nor does an arrow that points there.
     let drawn_dot = |at: Point| {
@@ -3464,7 +3533,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let crossed: Vec<(Dir, f64)> = match alone[..] {
             [way] if !dot && ways.len() == 3 => {
                 let other = ways[&way].iter().all(|i| ids.iter().all(|j| st[*i].level == st[*j].level || st[*i].color != st[*j].color));
-                leg(p, way.back(), if other { LEG_OF_OTHER } else { LEG }, None).or_else(|| aslant(p, way.back())).map(|long| (way, long)).into_iter().collect()
+                leg(p, way.back(), if other { LEG_OF_OTHER } else { LEG }, None).or_else(|| aslant(p, way.back())).or_else(|| wound(p, way.back())).map(|long| (way, long)).into_iter().collect()
             }
             // Both go on as legs of symbols, or as the sides of a box: it is no corner either. Lines of another width are the
             // outline of a device.
