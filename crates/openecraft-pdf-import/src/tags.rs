@@ -2273,12 +2273,15 @@ fn strips_by_sheet(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block],
     let row = |a: Rect, b: Rect| a[1] <= b[3] && a[3] >= b[1];
     let gap = |a: Rect, b: Rect| (b[0] - a[2]).max(a[0] - b[2]).max(0.0);
     let frame = |g: usize| d.groups[g].frame;
+    // The name of a terminal in a level conductor stands above or below it.
+    let level_through = |g: usize| [Dir::Left, Dir::Right].iter().all(|w| d.groups[g].pins.iter().any(|p| p.dir == Some(*w))) && d.groups[g].pins.len() == 2;
+    let beside = |b: Rect, g: usize| row(b, frame(g)) || between(b, frame(g)) <= NAME_DISTANCE && b[0] <= frame(g)[2] && b[2] >= frame(g)[0] && level_through(g) && !tagged.values().any(|t| t.block.is_some_and(|o| o.0 == b));
     let all: Vec<usize> = groups.iter().copied().filter(|g| frame(*g)[2] - frame(*g)[0] < 0.5 * page.width).collect();
     let free = |g: usize| size(frame(g)) <= STRIP_SIZE && tagged.get(&g).is_none_or(|t| t.tag.is_empty()) && terminals::is_circle(page, &d.groups[g]);
-    let rival = |k: usize, g: usize| blocks.iter().any(|b| b.text != blocks[k].text && row(b.frame, frame(g)) && gap(b.frame, frame(g)) < gap(blocks[k].frame, frame(g)) + UNCLEAR);
+    let rival = |k: usize, g: usize| blocks.iter().any(|b| b.text != blocks[k].text && beside(b.frame, g) && between(b.frame, frame(g)) < between(blocks[k].frame, frame(g)) + UNCLEAR);
     let mut own: BTreeMap<usize, usize> = BTreeMap::new();
     for (k, b) in blocks.iter().enumerate().filter(|b| !b.1.terminal) {
-        let mut near: Vec<(f64, usize)> = all.iter().filter(|g| row(b.frame, frame(**g))).map(|g| (gap(b.frame, frame(*g)), *g)).collect();
+        let mut near: Vec<(f64, usize)> = all.iter().filter(|g| beside(b.frame, **g)).map(|g| (between(b.frame, frame(*g)), *g)).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let Some(&(far, g)) = near.first() else { continue };
         if far <= AT_TERMINAL && near.get(1).is_none_or(|n| n.0 - far >= UNCLEAR) && free(g) && !rival(k, g) {

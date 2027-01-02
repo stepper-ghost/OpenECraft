@@ -2003,7 +2003,7 @@ impl Sheet<'_> {
             out.entry(same.find(k)).or_default().push(*id);
         }
         let marks: BTreeMap<usize, (Point, f64)> = self.page.paths.iter().enumerate().filter_map(|(i, p)| Some((i, terminals::mark(p)?))).collect();
-        let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).flat_map(|g| self.without_jumpers(g, &marks)).collect());
+        let groups = self.with_lines_through(out.into_values().flat_map(|g| self.without_conductors(g)).flat_map(|g| self.beyond_terminal(g)).flat_map(|g| self.without_jumpers(g, &marks)).flat_map(|g| self.along_a_conductor(g, &marks)).collect());
         let groups = self.interleaved(self.with_side_circles(self.with_sockets(self.with_plates(self.with_fixed_sides(self.with_bars(groups))))));
         // A body whose circle was with its conductor first is whole only now, and finds its other circle.
         self.with_windings(self.with_crosses(self.with_side_circles(groups)))
@@ -2381,6 +2381,46 @@ impl Sheet<'_> {
         let jumper = |i: &usize| could_be_wire(&self.page.paths[*i], self.widths) && only_line(&self.page.paths[*i]).is_some_and(|l| own.iter().any(|m| marks.iter().any(|(k, o)| terminals::joins_marks(l, *m, *o) && !ids.contains(k))));
         let (free, rest): (Vec<usize>, Vec<usize>) = ids.iter().partition(|i| jumper(i));
         [rest].into_iter().chain(free.into_iter().map(|i| vec![i])).collect()
+    }
+
+    /// Rings one after the other on one conductor that goes on beyond the last one at both ends are terminals of their own. A
+    /// row of one strip stands across its conductors.
+    fn along_a_conductor(&self, ids: Vec<usize>, marks: &BTreeMap<usize, (Point, f64)>) -> Vec<Vec<usize>> {
+        let own: Vec<(usize, Point, f64)> = ids.iter().filter_map(|i| marks.get(i).map(|m| (*i, m.0, m.1))).collect();
+        let axis = |(a, b): Stretch| (0..2).find(|k| (a[1 - k] - b[1 - k]).abs() <= SKEW);
+        let line = |i: usize| only_line(&self.page.paths[i]);
+        let [first, .., last] = own[..] else { return vec![ids] };
+        let Some(k) = axis((first.1, last.1)).filter(|k| own.iter().all(|m| (m.1[1 - k] - first.1[1 - k]).abs() <= SKEW && terminal_circle(&self.page.paths[m.0]).is_some())) else { return vec![ids] };
+        let drawn: Vec<Stretch> = self.paths.iter().filter(|p| could_be_wire(p.1, self.widths)).filter_map(|p| only_line(p.1)).collect();
+        // One of the dashes of a line across the conductor, as the edge of a box that the terminals stand at.
+        let dash = |l: Stretch| axis(l) == Some(1 - k) && drawn.iter().any(|o| {
+            let gap = (o.0[1 - k].min(o.1[1 - k]) - l.0[1 - k].max(l.1[1 - k])).max(l.0[1 - k].min(l.1[1 - k]) - o.0[1 - k].max(o.1[1 - k]));
+            axis(*o) == Some(1 - k) && (o.0[k] - l.0[k]).abs() <= SKEW && (dist(o.0, o.1) - dist(l.0, l.1)).abs() <= SKEW && gap > SKEW && gap <= dist(l.0, l.1)
+        });
+        let (lines, signs): (Vec<usize>, Vec<usize>) = ids.iter().copied().filter(|i| !marks.contains_key(i)).partition(|i| line(*i).is_some_and(|l| axis(l) == Some(k) || dash(l)));
+        // The slash of a ring goes through its middle.
+        let ring_of = |i: usize| line(i).filter(|l| axis(*l).is_none()).and_then(|(a, b)| own.iter().position(|m| dist([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], m.1) <= SKEW));
+        if signs.iter().any(|i| ring_of(*i).is_none()) || lines.iter().any(|i| !could_be_wire(&self.page.paths[*i], self.widths)) {
+            return vec![ids];
+        }
+        let at_rim = |p: Point, m: &(usize, Point, f64)| (dist(p, m.1) - m.2).abs() <= SKEW;
+        let crossed = drawn.iter().any(|l| axis(*l) == Some(1 - k) && !dash(*l) && own.iter().any(|m| at_rim(l.0, m) || at_rim(l.1, m)));
+        let (low, high) = own.iter().fold((first, first), |e, m| (if m.1[k] < e.0 .1[k] { *m } else { e.0 }, if m.1[k] > e.1 .1[k] { *m } else { e.1 }));
+        let goes_on = |m: (usize, Point, f64), side: f64| {
+            let rim = m.1[k] + side * m.2;
+            drawn.iter().filter(|l| axis(**l) == Some(k) && (l.0[1 - k] - m.1[1 - k]).abs() <= SKEW).any(|l| {
+                let ends = [l.0[k], l.1[k]].map(|v| (v - rim) * side);
+                ends[0].min(ends[1]) <= SKEW && ends[0].max(ends[1]) > m.2
+            })
+        };
+        if crossed || !goes_on(low, -1.0) || !goes_on(high, 1.0) {
+            return vec![ids];
+        }
+        let mut out: Vec<Vec<usize>> = own.iter().map(|m| vec![m.0]).collect();
+        for i in signs {
+            out[ring_of(i).unwrap_or_default()].push(i);
+        }
+        out.into_iter().chain(lines.into_iter().map(|i| vec![i])).collect()
     }
 
     /// Lines past a point above, below, at the left and at the right of it: the body of a device with a circle in it.

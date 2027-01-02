@@ -2992,3 +2992,53 @@ fn a_breaker_takes_the_tag_left_of_its_drive_where_the_one_below_is_that_of_a_bo
         assert!(!of(1, named, -20.0).contains(&"-91U1".to_string()), "{named}");
     }
 }
+
+#[test]
+fn terminals_one_after_the_other_on_a_conductor_have_a_name_each() {
+    let r = 0.5;
+    // Pairs in conductors side by side, each terminal with the name of its strip. `upright`: the conductors.
+    let tags = |count: usize, far: f64, slash: bool, edge: bool, upright: bool, off: f64| {
+        let p = |along: f64, across: f64| if upright { (55.0 + across, 200.0 + along) } else { (55.0 + along, 200.0 + across) };
+        let mut s = framed(true, (20.0, 230.0));
+        let mut want = Vec::new();
+        for k in 0..count {
+            let c = 10.0 + 14.0 * k as f64;
+            s.line(p(0.0, c), p(20.0 - r, c)).line(p(20.0 + r, c), p(20.0 + far - r, c)).line(p(20.0 + far + r, c), p(45.0, c));
+            for (strip, along) in [("P", 20.0), ("A", 20.0 + far)] {
+                let m = p(along, c);
+                s.circle(m, r, "S").text(if upright { (m.0 + off, m.1 + 0.9) } else { (m.0 - 1.9, m.1 + off) }, &format!("{}{strip}1", 7 - k));
+                if slash {
+                    s.line((m.0 - 0.9, m.1 + 0.9), (m.0 + 0.9, m.1 - 0.9));
+                }
+                want.push(format!("{}{strip}1", 7 - k));
+            }
+            if upright {
+                s.device(p(0.0, c).0, 195.0, &format!("-Q{k}"), ["1", "2"]).device(p(0.0, c).0, 250.0, &format!("-R{k}"), ["1", "2"]);
+            }
+        }
+        if edge {
+            // The edge of a box that the first ones stand at.
+            s.0 += "[4 2] 0 d\n";
+            s.line(p(20.0, 0.0), p(20.0, 14.0 * count as f64 + 8.0));
+            s.0 += "[] 0 d\n";
+        }
+        for c in ["F", "K", "Q", "R"] {
+            s.0 = s.0.replace(&format!("(-{c}"), &format!("(4{c}"));
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        let all = src.pages[0].placements.iter().filter(|q| q.at.0 > 50.0 && (203.0..242.0).contains(&q.at.1)).map(|q| q.tag.clone());
+        want.sort();
+        (all.collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(), want)
+    };
+    for (count, far, off) in [(1, 2.1, 1.5), (3, 2.1, 1.5), (3, 2.1, -5.4), (6, 2.1, 1.5), (1, 6.0, -5.4), (6, 6.0, 1.5)] {
+        for (slash, edge) in [(true, true), (true, false), (false, true)] {
+            let (found, want) = tags(count, far, slash, edge, true, off);
+            assert_eq!(found, want, "{count} {far} {off} {slash} {edge}");
+        }
+    }
+    // Above and below level conductors.
+    for off in [-1.5, 3.4] {
+        let (found, want) = tags(2, 6.0, true, false, false, off);
+        assert_eq!(found, want, "{off}");
+    }
+}
