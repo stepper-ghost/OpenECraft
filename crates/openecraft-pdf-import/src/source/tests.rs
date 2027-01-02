@@ -2405,3 +2405,39 @@ fn a_line_drawn_dash_by_dash_over_a_strip_joins_nothing_but_one_from_terminal_to
     let all = read_nets(s);
     assert!(all.contains(&vec!["-Q1:1".to_string(), "-Q2:1".to_string()]) && together(&all) == 1, "{all:?}");
 }
+
+#[test]
+fn a_bridge_drawn_from_terminal_to_terminal_joins_a_long_row_and_ends_where_the_lines_end() {
+    let (r, y) = (0.53, 225.0);
+    let x = |k: usize| 60.0 + 6.0 * k as f64;
+    // The devices at every second terminal, which are joined with each other; `gap`: the terminal no line leads on from.
+    let joined = |shape: &str, count: usize, gap: usize| {
+        let mut s = framed(true, (20.0, 230.0));
+        s.text((x(0) - 7.0, y + 0.9), "-X1");
+        for k in 0..count {
+            if shape == "square" {
+                s.rect((x(k) - r, y - r), (2.0 * r, 2.0 * r));
+            } else {
+                s.circle((x(k), y), r, "S");
+            }
+            if shape == "slash" {
+                s.line((x(k) - 1.0, y + 1.0), (x(k) + 1.0, y - 1.0));
+            }
+            s.text((x(k) + 0.8, y - 1.4), &format!("{}", k + 1));
+            if k % 2 == 0 {
+                s.line((x(k), y + r), (x(k), 250.0)).device(x(k), 255.0, &format!("-R{k}"), ["1", "2"]);
+            }
+            if k + 1 < count && k != gap {
+                s.line((x(k) + r, y), (x(k + 1) - r, y));
+            }
+        }
+        let all = nets(&read(&file(&[s], None), "").unwrap());
+        all.iter().map(|n| n.iter().filter(|p| p.starts_with("-R")).count()).filter(|n| *n > 0).collect::<Vec<_>>()
+    };
+    for shape in ["ring", "square", "slash"] {
+        for count in [4, 6, 12] {
+            assert_eq!(joined(shape, count, count), [count / 2], "{shape} {count}");
+        }
+        assert_eq!(joined(shape, 6, 3), [2, 1], "{shape}");
+    }
+}

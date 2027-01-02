@@ -179,12 +179,15 @@ fn dash_by_dash(page: &Page) -> Vec<(Vec<usize>, Line, Vec<Line>)> {
 pub fn jumpered(page: &Page, d: &Drawing, strips: Vec<usize>, free: &[usize]) -> BTreeSet<usize> {
     // Those that follow each other in the drawing may be one symbol with the line between them.
     let drawn = |g: usize| -> Vec<Circle> { Some(g).filter(|g| is_circle(page, &d.groups[*g])).map(|g| d.groups[g].paths.iter().filter_map(|i| mark(&page.paths[*i])).collect()).unwrap_or_default() };
+    // The pieces of one row have a connection at one place, see `rows_in_pieces`.
+    let loose: Vec<(usize, Point)> = d.groups.iter().enumerate().flat_map(|(g, o)| o.pins.iter().filter(|p| p.wire.is_none()).map(move |p| (g, p.at))).collect();
+    let met = |g: usize, c: Circle| loose.iter().any(|(k, at)| *k == g && loose.iter().any(|(o, p)| *o != g && p == at && d.groups[*o].paths.iter().any(|i| mark(&page.paths[*i]) == Some(c))));
     let mut others: Vec<(usize, Vec<Circle>)> = free.iter().map(|g| (*g, drawn(*g))).filter(|o| !o.1.is_empty()).collect();
     let mut open: Vec<Circle> = strips.into_iter().flat_map(drawn).collect();
     let mut found = BTreeSet::new();
     while let Some(c) = open.pop().filter(|_| !others.is_empty()) {
         others.retain(|(g, all)| {
-            let joined = d.wiring.wires.iter().any(|w| !w.graphic && all.iter().any(|o| joins_marks((w.a, w.b), c, *o)));
+            let joined = d.wiring.wires.iter().any(|w| !w.graphic && all.iter().any(|o| joins_marks((w.a, w.b), c, *o))) || met(*g, c);
             if joined {
                 found.insert(*g);
                 open.extend(all);
@@ -369,8 +372,8 @@ pub fn circle(page: &Page, g: &Group) -> Option<Point> {
     g.pins.iter().all(|p| circles.iter().any(|(c, r)| (dist(p.at, *c) - r).abs() <= EDGE || dist(p.at, *c) <= MIDDLE) || at_line(p.at)).then_some(middle)
 }
 
-/// The circles of a terminal and its lines, their free ends first. A slanted line through the middle of the only circle
-/// and beyond it on both sides is the sign of a terminal that can be opened.
+/// The circles of a terminal and its lines, their free ends first. A slanted line through the middle of a circle and beyond
+/// it on both sides is the sign of a terminal that can be opened; each has one at most.
 fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
     let (mut circles, mut lines, mut slants) = (Vec::new(), Vec::new(), Vec::new());
     for p in g.paths.iter().map(|i| &page.paths[*i]) {
@@ -387,12 +390,12 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
             }
         }
     }
-    let across = |(a, b): Line| {
-        let round = g.paths.iter().all(|i| square(&page.paths[*i].segments).is_none());
-        round && circles.len() == 1 && dist([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], circles[0].0) <= EDGE && dist(a, b) > 2.0 * (circles[0].1 + EDGE)
-    };
-    if slants.len() > 1 || slants.iter().any(|l| !across(*l)) {
-        return None;
+    if !slants.is_empty() {
+        let across = |(a, b): &Line| circles.iter().position(|c| dist([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], c.0) <= EDGE && dist(*a, *b) > 2.0 * (c.1 + EDGE));
+        let of: BTreeSet<usize> = slants.iter().filter_map(across).collect();
+        if of.len() < slants.len() || g.paths.iter().any(|i| square(&page.paths[*i].segments).is_some()) {
+            return None;
+        }
     }
     let first = circles.first().map(|c| c.1).filter(|r| *r <= SQUARE)?;
     if first > RADIUS + ROUNDED && g.paths.iter().all(|i| square(&page.paths[*i].segments).is_none()) {
