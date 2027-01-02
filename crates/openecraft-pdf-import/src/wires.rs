@@ -2836,6 +2836,8 @@ pub struct Wiring {
     /// The paths of each step in a line that is drawn like the heater of a relay, where they show nothing else and a
     /// conductor leads there from both sides.
     pub heaters: Vec<Vec<usize>>,
+    /// The dots on the line of a cable, which belong to its drawing.
+    pub cable_dots: Vec<Point>,
 }
 
 /// Lines that cannot be told in print from the side of a closed outline they lie on, where conductors end at several places
@@ -3383,6 +3385,18 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
             let (line, cores): (Vec<usize>, Vec<usize>) = ids.iter().partition(|i| bundle[**i]);
             for w in line.windows(2) {
                 union.join(w[0], w[1]);
+            }
+            // The dot of a conductor drawn in one line across the cable is its own. Two cores may meet there as well.
+            let one_line = |i: usize, j: usize| dir(&st[i], p) == dir(&st[j], p).back() && st[i].paths.iter().any(|k| st[j].paths.contains(k));
+            if dot && matches!(cores[..], [i, j] if one_line(i, j)) {
+                for w in cores.windows(2) {
+                    union.join(w[0], w[1]);
+                }
+                out.nodes.push(Node { at, kind: NodeKind::Dot, wires: cores });
+                continue;
+            }
+            if dot {
+                out.cable_dots.push(p);
             }
             out.ends.extend(cores.iter().map(|i| End { wire: *i, at, dir: dir(&st[*i], p) }));
             continue;

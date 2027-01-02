@@ -2326,3 +2326,15 @@ fn a_cross_with_four_names_at_its_ends_is_a_switch_and_no_twisted_pair() {
         assert_eq!(nets(names), 2, "{names:?}");
     }
 }
+
+#[test]
+fn a_dot_of_a_conductor_across_a_cable_joins_this_conductor() {
+    // It crosses the cable below its corner, and both its ends come to y = 60 as the cores do, one of them by a way around.
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let dot = Path { segments: vec![Segment::Circle { c: [15.0, 80.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), ..Path::default() };
+    let ends = [line([5.0, 80.0], [5.0, 60.0]), line([30.0, 80.0], [30.0, 100.0]), line([30.0, 100.0], [36.0, 100.0]), line([36.0, 100.0], [36.0, 60.0]), dot];
+    let crossed = |across: &[Path]| numbered(&["1", "2", "3", "4", "5"], "7G 1.5", &[across, &ends[..]].concat(), &[]);
+    assert_eq!(crossed(&[line([5.0, 80.0], [30.0, 80.0])]), (6, 1));
+    // Two lines that meet there may be two cores.
+    assert_eq!(crossed(&[line([5.0, 80.0], [15.0, 80.0]), line([30.0, 80.0], [15.0, 80.0])]), (7, 1));
+}

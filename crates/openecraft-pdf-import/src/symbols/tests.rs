@@ -1,5 +1,5 @@
 use super::*;
-use crate::page::Stroke;
+use crate::page::{Stroke, Text};
 
 fn line(z: usize, a: Point, b: Point) -> Path {
     Path { segments: vec![Segment::Line(a, b)], stroke: Some(Stroke { color: Default::default(), width: 0.25, dash: Vec::new() }), z, ..Path::default() }
@@ -3112,4 +3112,26 @@ fn a_text_below_several_arrows_names_none_of_them() {
     };
     assert_eq!(names(&[30.0]), ["SUPPLY"]);
     assert!(names(&[27.5, 30.0, 32.5]).is_empty());
+}
+
+#[test]
+fn the_dots_on_the_line_of_a_cable_are_no_symbols() {
+    // Five cores down from the line at y = 20, the cable down from its left end, and each dot drawn three times over.
+    let sheet = |kind: &str| {
+        let at: Vec<f64> = (0..5).map(|k| 40.0 + 12.0 * k as f64).collect();
+        let mut paths: Vec<Path> = at.iter().enumerate().map(|(k, x)| line(100 + 20 * k, [*x, 20.0], [*x, 60.0])).collect();
+        paths.extend([line(300, [15.0, 20.0], [88.0, 20.0]), line(320, [15.0, 20.0], [15.0, 150.0])]);
+        // Conductors have corners.
+        paths.extend([line(340, [100.0, 20.0], [100.0, 60.0]), line(360, [100.0, 60.0], [120.0, 60.0])]);
+        paths.extend(at.iter().enumerate().flat_map(|(k, x)| (0..3).map(move |n| Path { segments: vec![Segment::Circle { c: [*x, 20.0], r: 0.4 }], stroke: None, fill: Some([0; 3]), z: 400 + 20 * k + n, ..Path::default() })));
+        let mut texts: Vec<Text> = at.iter().enumerate().map(|(k, x)| Text { text: (k + 1).to_string(), at: [x - 2.5, 28.0], width: 1.2, size: 1.9, sure: true, ..Text::default() }).collect();
+        texts.push(Text { text: kind.into(), at: [20.0, 140.0], width: 8.0, size: 2.0, angle: -90.0, sure: true, ..Text::default() });
+        recognise(&Page { width: 200.0, height: 200.0, paths, texts, ..Page::default() })
+    };
+    let on_line = |d: &Drawing| d.groups.iter().filter(|g| (g.frame[1] + g.frame[3] - 40.0).abs() < 0.1 && !g.pins.is_empty()).count();
+    let cores = |d: &Drawing| (0..d.wiring.wires.len()).filter(|k| d.wiring.wires[*k].b[1] == 60.0 && d.wiring.wires[*k].b[0] < 90.0).map(|k| d.wiring.net_of[k]).collect::<BTreeSet<_>>().len();
+    let (cable, rail) = (sheet("7G 1.5"), sheet("0 V"));
+    assert_eq!((on_line(&cable), cores(&cable)), (0, 5));
+    // On a rail they join.
+    assert_eq!((on_line(&rail), cores(&rail)), (0, 1));
 }

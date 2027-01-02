@@ -3929,6 +3929,11 @@ pub fn recognise(page: &Page) -> Drawing {
     }
     let loops = loops.into_iter().flatten();
     let mut findings: Vec<Finding> = loops.map(|at| Finding { doubt: Doubt::Connection, at: at.map(r3), text: "Lines round a text may be the outline of a device or a loop of conductors; what ends there is not connected".to_string() }).collect();
+    // The dots on the line of a cable, also several on top of each other, are no terminals of its cores.
+    let of_cable = |i: &usize| wires::is_dot(&page.paths[*i]) && page.paths[*i].bounds().is_some_and(|r| w.cable_dots.iter().any(|d| dist(*d, [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]) <= TOUCH));
+    if !w.cable_dots.is_empty() {
+        symbols.retain(|s| !s.paths.iter().all(of_cable));
+    }
     doubtful.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     doubtful.dedup();
     for r in doubtful {
