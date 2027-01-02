@@ -1301,11 +1301,32 @@ fn parted(s: &Segment, k: usize, across: f64, [from, to]: [f64; 2]) -> Vec<Segme
     parts.into_iter().zip(before).filter(|(_, d)| *d > TOUCH).map(|((a, b), _)| Segment::Line(a, b)).collect()
 }
 
+/// Cuts the lines of a path along the axis `k` at this place across, and notes in `single` if it was one line.
+fn part(page: &mut Page, i: usize, k: usize, across: f64, ends: [f64; 2], single: &mut BTreeSet<usize>) {
+    if only_line(&page.paths[i]).is_some() {
+        single.insert(i);
+    }
+    page.paths[i].segments = page.paths[i].segments.iter().flat_map(|s| parted(s, k, across, ends)).collect();
+}
+
+/// A line in pieces would be taken for the drawing of a symbol: each piece becomes a line of its own.
+fn into_lines(page: &mut Page, parted: BTreeSet<usize>) {
+    let last = page.paths.iter().map(|p| p.z).max().unwrap_or(0);
+    let mut new: Vec<Path> = Vec::new();
+    for i in parted {
+        for s in page.paths[i].segments.split_off(1) {
+            new.push(Path { segments: vec![s], z: last + (new.len() + 1) * (2 * ORDER + 1), ..page.paths[i].clone() });
+        }
+    }
+    page.paths.extend(new);
+}
+
 /// Ends a conductor drawn on straight through a device with legs of its own at their tips. Behind a filled body it is
 /// not even seen, and it would bridge the device.
 pub fn part_bridges(page: &mut Page) {
     let lines: Vec<(usize, Stretch)> = page.paths.iter().enumerate().filter(|(_, p)| p.fill.is_none() && p.stroke.is_some()).flat_map(|(k, p)| p.segments.iter().filter_map(is_line).map(move |l| (k, l))).collect();
     let cells = Cells::new(lines.iter().map(|l| l.1));
+    let mut single: BTreeSet<usize> = BTreeSet::new();
     for body in 0..page.paths.len() {
         let Some((k, middle, [from, to])) = between_legs(page, &lines, &cells, body) else { continue };
         let mut start = [middle; 2];
@@ -1313,9 +1334,10 @@ pub fn part_bridges(page: &mut Page) {
         let z = page.paths[body].z;
         let near: BTreeSet<usize> = cells.at(start).map(|n| lines[n].0).filter(|i| page.paths[*i].z.abs_diff(z) > BOX_ORDER).collect();
         for i in near {
-            page.paths[i].segments = page.paths[i].segments.iter().flat_map(|s| parted(s, k, middle, [from, to])).collect();
+            part(page, i, k, middle, [from, to], &mut single);
         }
     }
+    into_lines(page, single);
 }
 
 /// Cuts a conductor that runs along a side of a device whose legs both end at nothing, as a coil set down beside its place
@@ -1325,6 +1347,7 @@ pub fn part_beside(page: &mut Page) {
     let cells = Cells::new(lines.iter().map(|l| l.1));
     let shapes: Vec<(usize, Stretch)> = page.paths.iter().enumerate().flat_map(|(k, p)| all_stretches(p).into_iter().map(move |l| (k, l))).collect();
     let around = Cells::new(shapes.iter().map(|l| l.1));
+    let mut single: BTreeSet<usize> = BTreeSet::new();
     for body in 0..page.paths.len() {
         let p = &page.paths[body];
         let Some(r) = p.bounds().filter(|r| p.stroke.is_some() && size(*r) <= BODY && r[2] - r[0] >= BODY_LEAST && r[3] - r[1] >= BODY_LEAST) else { continue };
@@ -1347,11 +1370,12 @@ pub fn part_beside(page: &mut Page) {
                     *i != body && [a, b].iter().all(|q| (q[1 - k] - side).abs() <= SKEW) && a[k].min(b[k]) < tips[0] - TOUCH && a[k].max(b[k]) > tips[1] + TOUCH
                 }).map(|l| l.0).collect();
                 for i in along {
-                    page.paths[i].segments = page.paths[i].segments.iter().flat_map(|s| parted(s, k, side, tips)).collect();
+                    part(page, i, k, side, tips, &mut single);
                 }
             }
         }
     }
+    into_lines(page, single);
 }
 
 /// Ends a line drawn straight through a diode at its bar and at the foot of its triangle. As drawn it would bridge the
@@ -1380,21 +1404,10 @@ pub fn part_diodes(page: &mut Page) {
     let mut single: BTreeSet<usize> = BTreeSet::new();
     for (x, across, ends, through) in cuts {
         for j in through {
-            if only_line(&page.paths[j]).is_some() {
-                single.insert(j);
-            }
-            page.paths[j].segments = page.paths[j].segments.iter().flat_map(|s| parted(s, x, across, ends)).collect();
+            part(page, j, x, across, ends, &mut single);
         }
     }
-    // A line in pieces would be taken for the drawing of a symbol: each piece is a line of its own.
-    let last = page.paths.iter().map(|p| p.z).max().unwrap_or(0);
-    let mut new: Vec<Path> = Vec::new();
-    for j in single {
-        for s in page.paths[j].segments.split_off(1) {
-            new.push(Path { segments: vec![s], z: last + (new.len() + 1) * (2 * ORDER + 1), ..page.paths[j].clone() });
-        }
-    }
-    page.paths.extend(new);
+    into_lines(page, single);
 }
 
 /// Parts the connections of a device that begin inside its box, beside their names, at the side they lead through: outside
