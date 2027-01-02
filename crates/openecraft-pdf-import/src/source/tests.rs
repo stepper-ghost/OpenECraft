@@ -1921,6 +1921,86 @@ fn a_conductor_drawn_on_along_the_side_of_a_device_joins_no_others() {
 }
 
 #[test]
+fn conductors_at_the_stroke_that_closes_the_outline_of_a_device_stay_apart() {
+    // A device with a round corner and a foot. The lower edge of the foot is a stroke of its own that begins at `left`.
+    let nets = |left: f64, dot: bool| {
+        let mut s = circuit();
+        let at = |(x, y): (f64, f64)| format!("{:.4} {:.4} ", x * MM, (HEIGHT - y) * MM);
+        let run = |points: &[(f64, f64)]| points.iter().map(|p| at(*p) + "l ").collect::<String>();
+        s.0 += &(at((252.0, 84.0)) + "m " + &run(&[(254.0, 84.0), (254.0, 80.0), (260.0, 80.0), (260.0, 62.0)]));
+        s.0 += &(at((260.0, 60.9)) + &at((259.1, 60.0)) + &at((258.0, 60.0)) + "c " + &run(&[(230.0, 60.0), (230.0, 80.0), (236.0, 80.0), (236.0, 83.0)]) + "S\n");
+        s.line((233.0, 62.0), (238.0, 67.0)).text((242.0, 66.0), "-A7");
+        s.0 += &(at((left, 83.0)) + "m " + &run(&[(left, 84.0), (252.0, 84.0)]) + "S\n");
+        for (k, x) in [240.0, 246.0, 250.0].into_iter().enumerate() {
+            let y = 100.0 + 4.0 * k as f64;
+            s.line((x, 84.0), (x, y)).line((x, y), (290.0, y));
+        }
+        if dot {
+            s.dot((246.0, 84.0));
+        }
+        let doc = crate::document::read(&file(&[s], None)).unwrap();
+        let w = crate::symbols::recognise(&doc.pages[0]).wiring;
+        let net = |x: f64| (0..w.wires.len()).find(|k| crate::labels::from_line([x, 90.0], w.wires[*k].a, w.wires[*k].b) < 0.1).map(|k| w.net_of[k]);
+        let found: Vec<Option<usize>> = [240.0, 246.0, 250.0].into_iter().map(net).collect();
+        assert!(found.iter().all(Option::is_some), "{left} {found:?}");
+        found.iter().collect::<std::collections::BTreeSet<_>>().len()
+    };
+    assert_eq!(nets(236.0, false), 3);
+    // One that leads on past the foot, ends before its corner or has a dot is a conductor.
+    assert_eq!(nets(226.0, false), 1);
+    assert_eq!(nets(239.5, false), 1);
+    assert_eq!(nets(236.0, true), 1);
+}
+
+#[test]
+fn a_box_drawn_row_after_row_does_not_join_its_conductors() {
+    // The first and the last row are strokes round a corner, those between have a stroke at each side; or the last row
+    // has the closed box of another device below it. `more` is drawn on top.
+    let nets = |tag: &str, closed: bool, more: &dyn Fn(&mut Sheet)| {
+        let mut s = circuit();
+        let run = |s: &mut Sheet, points: &[(f64, f64)]| {
+            for (k, (x, y)) in points.iter().enumerate() {
+                s.0 += &format!("{:.4} {:.4} {} ", x * MM, (HEIGHT - y) * MM, if k == 0 { "m" } else { "l" });
+            }
+            s.0 += "S\n";
+        };
+        run(&mut s, &[(244.4, 64.8), (244.4, 60.0), (230.0, 60.0), (230.0, 64.8)]);
+        for y in [64.8, 69.6] {
+            run(&mut s, &[(244.4, y), (244.4, y + 4.8)]);
+            run(&mut s, &[(230.0, y), (230.0, y + 4.8)]);
+        }
+        if closed {
+            s.rect((230.0, 74.4), (14.4, 4.8)).text((232.0, 77.5), "-F8");
+        } else {
+            run(&mut s, &[(244.4, 74.4), (244.4, 79.2), (230.0, 79.2), (230.0, 74.4)]);
+        }
+        s.text((232.0, 70.5), tag);
+        let rows = [62.4, 67.2, 72.0, 76.8];
+        for y in rows {
+            s.line((245.4, y), (244.4, y));
+        }
+        for y in rows {
+            s.line((245.4, y), (290.0, y));
+        }
+        more(&mut s);
+        let doc = crate::document::read(&file(&[s], None)).unwrap();
+        let w = crate::symbols::recognise(&doc.pages[0]).wiring;
+        let net = |y: f64| (0..w.wires.len()).find(|k| crate::labels::from_line([270.0, y], w.wires[*k].a, w.wires[*k].b) < 0.1).map(|k| w.net_of[k]);
+        let found: Vec<Option<usize>> = rows.into_iter().map(net).collect();
+        assert!(found.iter().all(Option::is_some), "{found:?}");
+        found.iter().collect::<std::collections::BTreeSet<_>>().len()
+    };
+    assert_eq!(nets("-K7", false, &|_| ()), 4);
+    assert_eq!(nets("-K7", true, &|_| ()), 4);
+    // Nothing is named in it, a dot, a conductor on from a corner, and one that leads in: these are conductors.
+    let joined = nets("", false, &|_| ());
+    assert!(joined < 4);
+    for more in [&(|s: &mut Sheet| { s.dot((244.4, 62.4)); }) as &dyn Fn(&mut Sheet), &|s| { s.line((230.0, 60.0), (210.0, 60.0)); }, &|s| { s.line((215.0, 62.0), (238.0, 62.0)); }] {
+        assert!(nets("-K7", false, more) < 4);
+    }
+}
+
+#[test]
 fn sensors_one_above_the_other_keep_their_leads() {
     let at = |n: usize, k: usize| (150.0 + 60.0 * n as f64, 60.0 + 20.0 * k as f64);
     let all = || (0..3).flat_map(move |n| (0..5).map(move |k| at(n, k)));
