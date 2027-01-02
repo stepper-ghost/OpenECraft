@@ -557,6 +557,12 @@ pub fn signed_names(pages: &[Page]) -> BTreeSet<&str> {
     tags.filter_map(|s| s.split_once('-')).map(|p| p.1).collect()
 }
 
+/// The strips and plugs the plan names with a sign on any page: `X5` of `-X5` and of `=A1+S1-X5:3`.
+pub fn signed_strips(pages: &[Page]) -> BTreeSet<&str> {
+    let tags = pages.iter().flat_map(|p| &p.texts).map(|t| t.text.trim()).map(|s| s.split_once(':').map_or(s, |p| p.0));
+    tags.filter(|s| whole_tag(s) && is_connector(s)).filter_map(|s| s.split_once('-')).map(|p| p.1).collect()
+}
+
 /// The page with the sign at the tags it writes without one: `K5`, right below it where the device itself is drawn,
 /// `/27.4`, and `-K5` is among the `known` names of the plan. `None` without such a tag.
 pub fn with_signs(page: &Page, known: &BTreeSet<&str>) -> Option<Page> {
@@ -2050,6 +2056,11 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
                     t.number = n;
                 }
             }
+        }
+    }
+    for (g, number) in crate::rows::of_plugs(page, d, &out) {
+        if let Some(t) = out.get_mut(&g) {
+            t.number = number;
         }
     }
     let notes = target_notes(&numbered, &out);

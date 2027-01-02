@@ -38,6 +38,7 @@ mod readings;
 pub mod references;
 mod rows;
 mod ruled;
+mod slashes;
 pub mod source;
 mod strokes;
 pub mod symbols;

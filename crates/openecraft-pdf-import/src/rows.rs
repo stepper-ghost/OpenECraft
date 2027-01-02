@@ -15,6 +15,9 @@ const EVEN: f64 = 0.3;
 const SMALL: f64 = 6.0;
 /// A symbol this large is a box around the row.
 const AROUND: f64 = 100.0;
+/// The largest symbol of a pin of a plug, and the fewest of a row that show where its numbers stand.
+const PIN: f64 = 12.0;
+const PINS: usize = 3;
 
 fn local(tag: &str) -> &str {
     tag.rsplit_once('-').map_or(tag, |t| t.1)
@@ -76,6 +79,54 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], fixed:
             let free: Vec<usize> = members.into_iter().filter(|g| !fixed.contains(g)).collect();
             let numbers = free.iter().filter(|_| clear).map(|g| (*g, found[g].to_string())).collect();
             out.push(Row { block: k, new: free.into_iter().filter(|g| tag(*g) != own).collect(), numbers });
+        }
+    }
+    out
+}
+
+/// The page with the sign at the strips it writes without one: `X5` before a row of terminals with their numbers, where the
+/// plan names `-X5` elsewhere (`known`).
+pub fn with_signs(page: &Page, d: &Drawing, known: &BTreeSet<&str>) -> Option<Page> {
+    let bare: Vec<usize> = page.texts.iter().enumerate().filter(|(_, t)| known.contains(t.text.trim()) && t.angle.abs() < 0.5 && t.at[1] < page.height - TITLE_BLOCK).map(|t| t.0).collect();
+    if bare.is_empty() {
+        return None;
+    }
+    let all: Vec<usize> = (0..d.groups.len()).collect();
+    // Every strip ends the row of the one before.
+    let blocks: Vec<Block> = page.texts.iter().enumerate().filter(|(k, t)| bare.contains(k) || is_strip(t.text.trim())).map(|(k, t)| Block { text: format!("{}{}", if bare.contains(&k) { "-" } else { "" }, t.text.trim()), frame: t.bounds(), terminal: false }).collect();
+    let heads: Vec<Rect> = find(page, d, &all, &blocks, &BTreeSet::new(), &BTreeMap::new()).into_iter().filter(|r| r.numbers.len() >= PINS && r.numbers.len() == r.new.len()).map(|r| blocks[r.block].frame).collect();
+    let found: Vec<usize> = bare.into_iter().filter(|k| heads.contains(&page.texts[*k].bounds())).collect();
+    if found.is_empty() {
+        return None;
+    }
+    let mut out = page.clone();
+    for k in found {
+        out.texts[k].text = format!("-{}", page.texts[k].text.trim());
+    }
+    Some(out)
+}
+
+/// The numbers of the pins of plugs that are drawn as equal symbols in a row: each has one at the same place at its side.
+pub fn of_plugs(page: &Page, d: &Drawing, tagged: &BTreeMap<usize, Tagged>) -> Vec<(usize, String)> {
+    let plain = |t: &Tagged| is_strip(&t.tag) && t.number.is_empty() && t.names.iter().all(String::is_empty) && t.block.is_some();
+    let pins: Vec<(usize, Rect, &str)> = tagged.iter().filter(|(g, t)| plain(t) && size(d.groups[**g].frame) <= PIN && !terminals::is_circle(page, &d.groups[**g])).map(|(g, t)| (*g, d.groups[*g].frame, t.tag.as_str())).collect();
+    if pins.len() < PINS {
+        return Vec::new();
+    }
+    let numbers: Vec<(&str, Rect)> = page.texts.iter().filter(|t| squarely(t) && t.at[1] < page.height - TITLE_BLOCK).filter_map(|t| Some((terminal_number(t.text.trim())?, t.bounds()))).collect();
+    let (mut out, mut seen) = (Vec::new(), BTreeSet::new());
+    for (g, f, tag) in &pins {
+        if seen.contains(g) {
+            continue;
+        }
+        let alike = |r: &Rect| (r[1] - f[1]).abs() <= EVEN && (r[3] - f[3]).abs() <= EVEN && (r[2] - r[0] - f[2] + f[0]).abs() <= EVEN;
+        let row: Vec<(usize, Rect)> = pins.iter().filter(|p| p.2 == *tag && alike(&p.1)).map(|p| (p.0, p.1)).collect();
+        seen.extend(row.iter().map(|r| r.0));
+        // At the side of a symbol, not at a conductor above or below it.
+        let beside: Vec<(&str, Rect)> = numbers.iter().copied().filter(|(_, n)| (f[1]..=f[3]).contains(&middle(*n)[1])).collect();
+        let (found, clear) = numbers_at(&row, &beside);
+        if clear && row.len() >= PINS && found.len() == row.len() && found.values().collect::<BTreeSet<_>>().len() == found.len() {
+            out.extend(found.into_iter().map(|(g, n)| (g, n.to_string())));
         }
     }
     out

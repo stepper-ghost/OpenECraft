@@ -526,6 +526,29 @@ fn sheets_with_one_number_are_told_apart_by_the_structure() {
 }
 
 #[test]
+fn a_reference_with_the_column_behind_a_second_slash_joins_sheets() {
+    let joined = |there: &str, back: &str| -> Vec<Vec<String>> {
+        let rows = [(50.0, "L1"), (80.0, "L2"), (105.0, "L3")];
+        let mut sheets = between([1, 1], 17.4, &rows.map(|(y, name)| (y, name, name)));
+        for (y, _) in rows {
+            sheets[0].text((403.5, y + 0.8), there);
+            sheets[1].text((6.5, y + 0.8), back);
+        }
+        for (s, function) in sheets.iter_mut().zip(["=F1", "=F2"]) {
+            s.text((370.0, 284.0), function).text((370.0, 288.0), "+P1").text((410.0, 294.0), "1");
+        }
+        let src = read(&file(&sheets, None), "").unwrap();
+        src.pages.iter().map(|p| p.placements.iter().filter(|q| q.definition == crate::source::INTERRUPTION).map(|q| q.label.clone()).filter(|l| !l.is_empty()).collect::<std::collections::BTreeSet<_>>().into_iter().collect()).collect()
+    };
+    let found = joined("/ =F2/1/0", "=F1/1/9");
+    assert_eq!(found.iter().map(Vec::len).collect::<Vec<_>>(), [3, 3], "{found:?}");
+    assert_eq!(found[0], found[1]);
+    assert!(found[0].iter().zip(["L1", "L2", "L3"]).all(|(f, n)| f.ends_with(n)), "{found:?}");
+    // Each leads elsewhere.
+    assert!(joined("/ =F2/1/5", "=F1/1/9").concat().is_empty());
+}
+
+#[test]
 fn a_tab_in_the_characters_of_a_font_is_a_space() {
     let mut s = circuit();
     s.text((220.0, 100.0), "Sheet 1 of 2");

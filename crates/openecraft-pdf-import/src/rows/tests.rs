@@ -78,3 +78,41 @@ fn the_numbers_of_a_row_stand_at_one_place() {
     // A second row of numbers as good as the first.
     assert!(!of(&[a, b, c, ("7", text(61.5, 47.5)), ("8", text(71.5, 47.5)), ("9", text(81.5, 47.5))]).1);
 }
+
+/// The numbers of pins 3 mm wide and 9 mm high of `-X3` with these left edges, and texts.
+fn pins(at: &[f64], tag: &str, texts: &[(&str, Point)]) -> Vec<String> {
+    let (page, _) = sheet(&[], texts);
+    let groups = at.iter().map(|x| Group { frame: [*x, 50.0, x + 3.0, 59.0], ..Group::default() }).collect();
+    let tagged = at.iter().enumerate().map(|(k, _)| (k, Tagged { tag: tag.into(), block: Some(([30.0, 53.0, 36.0, 56.0], crate::tags::Side::Left)), ..Tagged::default() })).collect();
+    of_plugs(&page, &Drawing { groups, ..Drawing::default() }, &tagged).into_iter().map(|n| n.1).collect()
+}
+
+#[test]
+fn the_pins_of_a_plug_in_a_row_have_the_numbers_beside_them() {
+    let at = [40.0, 60.0, 80.0];
+    let numbers = [("1", [43.6, 56.0]), ("2", [63.6, 56.0]), ("PE", [83.6, 56.0])];
+    assert_eq!(pins(&at, "=S1-X3", &numbers), ["1", "2", "PE"]);
+    // One without a number, one twice, two places, a device, two pins, and numbers of the conductors above.
+    assert!(pins(&at, "=S1-X3", &numbers[..2]).is_empty());
+    assert!(pins(&at, "=S1-X3", &[numbers[0], numbers[1], ("2", [83.6, 56.0])]).is_empty());
+    let left = [("4", [38.5, 56.0]), ("5", [58.5, 56.0]), ("6", [78.5, 56.0])];
+    assert!(pins(&at, "=S1-X3", &[&numbers[..], &left[..]].concat()).is_empty());
+    assert!(pins(&at, "=S1-K3", &numbers).is_empty());
+    assert!(pins(&at[..2], "=S1-X3", &numbers[..2]).is_empty());
+    assert!(pins(&at, "=S1-X3", &numbers.map(|(s, p)| (s, [p[0], 49.0]))).is_empty());
+}
+
+#[test]
+fn a_strip_without_its_sign_has_it_before_a_row_with_numbers() {
+    let signs = |texts: &[(&str, Point)], known: &[&str]| {
+        let (page, groups) = sheet(&ROW, texts);
+        with_signs(&page, &Drawing { groups, ..Drawing::default() }, &known.iter().copied().collect()).map(|p| p.texts[0].text.clone())
+    };
+    let named = |s: &'static str| [&[(s, [55.0, 51.0])], &NUMBERS[1..]].concat();
+    assert_eq!(signs(&named("X3"), &["X3"]).as_deref(), Some("-X3"));
+    // The plan has no such strip; a terminal without a number; the text above the row, and of a strip with its sign.
+    assert_eq!(signs(&named("X3"), &["X4"]), None);
+    assert_eq!(signs(&named("X3")[..3], &["X3"]), None);
+    assert_eq!(signs(&[&[("X3", [55.0, 44.0])], &NUMBERS[1..]].concat(), &["X3"]), None);
+    assert_eq!(signs(&NUMBERS, &["X3"]), None);
+}

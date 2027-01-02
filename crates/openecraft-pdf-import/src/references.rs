@@ -278,7 +278,7 @@ fn target(reference: &str, own: &str) -> Option<Place> {
 }
 
 /// A structure with only one of its parts, `+P1`, with the other one of the sheet it stands on.
-fn completed(structure: &str, own: &str) -> Option<String> {
+pub(crate) fn completed(structure: &str, own: &str) -> Option<String> {
     let parts = |s: &str| -> Option<[String; 2]> {
         let k = s.find('+').unwrap_or(s.len());
         let (function, place) = s.split_at(k);
