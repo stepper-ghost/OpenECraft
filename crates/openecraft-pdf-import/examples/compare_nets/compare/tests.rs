@@ -545,3 +545,50 @@ fn a_page_in_a_scale_of_its_own_is_found_by_its_points() {
     assert_eq!(r.pages[1].count.map(|c| c.right + c.missing), Some(6));
     assert_eq!(r.left, Left::default());
 }
+
+/// A table of connections alone: each device with the next one.
+fn in_a_row(devices: &[(&str, f64, f64)]) -> Source {
+    plan(devices, &[], 1.0, (0.0, 0.0))
+}
+
+/// A project of these sheets whose connections are a table.
+fn with_table(sheets: Vec<Source>) -> Source {
+    let mut out = book(&sheets);
+    for (p, page) in out.pages.iter_mut().enumerate() {
+        page.placements.iter_mut().for_each(|q| q.id = format!("p{p}{}", q.id));
+        for (n, pair) in page.placements.windows(2).enumerate() {
+            out.connections.push(Connection { id: format!("p{p}c{n}"), a: (pair[0].id.clone(), 1), b: (pair[1].id.clone(), 0), page: page.name.clone(), ..Connection::default() });
+        }
+    }
+    out
+}
+
+#[test]
+fn a_page_full_of_lines_says_nothing_of_the_scale() {
+    // Uneven places on three sheets, and a list in front of them with a line at each step.
+    let places = |k: usize| -> Vec<(&'static str, f64, f64)> { (0..9).map(|n| ("K", 20.0 + 37.0 * n as f64 + 1.3 * (n * n % 7) as f64, 40.0 + 11.7 * ((n * (k + 2)) % 9) as f64)).collect() };
+    let sheets: Vec<Vec<(&str, f64, f64)>> = (0..3).map(places).collect();
+    let solution = with_table(std::iter::once(in_a_row(&[])).chain(sheets.iter().map(|d| in_a_row(d))).collect());
+    let print = |d: &Vec<(&'static str, f64, f64)>| {
+        let wires: Vec<Vec<Point>> = d.windows(2).map(|w| vec![(w[0].1, w[0].2 + 10.0), (w[1].1, w[0].2 + 10.0), (w[1].1, w[1].2)]).collect();
+        plan_of(d, &wires, 1.0, (1.0, 6.0))
+    };
+    let steps: Vec<Vec<Point>> = (0..90).flat_map(|x| (0..60).map(move |y| vec![(10.0 + 1.2 * f64::from(x), 10.0 + 1.2 * f64::from(y)), (10.9 + 1.2 * f64::from(x), 10.0 + 1.2 * f64::from(y))])).collect();
+    let got = book(&std::iter::once(plan_of(&[], &steps, 1.0, (0.0, 0.0))).chain(sheets.iter().map(print)).collect::<Vec<_>>());
+    let r = compare(&solution, &got).unwrap();
+    assert!((r.fit.scale - 1.0).abs() < 0.003, "{:?}", r.fit);
+    assert!(r.pages[1..].iter().all(|p| p.count.is_some()));
+}
+
+#[test]
+fn an_arrow_without_lines_in_the_import_has_a_cross_at_its_place() {
+    let mut got = plan_of(&[("K1", 20.0, 40.0)], &[], 1.0, (0.0, 0.0));
+    got.definitions.insert("arrow".into(), Definition { key: "arrow".into(), function: Function::Interruption, pins: vec![Pin::default()], ..Definition::default() });
+    got.pages[0].placements.push(Placement { id: "a".into(), definition: "arrow".into(), at: (20.0, 90.0), label: "L1".into(), ..Placement::default() });
+    let lines = at_ends(&got, &got.pages[0]);
+    // Of the arrow alone, and a point of the solution a little within it lies on one of them, on each side.
+    assert_eq!(lines.len(), 2);
+    for p in [(20.0, 91.0), (20.0, 89.0), (21.0, 90.0), (19.0, 90.0)] {
+        assert!(lines.iter().any(|(a, b)| a.0 <= p.0 && p.0 <= b.0 && a.1 <= p.1 && p.1 <= b.1), "{p:?}");
+    }
+}

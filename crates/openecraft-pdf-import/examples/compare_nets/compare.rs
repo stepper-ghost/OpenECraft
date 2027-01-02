@@ -973,18 +973,47 @@ fn joined_points(solution: &Source) -> HashSet<(&str, usize)> {
     ends.flat_map(|(a, b)| [a, b]).map(|e| (e.0.as_str(), e.1)).collect()
 }
 
+/// The pages of the solution the fit by points is taken from: those with the most.
+const LARGEST: usize = 5;
+
+/// How many points of all pages stand at ends of lines of the print, each page of it for one of the solution only: a page
+/// full of lines, as a list of parts, has an end for any point.
+fn met_in_all(fit: Fit, points: &[Vec<Point>], ends: &[Places]) -> usize {
+    let mut all: Vec<(usize, usize, usize)> = points.iter().enumerate().filter(|(_, p)| p.len() >= POINTS).flat_map(|(i, p)| ends.iter().enumerate().map(move |(j, e)| (e.met(fit, p), i, j))).collect();
+    all.sort_by_key(|m| (std::cmp::Reverse(m.0), m.1.abs_diff(m.2)));
+    let (mut ours, mut theirs) = (HashSet::new(), HashSet::new());
+    all.into_iter().map(|(n, i, j)| if !ours.contains(&i) && !theirs.contains(&j) { ours.insert(i); theirs.insert(j); n } else { 0 }).sum()
+}
+
+/// Short lines at the ends of conductors that go on elsewhere: the import has no lines of an arrow, and the solution has its
+/// point in it.
+fn at_ends(got: &Source, page: &openecraft_import::model::Page) -> Vec<Line> {
+    let ends = page.placements.iter().filter(|q| got.definitions.get(&q.definition).is_some_and(|d| d.function == Function::Interruption));
+    ends.flat_map(|q| [((q.at.0 - ARROW, q.at.1), (q.at.0 + ARROW, q.at.1)), ((q.at.0, q.at.1 - ARROW), (q.at.0, q.at.1 + ARROW))]).collect()
+}
+
 fn by_points(solution: &Source, got: &Source, theirs: &[Vec<Line>], tags: &[Vec<f64>]) -> Option<Laid> {
     let joined = joined_points(solution);
     let is_joined = |id: &str, k: usize| joined.is_empty() || joined.contains(&(id, k));
     let points: Vec<BTreeSet<(i64, i64)>> = solution.pages.iter().map(|p| p.placements.iter().flat_map(|q| solution.definitions[&q.definition].pins.iter().enumerate().filter(|(k, _)| is_joined(&q.id, *k)).map(|(_, pin)| (((q.at.0 + pin.at.0) / PLACE).round() as i64, ((q.at.1 + pin.at.1) / PLACE).round() as i64))).collect()).collect();
     let points: Vec<Vec<Point>> = points.into_iter().map(|p| p.into_iter().map(|p| (p.0 as f64 * PLACE, p.1 as f64 * PLACE)).collect()).collect();
-    let most = points.iter().max_by_key(|p| p.len())?;
+    let mut largest: Vec<usize> = (0..points.len()).collect();
+    largest.sort_by_key(|i| std::cmp::Reverse(points[*i].len()));
+    let most = *largest.first()?;
     // Pages without a wire show no circuit, unless none has one.
     let circuits = got.pages.iter().any(|p| !p.wires.is_empty());
-    let fit = theirs.iter().zip(&got.pages).filter(|p| !circuits || !p.1.wires.is_empty()).filter_map(|(t, _)| fit_points(most, &t.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>())).max_by_key(|f| f.0)?.1;
+    let ends = |j: usize| theirs[j].iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>();
+    let shows = |j: &usize| *j < theirs.len() && (!circuits || !got.pages[*j].wires.is_empty());
+    // The largest page on each one of the print, and other large ones on that of their number.
+    let first = (0..theirs.len()).filter(shows).filter_map(|j| fit_points(&points[most], &ends(j))).collect::<Vec<_>>();
+    let mut found: Vec<Fit> = first.iter().max_by_key(|f| f.0).map(|f| f.1).into_iter().collect();
+    found.extend(largest.iter().take(LARGEST).copied().filter(shows).filter(|i| points[*i].len() >= POINTS).filter_map(|i| Some(fit_points(&points[i], &ends(i))?.1)));
+    let places: Vec<Places> = theirs.iter().map(|l| Places::with(l, &[])).collect();
+    let fit = found.into_iter().map(|f| (met_in_all(f, &points, &places), f)).reduce(|a, b| if b.0 > a.0 { b } else { a })?.1;
     // A point is a line without length.
     let ours: Vec<Vec<Line>> = points.into_iter().map(|p| if p.len() >= POINTS { p.into_iter().map(|p| (p, p)).collect() } else { Vec::new() }).collect();
-    Some((matching(fit, &ours, theirs, tags), fit))
+    let theirs: Vec<Vec<Line>> = theirs.iter().zip(&got.pages).map(|(l, page)| l.iter().copied().chain(at_ends(got, page)).collect()).collect();
+    Some((matching(fit, &ours, &theirs, tags), fit))
 }
 
 struct Ordered {
