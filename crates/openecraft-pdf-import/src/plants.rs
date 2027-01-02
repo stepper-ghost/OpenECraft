@@ -2,6 +2,8 @@
 //! below it the place of its main function (`=S2/1/4`, `=S2+P1/1.4`): plant, sheet and column. The device is one of that
 //! plant when the sheet shows the same short tag there.
 
+mod addresses;
+
 use crate::page::{Document, Page, Rect, Text};
 use crate::references::{columns, in_field, sheet_places};
 use crate::symbols::Drawing;
@@ -97,6 +99,11 @@ impl Mark<'_> {
         self.symbols.iter().any(|s| s.1.names.iter().any(|n| n == "A1" || n == "A2"))
     }
 
+    /// May be a part of a device of another sheet: no coil and no terminal.
+    fn part(&self) -> bool {
+        !self.coil() && !crate::tags::is_connector(self.short) && self.symbols.iter().all(|s| s.1.number.is_empty())
+    }
+
     /// No connection of both has one name.
     fn apart(&self, o: &Mark) -> bool {
         let names = |m: &Mark| m.symbols.iter().flat_map(|s| &s.1.names).filter(|n| !n.is_empty()).cloned().collect::<BTreeSet<String>>();
@@ -110,9 +117,8 @@ impl Mark<'_> {
 
     /// May be one more symbol of the device of `o`: in its row, as high or of one type, no coil and no terminal.
     fn beside(&self, o: &Mark) -> bool {
-        let terminal = |m: &Mark| crate::tags::is_connector(m.short) || m.symbols.iter().any(|s| !s.1.number.is_empty());
         let even = self.symbols.iter().any(|a| o.symbols.iter().any(|b| (a.0[1] - b.0[1]).abs() <= ROW && (a.0[3] - b.0[3]).abs() <= ROW));
-        (self.frame[3] - o.frame[3]).abs() <= ROW && (even || self.alike(o)) && !self.coil() && !o.coil() && !terminal(self) && !terminal(o)
+        (self.frame[3] - o.frame[3]).abs() <= ROW && (even || self.alike(o)) && self.part() && o.part()
     }
 }
 
@@ -205,6 +211,7 @@ pub fn assign(doc: &Document, pages: &mut [Shown]) {
             }
         }
     }
+    given.extend(addresses::cards(&sheets, pages, &given));
     for (p, frame, full) in given {
         let Some((_, tags)) = &mut pages[p] else { continue };
         for t in tags.values_mut().filter(|t| t.block.is_some_and(|b| b.0 == frame)) {

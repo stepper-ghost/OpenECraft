@@ -9,7 +9,7 @@ fn text(s: &str, x: f64, y: f64) -> Text {
 }
 
 /// A sheet with its plant, place and number in the title block, ten columns, and texts.
-fn page(function: &str, number: &str, texts: &[(&str, f64, f64)]) -> Page {
+pub(super) fn page(function: &str, number: &str, texts: &[(&str, f64, f64)]) -> Page {
     let mut all: Vec<Text> = (0..10).map(|k| text(&k.to_string(), 20.0 + 42.0 * f64::from(k), 8.0)).collect();
     all.extend([text(function, 380.0, 284.0), text("+P1", 380.0, 288.0), text(number, 410.0, 294.0)]);
     all.extend(texts.iter().map(|t| text(t.0, t.1, t.2)));
@@ -17,11 +17,11 @@ fn page(function: &str, number: &str, texts: &[(&str, f64, f64)]) -> Page {
 }
 
 /// The tags of boxes 20 mm high above their tags on the first of the sheets, by the place of the tag.
-fn read(pages: Vec<Page>) -> Vec<String> {
+pub(super) fn read(pages: Vec<Page>) -> Vec<String> {
     read_with(pages, |_, _| ())
 }
 
-fn read_with(pages: Vec<Page>, change: impl Fn(&mut Drawing, &mut BTreeMap<usize, Tagged>)) -> Vec<String> {
+pub(super) fn read_with(pages: Vec<Page>, change: impl Fn(&mut Drawing, &mut BTreeMap<usize, Tagged>)) -> Vec<String> {
     let doc = Document { pages, ..Document::default() };
     let first = &doc.pages[0];
     let function = first.texts.iter().find(|t| t.text.starts_with('=')).map_or("", |t| &t.text);
@@ -84,7 +84,7 @@ fn a_card_in_the_row_of_a_part_is_one_more_of_it() {
 }
 
 /// The names of the connections of each symbol.
-fn named(names: &'static [&[&str]]) -> impl Fn(&mut Drawing, &mut BTreeMap<usize, Tagged>) {
+pub(super) fn named(names: &'static [&[&str]]) -> impl Fn(&mut Drawing, &mut BTreeMap<usize, Tagged>) {
     move |_, tags| tags.values_mut().zip(names).for_each(|(t, n)| t.names = n.iter().map(|n| n.to_string()).collect())
 }
 
