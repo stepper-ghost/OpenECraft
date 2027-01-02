@@ -425,6 +425,8 @@ fn the_ladder_program_of_a_controller_is_no_circuit() {
     // Relays in a ladder with numbers of its rungs, and the devices at the addresses of a controller.
     assert_eq!(kind(["CR1", "CR12", "PB3", "TR101", "M1", "SOL4"], "Rung 12"), Kind::Circuit);
     assert_eq!(kind(["I0.0", "I0.1", "Q0.1", "I0.3", "-K1", "-K2"], "Network 1"), Kind::Circuit);
+    // Like an address up to a last sign that takes more than one byte.
+    assert_eq!(kind(["A01²", "P000µ", "M00Ä", "C000·", "F00²", "K1"], "Network 1"), Kind::Circuit);
 }
 
 #[test]

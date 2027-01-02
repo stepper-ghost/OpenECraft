@@ -120,7 +120,7 @@ fn is_address(s: &str) -> bool {
     let Some(rest) = s.strip_prefix(|c: char| c.is_ascii_uppercase()) else { return false };
     let wide = rest.strip_prefix(['X', 'B', 'W', 'D']).unwrap_or(rest);
     let of_file = rest.split_once(':').is_some_and(|(file, r)| (file.is_empty() || digits(file, 3)) && (bit(r, '/') || bit(r, '.')));
-    let long = rest.starts_with('0') && (4..=6).contains(&rest.len()) && digits(&rest[..rest.len() - 1], 5) && rest.ends_with(|c: char| c.is_ascii_digit() || ('A'..='F').contains(&c));
+    let long = rest.starts_with('0') && (4..=6).contains(&rest.len()) && rest.strip_suffix(|c: char| c.is_ascii_digit() || ('A'..='F').contains(&c)).is_some_and(|r| digits(r, 5));
     signed.is_some() && (digits(wide, 5) || bit(wide, '.')) || s.starts_with(['I', 'Q', 'M', 'E', 'A']) && bit(rest, '.') || of_file || long
 }
 
