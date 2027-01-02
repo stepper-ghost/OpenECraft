@@ -84,3 +84,14 @@ fn an_overview_has_its_tag_above_a_column_of_addresses() {
     // A second card at the right of the first one.
     assert_eq!(changed(&|p| add(p, "-A4", 231.0, 29.0)), [OTHER; 2]);
 }
+
+#[test]
+fn symbols_read_at_the_tag_beside_their_own_change_nothing() {
+    // The second symbol is taken for one of the first tag, the third tag is right.
+    let shift = |_: &mut crate::symbols::Drawing, tags: &mut BTreeMap<usize, crate::tags::Tagged>| {
+        let first = tags[&0].block;
+        tags.entry(1).or_default().block = first;
+    };
+    let main = overview("=S2", "-A3", "E2");
+    assert_eq!(read_with(vec![sheet(&["E2.0", "E2.1", "E2.2"], &[]), main], shift), [OTHER; 3]);
+}

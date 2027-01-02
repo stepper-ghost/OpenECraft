@@ -67,13 +67,15 @@ fn overviews<'a>(sheets: &BTreeMap<usize, Sheet<'a>>) -> Vec<Card<'a>> {
     out
 }
 
+/// An address and which text of its page it is.
+type Found<'a> = (&'a str, usize);
 /// Addresses, each with its way from the tag of its card.
-type Found<'a> = Vec<(&'a str, Point)>;
+type Ways<'a> = Vec<(Found<'a>, Point)>;
 
 /// The addresses at the symbols of each mark, with how far each is from the tag; none for one that is as near to another mark.
-fn at_marks<'a>(sheet: &Sheet<'a>, marks: &[Mark]) -> Vec<Found<'a>> {
+fn at_marks<'a>(sheet: &Sheet<'a>, marks: &[Mark]) -> Vec<Ways<'a>> {
     let mut out = vec![Vec::new(); marks.len()];
-    for (name, r) in sheet.page.texts.iter().filter_map(|t| Some((address(&t.text)?, t.bounds()))) {
+    for (name, r) in sheet.page.texts.iter().enumerate().filter_map(|(i, t)| Some(((address(&t.text)?, i), t.bounds()))) {
         let mut near: Vec<(f64, usize)> = marks.iter().enumerate().filter_map(|(k, m)| m.symbols.iter().map(|s| between(s.0, r)).min_by(f64::total_cmp).map(|d| (d, k))).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         if let Some(&(_, k)) = near.first().filter(|n| n.0 <= NEAR && near.get(1).is_none_or(|m| m.0 - n.0 >= CLEARLY)) {
@@ -95,7 +97,7 @@ fn all_marks<'a>(sheet: &Sheet<'a>, shown: &'a Shown) -> Vec<Mark<'a>> {
 struct Part<'a> {
     page: usize,
     frame: Rect,
-    addresses: Vec<&'a str>,
+    addresses: Vec<Found<'a>>,
     /// The name of a connection is that of the address on the overview.
     numbered: bool,
     card: Option<usize>,
@@ -113,7 +115,7 @@ pub(super) fn cards<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, pages: &[Shown], kn
         let mut of = cards.iter().enumerate().filter(|c| c.1.addresses.contains_key(name));
         of.next().filter(|_| of.next().is_none()).map(|c| c.0)
     };
-    let drawn: Vec<(usize, Vec<Mark>, Vec<Found>)> = sheets.iter().filter(|s| !s.1.function.is_empty()).map(|(p, sheet)| {
+    let drawn: Vec<(usize, Vec<Mark>, Vec<Ways>)> = sheets.iter().filter(|s| !s.1.function.is_empty()).map(|(p, sheet)| {
         let marks = all_marks(sheet, &pages[*p]);
         let addresses = at_marks(sheet, &marks);
         (*p, marks, addresses)
@@ -123,9 +125,9 @@ pub(super) fn cards<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, pages: &[Shown], kn
     for (m, found) in drawn.iter().flat_map(|d| d.1.iter().zip(&d.2)) {
         places.entry(m.short).or_default().extend(found.iter().map(|a| a.1));
     }
-    let beside = |sheet: &Sheet<'a>, m: &Mark| -> Vec<&'a str> {
+    let beside = |sheet: &Sheet<'a>, m: &Mark| -> Vec<Found<'a>> {
         let there = |r: Rect| places.get(m.short).is_some_and(|all| all.iter().any(|d| (r[0] - m.frame[0] - d[0]).abs() <= ROW && (r[1] - m.frame[1] - d[1]).abs() <= ROW));
-        sheet.page.texts.iter().filter(|t| there(t.bounds())).filter_map(|t| address(&t.text)).collect()
+        sheet.page.texts.iter().enumerate().filter(|(_, t)| there(t.bounds())).filter_map(|(i, t)| Some((address(&t.text)?, i))).collect()
     };
     // All of one short tag in a plant.
     let mut parts: BTreeMap<(&str, &str), Vec<Part>> = BTreeMap::new();
@@ -135,11 +137,12 @@ pub(super) fn cards<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, pages: &[Shown], kn
             if known.iter().any(|k| k.0 == *p && k.1 == m.frame) || sheet.leads(m.frame).is_some() {
                 continue;
             }
-            let addresses: Vec<&str> = if m.symbols.is_empty() { beside(sheet, m) } else { found.iter().map(|a| a.0).collect() };
-            let of: BTreeSet<Option<usize>> = addresses.iter().map(|a| single(a).filter(|c| cards[*c].short == m.short)).collect();
+            // The symbol may be read as one of the same tag beside it.
+            let addresses: Vec<Found> = if found.is_empty() { beside(sheet, m) } else { found.iter().map(|a| a.0).collect() };
+            let of: BTreeSet<Option<usize>> = addresses.iter().map(|a| single(a.0).filter(|c| cards[*c].short == m.short)).collect();
             let card = if of.len() == 1 && m.part() { of.into_iter().next().flatten() } else { None };
             let names: BTreeSet<&str> = m.symbols.iter().flat_map(|s| &s.1.names).map(String::as_str).collect();
-            let numbered = card.is_some_and(|c| addresses.iter().any(|a| cards[c].addresses[a].is_some_and(|n| names.contains(n))));
+            let numbered = card.is_some_and(|c| addresses.iter().any(|a| cards[c].addresses[a.0].is_some_and(|n| names.contains(n))));
             parts.entry((&sheet.function, m.short)).or_default().push(Part { page: *p, frame: m.frame, addresses, numbered, card });
         }
     }
@@ -147,9 +150,10 @@ pub(super) fn cards<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, pages: &[Shown], kn
     for ((function, short), all) in parts {
         let Some(card) = all.first().and_then(|a| a.card).map(|c| &cards[c]).filter(|_| all.iter().all(|a| a.card == all[0].card)) else { continue };
         let main = &sheets[&card.page];
-        let addresses: BTreeSet<&str> = all.iter().flat_map(|a| &a.addresses).copied().collect();
+        let texts: BTreeSet<(usize, usize)> = all.iter().flat_map(|a| a.addresses.iter().map(|t| (a.page, t.1))).collect();
+        let addresses: BTreeSet<&str> = all.iter().flat_map(|a| &a.addresses).map(|a| a.0).collect();
         // Each address is of one connection.
-        let once = addresses.len() == all.iter().map(|a| a.addresses.len()).sum::<usize>();
+        let once = addresses.len() == texts.len();
         let written = || sheets.values().flat_map(|s| &s.page.texts).any(|t| of_plant(&t.text, function, short));
         let free = |s: &Sheet| s.leads(card.frame).is_none() && !crate::tags::in_place_box(s.page, middle(card.frame));
         if main.function == function || main.function.is_empty() || main.place.is_empty() || !free(main) || !once || !(addresses.len() > 1 || all.iter().all(|a| a.numbered)) || written() {
