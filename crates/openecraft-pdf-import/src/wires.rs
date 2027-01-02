@@ -2407,9 +2407,9 @@ fn core_numbers(texts: &[Text]) -> Vec<(usize, Rect)> {
 }
 
 /// The lines that end at the line `p`, in their order, and which of them have numbers beside them, where these count on from
-/// 1: they are never those of one potential. None goes through the line.
-fn counted(whole: &[Piece], grid: &Grid, p: &Piece, numbers: &[(usize, Rect)]) -> Option<(Vec<usize>, BTreeSet<usize>)> {
-    let mut ends: Vec<usize> = grid.near(p).into_iter().filter(|k| whole[*k].level != p.level && p.holds(p.point(whole[*k].at)) && whole[*k].holds(p.point(whole[*k].at))).collect();
+/// 1: they are never those of one potential. None goes through the line, and `but` are not meant.
+fn counted(whole: &[Piece], grid: &Grid, p: &Piece, but: &[usize], numbers: &[(usize, Rect)]) -> Option<(Vec<usize>, BTreeSet<usize>)> {
+    let mut ends: Vec<usize> = grid.near(p).into_iter().filter(|k| !but.contains(k) && whole[*k].level != p.level && p.holds(p.point(whole[*k].at)) && whole[*k].holds(p.point(whole[*k].at))).collect();
     if ends.len() < MANY || ends.iter().any(|k| whole[*k].inside(p.point(whole[*k].at))) {
         return None;
     }
@@ -2445,7 +2445,7 @@ fn numbered_cores(pieces: &[Piece], texts: &[Text], joints: &[Point]) -> Vec<(Po
     let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
     let grid = Grid::new(&whole);
     for (bar, p) in whole.iter().enumerate().filter(|(_, p)| !joints.iter().any(|j| p.holds(*j))) {
-        let Some((ends, named)) = counted(&whole, &grid, p, &numbers) else { continue };
+        let Some((ends, named)) = counted(&whole, &grid, p, &[], &numbers) else { continue };
         let (along, across) = (usize::from(!p.level), usize::from(p.level));
         let more: Vec<usize> = (0..ends.len()).filter(|k| !named.contains(k)).map(|k| ends[k]).collect();
         let typed = |k: &usize| {
@@ -2987,7 +2987,11 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     // The sides of a device may be drawn in pieces from one conductor that ends at it to the next.
     let (sides, whole): (Vec<Vec<usize>>, Vec<Piece>) = whole_lines(&st).into_iter().map(|(l, on)| (on, l)).unzip();
     let side = |k: &usize| whole[*k].length() <= BOXED && !dots.iter().any(|d| whole[*k].holds(d.0));
-    boxed.extend(rings(&whole).into_iter().filter(|r| r.iter().all(side)).flatten().flat_map(|k| sides[k].iter().copied()));
+    // A longer one is that of a strip or a plug where the numbers of the conductors that end at one side count on.
+    let on_cores = core_numbers(texts);
+    let grid = Grid::new(&whole);
+    let long = |r: &[usize; 4]| !on_cores.is_empty() && r.iter().all(|k| !dots.iter().any(|d| whole[*k].holds(d.0))) && r.iter().any(|k| counted(&whole, &grid, &whole[*k], r, &on_cores).is_some());
+    boxed.extend(rings(&whole).into_iter().filter(|r| r.iter().all(side) || long(r)).flatten().flat_map(|k| sides[k].iter().copied()));
     lost.extend(st.iter().enumerate().filter(|(k, p)| !sure(p) && boxed.contains(k)).map(|(_, p)| p.clone()));
     let mut k = 0;
     st.retain(|p| {
