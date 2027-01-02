@@ -155,3 +155,14 @@ fn what_is_joined_by_its_name_alone_is_told_as_unsure() {
     assert_eq!(told(vec![sheet(&[(30.0, "Motor on", true)]), sheet(&[(90.0, "Motor on", false)])]), (vec![[0, 1]], 1));
     assert_eq!(told(vec![sheet(&[(30.0, "Motor on", true)]), sheet(&[(90.0, "Motor off", false)])]), (Vec::new(), 0));
 }
+
+#[test]
+fn a_name_on_a_third_sheet_and_what_is_written_about_a_conductor_join_nothing() {
+    let pair = |name: &'static str, third: Page| named_as(vec![sheet(&[(30.0, name, true)]), sheet(&[(90.0, name, false)]), third]).0.len();
+    // Of an arrow that was not recognised there, and of another name.
+    let with = |text: &str| Page { texts: vec![Text { text: text.into(), at: [90.0, 60.0], width: 9.0, size: 2.0, sure: true, ..Text::default() }], ..sheet(&[]) };
+    assert_eq!((pair("Motor on", with("Motor on")), pair("Motor on", with("Motor off"))), (0, 2));
+    for (name, joined) in [("BK", 0), ("GNYE", 0), ("1.5mm2", 0), ("BK 1,5mm²", 0), ("H07V-K", 0), ("4G1.5", 0), ("-W12", 0), ("24V", 0), ("L1", 0), ("PE", 0), ("Brake", 2)] {
+        assert_eq!(pair(name, sheet(&[])), joined, "{name}");
+    }
+}

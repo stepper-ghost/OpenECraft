@@ -78,6 +78,9 @@ const ON_LEG: f64 = 0.4;
 const ASLANT: f64 = 0.2;
 /// How wide and how long the place is where the cores of a twisted pair cross.
 const TWIST: std::ops::RangeInclusive<f64> = 1.0..=10.0;
+/// How near its name is to the connection of a switch that is drawn as a cross, and how long it is.
+const SWITCH_NAME: f64 = 1.5;
+const SWITCH_LONG: usize = 4;
 const TURNS_BESIDE: &str = "A wire turns close beside another one; they are not connected";
 const ON_TOP: &str = "Wires lie on top of each other; they are not connected here";
 const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
@@ -2122,6 +2125,14 @@ fn cables(pieces: &[Piece], paths: &Paths, dots: &[(Point, usize)]) -> (Vec<bool
     (out, begin)
 }
 
+/// What is written along a conductor about itself: its colour, its cross-section, its type or its cable, `BK 1,5mm²`.
+pub(crate) fn of_conductor(s: &str) -> bool {
+    let number = |n: &str| n.trim().replace(',', ".").parse::<f64>().is_ok();
+    let size = |w: &str| ["mm²", "mm2", "AWG"].iter().any(|u| w.strip_suffix(u).is_some_and(|n| n.is_empty() || number(n))) || w.strip_prefix("AWG").is_some_and(number);
+    let word = |w: &str| core(w).is_some() || size(w) || number(w) || ["H05", "H07"].iter().any(|t| w.starts_with(t));
+    !s.trim().is_empty() && (cable_tag(s) || cores_of_type(s).is_some() || s.split_whitespace().all(word))
+}
+
 /// The name of a core in its cable, by its colour: `BK`, `GNYE`, `whog`, `gn/ye`, and `3pk` or `BK1` with a number.
 fn core(s: &str) -> Option<String> {
     let s = s.trim().to_ascii_uppercase();
@@ -3524,7 +3535,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
 
     join_at_caps(&st, all, &mut union, &mut out);
     let turned = slants.len();
-    for (path, [one, other]) in twisted(&st, all, &out.ends) {
+    for (path, [one, other]) in twisted(&st, all, &out.ends, texts) {
         let [e, f] = [out.ends[one], out.ends[other]];
         union.join(e.wire, f.wire);
         slants.push((e.wire, Wire { a: e.at, b: f.at, paths: vec![path], number: None, texts: Vec::new(), ..out.wires[e.wire].clone() }));
@@ -3569,8 +3580,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
 
 /// The cores of a twisted pair change places: two slanted strokes in the pen of the conductors cross each other, and at each
 /// of their four ends one conductor ends that leads straight away from the cross. Each stroke as its path and the two of
-/// `ends` it joins.
-fn twisted(st: &[Piece], all: &Paths, ends: &[End]) -> Vec<(usize, [usize; 2])> {
+/// `ends` it joins. With a name of its own at each end it is a switch that changes both over.
+fn twisted(st: &[Piece], all: &Paths, ends: &[End], texts: &[Text]) -> Vec<(usize, [usize; 2])> {
     let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
     for (k, e) in ends.iter().enumerate() {
         at.entry(cell(e.at)).or_default().push(k);
@@ -3608,8 +3619,14 @@ fn twisted(st: &[Piece], all: &Paths, ends: &[End]) -> Vec<(usize, [usize; 2])> 
         let [e, f] = [[a[0], b[1]], [b[0], a[1]]];
         let crossed = [(c, d), (d, c)].iter().any(|(c, d)| dist(**c, e) <= TOUCH && dist(**d, f) <= TOUCH);
         let within = |p: Point| (0..2).all(|k| a[k].min(b[k]) - TOUCH <= p[k] && p[k] <= a[k].max(b[k]) + TOUCH);
+        let name = |p: Point| {
+            let off = |t: &Text| { let r = t.bounds(); (0..2).map(|k| (r[k] - p[k]).max(p[k] - r[k + 2]).max(0.0)).fold(0.0, f64::hypot) };
+            let short = |t: &&Text| (1..=SWITCH_LONG).contains(&t.text.trim().len()) && t.text.trim().bytes().all(|b| b.is_ascii_alphanumeric());
+            texts.iter().filter(short).map(|t| (off(t), t.text.trim())).filter(|t| t.0 <= SWITCH_NAME).min_by(|a, b| a.0.total_cmp(&b.0)).map(|t| t.1)
+        };
+        let switch = || [*a, *b, *c, *d].into_iter().filter_map(name).collect::<BTreeSet<&str>>().len() == 4;
         let own = |q: usize| q == *i || q == *j || of.iter().chain(o).any(|e| st[ends[e.0].wire].paths.contains(&q));
-        if crossed && of[0].1 == o[0].1 && !points.iter().any(|(q, p)| !own(*q) && within(*p)) {
+        if crossed && of[0].1 == o[0].1 && !points.iter().any(|(q, p)| !own(*q) && within(*p)) && !switch() {
             out.push((*i, [of[0].0, of[1].0]));
         }
     }

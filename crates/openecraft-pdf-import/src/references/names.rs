@@ -13,7 +13,7 @@ use crate::labels::{lines, Line};
 use crate::page::{dist, union, Document, Page, Point};
 use crate::questions::names_potential;
 use crate::symbols::{arrow_head, Drawing, Interruption};
-use crate::wires::{is_core, r3, Wiring, SKEW, TOUCH};
+use crate::wires::{is_core, of_conductor, r3, Wiring, SKEW, TOUCH};
 
 /// How far the name is from its conductor.
 const NAME_OFF: f64 = 2.0;
@@ -149,6 +149,8 @@ pub fn add(doc: &Document, drawings: &mut [Option<Drawing>], kinds: &[Kind]) -> 
     let others: Vec<(usize, &str)> = drawings.iter().enumerate().flat_map(|(p, d)| d.iter().flat_map(|d| &d.interruptions).map(move |i| (p, i))).filter(|(p, i)| arrow_head(&doc.pages[*p], i.path).is_none()).filter_map(|(p, i)| Some((p, i.name.as_deref()?))).collect();
     let whole = drawings.iter().all(Option::is_some);
     let sheets = sheets(doc);
+    // Written on another sheet it is the name of something there, if only of an arrow that was not recognised.
+    let elsewhere = |a: &Arrow, b: &Arrow| doc.pages.iter().zip(kinds).enumerate().any(|(p, (page, k))| p != a.page && p != b.page && *k == Kind::Circuit && page.texts.iter().any(|t| same_name(plain(&t.text), plain(&a.name))));
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     for (i, a) in all.iter().enumerate() {
         let same: Vec<usize> = (0..all.len()).filter(|j| *j != i && same_name(plain(&all[*j].name), plain(&a.name))).collect();
@@ -156,10 +158,10 @@ pub fn add(doc: &Document, drawings: &mut [Option<Drawing>], kinds: &[Kind]) -> 
             let b = &all[j];
             let structure = |p: usize| sheets.get(&p).map_or("", |s| s.structure.as_str());
             let related = structure(a.page) == structure(b.page) && (!structure(a.page).is_empty() || sheets.values().all(|s| s.structure.is_empty()));
-            related && !a.refers && !b.refers && ![a, b].iter().any(|a| a.name.contains('\\') || of_potential(&a.name) || of_wire(&a.name)) && a.page != b.page && a.leaves != b.leaves && kinds[a.page] == Kind::Circuit && kinds[b.page] == Kind::Circuit
+            related && !a.refers && !b.refers && ![a, b].iter().any(|a| a.name.contains('\\') || of_potential(&a.name) || of_wire(&a.name) || of_conductor(&a.name)) && a.page != b.page && a.leaves != b.leaves && kinds[a.page] == Kind::Circuit && kinds[b.page] == Kind::Circuit
         };
         match same[..] {
-            [j] if whole && fits(j) && !others.iter().any(|o| same_name(plain(o.1), plain(&a.name))) => {
+            [j] if whole && fits(j) && !others.iter().any(|o| same_name(plain(o.1), plain(&a.name))) && !elsewhere(a, &all[j]) => {
                 if i < j && !(a.known.is_some() && all[j].known.is_some()) {
                     pairs.push((i, j));
                 }

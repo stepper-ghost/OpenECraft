@@ -2309,3 +2309,20 @@ fn slants_to_both_sides_of_a_rail_do_not_join_conductors_of_different_names() {
     let nets = |names: [&str; 2]| with_joints(&paths, &[text(names[0], 30.0), text(names[1], 50.0)], &BTreeSet::from([250]), &HashSet::new(), &[[50.0, 40.0]; 2]).nets.len();
     assert_eq!((nets(["BK", "BK"]), nets(["BK", "BU"])), (1, 2));
 }
+
+#[test]
+fn a_cross_with_four_names_at_its_ends_is_a_switch_and_no_twisted_pair() {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let nets = |names: [&str; 4]| {
+        let all = [line([30.0, 10.0], [30.0, 30.0]), line([34.0, 10.0], [34.0, 30.0]), line([30.0, 34.0], [30.0, 60.0]), line([34.0, 34.0], [34.0, 60.0]), line([30.0, 30.0], [34.0, 34.0]), line([34.0, 30.0], [30.0, 34.0])];
+        let at = [[30.4, 29.5], [34.4, 29.5], [30.4, 36.5], [34.4, 36.5]];
+        let texts: Vec<Text> = names.iter().zip(at).filter(|n| !n.0.is_empty()).map(|(n, at)| Text { text: n.to_string(), at, width: 1.2 * n.len() as f64, size: 2.0, sure: true, ..Text::default() }).collect();
+        let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+        recognise(&paths, &texts, &BTreeSet::from([250]), &HashSet::new()).nets.len()
+    };
+    assert_eq!(nets(["1", "2", "3", "4"]), 4);
+    // The cores by their colours, and with fewer names.
+    for names in [["WH", "BN", "BN", "WH"], ["1", "2", "", ""], [""; 4]] {
+        assert_eq!(nets(names), 2, "{names:?}");
+    }
+}
