@@ -752,6 +752,14 @@ fn the_type_in_smaller_letters_below_a_tag_is_no_tag() {
         blocks(&Page { width: 420.0, height: 297.0, texts, ..Page::default() }, Style::Bare).into_iter().map(|b| b.text).collect::<Vec<_>>()
     };
     assert_eq!(of("Q1", 48.0, 52.5, 2.0), ["-Q1"]);
+    // What the part is in the line between, and the same distance without one.
+    let lines = |between: &str, x: f64| {
+        let text = |s: &str, at: Point, width: f64, size: f64| Text { text: s.into(), at, width, size, ..Text::default() };
+        let texts = vec![text("Q1", [50.0, 50.0], 4.0, 3.0), text(between, [x, 53.0], 12.0, 2.2), text("KTP16", [49.0, 55.5], 6.0, 2.0)];
+        blocks(&Page { width: 420.0, height: 297.0, texts, ..Page::default() }, Style::Bare).into_iter().map(|b| b.text).collect::<Vec<_>>()
+    };
+    assert_eq!(lines("Main control", 46.0), ["-Q1"]);
+    assert_eq!(lines("Main control", 80.0), ["-Q1", "-KTP16"]);
     // The tag of a device without a class for tags alone.
     assert!(of("U1", 48.0, 52.5, 2.0).is_empty());
     // As large, farther below or beside it, and below another text.

@@ -56,6 +56,8 @@ pub const TITLE_BLOCK: f64 = 30.0;
 const TYPE_SIZE: f64 = 0.9;
 const TYPE_EVEN: f64 = 0.5;
 const TYPE_GAP: f64 = 0.5;
+/// How far apart the lines of a list stand, by their size.
+const LIST_LINE: f64 = 2.5;
 /// A sign alone in a title block and its value.
 const SIGN_GAP: f64 = 4.0;
 /// How far apart `+UP` and `-UP` stand as the two poles of one potential.
@@ -464,7 +466,14 @@ fn type_below(t: &Text, texts: &[&Text]) -> bool {
         let s = o.text.trim();
         let letters = s.trim_end_matches(|c: char| c.is_ascii_digit());
         let tag = (1..=3).contains(&letters.len()) && letters.bytes().all(|b| b.is_ascii_uppercase()) && (1..=4).contains(&(s.len() - letters.len()));
-        tag && t.size <= TYPE_SIZE * o.size && right_below(r, o)
+        // Or with what the part is in the line between.
+        let between = |u: &&Text| {
+            let (u, q) = (u.bounds(), o.bounds());
+            (middle(u)[0] - middle(r)[0]).abs() <= TYPE_EVEN && u[1] >= q[3] - TYPE_EVEN && u[3] <= r[1] + TYPE_EVEN
+        };
+        let even = |q: Rect| (q[0] - r[0]).abs().min((q[2] - r[2]).abs()).min((middle(q)[0] - middle(r)[0]).abs()) <= TYPE_EVEN;
+        let second = || (0.0..=LIST_LINE * t.size).contains(&(r[1] - o.bounds()[3])) && even(o.bounds()) && texts.iter().any(between);
+        tag && t.size <= TYPE_SIZE * o.size && (right_below(r, o) || second())
     })
 }
 
