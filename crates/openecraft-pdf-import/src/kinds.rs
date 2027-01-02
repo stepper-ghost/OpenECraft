@@ -50,6 +50,13 @@ const POTENTIALS_AT: usize = 2;
 const BESIDE: f64 = 2.0;
 const AT_PIN: f64 = 1.5;
 const AT_WIRE: f64 = 1.2;
+/// How far the number of a connection stands from it at most, in sizes of its letters, and how far two of them are apart.
+const AT_NUMBER: f64 = 1.5;
+const APART: f64 = 5.0;
+/// So many conductors between numbered connections show a circuit beside another one.
+const NUMBERED: usize = 4;
+/// On a sheet with a potential so many conductors that go on at another place are those of a circuit, where others are.
+const GOES_ON: usize = 4;
 /// The blade of a contact: how much shorter than the gap between the connections it is at most, how far from their line
 /// it begins and beyond them it ends, and how many slanted lines a contact has.
 const BLADE: f64 = 0.35;
@@ -664,6 +671,27 @@ fn joined_contacts(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> us
     }).count()
 }
 
+/// How many conductors lead from one connection with a number to another one: `13`, `2A` or `X1` beside the end, each such
+/// text at one end alone.
+fn numbered(page: &Page, d: &Drawing, form: &HashSet<usize>) -> usize {
+    let w = &d.wiring;
+    let pins: Vec<(Point, usize)> = d.groups.iter().flat_map(|g| &g.pins).filter_map(|p| Some((p.at, w.net_of[p.wire?]))).filter(|p| shows(d, p.1) && !form.contains(&p.1)).collect();
+    let number = |s: &str| {
+        let s = s.strip_prefix(|c: char| c.is_ascii_uppercase()).unwrap_or(s);
+        let s = s.strip_suffix(|c: char| c.is_ascii_uppercase()).unwrap_or(s);
+        (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+    };
+    let mut at: BTreeMap<usize, Vec<Point>> = BTreeMap::new();
+    for t in page.texts.iter().filter(|t| t.size > 0.0 && number(t.text.trim())) {
+        let r = t.bounds();
+        let away = |p: Point| gap([p[0], p[1], p[0], p[1]], r);
+        if let Some((p, net)) = pins.iter().filter(|p| away(p.0) <= AT_NUMBER * t.size).min_by(|a, b| away(a.0).total_cmp(&away(b.0))) {
+            at.entry(*net).or_default().push(*p);
+        }
+    }
+    at.values().filter(|at| at.iter().any(|p| dist(*p, at[0]) > APART)).count()
+}
+
 /// Where each line begins that joins two symbols or more.
 fn joining(d: &Drawing, real: impl Fn(usize) -> bool) -> Vec<Point> {
     let w = &d.wiring;
@@ -728,7 +756,8 @@ impl Signs {
             potential: page.texts.iter().any(|t| is_potential(&t.text)),
             wires: (0..w.nets.len()).filter(|n| real(*n)).map(|n| w.nets[n].wires.len()).sum(),
             crossings: w.crossings.iter().filter(|c| c.1.iter().all(|k| real(w.net_of[*k]))).count(),
-            dots: w.nodes.iter().filter(|n| n.kind == NodeKind::Dot).count(),
+            // A slant at a joint is drawn in place of a dot.
+            dots: w.nodes.iter().filter(|n| n.kind == NodeKind::Dot || n.wires.iter().any(|k| real(w.net_of[*k])) && page.joints.iter().any(|j| dist(*j, n.at) <= SAME_PLACE)).count(),
             tables: w.findings.iter().filter(|f| f.doubt == Doubt::Table).count(),
             references: d.interruptions.iter().filter(|i| !i.target.trim_matches([' ', '/']).is_empty()).count(),
             ruled: false,
@@ -816,6 +845,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         electrical && sure >= least && sure as f64 >= SECTION_SHARE * (wired + lists) as f64
     }).map(|s| *s.0).collect();
     let with_circuit: BTreeSet<Option<usize>> = members.iter().filter(|(_, all)| all.iter().any(|s| s.circuit_alone())).map(|s| *s.0).collect();
+    let numbered = |p: usize| drawings[p].as_ref().map_or(0, |d| numbered(&doc.pages[p], d, &form[p]));
     let program: Vec<bool> = doc.pages.iter().map(reports::is_program).collect();
     let mut kinds: Vec<Kind> = signs.iter().enumerate().map(|(p, s)| {
         let Some(s) = s else { return Kind::Other };
@@ -830,7 +860,9 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }
-        } else if circuit || s.circuit_alone() || alone.contains(&p) && s.circuit_by_coils() || with_circuit.contains(&section) && s.circuit_beside() {
+        } else if circuit || s.circuit_alone() || alone.contains(&p) && s.circuit_by_coils() || with_circuit.contains(&section) && (s.circuit_beside() || numbered(p) >= NUMBERED) {
+            Kind::Circuit
+        } else if !circuits.is_empty() && s.references >= GOES_ON && s.potential {
             Kind::Circuit
         } else if s.circuit(true) || own && alone.contains(&p) {
             Kind::Unclear

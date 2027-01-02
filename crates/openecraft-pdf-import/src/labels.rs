@@ -2,6 +2,7 @@
 
 use crate::page::{dist, round_to, Point, Rect, Text};
 use crate::references::sheet_number;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Farthest the reference stands from the end of the wire.
@@ -32,6 +33,8 @@ const STEADY_OFF: f64 = 0.3;
 const PIECE_GAP: f64 = 1.5;
 /// The name on the axis of a conductor: how far from the point of the arrow.
 const AXIS_DISTANCE: f64 = 5.0;
+/// How far the point of an arrow into a conductor lies beyond its end at least.
+const INTO: f64 = 0.5;
 /// A reference right beyond the open end of a conductor that has no arrow: how far from the end it begins, and how far its
 /// middle is off the line of the conductor.
 const BEYOND_END: std::ops::RangeInclusive<f64> = -0.2..=2.5;
@@ -366,7 +369,8 @@ pub fn at_arrow(p: Point, lines: &[Line], texts: &[Text], tip: Point, dir: Point
         return near;
     };
     // The texts of an arrow into the conductor stand at its tail, where the conductor ends.
-    let at_tail = || on_axis(texts, p, along).filter(|l| !l.target.is_empty());
+    let into = (tip[along] - p[along]) * dir[along] > INTO;
+    let at_tail = || on_axis(texts, p, along).filter(|l| into || !l.target.is_empty());
     let Some(own) = on_axis(texts, tip, along).or_else(at_tail) else { return near };
     if !own.target.is_empty() {
         return Some(own);
@@ -477,6 +481,42 @@ pub fn lines(texts: &[Text]) -> Vec<Line> {
         }
     }
     out
+}
+
+/// `3/7`, a sheet and a column, as `3.7`.
+fn by_slash(s: &str) -> Option<String> {
+    let (sheet, column) = s.split_once('/')?;
+    (sheet_number(sheet) && !sheet.contains('.') && digits(column) && column.len() <= COLUMN_DIGITS).then(|| format!("{sheet}.{column}"))
+}
+
+/// The same texts, where the column stands behind a slash as the sheet does: `=K1/2/1` and `/ 2/1` read as `=K1/2.1` and
+/// `/ 2.1`. Without the slash before it `2/1` may be anything, unless a slash drawn for itself stands beside it in its row.
+pub fn with_points(texts: &[Text]) -> Cow<'_, [Text]> {
+    let slashes: Vec<&Text> = texts.iter().filter(|t| t.text.trim() == "/").collect();
+    let beside = |t: &Text| {
+        let (sin, cos) = t.angle.to_radians().sin_cos();
+        let next = |a: &Text, b: &Text| {
+            let d = [b.at[0] - a.at[0], b.at[1] - a.at[1]];
+            [sin, -sin].iter().any(|s| (d[0] * s - d[1] * cos).abs() <= 0.3 && (-0.2..=PIECE_GAP).contains(&(d[0] * cos + d[1] * s - a.width)))
+        };
+        slashes.iter().any(|s| (s.angle - t.angle).abs() < 0.5 && (next(t, s) || next(s, t)))
+    };
+    let read = |t: &Text| {
+        let s = t.text.trim();
+        let rest = s.strip_prefix('/').map_or(s, str::trim_start);
+        let start = &s[..s.len() - rest.len()];
+        if let Some((head, to)) = rest.split_once('/').filter(|p| is_structure(p.0)) {
+            return Some(format!("{start}{head}/{}", by_slash(to.trim_start())?));
+        }
+        by_slash(rest).filter(|_| !start.is_empty() || beside(t)).map(|to| format!("{start}{to}"))
+    };
+    let read: Vec<(usize, String)> = texts.iter().enumerate().filter_map(|(k, t)| Some((k, read(t)?))).collect();
+    if read.is_empty() {
+        return Cow::Borrowed(texts);
+    }
+    let mut out = texts.to_vec();
+    read.into_iter().for_each(|(k, s)| out[k].text = s);
+    Cow::Owned(out)
 }
 
 /// Turned pieces are joined only around a `/`: other neighbours may be the number of a connection

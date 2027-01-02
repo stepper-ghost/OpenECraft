@@ -2950,3 +2950,169 @@ fn the_half_circle_at_the_contact_of_a_contactor_leaves_the_conductor_to_its_bla
     };
     assert_eq!(pins(0.6), 2);
 }
+
+fn many(z: usize, points: &[Point]) -> Path {
+    Path { segments: points.windows(2).map(|q| Segment::Line(q[0], q[1])).collect(), ..line(z, points[0], points[1]) }
+}
+
+/// The box of a device, as a conductor of a plan has one at its end.
+fn device(z: usize, m: Point) -> Path {
+    many(z, &[[m[0] - 2.0, m[1] - 2.0], [m[0] + 2.0, m[1] - 2.0], [m[0] + 2.0, m[1] + 2.0], [m[0] - 2.0, m[1] + 2.0], [m[0] - 2.0, m[1] - 2.0]])
+}
+
+fn dot_at(z: usize, m: Point) -> Path {
+    let c = [[m[0] - 0.5, m[1] - 0.5], [m[0] + 0.5, m[1] + 0.5]];
+    Path { segments: vec![Segment::Circle { c: m, r: 0.5 }], fill: Some(Default::default()), stroke: None, ..line(z, c[0], c[1]) }
+}
+
+/// The nets at these places.
+fn nets_at(d: &Drawing, places: &[Point]) -> Vec<Option<usize>> {
+    places.iter().map(|p| d.wiring.wires.iter().position(|l| from_line(*p, l.a, l.b) <= TOUCH).map(|k| d.wiring.net_of[k]).filter(|n| d.wiring.nets[*n].real)).collect()
+}
+
+/// Short pieces of conductors around the joint at 30, 30, each with a long conductor after it, and whether those are one.
+fn pieces(more: Vec<Path>, last: bool, dot: bool) -> bool {
+    let mut paths = vec![line(0, [27.0, 30.0], [30.0, 30.0]), line(1, [30.0, 30.0], [33.0, 30.0]), many(2, &[[30.0, 30.0], [30.0, 32.0], [30.0, 33.0]])];
+    paths.extend(more);
+    paths.extend([device(700, [3.0, 30.0]), line(100, [5.0, 30.0], [27.0, 30.0]), line(150, [33.0, 30.0], [55.0, 30.0])]);
+    paths.extend(last.then(|| line(200, [30.0, 33.0], [30.0, 55.0])));
+    paths.extend(dot.then(|| dot_at(300, [30.0, 30.0])));
+    let d = beside_conductors(paths, &[]);
+    let nets = nets_at(&d, &[[10.0, 30.0], [50.0, 30.0], [30.0, 50.0]]);
+    nets[0].is_some() && nets[0] == nets[1] && nets[0] == nets[2] && !d.groups.iter().any(|g| g.paths.contains(&0))
+}
+
+#[test]
+fn short_pieces_of_conductors_around_a_dot_are_no_symbol() {
+    assert!(pieces(Vec::new(), true, true));
+    // A free end is one of a symbol, as of an earth.
+    assert!(!pieces(Vec::new(), false, true));
+}
+
+#[test]
+fn the_dot_of_a_joint_is_no_body_of_a_line_through_it() {
+    let joined = |branch: bool| {
+        let mut paths = vec![device(700, [3.0, 30.0]), line(0, [26.0, 30.0], [34.0, 30.0]), dot_at(1, [30.0, 30.0]), line(100, [5.0, 30.0], [26.0, 30.0]), line(150, [34.0, 30.0], [55.0, 30.0])];
+        paths.extend(branch.then(|| line(200, [30.0, 30.0], [30.0, 55.0])));
+        let d = beside_conductors(paths, &[]);
+        let nets = nets_at(&d, &[[10.0, 30.0], [50.0, 30.0], [30.0, 50.0]]);
+        nets[0].is_some() && nets[0] == nets[1] && nets[0] == nets[2]
+    };
+    assert!(joined(true));
+    // Without the conductor that ends there the dot may be the body of something.
+    assert!(!joined(false));
+}
+
+/// A contact from 30 to 38 on a line, its conductors drawn on up to these ends, and the nets of its connections.
+fn drawn_under(left: f64, right: f64) -> Vec<Point> {
+    let mut contact = many(0, &[[30.0, 30.0], [32.0, 30.0], [36.0, 27.5]]);
+    contact.segments.push(Segment::Line([36.0, 30.0], [38.0, 30.0]));
+    let conductors = [many(100, &[[5.0, 50.0], [5.0, 30.0], [left, 30.0]]), many(200, &[[right, 30.0], [55.0, 30.0], [55.0, 50.0]])];
+    let devices = vec![device(700, [5.0, 52.0]), device(800, [55.0, 52.0])];
+    let d = beside_conductors([vec![contact], conductors.to_vec(), devices].concat(), &[]);
+    let g = d.groups.iter().find(|g| g.paths.contains(&0));
+    let pins: Vec<&Pin> = g.iter().flat_map(|g| &g.pins).collect();
+    let nets: BTreeSet<usize> = pins.iter().filter_map(|p| p.wire).map(|k| d.wiring.net_of[k]).collect();
+    assert!(pins.len() < 2 || nets.len() == 2);
+    pins.iter().map(|p| p.at).collect()
+}
+
+#[test]
+fn conductors_drawn_over_each_other_under_a_contact_end_at_its_sides() {
+    assert_eq!(drawn_under(38.0, 30.0).len(), 2);
+    assert_eq!(drawn_under(30.0, 38.0).len(), 2);
+}
+
+/// Two devices on a rail at 30: their legs begin there or this far beyond it, and a conductor ends at the other side of each.
+fn on_the_rail(beyond: f64) -> Vec<usize> {
+    let mut paths = vec![device(700, [3.0, 30.0]), line(0, [5.0, 30.0], [55.0, 30.0])];
+    for (n, x) in [(1, 20.0), (2, 35.0)] {
+        let z = 100 * n;
+        paths.extend([line(z, [x, 30.0 - beyond], [x, 32.0]), many(z + 1, &[[x - 1.5, 32.0], [x + 1.5, 32.0], [x + 1.5, 38.0], [x - 1.5, 38.0], [x - 1.5, 32.0]]), line(z + 2, [x, 38.0], [x, 40.0])]);
+        paths.push(line(z + 50, [x, 40.0], [x, 58.0]));
+    }
+    let d = beside_conductors(paths, &[]);
+    d.groups.iter().filter(|g| g.paths.len() > 1).map(|g| g.pins.len()).collect()
+}
+
+#[test]
+fn devices_that_hang_on_a_rail_are_connected_with_it() {
+    assert_eq!(on_the_rail(0.0), [2, 2]);
+    // A leg that goes on beyond the rail crosses it: nothing tells that they meet.
+    assert!(on_the_rail(1.5).iter().all(|n| *n < 2));
+}
+
+#[test]
+fn a_slant_right_before_a_fuse_is_a_joint() {
+    // A conductor down to another one, and the slant to the short line that leads to the fuse at its end.
+    let nodes = |fuse: bool| {
+        let mut paths = vec![line(0, [25.5, 46.0], [25.5, 60.1]), line(1, [5.7, 60.1], [25.5, 60.1]), line(2, [26.9, 60.1], [28.3, 60.1]), line(20, [25.5, 58.7], [26.9, 60.1])];
+        paths.extend(fuse.then(|| line(80, [28.3, 60.1], [34.0, 60.1])));
+        let mut page = Page { paths, ..Page::default() };
+        join_nodes(&mut page);
+        page.joints
+    };
+    assert_eq!(nodes(true).len(), 1);
+    // A short line that leads nowhere may be the bar of a contact.
+    assert!(nodes(false).is_empty());
+}
+
+/// A conductor down through (30, 30) and two branches there, left and right, with a slant to the first `slants` of them, and
+/// how many nets there are.
+fn forked(slants: usize) -> usize {
+    let mut page = Page { width: 200.0, height: 150.0, ..Page::default() };
+    page.paths = vec![line(0, [30.0, 10.0], [30.0, 30.0]), line(1, [30.0, 30.0], [30.0, 60.0]), line(2, [10.0, 30.0], [28.0, 30.0]), line(3, [32.0, 30.0], [50.0, 30.0])];
+    page.paths.extend([line(40, [30.0, 28.0], [28.0, 30.0]), line(41, [30.0, 28.0], [32.0, 30.0])].into_iter().take(slants));
+    if slants < 2 {
+        page.paths[3] = line(3, [30.0, 30.0], [50.0, 30.0]);
+    }
+    page.paths.extend([device(500, [30.0, 8.0]), device(540, [30.0, 62.0]), device(580, [8.0, 30.0]), device(620, [52.0, 30.0])]);
+    join_nodes(&mut page);
+    let d = recognise(&page);
+    nets_at(&d, &[[30.0, 20.0], [30.0, 50.0], [15.0, 30.0], [45.0, 30.0]]).into_iter().collect::<BTreeSet<_>>().len()
+}
+
+#[test]
+fn two_slants_to_both_sides_of_a_conductor_join_all() {
+    assert_eq!(forked(2), 1);
+    // One of them alone may be that of a conductor that turns there.
+    assert!(forked(1) > 1);
+}
+
+#[test]
+fn the_closed_side_of_a_changeover_beside_its_root_is_connected() {
+    // The root is at (30, 30), the open contact above it, and the closed one comes from above at x = 26.
+    let found = |hook: f64, open: bool| {
+        let paths = vec![line(0, [26.0, 5.0], [26.0, 26.0]), line(1, [26.0, 26.0], [26.0 + hook, 26.0]), line(100, [30.0, 30.0], [27.0, 25.5]), line(101, [30.0, 30.0], [30.0, 32.0]), line(102, [30.0, 24.0], [30.0, 26.0])];
+        let page = Page { width: 200.0, height: 100.0, paths, ..Page::default() };
+        let all: Vec<(usize, &Path)> = page.paths.iter().enumerate().collect();
+        let w = wires::recognise(&all, &[], &BTreeSet::from([250]), &HashSet::from([2, 3, 4]));
+        let pin = |y: f64, dir: Dir| Pin { at: [30.0, y], wire: None, dir: Some(dir) };
+        let mut pins = vec![pin(32.0, Dir::Down)];
+        pins.extend(open.then(|| pin(24.0, Dir::Up)));
+        let own = pins.len();
+        let mut groups = vec![Group { frame: [27.0, 24.0, 30.0, 32.0], paths: vec![2, 3, 4], pins, mark: false }];
+        at_blades(&w, &ends_with_doubles(&w), &page, &mut groups);
+        groups[0].pins[own..].iter().map(|p| p.at).collect::<Vec<_>>()
+    };
+    assert_eq!(found(2.0, true), [[28.0, 26.0]]);
+    // It ends before the blade, or there is no open contact: nothing tells that it is one.
+    assert!(found(1.0, true).is_empty());
+    assert!(found(2.0, false).is_empty());
+}
+
+#[test]
+fn conductors_side_by_side_are_joined_by_slants_from_one_to_the_next() {
+    // From the first one down at x = 30 over those at 34 and 38 to the right, a slant at each of the first two.
+    let joined = |down: f64| {
+        let mut page = Page { width: 200.0, height: 150.0, ..Page::default() };
+        page.paths = vec![line(0, [30.0, 10.0], [30.0, 60.0]), line(1, [32.0, 30.0], [34.0, 30.0]), line(2, [34.0, 30.0], [34.0, 30.0 + down]), line(3, [36.0, 30.0], [38.0, 30.0]), line(4, [38.0, 30.0], [38.0, 60.0])];
+        page.paths.extend([line(40, [30.0, 32.0], [32.0, 30.0]), line(41, [34.0, 32.0], [36.0, 30.0])]);
+        page.paths.extend([device(500, [30.0, 8.0]), device(540, [30.0, 62.0]), device(580, [34.0, 32.0 + down]), device(620, [38.0, 62.0])]);
+        join_nodes(&mut page);
+        page.joints.len()
+    };
+    assert_eq!(joined(30.0), 2);
+    // As short as the slant itself it is no conductor.
+    assert_eq!(joined(4.0), 1);
+}

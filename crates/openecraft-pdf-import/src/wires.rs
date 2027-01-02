@@ -76,6 +76,8 @@ const LEG_OF_OTHER: f64 = 0.5;
 const ON_LEG: f64 = 0.4;
 /// How far such a leg may turn aside, as a part of its length: less than the blade of a switch does.
 const ASLANT: f64 = 0.2;
+/// How wide and how long the place is where the cores of a twisted pair cross.
+const TWIST: std::ops::RangeInclusive<f64> = 1.0..=10.0;
 const TURNS_BESIDE: &str = "A wire turns close beside another one; they are not connected";
 const ON_TOP: &str = "Wires lie on top of each other; they are not connected here";
 const UNCLEAR: &str = "Ends of wires meet at a crossing without a dot; they are not connected";
@@ -2778,6 +2780,7 @@ pub fn recognise(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without:
 }
 
 /// The same, where the document draws joints on purpose at `joints`: they are never taken for the line of a cable.
+/// A place that is there twice has branches to both sides of a conductor that goes on.
 pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, without: &HashSet<usize>, joints: &[Point]) -> Wiring {
     let mut out = Wiring::default();
     let (every, mut dots) = candidates(all);
@@ -3232,6 +3235,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let mut union = Union::new(st.len());
     let mut slants: Vec<(usize, Wire)> = Vec::new();
     for (p, mut ids, dot) in places {
+        // Two slants from one conductor to both sides say that all meet, as a dot does.
+        let dot = dot || joints.iter().filter(|j| dist(**j, p) <= TOUCH).count() >= 2 && ids.iter().map(|i| dir(&st[*i], p)).collect::<HashSet<_>>().len() == 4;
         let at = p.map(r3);
         if ids.iter().any(|i| cable[*i]) {
             // Its pieces are one line without an end that leads anywhere, and the cores go on as if it was not there.
@@ -3407,6 +3412,13 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     }
 
     join_at_caps(&st, all, &mut union, &mut out);
+    let turned = slants.len();
+    for (path, [one, other]) in twisted(&st, all, &out.ends) {
+        let [e, f] = [out.ends[one], out.ends[other]];
+        union.join(e.wire, f.wire);
+        slants.push((e.wire, Wire { a: e.at, b: f.at, paths: vec![path], number: None, texts: Vec::new(), ..out.wires[e.wire].clone() }));
+    }
+    out.ends.retain(|e| !slants[turned..].iter().any(|(_, w)| w.a == e.at || w.b == e.at));
 
     let grid = Grid::new(&st);
     for (i, h) in st.iter().enumerate().filter(|p| p.1.level) {
@@ -3441,6 +3453,55 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         out.wires.push(wire);
     }
     numbers(texts, &st, &mut out);
+    out
+}
+
+/// The cores of a twisted pair change places: two slanted strokes in the pen of the conductors cross each other, and at each
+/// of their four ends one conductor ends that leads straight away from the cross. Each stroke as its path and the two of
+/// `ends` it joins.
+fn twisted(st: &[Piece], all: &Paths, ends: &[End]) -> Vec<(usize, [usize; 2])> {
+    let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (k, e) in ends.iter().enumerate() {
+        at.entry(cell(e.at)).or_default().push(k);
+    }
+    // What else is drawn at an end or over the middle, as a dot or the circle of a lamp, makes it a symbol.
+    let of_round = |s: &Segment| if let Segment::Circle { c, .. } = s { Some(*c) } else { None };
+    let points: Vec<(usize, Point)> = all.iter().flat_map(|(i, p)| p.segments.iter().flat_map(move |s| points(s).into_iter().chain(of_round(s))).map(move |q| (*i, q))).collect();
+    let end_at = |p: Point, toward: Point, pen: &Path| {
+        let mut here = around(cell(p)).filter_map(|c| at.get(&c)).flatten().copied().filter(|k| dist(ends[*k].at, p) <= TOUCH);
+        let (k, None) = (here.next()?, here.next()) else { return None };
+        let (w, v) = (&st[ends[k].wire], ends[k].dir.vector());
+        let away = (toward[0] - p[0]) * v[0] + (toward[1] - p[1]) * v[1] < 0.0;
+        (away && Some(w.width) == width_of(pen) && w.dash.is_empty()).then_some((k, v[0] == 0.0))
+    };
+    let strokes: Vec<(usize, Point, Point, [(usize, bool); 2])> = all.iter().filter(|(_, p)| p.fill.is_none()).filter_map(|(i, p)| {
+        let [Segment::Line(a, b)] = p.segments[..] else { return None };
+        let sides = [(a[0] - b[0]).abs(), (a[1] - b[1]).abs()];
+        if !sides.iter().all(|s| TWIST.contains(s)) {
+            return None;
+        }
+        Some((*i, a, b, [end_at(a, b, p)?, end_at(b, a, p)?])).filter(|s| s.3[0].1 == s.3[1].1)
+    }).collect();
+    let mut by: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    let middle = |a: Point, b: Point| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    for (n, s) in strokes.iter().enumerate() {
+        by.entry(cell(middle(s.1, s.2))).or_default().push(n);
+    }
+    let mut out = Vec::new();
+    for (n, (i, a, b, of)) in strokes.iter().enumerate() {
+        let m = middle(*a, *b);
+        let mut others = around(cell(m)).filter_map(|c| by.get(&c)).flatten().copied().filter(|k| *k != n && dist(middle(strokes[*k].1, strokes[*k].2), m) <= TOUCH);
+        let (Some(k), None) = (others.next(), others.next()) else { continue };
+        let (j, c, d, o) = &strokes[k];
+        // The other diagonal of the same rectangle.
+        let [e, f] = [[a[0], b[1]], [b[0], a[1]]];
+        let crossed = [(c, d), (d, c)].iter().any(|(c, d)| dist(**c, e) <= TOUCH && dist(**d, f) <= TOUCH);
+        let within = |p: Point| (0..2).all(|k| a[k].min(b[k]) - TOUCH <= p[k] && p[k] <= a[k].max(b[k]) + TOUCH);
+        let own = |q: usize| q == *i || q == *j || of.iter().chain(o).any(|e| st[ends[e.0].wire].paths.contains(&q));
+        if crossed && of[0].1 == o[0].1 && !points.iter().any(|(q, p)| !own(*q) && within(*p)) {
+            out.push((*i, [of[0].0, of[1].0]));
+        }
+    }
     out
 }
 

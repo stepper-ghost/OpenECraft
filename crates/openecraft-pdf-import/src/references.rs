@@ -15,6 +15,8 @@ use crate::symbols::{Drawing, Interruption};
 use crate::wires::Union;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+pub mod names;
+
 /// The part of a sheet its title block is in, and the head with the numbers of the columns.
 const TITLE: f64 = 40.0;
 const HEAD: f64 = 15.0;
@@ -74,6 +76,8 @@ pub enum Doubt {
     Link,
     /// No reference, but one other end of the same name.
     SameName,
+    /// An arrow with the name of its conductor alone, and not just one other that fits.
+    NameOnly,
 }
 
 /// The names of the joined ends by their page and index, and what is not clear.
@@ -814,7 +818,13 @@ fn proved(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], grids: &
     best.swap_remove(0).2
 }
 
+#[cfg(test)]
 pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joined {
+    join_with(doc, drawings, kinds, &names::Found::default())
+}
+
+/// `by_name`: what the names of arrows without a reference tell.
+pub fn join_with(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind], by_name: &names::Found) -> Joined {
     let grids: Vec<Grid> = doc.pages.iter().map(|p| Grid { columns: columns(p), rows: rows(p), targets: targets(p) }).collect();
     let mut sheets = sheets(doc);
     let circuits = (0..doc.pages.len()).filter(|p| kinds[*p] == Kind::Circuit);
@@ -832,7 +842,15 @@ pub fn join(doc: &Document, drawings: &[Option<Drawing>], kinds: &[Kind]) -> Joi
             (known[k], known[o]) = (Some(o), Some(k));
         }
     }
+    let first: Vec<usize> = drawings.iter().scan(0, |n, d| Some(std::mem::replace(n, *n + d.as_ref().map_or(0, |d| d.interruptions.len())))).collect();
+    for [a, b] in by_name.pairs.iter().map(|p| p.map(|(page, index)| first[page] + index)) {
+        if known[a].is_none() && known[b].is_none() {
+            (known[a], known[b]) = (Some(b), Some(a));
+        }
+    }
     let Pairs { ends, pairs, doubts } = pairs(doc, drawings, kinds, &sheets, &grids, &known);
+    let mut doubts = doubts;
+    doubts.extend(by_name.open.iter().map(|p| (Doubt::NameOnly, *p)));
     let mut out = Joined { doubts, open: open(&ends, &pairs, kinds, &sheets), ..Joined::default() };
     out.bundles = bundles(doc, &ends, &pairs, &grids);
     let structure = |e: &End| sheets.get(&e.page).map_or("", |s| s.structure.as_str());

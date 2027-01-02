@@ -905,3 +905,74 @@ fn two_contacts_at_a_card_make_a_sheet_beside_circuits_one() {
         assert_ne!(page[2], Kind::Circuit);
     }
 }
+
+#[test]
+fn slants_at_the_joints_of_conductors_count_as_dots() {
+    let page = |joints: usize| {
+        let mut p = sheet(&[""; 10], "24VDC", BOX, NEAR, false);
+        p.joints = [80.0, 120.0, 160.0].into_iter().take(joints).map(|x| [x, 40.0]).collect();
+        p
+    };
+    assert_eq!(kind(page(3)), Kind::Circuit);
+    assert_ne!(kind(page(2)), Kind::Circuit);
+    // Where no conductors meet they say nothing.
+    let mut far = page(0);
+    far.joints = vec![[10.0, 10.0], [20.0, 10.0], [30.0, 10.0]];
+    assert_ne!(kind(far), Kind::Circuit);
+}
+
+/// Lines that meet, by which the pen of the conductors is told. They lead nowhere.
+fn comb(s: &mut Sheet) {
+    for k in 0..4 {
+        s.line([200.0 + 10.0 * f64::from(k), 140.0], [200.0 + 10.0 * f64::from(k), 190.0]);
+    }
+    s.line([200.0, 140.0], [230.0, 140.0]);
+}
+
+#[test]
+fn conductors_from_number_to_number_make_a_circuit_beside_another_one() {
+    let page = |texts: &[[&str; 2]]| {
+        let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        comb(&mut s);
+        for (k, names) in texts.iter().enumerate() {
+            let x = 40.0 + 30.0 * k as f64;
+            s.path(Segment::Rect([x - 5.0, 40.0], [x + 5.0, 50.0]), false);
+            s.line([x, 50.0], [x, 110.0]);
+            s.path(Segment::Rect([x - 5.0, 110.0], [x + 5.0, 120.0]), false);
+            s.text([x + 1.0, 49.0], names[0]);
+            s.text([x + 1.0, 113.0], names[1]);
+        }
+        s.0
+    };
+    let beside = |p: Page| kinds(vec![sheet(&NAMED, "24VDC", BOX, NEAR, false), p], Vec::new())[1];
+    let four = [["1", "13"], ["2", "14"], ["2A", "X1"], ["9", "21"]];
+    assert_eq!(beside(page(&four)), Kind::Circuit);
+    // Three of them, words at one end, and no circuit beside it.
+    assert_eq!(beside(page(&four[..3])), Kind::Other);
+    assert_eq!(beside(page(&[["1", "in"], ["2", "out"], ["3", "on"], ["4", "off"]])), Kind::Other);
+    assert_eq!(kinds(vec![page(&four), list()], Vec::new())[0], Kind::Other);
+}
+
+#[test]
+fn a_page_whose_conductors_go_on_elsewhere_is_a_circuit_where_others_are() {
+    let page = |ends: usize, potential: &str| {
+        let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        comb(&mut s);
+        for k in 0..ends {
+            let y = 40.0 + 20.0 * k as f64;
+            s.text([53.0, y + 1.0], "/2.1");
+            s.line([60.0, y], [120.0, y]);
+            s.path(Segment::Rect([120.0, y - 5.0], [130.0, y + 5.0]), false);
+        }
+        s.text([20.0, 20.0], potential);
+        s.0
+    };
+    let circuit = || sheet(&["-F1", "-K1", "-F2", "-K2", "-F3", "-K3", "-F4", "-K4"], "24VDC", BOX, NEAR, true);
+    let mark = |level: usize, page: usize| Bookmark { title: format!("{page}"), page: Some(page), level };
+    let marks = || vec![mark(0, 0), mark(1, 1), mark(0, 2)];
+    let with = |p: Page| kinds(vec![circuit(), circuit(), p], marks())[2];
+    assert_eq!(with(page(4, "24VDC")), Kind::Circuit);
+    assert_ne!(with(page(3, "24VDC")), Kind::Circuit);
+    assert_ne!(with(page(4, "part")), Kind::Circuit);
+    assert_ne!(kinds(vec![list(), list(), page(4, "24VDC")], marks())[2], Kind::Circuit);
+}

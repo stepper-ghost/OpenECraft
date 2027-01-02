@@ -2218,3 +2218,33 @@ fn a_long_box_where_numbered_conductors_end_does_not_join_them() {
     // Conductors that go round without numbers, with the same ones, and with a dot.
     assert_eq!((plug(&["", "", "", "", "", ""], false), plug(&["7", "7", "7", "7", "7", "7"], false), plug(&["1", "2", "3", "4", "5", "6"], true)), (1, 1, 1));
 }
+
+/// Two cores down at x = 30 and 34 that change places between y = 30 and 34, with `more`: in how many nets they are, and
+/// whether each begins on one side and ends on the other.
+fn twist(below: f64, more: Vec<Path>) -> (usize, bool) {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let mut all = vec![line([30.0, 10.0], [30.0, 30.0]), line([34.0, 10.0], [34.0, 30.0]), line([30.0, 34.0], [30.0, below]), line([34.0, 34.0], [34.0, 60.0])];
+    all.extend([line([30.0, 30.0], [34.0, 34.0]), line([34.0, 30.0], [30.0, 34.0])]);
+    all.extend(more);
+    let w = wiring(&all);
+    let net = |p: Point| w.wires.iter().position(|l| l.a == p || l.b == p).map(|k| w.net_of[k]);
+    let ends = [[30.0, 10.0], [34.0, 10.0], [30.0, below], [34.0, 60.0]].map(|p| net(p).unwrap());
+    (w.nets.len(), ends[0] == ends[3] && ends[1] == ends[2] && ends[0] != ends[1])
+}
+
+#[test]
+fn the_cores_of_a_twisted_pair_go_on_in_each_other() {
+    assert_eq!(twist(60.0, Vec::new()), (2, true));
+    // The shield of the cable ends beside them.
+    assert!(twist(60.0, vec![path(vec![Segment::Line([20.0, 35.0], [32.0, 35.0])], [0; 3])]).1);
+    // The lamp: a circle around the cross. A dot on it.
+    for r in [2.0 * 2f64.sqrt(), 0.5] {
+        assert_eq!(twist(60.0, vec![path(vec![Segment::Circle { c: [32.0, 32.0], r }], [0; 3])]).1, false, "{r}");
+    }
+    // A conductor that comes to one of its ends from the side.
+    assert_eq!(twist(60.0, vec![path(vec![Segment::Line([30.0, 34.0], [20.0, 34.0])], [0; 3])]).1, false);
+    // One that is missing: the strokes end at three conductors.
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let w = wiring(&[line([30.0, 10.0], [30.0, 30.0]), line([34.0, 10.0], [34.0, 30.0]), line([30.0, 34.0], [30.0, 60.0]), line([30.0, 30.0], [34.0, 34.0]), line([34.0, 30.0], [30.0, 34.0])]);
+    assert_eq!(w.nets.len(), 3);
+}

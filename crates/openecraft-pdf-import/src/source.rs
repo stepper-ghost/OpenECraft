@@ -437,7 +437,8 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
     let referring = dotted.as_ref().unwrap_or(doc);
     let mut drawings: Vec<Option<Drawing>> = of_each(&referring.pages, |p| (!p.scan && !p.crowded).then(|| symbols::recognise(p)));
     let kinds = kinds::decide(referring, &mut drawings);
-    let joined = references::join(referring, &drawings, &kinds);
+    let by_name = references::names::add(referring, &mut drawings, &kinds);
+    let joined = references::join_with(referring, &drawings, &kinds, &by_name);
     let style = tags::style(doc.pages.iter().zip(&kinds).filter(|p| *p.1 == Kind::Circuit).map(|p| p.0));
     let known = if style == Style::Signed { tags::signed_names(&doc.pages) } else { BTreeSet::new() };
     let circuits = doc.pages.iter().zip(&drawings).zip(&kinds).filter(|p| *p.1 == Kind::Circuit).filter_map(|p| Some((p.0 .0, p.0 .1.as_ref()?)));
@@ -594,6 +595,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             Reference::Several => "cross-reference with several possible other ends, not connected",
             Reference::Link => "cross-reference and link of the file lead to different places, not connected",
             Reference::SameName => "interruption without a reference, though just one other one has its name; not connected",
+            Reference::NameOnly => "arrow with the name of its conductor alone, without just one other that fits; not connected",
         }, 1, page);
     }
     src.losses.extend(doc.lost.iter().map(|n| Loss { kind: LossKind::Missing, text: "page missing, as the file is damaged or incomplete".into(), count: 1, place: n.to_string() }));
