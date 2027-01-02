@@ -35,6 +35,12 @@ const REPORTS: &[&str] = &[
     "verbindungsliste",
 ];
 
+/// Those of them that are just names of a terminal strip.
+const STRIPS: &[&str] = &[
+    "bornier", "borniers", "klemmenleistenplan", "klemmenplan", "klemmenstroken", "klemmenstrook", "listwa zaciskowa", "listwy zaciskowe", "morsettiera", "morsettiere",
+    "regua de bornes", "terminal board", "terminal bord", "terminal strip",
+];
+
 /// Those that show no circuit even when nothing else is there: first pages, lists of contents and pictures of cabinets, doors
 /// and buildings. Some stand on sheets of circuits as well, as the place where a conductor is earthed.
 const PICTURES: &[&str] = &[
@@ -51,6 +57,14 @@ const UPRIGHT: [&str; 7] = ["connection list", "elenco collegamenti", "lista col
 pub(super) fn is_report(doc: &Document, p: usize) -> bool {
     let upright = |t: &Text| (t.angle.abs() - 90.0).abs() < 0.5 && t.size >= LETTERS && begins_with(&t.text, &UPRIGHT) && !on_every_page(doc, t);
     is_named(doc, p, REPORTS) || doc.pages[p].texts.iter().any(upright)
+}
+
+/// Its title is the name of a terminal strip and it is no form of a program, which has its name as a heading.
+pub(super) fn is_strip(doc: &Document, p: usize) -> bool {
+    let page = &doc.pages[p];
+    let heading = |t: &Text| t.at[1] <= HEADING * page.height && begins_with(&t.text, REPORTS);
+    let others: Vec<&str> = REPORTS.iter().copied().filter(|n| !STRIPS.contains(n)).collect();
+    is_named(doc, p, STRIPS) && !is_named(doc, p, &others) && !words(page).any(heading)
 }
 
 /// The same for a page that shows no circuit, whatever the other pages are.

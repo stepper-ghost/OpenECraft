@@ -355,6 +355,83 @@ fn a_strip_with_cables_to_boxes_in_the_field_is_a_circuit() {
     assert_eq!(kinds(vec![s.0, circuit(), circuit()], Vec::new()), [Kind::Circuit; 3]);
 }
 
+/// A strip of terminals. The conductors of the first `devices` lead to a device each, of the others `pairs` times two to one
+/// line that leads on, as the cable they are in.
+fn strip(title: [&str; 2], devices: usize, pairs: usize) -> Page {
+    let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+    let column = |k: usize| 40.0 + 20.0 * k as f64;
+    for k in 0..devices + 2 * pairs {
+        let x = column(k);
+        s.path(Segment::Rect([x - 3.0, 50.0], [x + 3.0, 62.0]), false);
+        s.text([x - 1.0, 57.0], &(k + 1).to_string());
+        s.line([x, 62.0], [x, 90.0]);
+    }
+    for k in 0..devices {
+        let x = column(k);
+        s.path(Segment::Rect([x - 5.0, 90.0], [x + 5.0, 96.0]), false);
+        s.text([x - 4.0, 94.0], &format!("-B{}", k + 1));
+    }
+    for k in 0..pairs {
+        let (a, b) = (column(devices + 2 * k), column(devices + 2 * k + 1));
+        s.line([a, 90.0], [b, 90.0]);
+        s.line([(a + b) / 2.0, 90.0], [(a + b) / 2.0, 130.0]);
+        s.path(Segment::Rect([(a + b) / 2.0 - 5.0, 130.0], [(a + b) / 2.0 + 5.0, 136.0]), false);
+    }
+    s.text([30.0, 38.0], "24VDC");
+    for (text, at) in title.into_iter().zip([[20.0, 10.0], [120.0, 190.0]]).filter(|t| !t.0.is_empty()) {
+        s.0.texts.push(Text { text: text.into(), at, size: 4.0, width: 30.0, sure: true, ..Text::default() });
+    }
+    s.0
+}
+
+#[test]
+fn a_sheet_named_after_a_strip_is_told_by_what_its_conductors_lead_to() {
+    let circuit = || sheet(&["-F1", "-K1", "-F2", "-K2", "-F3", "-K3", "-F4", "-K4"], "24VDC", BOX, NEAR, true);
+    let of = |page: Page| kinds(vec![page, circuit(), circuit()], Vec::new())[0];
+    assert_eq!(of(strip(["", "Bornier X1"], 6, 1)), Kind::Circuit);
+    // Cores that run into one line would be joined.
+    assert_ne!(of(strip(["", "Bornier X1"], 2, 2)), Kind::Circuit);
+    // Forms of a program have their name as a heading, other lists have another name.
+    assert_ne!(of(strip(["Klemmenplan", "Bornier X1"], 6, 1)), Kind::Circuit);
+    assert_ne!(of(strip(["", "Terminal diagram X1"], 6, 1)), Kind::Circuit);
+}
+
+#[test]
+fn cores_that_go_on_behind_their_cable_lead_to_what_is_there() {
+    let circuit = || sheet(&["-F1", "-K1", "-F2", "-K2", "-F3", "-K3", "-F4", "-K4"], "24VDC", BOX, NEAR, true);
+    // Each core ends at the line of its cable and begins again below it, `aside` of its place.
+    let of = |aside: f64| {
+        let mut s = Sheet(Page { width: 297.0, height: 200.0, ..Page::default() });
+        for k in 0..8 {
+            let x = 40.0 + 10.0 * f64::from(k);
+            s.path(Segment::Rect([x - 3.0, 50.0], [x + 3.0, 62.0]), false);
+            s.text([x - 1.0, 57.0], &(k + 1).to_string());
+            s.line([x, 62.0], [x, 74.0]);
+            let y = 110.0 + 3.0 * f64::from(k);
+            s.line([x + aside, 94.0], [x + aside, y]);
+            s.line([x + aside, y], [150.0 + 12.0 * f64::from(k), y]);
+            s.line([150.0 + 12.0 * f64::from(k), y], [150.0 + 12.0 * f64::from(k), 150.0]);
+            s.path(Segment::Rect([145.0 + 12.0 * f64::from(k), 150.0], [155.0 + 12.0 * f64::from(k), 156.0]), false);
+        }
+        s.text([30.0, 38.0], "24VDC");
+        s.text([120.0, 190.0], "Bornier X1");
+        kinds(vec![s.0, circuit(), circuit()], Vec::new())[0]
+    };
+    assert_eq!(of(0.0), Kind::Circuit);
+    assert_ne!(of(4.0), Kind::Circuit);
+}
+
+#[test]
+fn what_gathers_terminals_of_a_strip_is_no_conductor() {
+    let circuit = || sheet(&["-F1", "-K1", "-F2", "-K2", "-F3", "-K3", "-F4", "-K4"], "24VDC", BOX, NEAR, true);
+    let pages = vec![strip(["", "Bornier X1"], 6, 1), circuit(), circuit()];
+    let mut drawings: Vec<_> = pages.iter().map(|p| Some(recognise(p))).collect();
+    let real = |d: &[Option<Drawing>]| d[0].as_ref().unwrap().wiring.nets.iter().filter(|n| n.real).count();
+    let before = real(&drawings);
+    assert_eq!(decide(&Document { pages, ..Document::default() }, &mut drawings)[0], Kind::Circuit);
+    assert_eq!([before, real(&drawings)], [7, 6]);
+}
+
 #[test]
 fn doors_make_a_floor_plan() {
     let plan = |leaf: f64, doors: usize| {

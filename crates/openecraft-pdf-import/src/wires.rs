@@ -2268,7 +2268,7 @@ fn bundles(pieces: &[Piece], every: &[Piece], texts: &[Text], dots: &[Point]) ->
 
 /// How many cores a cable of this type has: `4G1.5`, `19G1`, `12 G1` or `7x0,75mm²`, also with the name of the cable before it.
 /// A text that names a cable without any number does not tell how many: `Cable type`.
-fn cores_of_type(s: &str) -> Option<usize> {
+pub(crate) fn cores_of_type(s: &str) -> Option<usize> {
     if !s.contains(|c: char| c.is_ascii_digit()) && s.split_whitespace().any(|w| ["cable", "câble", "kabel"].contains(&w.to_lowercase().as_str())) {
         return Some(usize::MAX);
     }

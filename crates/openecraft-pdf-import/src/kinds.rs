@@ -11,6 +11,7 @@
 pub(crate) mod device_tree;
 pub(crate) mod form;
 mod reports;
+mod strips;
 
 use crate::page::{dist, Document, Page, Point, Rect, Rgb, Segment, Text};
 use crate::symbols::{without_crosses, Drawing, Group};
@@ -826,7 +827,9 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         kinds[p] = Kind::Other;
     }
     // What repeats the connections of the circuits, or lists parts, says so in its title. Alone it repeats nothing.
-    let repeats: Vec<bool> = kinds.iter().enumerate().map(|(p, kind)| *kind == Kind::Circuit && reports::is_report(doc, p)).collect();
+    // A sheet named after a strip whose conductors lead to other symbols shows them, without what gathers several terminals.
+    let strips: Vec<Option<BTreeSet<usize>>> = kinds.iter().zip(drawings.iter()).enumerate().map(|(p, (kind, d))| d.as_ref().filter(|_| *kind == Kind::Circuit && reports::is_strip(doc, p)).and_then(|d| strips::leading(&doc.pages[p], d))).collect();
+    let repeats: Vec<bool> = kinds.iter().enumerate().map(|(p, kind)| *kind == Kind::Circuit && strips[p].is_none() && reports::is_report(doc, p)).collect();
     if kinds.iter().zip(&repeats).any(|(kind, repeats)| *kind == Kind::Circuit && !repeats) {
         kinds.iter_mut().zip(&repeats).filter(|k| *k.1).for_each(|k| *k.0 = Kind::Unclear);
     }
@@ -855,7 +858,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
         }
         let w = &mut d.wiring;
         for n in 0..w.nets.len() {
-            if w.nets[n].real && (*kind != Kind::Circuit || form[p].contains(&n)) {
+            if w.nets[n].real && (*kind != Kind::Circuit || form[p].contains(&n) || strips[p].as_ref().is_some_and(|none| none.contains(&n))) {
                 w.nets[n].real = false;
                 for k in w.nets[n].wires.clone() {
                     w.wires[k].graphic = true;
