@@ -3389,3 +3389,56 @@ fn a_bridge_in_a_row_has_the_tag_of_the_strip_and_never_that_of_a_device_above()
     // A link of two rings beside its own tag is a device.
     assert_eq!(tags(2, "-S5", true), ["-S5"]);
 }
+
+
+
+#[test]
+fn a_symbol_with_the_whole_name_of_a_nested_device_beside_it_has_this_tag() {
+    for (known, tag) in [("-A5", "-A5-K2"), ("-A6", "")] {
+        for at in [(284.0, 81.0), (292.0, 73.0), (306.5, 81.0)] {
+            let mut s = framed(true, (20.0, 230.0));
+            s.line((300.0, 40.0), (300.0, 77.5)).line((300.0, 82.5), (300.0, 140.0)).rect((295.0, 77.5), (10.0, 5.0)).text(at, "-A5-K2").text((301.0, 76.8), "1").text((301.0, 84.8), "2");
+            let mut other = framed(true, (20.0, 230.0));
+            other.text((260.0, 60.0), known);
+            assert_eq!(first_tags_behind(&[s, other], 212.0), [tag], "{known} {at:?}");
+        }
+    }
+}
+
+#[test]
+fn the_tag_of_a_strip_right_above_a_row_is_that_of_the_whole_row() {
+    let (r, y) = (0.53, 225.0);
+    let x = |k: usize| 60.0 + 12.0 * k as f64;
+    // Rings with numbers and a device above or below each, the tag `dx` before the first one and `dy` above it.
+    let tags = |(dx, dy): (f64, f64), above: bool, what: &str| {
+        let mut s = framed(true, (20.0, 230.0));
+        for k in 0..6 {
+            s.circle((x(k), y), r, "S").text((x(k) + 0.8, if above { y + 2.8 } else { y - 1.4 }), &format!("{}", k + 1));
+            if above {
+                s.line((x(k), y - r), (x(k), 200.0)).device(x(k), 195.0, &format!("-Q{k}"), ["2", "1"]);
+            } else {
+                s.line((x(k), y + r), (x(k), 250.0)).device(x(k), 255.0, &format!("-R{k}"), ["1", "2"]);
+            }
+        }
+        s.text((if what == "last" { x(5) - 2.5 } else { x(0) - dx }, y - dy), "-X1");
+        match what {
+            "symbol" => _ = s.rect((54.0, y - 12.0), (5.0, 8.0)).line((56.5, y - 12.0), (56.5, 200.0)).text((57.5, y - 13.0), "1"),
+            "line" => _ = s.line((40.0, y - r - 0.3), (x(5) + 10.0, y - r - 0.3)),
+            "strip" => _ = s.text((x(3) - 2.5, y - dy), "-X2"),
+            _ => {}
+        }
+        let src = read(&file(&[s], None), "").unwrap();
+        src.pages[0].placements.iter().filter(|p| (p.at.1 - y).abs() < 4.0).map(|p| p.tag.clone()).collect::<Vec<_>>()
+    };
+    for at in [(7.0, 1.0), (7.0, 1.5), (7.0, 2.0), (2.5, 1.5), (2.5, 2.0), (1.0, 2.0)] {
+        for above in [true, false] {
+            assert_eq!(tags(at, above, ""), ["-X1"; 6], "{at:?} {above}");
+            // The tag of a symbol above it, of a box over the row or of a strip that starts later is not that of the row.
+            for what in ["symbol", "line", "last"] {
+                assert_ne!(tags(at, above, what), ["-X1"; 6], "{at:?} {above} {what}");
+            }
+            let two = tags(at, above, "strip");
+            assert!(two[..3].iter().all(|t| t == "-X1") && two[3..].iter().all(|t| t != "-X1"), "{at:?} {above} {two:?}");
+        }
+    }
+}

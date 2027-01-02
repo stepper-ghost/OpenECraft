@@ -1,6 +1,6 @@
 //! Rows of terminals: the tag of their strip stands before the first one, and each has its number at the same place.
 
-use crate::page::{holds, Page, Rect};
+use crate::page::{holds, Page, Rect, Segment};
 use crate::symbols::Drawing;
 use crate::tags::{between, is_strip, middle, squarely, terminal_number, Block, Tagged, TITLE_BLOCK};
 use crate::terminals;
@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Farthest the tag ends before the first terminal.
 const BEFORE: f64 = 15.0;
+/// How far the tag of a strip ends above its row, and how far all else is from it then.
+const RAISED: f64 = 2.5;
+const CLEAR: f64 = 5.0;
 /// How far a number or the tag of another strip may be from its terminal.
 const BESIDE: f64 = 3.0;
 /// Terminals of one row, and the places of their numbers.
@@ -66,9 +69,12 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], fixed:
         let (own, at) = (local(&b.text), middle(b.frame)[1]);
         let mut row: Vec<(usize, Rect)> = small.iter().copied().filter(|(_, r)| r[1] - 1.0 <= at && at <= r[3] + 1.0 && r[0] >= b.frame[2] - 1.0).collect();
         row.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+        if row.is_empty() {
+            row = below(page, d, groups, &small, b.frame);
+        }
         let Some(&(first, f)) = row.first().filter(|r| r.1[0] - b.frame[2] <= BEFORE && (tag(r.0).is_empty() || tag(r.0) == own)) else { continue };
         // The row ends at the next tag of a strip.
-        let end = strips.iter().map(|o| o.1.frame).filter(|o| o[0] > b.frame[0] && level_with(*o, f)).map(|o| o[0]).fold(f64::INFINITY, f64::min);
+        let end = strips.iter().map(|o| o.1.frame).filter(|o| o[0] > b.frame[0] && (level_with(*o, f) || level_with(*o, b.frame))).map(|o| o[0]).fold(f64::INFINITY, f64::min);
         row.retain(|(_, r)| (r[1] - f[1]).abs() <= EVEN && (r[3] - f[3]).abs() <= EVEN && r[2] <= end + 0.5);
         let between_them = |g: usize, r: Rect| g != first && r[0] < f[0] && r[2] > b.frame[2] && level_with(r, f) && size(r) < AROUND;
         if groups.iter().any(|g| between_them(*g, d.groups[*g].frame)) {
@@ -84,6 +90,28 @@ pub fn find(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block], fixed:
         }
     }
     out
+}
+
+/// The terminals of the row right below the tag of a strip, which stands above the first of them or before it. None where the
+/// tag may be of something else: another symbol is near it, or a level line is between it and the row or right above it.
+fn below(page: &Page, d: &Drawing, groups: &[usize], small: &[(usize, Rect)], tag: Rect) -> Vec<(usize, Rect)> {
+    let under = |r: &Rect| (-1.0..=RAISED).contains(&(r[1] - tag[3]));
+    let Some(f) = small.iter().map(|s| s.1).filter(|r| under(r) && r[2] >= tag[0] && r[0] - tag[2] <= BEFORE).min_by(|a, b| a[0].total_cmp(&b[0])) else { return Vec::new() };
+    let even = |r: &Rect| (r[1] - f[1]).abs() <= EVEN && (r[3] - f[3]).abs() <= EVEN;
+    let mut row: Vec<(usize, Rect)> = small.iter().copied().filter(|s| even(&s.1)).collect();
+    row.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+    // One more at the left: the tag stands somewhere above the row.
+    let first = row.first().is_some_and(|r| r.1 == f) || row.iter().all(|r| r.1[0] >= f[0] || f[0] - r.1[2] > 2.0 * BEFORE);
+    let other = groups.iter().any(|g| !row.iter().any(|r| r.0 == *g) && size(d.groups[*g].frame) < AROUND && between(d.groups[*g].frame, tag) <= CLEAR);
+    let line = page.paths.iter().flat_map(|p| &p.segments).any(|s| {
+        let r = s.bounds();
+        r[0] < tag[2] && r[2] > tag[0] && [r[1], r[3]].iter().any(|y| tag[1] - BESIDE <= *y && *y < f[1]) && (r[3] - r[1] <= EVEN || matches!(s, Segment::Rect(..)))
+    });
+    if !first || other || line {
+        return Vec::new();
+    }
+    row.retain(|r| r.1[0] >= f[0]);
+    row
 }
 
 /// The page with the sign at the strips it writes without one: `X5` before a row of terminals with their numbers, where the
