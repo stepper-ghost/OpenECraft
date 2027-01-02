@@ -1531,11 +1531,33 @@ pub fn rectangle(p: &Path) -> Option<Rect> {
 /// How many boxes in a row make a list, alone and with others beside each.
 const LIST_LONG: usize = 6;
 const LIST: usize = 4;
+/// How many lines from side to side of a rectangle make it a table, two at least in each direction.
+const RULED: usize = 6;
 
 /// The line goes from one side of the rectangle to the other and ends there.
 fn divides(p: &Piece, r: Rect) -> bool {
     let k = usize::from(!p.level);
     (p.from - r[k]).abs() <= TOUCH && (p.to - r[k + 2]).abs() <= TOUCH && r[1 - k] + TOUCH < p.at && p.at < r[3 - k] - TOUCH
+}
+
+/// The paths of the lines that make a table of a rectangle drawn at once: they go from side to side of it and only cross each
+/// other, so nothing but the rectangle closes the cells. No dot is on any of them.
+fn ruled(pieces: &[Piece], all: &Paths, dots: &[(Point, usize)]) -> Vec<Vec<usize>> {
+    let mut spans: HashMap<(bool, (i64, i64)), Vec<&Piece>> = HashMap::new();
+    for p in pieces.iter().filter(|p| p.dash.is_empty()) {
+        spans.entry((p.level, cell([p.from, p.to]))).or_default().push(p);
+    }
+    let boxes = all.iter().filter(|(_, p)| !p.form).filter_map(|(_, p)| if let [Segment::Rect(..)] = p.segments[..] { p.bounds() } else { rectangle(p) });
+    boxes.filter_map(|r| {
+        let of = |level: bool| -> Vec<&Piece> {
+            let k = usize::from(!level);
+            around(cell([r[k], r[k + 2]])).filter_map(|c| spans.get(&(level, c))).flatten().copied().filter(|p| divides(p, r)).collect()
+        };
+        let (rows, columns) = (of(true), of(false));
+        let on = || rows.iter().chain(&columns);
+        let table = rows.len().min(columns.len()) > 1 && rows.len() + columns.len() >= RULED && !on().any(|p| dots.iter().any(|d| p.holds(d.0)));
+        table.then(|| on().flat_map(|p| p.paths.iter().copied()).collect())
+    }).collect()
 }
 
 /// The paths of each row of cells, as the terminals of a strip or of a device: `CELLS` lines or more lead from one line to
@@ -2821,7 +2843,9 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let form: Vec<(usize, Path)> = all.iter().filter(|p| p.1.form).map(|(i, p)| (*i, Path { role: Role::Open, segments: lines_of(p), ..(*p).clone() })).collect();
     let rim = merged(candidates(&form.iter().map(|(i, p)| (*i, p)).collect::<Vec<_>>()).0);
     let of_form: HashSet<usize> = form.iter().map(|f| f.0).collect();
-    let cells = rows_of_cells(&merged([every.clone(), rim.clone()].concat()), |p| p.paths.iter().any(|i| !without.contains(i)), |p| p.paths.iter().any(|i| of_form.contains(i)));
+    let joined = merged([every.clone(), rim.clone()].concat());
+    let cells = rows_of_cells(&joined, |p| p.paths.iter().any(|i| !without.contains(i)), |p| p.paths.iter().any(|i| of_form.contains(i)));
+    let ruled = ruled(&joined, all, &dots);
     let mut grids = if without.is_empty() {
         tables(&[st.clone(), plain(&rim)].concat(), &[lines.clone(), rim].concat(), &dots)
     } else {
@@ -2901,6 +2925,7 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
         let whole = dashed(merged(every.into_iter().filter(|p| !devices.contains(&p.paths[0])).chain(rim).collect()), &marks, &mut Vec::new());
         tables(&plain(&whole), &whole, &dots)
     };
+    grids.extend(ruled);
     let meshes = grids.len();
     grids.extend(cells);
     // What is taken away as a table or a box may have gone on from the rest.
