@@ -525,6 +525,23 @@ fn a_card_drawn_as_a_rectangle_has_the_tag_below_it() {
 }
 
 #[test]
+fn a_socket_in_a_card_is_named_with_its_plug() {
+    let name = |texts: &[(&str, Point)]| {
+        let mut page = drawn_page(&sides([60.0, 10.0, 100.0, 40.0]), &[("-K1", [60.0, 48.0])]);
+        page.texts.extend(texts.iter().map(|(s, at)| Text { text: s.to_string(), at: *at, width: 1.5 * s.len() as f64, size: 2.5, ..Text::default() }));
+        page.paths.push(crate::page::Path { segments: vec![Segment::Arc { c: [80.0, 15.0], a: [79.0, 15.0], b: [81.0, 15.0], r: 1.0, start: 180.0, end: 360.0 }], ..Default::default() });
+        let group = Group { frame: [79.0, 14.0, 81.0, 15.0], paths: vec![4], pins: vec![Pin { at: [80.0, 14.0], wire: None, dir: Some(Dir::Up) }], ..Group::default() };
+        let t = read(&page, &Drawing { groups: vec![group], ..Drawing::default() }, Style::Signed).remove(&0).unwrap_or_default();
+        (t.tag, t.names.concat())
+    };
+    let (plug, number, signal) = (("-X7", [73.5, 18.5]), ("2", [82.0, 18.5]), ("M", [82.0, 15.5]));
+    assert_eq!(name(&[plug, number, signal]), ("-K1".to_string(), "X7:2".to_string()));
+    // The plug is not named there, or has no number on its line.
+    assert_eq!(name(&[number]), ("-K1".to_string(), String::new()));
+    assert_eq!(name(&[plug, signal]), ("-K1".to_string(), String::new()));
+}
+
+#[test]
 fn the_connections_of_a_card_have_the_tag_below_it() {
     let cards = [sides([60.0, 10.0, 100.0, 40.0]), sides([100.0, 10.0, 140.0, 40.0])].concat();
     // The tag of the second one as near to the first one as its own, or nearer.

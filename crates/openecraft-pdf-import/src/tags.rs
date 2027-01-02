@@ -777,6 +777,8 @@ fn cable_tags(page: &Page, w: &Wiring, blocks: &[Block]) -> BTreeSet<usize> {
 pub struct DeviceBox {
     pub tag: Rect,
     pub frame: Rect,
+    /// The tag stands below it, as at the card of a control.
+    pub below: bool,
 }
 
 /// The boxes of devices with no other device in them: what is drawn inside is a part of the device.
@@ -827,7 +829,7 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
         let is_box = |f: &Rect| within(*f, frame, 0.3) && (f[2] - f[0]).min(f[3] - f[1]) >= DEVICE_SIDE && area(*f) <= OWN_SHARE * area(frame);
         let of_its_own = |tag: Rect| frames.iter().copied().filter(|f| is_box(f) && within(tag, *f, 0.0)).max_by(|a, b| area(*a).total_cmp(&area(*b)));
         let others: Option<Vec<Rect>> = devices.iter().filter(|o| holds(frame, middle(o.frame), 0.0)).map(|o| of_its_own(o.frame)).collect();
-        out.extend(others.map(|others| (DeviceBox { tag: r, frame }, others)));
+        out.extend(others.map(|others| (DeviceBox { tag: r, frame, below: false }, others)));
     }
     // The lowest first: what is below a tag is no rival where it has its own.
     low.sort_by(|a, b| b.0.frame[1].total_cmp(&a.0.frame[1]));
@@ -835,7 +837,7 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
         let inside = || devices.iter().any(|o| holds(frame, middle(o.frame), 0.0));
         let owned = |r: Rect| out.iter().any(|o| within(r, o.0.frame, 0.3));
         if !inside() && !another_at(b, frame, &devices, &cards) && !cards.rival(b.frame, frame, owned) {
-            out.push((DeviceBox { tag: b.frame, frame }, Vec::new()));
+            out.push((DeviceBox { tag: b.frame, frame, below: true }, Vec::new()));
         }
     }
     out
@@ -1055,7 +1057,7 @@ pub(crate) fn closed_boxes(page: &Page) -> Vec<(DeviceBox, &str)> {
     for (name, tag) in named {
         for top in rows.iter().filter(|r| (-0.5..=DEVICE_TAG).contains(&(r[0] - tag[2])) && tag[1] - DEVICE_TAG <= r[2] && r[2] <= tag[3]) {
             let bottom = rows.iter().filter(|b| b[2] > top[2] + DEVICE_SIDE && same(b[0], top[0]) && same(b[1], top[1]) && side(top[0], top[2], b[2]) && side(top[1], top[2], b[2]));
-            out.extend(bottom.map(|b| (DeviceBox { tag, frame: [top[0], top[2], top[1], b[2]] }, name)));
+            out.extend(bottom.map(|b| (DeviceBox { tag, frame: [top[0], top[2], top[1], b[2]], below: false }, name)));
         }
     }
     out
@@ -1939,7 +1941,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
     out.extend(all_poles);
     let plugs = plug_boxes(page, &d.wiring);
     let mut in_plug = plug_pins(&sheet, d, &groups, &plugs, &mut out);
-    parts_of_boxes(page, &sheet, d, &groups, &own_names.into_values().flatten().collect::<Vec<_>>(), &mut out, &mut in_plug);
+    let in_cards = parts_of_boxes(page, &sheet, d, &groups, &own_names.into_values().flatten().collect::<Vec<_>>(), &mut out, &mut in_plug);
     if style == Style::Signed {
         parts_of_devices(page, d, &groups, &mut out, &mut in_plug);
         for g in far_off(d, &out, &in_plug) {
@@ -2028,6 +2030,11 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
         let t = out.entry(g).or_default();
         t.names.resize(group.pins.len(), String::new());
         t.names[i] = name;
+    }
+    for g in in_cards {
+        if let (Some(name), Some(t)) = (in_a_socket(page, &d.groups[g]), out.get_mut(&g)) {
+            t.names = if name.is_empty() { Vec::new() } else { vec![name] };
+        }
     }
     for (g, number) in terminal_numbers(page, d, &groups, &out) {
         if let Some(t) = out.get_mut(&g) {
@@ -2582,9 +2589,10 @@ fn of_cable(tag: &str) -> bool {
 /// What is drawn in the box of a device or connected at its edge gets its tag. A connector written smaller than that
 /// tag is the plug of the connection beside it, one as large has a tag of its own. The `names` of connections in it are
 /// no other devices.
-fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], names: &[Rect], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) {
+fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], names: &[Rect], out: &mut BTreeMap<usize, Tagged>, in_plug: &mut BTreeMap<usize, String>) -> Vec<usize> {
+    let mut in_cards = Vec::new();
     if sheet.unsigned {
-        return;
+        return in_cards;
     }
     let high = |r: Rect| r[3] - r[1];
     let blocks: Vec<Block> = sheet.blocks.iter().filter(|b| !names.contains(&b.frame)).cloned().collect();
@@ -2609,8 +2617,31 @@ fn parts_of_boxes(page: &Page, sheet: &Sheet, d: &Drawing, groups: &[usize], nam
             }
             out.insert(g, tag.clone());
             in_plug.insert(g, plug.map_or(String::new(), |p| p.1));
+            if b.below {
+                in_cards.push(g);
+            }
         }
     }
+    in_cards
+}
+
+/// The name of the connection of a card that is drawn as a socket alone: that of its plug, written smaller at the left,
+/// and the number at the right on the same line. Without the plug the number alone would be that of another connection.
+fn in_a_socket(page: &Page, g: &crate::symbols::Group) -> Option<String> {
+    if g.pins.len() != 1 || g.paths.is_empty() || !g.paths.iter().all(|i| terminals::is_socket(&page.paths[*i])) {
+        return None;
+    }
+    let r = g.frame;
+    let texts = || page.texts.iter().filter(|t| level(t)).map(|t| (t.text.trim(), t.bounds(), t.at[1]));
+    let near = |gap: f64, b: Rect| {
+        let high = BELOW_BOX * (b[3] - b[1]);
+        (0.0..=high).contains(&gap) && b[1] - r[3] <= high && r[1] - b[3] <= high
+    };
+    let plugs = texts().filter(|(s, b, _)| s.starts_with('-') && is_connector(s) && near(r[0] - b[2], *b));
+    let Some((plug, _, line)) = plugs.min_by(|a, b| (r[0] - a.1[2]).total_cmp(&(r[0] - b.1[2]))) else { return Some(String::new()) };
+    let numbers = texts().filter(|(s, b, y)| (y - line).abs() <= 0.3 && !s.is_empty() && s.len() <= 3 && s.bytes().all(|c| c.is_ascii_digit()) && near(b[0] - r[2], *b));
+    let number = numbers.min_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+    Some(number.map_or(String::new(), |n| format!("{}:{}", plug.trim_start_matches('-'), n.0)))
 }
 
 /// Symbols without a tag in a larger one get its tag, as the pins at the edge of a card. The smallest one around them
