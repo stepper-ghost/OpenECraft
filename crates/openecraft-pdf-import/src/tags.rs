@@ -141,6 +141,11 @@ const BOX_CORNER: f64 = 4.0;
 /// A tag below the left corner of its box: how far it is at most, in heights of the text, and how even with the side.
 const BELOW_BOX: f64 = 1.5;
 const BELOW_EVEN: f64 = 1.0;
+/// What is drawn so near below such a tag and beside it may be what it is of.
+const BELOW_CLEAR: f64 = 10.0;
+const BESIDE_CLEAR: f64 = 20.0;
+/// How far from the lower side of the card a line is none of it.
+const FOOT: f64 = 0.1;
 /// Tags in a row above boxes with one upper line: how high they stand.
 const BOX_TAGS: f64 = 10.0;
 /// A symbol with others in it: its longer and its shorter side, and its largest part of the sheet.
@@ -789,17 +794,23 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
     let sides = long_edges(page.paths.iter());
     let [rows, columns] = &sides;
     let same = |a: f64, b: f64| (a - b).abs() <= DASH_GAP;
+    let cards = Cards::of(page);
+    // Tags that stand below a box, and the boxes of them.
+    let mut low: Vec<(&Block, Rect)> = Vec::new();
     let mut out = Vec::new();
     for b in devices.iter().filter(|b| !b.text.is_empty()) {
         let r = b.frame;
+        let over = if names_a_card(&b.text) { cards.over(r) } else { None };
+        // The box below it has a tag below it as well.
+        let in_rows = || over.is_some() && cards.under(r).is_some_and(|f| devices.iter().any(|o| o.frame != r && names_a_card(&o.text) && cards.over(o.frame) == Some(f)));
         let first = |fits: &dyn Fn(&[f64; 3]) -> bool| columns.iter().filter(|c| (-0.5..=DEVICE_TAG).contains(&(c[2] - r[2])) && fits(c)).min_by(|a, b| a[2].total_cmp(&b[2])).copied();
         let own = |c: [f64; 3]| own_side(b, c, rows, &devices);
         let left = match first(&|c| c[0] - 0.5 <= r[3] && r[1] - c[0] <= DEVICE_TAG) {
             Some(c) => own(c),
-            None => first(&|c| c[0] < r[1] && r[1] < c[1]).and_then(own).or_else(|| side_below(r, rows, columns).copied()),
+            None => first(&|c| c[0] < r[1] && r[1] < c[1]).and_then(own).or_else(|| side_below(r, rows, columns).filter(|_| !in_rows()).copied()),
         };
         let Some(left) = left else {
-            out.extend(box_above(b, rows, columns, &devices).filter(|f| !devices.iter().any(|o| holds(*f, middle(o.frame), 0.0))).map(|frame| (DeviceBox { tag: r, frame }, Vec::new())));
+            low.extend(over.map(|f| (*b, f)));
             continue;
         };
         let across = |y: f64| rows.iter().filter(move |l| same(l[2], y) && same(l[0], left[2])).map(|l| l[1]).collect::<Vec<_>>();
@@ -817,6 +828,15 @@ fn boxes_with_others(page: &Page, blocks: &[Block], frames: &[Rect]) -> Vec<(Dev
         let of_its_own = |tag: Rect| frames.iter().copied().filter(|f| is_box(f) && within(tag, *f, 0.0)).max_by(|a, b| area(*a).total_cmp(&area(*b)));
         let others: Option<Vec<Rect>> = devices.iter().filter(|o| holds(frame, middle(o.frame), 0.0)).map(|o| of_its_own(o.frame)).collect();
         out.extend(others.map(|others| (DeviceBox { tag: r, frame }, others)));
+    }
+    // The lowest first: what is below a tag is no rival where it has its own.
+    low.sort_by(|a, b| b.0.frame[1].total_cmp(&a.0.frame[1]));
+    for (b, frame) in low {
+        let inside = || devices.iter().any(|o| holds(frame, middle(o.frame), 0.0));
+        let owned = |r: Rect| out.iter().any(|o| within(r, o.0.frame, 0.3));
+        if !inside() && !another_at(b, frame, &devices, &cards) && !cards.rival(b.frame, frame, owned) {
+            out.push((DeviceBox { tag: b.frame, frame }, Vec::new()));
+        }
     }
     out
 }
@@ -852,28 +872,92 @@ fn side_below<'a>(tag: Rect, rows: &[[f64; 3]], columns: &'a [[f64; 3]]) -> Opti
     columns.iter().find(|c| (c[2] - top[0]).abs() <= DASH_GAP && (c[0] - top[2]).abs() <= DASH_GAP)
 }
 
-/// The box whose lower left corner is right above the tag `b`, as the card of a control: the tag begins at its left side.
-/// Cards side by side have their lines in common, each ends at the next upright one. With a level line as near below the
-/// tag, or another tag at the box, it is not clear whose tag it is.
-fn box_above(b: &Block, rows: &[[f64; 3]], columns: &[[f64; 3]], devices: &[&Block]) -> Option<Rect> {
-    let tag = b.frame;
+/// The text may be the tag of a card when it stands below it: a letter and a number, no cable and no potential.
+fn names_a_card(tag: &str) -> bool {
+    let name = tag.rsplit('-').next().unwrap_or_default();
+    let potential = |s: &str| crate::kinds::is_potential(s) || crate::kinds::is_supply(s);
+    name.bytes().any(|b| b.is_ascii_digit()) && !of_cable(tag) && !potential(name) && !potential(name.trim_start_matches(|c: char| c.is_ascii_digit()))
+}
+
+/// Another tag stands at the box above the tag `b`: it is not clear whose the box is. One above it may be that of the card
+/// on top of it.
+fn another_at(b: &Block, frame: Rect, devices: &[&Block], cards: &Cards) -> bool {
     let far = |r: Rect| BELOW_BOX * (r[3] - r[1]);
-    let meets = |l: &[f64; 3]| l[0] < tag[2] && tag[0] < l[1];
-    if rows.iter().any(|l| meets(l) && (-0.5..=far(tag)).contains(&(l[2] - tag[3]))) {
-        return None;
-    }
-    let foot = rows.iter().filter(|l| meets(l) && (-0.5..=far(tag)).contains(&(tag[1] - l[2]))).map(|l| l[2]).max_by(f64::total_cmp)?;
-    let same = |a: f64, b: f64| (a - b).abs() <= DASH_GAP;
-    let left = columns.iter().filter(|c| (c[2] - tag[0]).abs() <= BELOW_EVEN && same(c[1], foot)).max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])))?;
-    let right = columns.iter().filter(|c| c[2] - left[2] >= DEVICE_SIDE && c[0] <= left[0] + DASH_GAP && c[1] >= foot - DASH_GAP).map(|c| c[2]).min_by(f64::total_cmp)?;
-    let frame = [left[2], left[0], right, foot];
-    let closed = |y: f64| rows.iter().any(|l| same(l[2], y) && l[0] <= frame[0] + DASH_GAP && l[1] >= frame[2] - DASH_GAP);
     let at_it = |o: Rect| {
         let along = frame[0] <= o[0] + BELOW_EVEN && o[0] < frame[2] - BELOW_EVEN;
         let beside = (-0.5..=DEVICE_TAG).contains(&(frame[0] - o[2])) && frame[1] <= o[3] && o[1] <= frame[3];
-        beside || along && ((-0.5..=far(o)).contains(&(frame[1] - o[3])) || (-0.5..=far(o)).contains(&(o[1] - frame[3])))
+        let above = (-0.5..=far(o)).contains(&(frame[1] - o[3])) && cards.over(o).is_none();
+        beside || along && (above || (-0.5..=far(o)).contains(&(o[1] - frame[3])))
     };
-    (closed(frame[1]) && closed(frame[3]) && !devices.iter().any(|o| o.text != b.text && at_it(o.frame))).then_some(frame)
+    devices.iter().any(|o| o.text != b.text && !of_cable(&o.text) && at_it(o.frame))
+}
+
+/// What the cards of a sheet are drawn of, as lines or as rectangles.
+struct Cards {
+    parts: Vec<Segment>,
+    rows: Vec<[f64; 3]>,
+    columns: Vec<[f64; 3]>,
+}
+
+impl Cards {
+    fn of(page: &Page) -> Cards {
+        let sides = |s: &Segment| match s {
+            Segment::Rect(a, b) => {
+                let c = [*a, [b[0], a[1]], *b, [a[0], b[1]]];
+                (0..4).map(|k| Segment::Line(c[k], c[(k + 1) % 4])).collect()
+            }
+            s => vec![s.clone()],
+        };
+        let all = Path { segments: page.paths.iter().flat_map(|p| &p.segments).flat_map(sides).collect(), ..Path::default() };
+        let [rows, columns] = long_edges(std::iter::once(&all));
+        Cards { parts: all.segments, rows, columns }
+    }
+
+    /// The box whose lower left corner is right above the tag, as the card of a control: the tag begins at its left side.
+    /// Cards side by side have their lines in common, each ends at the next upright one.
+    fn over(&self, tag: Rect) -> Option<Rect> {
+        let far = BELOW_BOX * (tag[3] - tag[1]);
+        let foot = self.rows.iter().filter(|l| l[0] < tag[2] && tag[0] < l[1] && (-0.5..=far).contains(&(tag[1] - l[2]))).map(|l| l[2]).max_by(f64::total_cmp)?;
+        let left = self.columns.iter().filter(|c| (c[2] - tag[0]).abs() <= BELOW_EVEN && near(c[1], foot)).max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])))?;
+        let right = self.columns.iter().filter(|c| c[2] - left[2] >= DEVICE_SIDE && c[0] <= left[0] + DASH_GAP && c[1] >= foot - DASH_GAP).map(|c| c[2]).min_by(f64::total_cmp)?;
+        self.closed([left[2], left[0], right, foot])
+    }
+
+    /// The box whose upper left corner is right below the tag.
+    fn under(&self, tag: Rect) -> Option<Rect> {
+        let top = self.rows.iter().filter(|l| l[0] < tag[2] && tag[0] < l[1] && (-0.5..=BELOW_CLEAR).contains(&(l[2] - tag[3]))).map(|l| l[2]).min_by(f64::total_cmp)?;
+        let left = self.columns.iter().filter(|c| (c[2] - tag[0]).abs() <= BELOW_EVEN && near(c[0], top)).max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])))?;
+        let right = self.columns.iter().filter(|c| c[2] - left[2] >= DEVICE_SIDE && c[0] <= top + DASH_GAP && c[1] >= left[1] - DASH_GAP).map(|c| c[2]).min_by(f64::total_cmp)?;
+        self.closed([left[2], top, right, left[1]])
+    }
+
+    fn closed(&self, f: Rect) -> Option<Rect> {
+        let line = |y: f64| self.rows.iter().any(|l| near(l[2], y) && l[0] <= f[0] + DASH_GAP && l[1] >= f[2] - DASH_GAP);
+        (line(f[1]) && line(f[3])).then_some(f)
+    }
+
+    /// Something else the tag below the card may be of is drawn beside it or below it: all but upright conductors, the
+    /// connections at the lower side of the card and what is in a box with a tag of its own.
+    fn rival(&self, tag: Rect, card: Rect, owned: impl Fn(Rect) -> bool) -> bool {
+        let foot = card[3];
+        // In the corner of a box that begins where the card ends.
+        let y = middle(tag)[1];
+        let ends = |c: &[f64; 3]| self.rows.iter().any(|l| near(l[2], c[1]) && near(l[0], c[2]) && l[1] > tag[2]);
+        if self.columns.iter().any(|c| c[2] <= tag[0] + BELOW_EVEN && near(c[0], foot) && y < c[1] && ends(c)) {
+            return true;
+        }
+        self.parts.iter().any(|s| {
+            let r = s.bounds();
+            let conductor = matches!(s, Segment::Line(a, b) if (a[0] - b[0]).abs() <= BOX_TOUCH);
+            let pin = r[1] <= foot + FOOT && r[3] <= foot + TERMINAL_SIZE;
+            let gap = |k: usize| (r[k] - tag[k + 2]).max(tag[k] - r[k + 2]);
+            !conductor && !pin && gap(0) <= BESIDE_CLEAR && gap(1) <= BELOW_CLEAR && !owned(r)
+        })
+    }
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= DASH_GAP
 }
 
 struct PlaceBox {

@@ -450,6 +450,81 @@ fn a_tag_below_the_left_corner_of_a_card_is_that_of_the_card() {
 }
 
 #[test]
+fn what_else_stands_below_a_box_is_no_tag_of_it() {
+    let one = [60.0, 10.0, 100.0, 40.0];
+    assert_eq!(boxes(&sides(one), &[("-K1", [60.0, 48.0])]), [one]);
+    // A cable that leaves it, the strip below it and what it is for.
+    for text in ["-W1", "-X1", "Valve 1"] {
+        assert!(boxes(&sides(one), &[(text, [60.0, 48.0])]).is_empty(), "{text}");
+    }
+    // A cable at its own tag says nothing.
+    assert_eq!(boxes(&sides(one), &[("-K1", [60.0, 48.0]), ("-W1", [85.0, 48.0])]), [one]);
+}
+
+/// The boxes at the tag `-K1` below a card, with these parts drawn on the sheet as well.
+fn with_parts(parts: Vec<Segment>) -> Vec<Rect> {
+    let mut page = drawn_page(&sides([60.0, 10.0, 100.0, 40.0]), &[("-K1", [60.0, 48.0])]);
+    page.paths.extend(parts.into_iter().map(|s| crate::page::Path { segments: vec![s], ..Default::default() }));
+    device_boxes(&page, &blocks(&page, Style::Signed)).into_iter().map(|b| b.frame).collect()
+}
+
+#[test]
+fn a_tag_below_a_card_is_not_its_own_where_a_symbol_may_have_it() {
+    let card = [60.0, 10.0, 100.0, 40.0];
+    let lines = |l: Vec<(Point, Point)>| l.into_iter().map(|(a, b)| Segment::Line(a, b)).collect::<Vec<_>>();
+    // A coil with the tag above it and at its left.
+    for coil in [[60.0, 51.0, 66.0, 61.0], [62.0, 57.0, 68.0, 67.0], [76.0, 42.0, 82.0, 52.0], [88.0, 42.0, 94.0, 52.0]] {
+        assert!(!with_parts(lines(sides(coil))).contains(&card), "{coil:?}");
+        assert!(!with_parts(vec![Segment::Rect([coil[0], coil[1]], [coil[2], coil[3]])]).contains(&card), "{coil:?}");
+    }
+    // A contact, its blade alone is no upright line.
+    assert!(!with_parts(lines(vec![([78.0, 40.0], [78.0, 44.0]), ([75.0, 45.0], [78.0, 50.0]), ([78.0, 50.0], [78.0, 60.0])])).contains(&card));
+    // In the corner of the next box, its side a little beside that of the card.
+    for (x, gap) in [(59.5, 0.05), (59.5, 0.2), (59.5, 1.0), (59.5, 2.5), (50.0, 0.2), (60.0, 0.2)] {
+        assert!(!with_parts(lines(sides([x, 40.0 + gap, 120.0, 90.0]))).contains(&card), "{x} {gap}");
+    }
+    // Conductors that leave the card, a connection at its side and a terminal far below.
+    let conductors = lines(vec![([75.0, 40.0], [75.0, 90.0]), ([95.0, 30.0], [95.0, 90.0])]);
+    let circles = [[75.0, 41.0], [75.0, 91.0]].map(|c| Segment::Circle { c, r: 1.0 });
+    assert_eq!(with_parts([conductors, circles.to_vec()].concat()), [card]);
+}
+
+#[test]
+fn a_text_with_a_sign_below_a_card_is_a_tag_with_a_number_only() {
+    let one = [60.0, 10.0, 100.0, 40.0];
+    for text in ["-Heizung", "-SPS", "-PE", "-L1", "-1L1", "-24V"] {
+        assert!(boxes(&sides(one), &[(text, [60.0, 48.0])]).is_empty(), "{text}");
+    }
+    assert_eq!(boxes(&sides(one), &[("-1K1", [60.0, 48.0])]), [one]);
+}
+
+#[test]
+fn cards_on_each_other_have_the_tag_below_each() {
+    let (upper, lower) = ([60.0, 10.0, 100.0, 40.0], [60.0, 52.0, 100.0, 82.0]);
+    let both = [sides(upper), sides(lower)].concat();
+    let found = |tags: &[(&str, Point)]| {
+        let mut all = boxes(&both, tags);
+        all.sort_by(|a, b| a[1].total_cmp(&b[1]));
+        all
+    };
+    for second in ["-K1", "-K2"] {
+        assert_eq!(found(&[("-K1", [60.0, 48.0]), (second, [60.0, 90.0])]), [upper, lower], "{second}");
+    }
+    // Without a tag of its own it may be the lower one.
+    assert!(!found(&[("-K1", [60.0, 48.0])]).contains(&upper));
+}
+
+#[test]
+fn a_card_drawn_as_a_rectangle_has_the_tag_below_it() {
+    let mut page = drawn_page(&[], &[("-K1", [60.0, 48.0]), ("-K2", [100.0, 48.0])]);
+    for x in [60.0, 100.0] {
+        page.paths.push(crate::page::Path { segments: vec![Segment::Rect([x, 10.0], [x + 40.0, 40.0])], ..Default::default() });
+    }
+    let found: Vec<Rect> = device_boxes(&page, &blocks(&page, Style::Signed)).into_iter().map(|b| b.frame).collect();
+    assert_eq!(found, [[60.0, 10.0, 100.0, 40.0], [100.0, 10.0, 140.0, 40.0]]);
+}
+
+#[test]
 fn the_connections_of_a_card_have_the_tag_below_it() {
     let cards = [sides([60.0, 10.0, 100.0, 40.0]), sides([100.0, 10.0, 140.0, 40.0])].concat();
     // The tag of the second one as near to the first one as its own, or nearer.
