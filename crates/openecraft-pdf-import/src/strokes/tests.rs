@@ -479,3 +479,26 @@ fn a_pen_that_draws_conductors_and_symbols_in_one_path_is_lifted_between_them() 
     flat.segments.extend((0..6).map(|k| Segment::Line([40.0 + 15.0 * f64::from(k), 30.0], [40.0 + 15.0 * f64::from(k), 38.0])));
     assert_eq!(tidied(vec![flat]).len(), 1);
 }
+
+#[test]
+fn a_ring_filled_with_triangles_is_a_dot() {
+    let c = [50.0, 50.0];
+    let corner = |k: usize| (45.0 * k as f64).to_radians().sin_cos();
+    // Eight triangles around the middle, without some of them, in paths of up to three, and the ring a little beside it.
+    let fan = |r: f64, count: usize, fill: [u8; 3]| -> Vec<Path> {
+        let at = |k: usize| [c[0] + r * corner(k).1, c[1] + r * corner(k).0];
+        let sides = |k: usize| [Segment::Line(at(k), at(k + 1)), Segment::Line(at(k + 1), c), Segment::Line(c, at(k))];
+        let all: Vec<usize> = (0..count).collect();
+        all.chunks(3).enumerate().map(|(n, k)| Path { z: 11 + n, segments: k.iter().flat_map(|k| sides(*k)).collect(), fill: Some(fill), ..Path::default() }).collect()
+    };
+    let ring = |z: usize, r: f64| Path { z, segments: vec![Segment::Circle { c: [50.02, 49.98], r }], ..path(&[]) };
+    let dots = |paths: Vec<Path>| {
+        let all = tidied(paths);
+        (all.len(), all.iter().filter(|p| crate::wires::is_dot(p)).count())
+    };
+    let after = |r: f64, count: usize, fill: [u8; 3]| [vec![ring(10, r)], fan(r, count, fill)].concat();
+    assert_eq!(dots(after(0.3, 8, [0; 3])), (1, 1));
+    assert_eq!(dots([fan(0.3, 8, [0; 3]), vec![ring(14, 0.3)]].concat()), (1, 1));
+    // Half of it filled, the paper's colour, a large circle, and a ring with nothing in it.
+    assert_eq!([dots(after(0.3, 4, [0; 3])), dots(after(0.3, 8, [255; 3])), dots(after(2.0, 8, [0; 3])), dots(after(0.3, 0, [0; 3]))], [(3, 0), (4, 0), (4, 0), (1, 0)]);
+}

@@ -25,6 +25,11 @@ const HOP_ON_LAYER: std::ops::RangeInclusive<f64> = 0.2..=12.0;
 /// The point of an arrow drawn with an outline and lines across: its largest side and how many lines at least.
 const HEAD: f64 = 5.0;
 const HATCH: usize = 4;
+/// A ring filled with triangles: how many sides they have at least, where between its middle and its rim the paper is looked
+/// at, and how far they reach beyond the rim.
+const FAN_SIDES: usize = 9;
+const FAN_AT: f64 = 0.6;
+const FAN_BEYOND: f64 = 0.06;
 /// A bar filled with lines along or across it: its longest side, and the room between two lines beyond their width.
 const BAR: f64 = 5.0;
 const BAR_GAP: f64 = 0.01;
@@ -82,6 +87,7 @@ const PEN_PARTS: usize = 2000;
 
 pub fn tidy(page: &mut Page) {
     open_circles(page);
+    fill_rings(page);
     fill_hatched(page);
     fill_bars(page);
     round_off(page);
@@ -108,6 +114,41 @@ fn open_circles(page: &mut Page) {
         if terminal_circle(p).is_some() && p.bounds().is_some_and(|r| r[2] - r[0] > 2.0 * s.width) {
             p.fill = None;
         }
+    }
+}
+
+/// A dot drawn as an open ring and, right before or after it, the filled triangles that cover the paper in it, becomes a
+/// filled circle. Where paper shows within the ring, it is none.
+fn fill_rings(page: &mut Page) {
+    let mut gone: HashSet<usize> = HashSet::new();
+    for i in 0..page.paths.len() {
+        let p = &page.paths[i];
+        let &[Segment::Circle { c, r }] = &p.segments[..] else { continue };
+        if p.fill.is_some() || p.stroke.is_none() || r > RING {
+            continue;
+        }
+        let of_ring = |from: usize, j: &usize| {
+            let q = &page.paths[*j];
+            let inside = q.bounds().is_some_and(|b| within(b, [c[0] - r, c[1] - r, c[0] + r, c[1] + r], FAN_BEYOND));
+            inside && !gone.contains(j) && q.z.abs_diff(p.z) <= from.abs_diff(*j) && q.fill.is_some_and(|f| f.iter().any(|v| *v < crate::hidden::LIGHT)) && q.segments.iter().all(|s| is_line(s).is_some())
+        };
+        let after = || (i + 1..page.paths.len()).take_while(|j| of_ring(i, j)).collect::<Vec<usize>>();
+        let before = || (0..i).rev().take_while(|j| of_ring(i, j)).collect::<Vec<usize>>();
+        let covers = |ids: &Vec<usize>| {
+            let sides: Vec<Vec<Stretch>> = ids.iter().map(|j| page.paths[*j].segments.iter().filter_map(is_line).collect()).collect();
+            let inked = |at: Point| sides.iter().any(|l| l.iter().filter(|(a, b)| (a[1] > at[1]) != (b[1] > at[1]) && at[0] < a[0] + (at[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])).count() % 2 == 1);
+            // Aside of the axes, where the triangles meet.
+            let around = (0..16).map(|k| (11.0 + 22.5 * f64::from(k)).to_radians().sin_cos());
+            sides.iter().map(Vec::len).sum::<usize>() >= FAN_SIDES && around.into_iter().all(|(y, x)| inked([c[0] + FAN_AT * r * x, c[1] + FAN_AT * r * y]))
+        };
+        let Some(ids) = Some(after()).filter(covers).or_else(|| Some(before()).filter(covers)) else { continue };
+        let fill = page.paths[ids[0]].fill;
+        page.paths[i].fill = fill;
+        gone.extend(ids);
+    }
+    if !gone.is_empty() {
+        let mut k = 0..;
+        page.paths.retain(|_| k.next().is_some_and(|k| !gone.contains(&k)));
     }
 }
 
