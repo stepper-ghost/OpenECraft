@@ -3113,3 +3113,29 @@ fn a_text_below_several_arrows_names_none_of_them() {
     assert_eq!(names(&[30.0]), ["SUPPLY"]);
     assert!(names(&[25.0, 30.0, 35.0]).is_empty());
 }
+
+        // Each piece is a path of its own.
+        page.paths.iter().filter(|p| p.z == 100 || p.z > 200).filter_map(only_line).filter(|l| l.0[0] == l.1[0] && l.0[0] < 40.0).collect::<Vec<_>>()
+        page.paths.iter().filter_map(only_line).filter(|l| l.0[0] == x && l.1[0] == x).collect::<Vec<_>>()
+
+/// A contact above a body that a conductor runs through, drawn right before it, and a dot where the conductor ends.
+fn below_a_contact(mut page: Page, part: fn(&mut Page)) -> Page {
+    let contact = Path { segments: vec![Segment::Line([30.0, 10.0], [27.0, 18.0]), Segment::Line([30.0, 18.4], [30.0, 20.0])], ..line(99, [0.0; 2], [0.0; 2]) };
+    let dot = Path { segments: vec![Segment::Circle { c: [30.0, 40.0], r: 0.75 }], stroke: None, fill: Some([0; 3]), ..line(98, [0.0; 2], [0.0; 2]) };
+    page.paths.extend([contact, dot, line(400, [10.0, 40.0], [50.0, 40.0]), line(450, [30.0, 4.0], [30.0, 10.0]), line(500, [60.0, 5.0], [90.0, 5.0])]);
+    part(&mut page);
+    page
+}
+
+/// The nets of the conductors that are taken over right above and below the body.
+fn above_and_below(page: &Page) -> [Option<usize>; 2] {
+    let w = recognise(page).wiring;
+    [22.0, 38.0].map(|y| w.wires.iter().position(|l| !l.graphic && l.a[0] == 30.0 && l.b[0] == 30.0 && l.a[1] <= y && y <= l.b[1]).map(|k| w.net_of[k]))
+}
+
+#[test]
+fn a_conductor_parted_at_a_body_goes_on_to_the_contact_and_to_the_dot() {
+    let page = below_a_contact(winding(1.1, true, &[[30.0, 20.0], [30.0, 40.0]]), part_bridges);
+    let [above, below] = above_and_below(&page);
+    assert!(above.is_some() && below.is_some() && above != below, "{above:?} {below:?}");
+}
