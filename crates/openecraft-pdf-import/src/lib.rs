@@ -40,6 +40,7 @@ mod rows;
 mod ruled;
 mod slashes;
 pub mod source;
+mod spare;
 mod strokes;
 pub mod symbols;
 pub mod tags;

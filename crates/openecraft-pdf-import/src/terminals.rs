@@ -459,6 +459,13 @@ fn parts(page: &Page, g: &Group) -> Option<(Vec<Circle>, Vec<Line>)> {
     Some((circles, free))
 }
 
+/// The middle and the radius of a terminal with one ring, and where its leads end.
+pub fn leads(page: &Page, g: &Group) -> Option<(Point, f64, Vec<Point>)> {
+    let (circles, free) = parts(page, g)?;
+    let [(c, r)] = circles[..] else { return None };
+    Some((c, r, free.into_iter().map(|l| l.0).collect()))
+}
+
 /// A spare terminal still shows both short leads on either side of the ring.
 pub fn spare(page: &Page, g: &Group) -> Option<[Point; 2]> {
     let (circles, free) = parts(page, g)?;

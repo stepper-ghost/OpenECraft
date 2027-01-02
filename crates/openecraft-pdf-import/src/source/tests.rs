@@ -1111,7 +1111,7 @@ fn a_terminal_keeps_its_number_where_ends_name_it_as_their_target() {
             let drawing = Drawing { groups: vec![Group { pins, ..Group::default() }], ..Drawing::default() };
             let plan = crate::plan::Plan { symbols: vec![true], ..crate::plan::Plan::default() };
             let tagged = Tagged { tag: "-X1".into(), number: "7".into(), ..Tagged::default() };
-            Some(super::Sheet { drawing, plan, tags: std::collections::BTreeMap::from([(0, tagged)]) })
+            Some(super::Sheet { drawing, plan, tags: std::collections::BTreeMap::from([(0, tagged)]), free: Vec::new() })
         }).collect();
         let mut report = super::Report { names: vec![String::new(); sheets.len()], losses: Vec::new() };
         super::clear_conflicts(&mut sheets, &Default::default(), &mut report);
@@ -1138,7 +1138,7 @@ fn a_connection_in_two_nets_keeps_its_name_on_two_sheets_or_where_joined_ends_pr
             drawing.wiring.net_of = vec![0, 1];
             let plan = crate::plan::Plan { symbols: vec![true; 2], ..crate::plan::Plan::default() };
             let tags = (0..here().count()).map(|g| (g, Tagged { tag: tag.into(), names: vec!["7".into()], ..Tagged::default() })).collect();
-            Some(super::Sheet { drawing, plan, tags })
+            Some(super::Sheet { drawing, plan, tags, free: Vec::new() })
         }).collect();
         let place = |k: usize| (pages[k], if pages[0] == pages[1] { k } else { 0 });
         let joined = ends.iter().enumerate().filter(|e| !e.1.is_empty()).map(|(k, name)| (place(k), name.to_string())).collect();
@@ -1545,6 +1545,39 @@ fn a_row_of_spare_contacts_keeps_its_distinct_names_without_wires() {
     tags.sort_unstable();
     assert_eq!(tags, ["-TB2:1", "-TB2:2", "-TB2:3", "-TB2:4", "-TB2:5"]);
     assert!(src.pages[0].wires.iter().all(|w| w.points.iter().all(|p| p.0 < 230.0)));
+}
+
+#[test]
+fn a_ring_like_a_wired_one_is_a_free_terminal_of_the_device() {
+    // A box with rings at its lower side, each with a lead to the edge, and one turned at the right side.
+    let rings = |name: &str, radius: f64, wired: bool| {
+        let mut s = circuit();
+        s.rect((210.0, 80.0), (60.0, 30.0)).text((198.0, 83.0), "-G7");
+        for (k, n) in ["1", "2", name].into_iter().enumerate() {
+            let x = 220.0 + 15.0 * k as f64;
+            let r = if k == 2 { radius } else { 1.0 };
+            s.circle((x, 106.0), r, "S").line((x, 106.0 + r), (x, 110.0)).text((x + 1.5, 107.0), n);
+            if wired && k < 2 {
+                s.line((x, 110.0), (x, 150.0)).rect((x - 2.5, 150.0), (5.0, 5.0));
+            }
+        }
+        s.circle((266.0, 92.0), 1.0, "S").line((267.0, 92.0), (270.0, 92.0)).text((260.5, 93.0), "T1'");
+        let src = read(&file(&[s], None), "").unwrap();
+        let p = &src.pages[0];
+        assert!(p.wires.iter().all(|w| w.points.iter().all(|q| q.0 < 240.0)));
+        let mut names: Vec<String> = p.placements.iter().filter(|q| q.at.0 > 205.0 && q.at.1 < 130.0).flat_map(|q| q.pin_names.iter().filter(|n| !n.is_empty()).map(|n| format!("{}:{n}", q.tag))).collect();
+        names.sort();
+        // The box has the connections of its rings as well.
+        names.dedup();
+        names
+    };
+    assert_eq!(rings("3", 1.0, true), ["-G7:1", "-G7:2", "-G7:3", "-G7:T1'"]);
+    // The wired one keeps its name.
+    assert_eq!(rings("2", 1.0, true), ["-G7:1", "-G7:2", "-G7:T1'"]);
+    // Without a name, smaller than the others, and where no ring has a conductor.
+    assert_eq!(rings("", 1.0, true), ["-G7:1", "-G7:2", "-G7:T1'"]);
+    assert_eq!(rings("3", 0.7, true), ["-G7:1", "-G7:2", "-G7:T1'"]);
+    assert!(rings("3", 1.0, false).is_empty());
 }
 
 #[test]

@@ -106,6 +106,8 @@ struct Sheet {
     drawing: Drawing,
     plan: Plan,
     tags: BTreeMap<usize, Tagged>,
+    /// The terminals no conductor leads to, told by others that are drawn alike.
+    free: Vec<usize>,
 }
 
 /// A connection by its page, group and index, and the net it is in.
@@ -119,6 +121,24 @@ type Numbered = (usize, usize, Option<usize>);
 fn cleared(list: &[Numbered], through: impl Fn(&Numbered) -> bool) -> Vec<Numbered> {
     let whole = list.iter().filter(|n| through(n)).count() == 1;
     list.iter().filter(|n| !whole || !through(n)).copied().collect()
+}
+
+/// A free terminal has no name or number that another symbol of its device has: that one has a conductor to tell by.
+fn free_give_way(sheets: &mut [Option<Sheet>]) {
+    let others = || sheets.iter().flatten().flat_map(|s| s.tags.iter().filter(|(g, t)| s.plan.symbols[**g] && !s.drawing.groups[**g].mark && !s.free.contains(g) && !t.tag.is_empty())).map(|t| t.1);
+    let names: HashSet<(String, String)> = others().flat_map(|t| t.names.iter().filter(|n| !n.is_empty()).map(|n| (t.tag.clone(), n.clone()))).collect();
+    let numbers: HashSet<(String, String)> = others().filter(|t| !t.number.is_empty()).map(|t| (t.tag.clone(), t.number.clone())).collect();
+    for s in sheets.iter_mut().flatten() {
+        for g in &s.free {
+            let Some(t) = s.tags.get_mut(g) else { continue };
+            if numbers.contains(&(t.tag.clone(), t.number.clone())) {
+                t.number.clear();
+            }
+            for n in t.names.iter_mut().filter(|n| names.contains(&(t.tag.clone(), n.to_string()))) {
+                n.clear();
+            }
+        }
+    }
 }
 
 /// Takes names away from connections of one device in different nets of a sheet, where one of the tags may be wrong. On
@@ -459,11 +479,12 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
         }
         idle::leave_sheet_frame(page, &mut drawing);
         idle::leave_drives(page, &mut drawing, style);
-        let modules = if *kind == Kind::Circuit {
+        let (modules, free) = if *kind == Kind::Circuit {
             tags::spare_contacts(page, &mut drawing);
-            crate::modules::collect(page, &mut drawing)
+            let modules = crate::modules::collect(page, &mut drawing);
+            (modules, crate::spare::terminals(page, &mut drawing))
         } else {
-            Vec::new()
+            <(Vec<_>, Vec<_>)>::default()
         };
         let mut plan = plan(&mut drawing, *kind == Kind::Circuit);
         let mut tags = if *kind == Kind::Circuit {
@@ -475,10 +496,13 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             let page = headed.as_ref().unwrap_or(page);
             let here = listed.get(k).filter(|_| style == Style::Signed).and_then(|l| Here::of(page, l));
             let told = here.as_ref().and_then(|h| h.with_signs(page));
-            let mut tags = tags::read(told.as_ref().unwrap_or(page), &drawing, style);
-            if let Some(here) = &here {
-                here.complete(page, &drawing, &mut tags);
-            }
+            let mut tags = crate::spare::beside(page, &mut drawing, &free, |drawing| {
+                let mut tags = tags::read(told.as_ref().unwrap_or(page), drawing, style);
+                if let Some(here) = &here {
+                    here.complete(page, drawing, &mut tags);
+                }
+                tags
+            });
             for (g, name) in modules {
                 let t = tags.entry(g).or_default();
                 if t.tag.is_empty() {
@@ -494,7 +518,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             idle::uncouple(&mut drawing, &mut plan, &mut tags);
             idle::leave_rings(page, &drawing, &mut plan, &mut tags);
         }
-        Some(Sheet { drawing, plan, tags })
+        Some(Sheet { drawing, plan, tags, free })
     });
     if style == Style::Signed {
         let mut shown: Vec<_> = sheets.iter_mut().zip(&kinds).map(|(s, k)| s.as_mut().filter(|_| *k == Kind::Circuit).map(|s| (&s.drawing, &mut s.tags))).collect();
@@ -517,6 +541,7 @@ pub fn with_doubts(doc: &Document, name: &str) -> (Source, Doubts) {
             s.plan.runs = plan(&mut s.drawing, *kind == Kind::Circuit).runs;
         }
     }
+    free_give_way(&mut sheets);
     clear_conflicts(&mut sheets, &joined.names, &mut report);
     let mut pages: Vec<questions::OfPage> = sheets.iter().zip(&doc.pages).zip(&kinds).map(|((s, page), kind)| match s {
         Some(s) if *kind == Kind::Circuit => questions::of_page(page, &s.drawing, &s.plan, &s.tags, style),

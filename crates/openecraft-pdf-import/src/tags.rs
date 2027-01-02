@@ -1925,7 +1925,7 @@ impl Naming<'_> {
 
 /// A text as it may be the name of a connection where its place tells that it is one: `+24V`, `GND`, `X1:3`, and
 /// `X53:1 k` with the plug and the connection behind it. No tag, number of a wire or reference to a sheet.
-fn free_name(s: &str) -> bool {
+pub fn free_name(s: &str) -> bool {
     let of = |s: &str, more: &str, most: usize| (1..=most).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || more.contains(c));
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     if let Some((front, name)) = s.split_once(char::is_whitespace) {
@@ -2177,6 +2177,7 @@ pub fn read(page: &Page, d: &Drawing, style: Style) -> BTreeMap<usize, Tagged> {
             }
         }
     }
+    crate::spare::names(page, d, &named, &mut names);
     let own = |g: usize, name: &str| out.get(&g).is_some_and(|t| t.tag.ends_with(&format!("-{name}")));
     let row = |g: usize, name: &str| !own(g, name) && one_of_a_row(page, &names, g, d.groups[g].frame, name);
     let twice: Vec<(usize, usize)> = names.iter().filter(|((g, i), name)| names_a_device(page, &out, *g, d.groups[*g].pins[*i].at, name, style) && !row(*g, name)).map(|n| *n.0).collect();
