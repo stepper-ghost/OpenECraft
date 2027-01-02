@@ -3023,25 +3023,6 @@ fn conductors_drawn_over_each_other_under_a_contact_end_at_its_sides() {
     assert_eq!(drawn_under(30.0, 38.0).len(), 2);
 }
 
-/// Two devices on a rail at 30: their legs begin there or this far beyond it, and a conductor ends at the other side of each.
-fn on_the_rail(beyond: f64) -> Vec<usize> {
-    let mut paths = vec![device(700, [3.0, 30.0]), line(0, [5.0, 30.0], [55.0, 30.0])];
-    for (n, x) in [(1, 20.0), (2, 35.0)] {
-        let z = 100 * n;
-        paths.extend([line(z, [x, 30.0 - beyond], [x, 32.0]), many(z + 1, &[[x - 1.5, 32.0], [x + 1.5, 32.0], [x + 1.5, 38.0], [x - 1.5, 38.0], [x - 1.5, 32.0]]), line(z + 2, [x, 38.0], [x, 40.0])]);
-        paths.push(line(z + 50, [x, 40.0], [x, 58.0]));
-    }
-    let d = beside_conductors(paths, &[]);
-    d.groups.iter().filter(|g| g.paths.len() > 1).map(|g| g.pins.len()).collect()
-}
-
-#[test]
-fn devices_that_hang_on_a_rail_are_connected_with_it() {
-    assert_eq!(on_the_rail(0.0), [2, 2]);
-    // A leg that goes on beyond the rail crosses it: nothing tells that they meet.
-    assert!(on_the_rail(1.5).iter().all(|n| *n < 2));
-}
-
 #[test]
 fn a_slant_right_before_a_fuse_is_a_joint() {
     // A conductor down to another one, and the slant to the short line that leads to the fuse at its end.
@@ -3115,4 +3096,20 @@ fn conductors_side_by_side_are_joined_by_slants_from_one_to_the_next() {
     assert_eq!(joined(30.0), 2);
     // As short as the slant itself it is no conductor.
     assert_eq!(joined(4.0), 1);
+}
+
+#[test]
+fn a_text_below_several_arrows_names_none_of_them() {
+    // Conductors that come from below at y = 50, each with an arrow into it, and a text centred below the one at x = 30.
+    let names = |at: &[f64]| {
+        let up = |(k, x): (usize, &f64)| {
+            let c = [[x - 0.8, 50.0], [x + 0.8, 50.0], [*x, 47.0]];
+            let head = Path { stroke: None, fill: Some(Default::default()), segments: (0..3).map(|k| Segment::Line(c[k], c[(k + 1) % 3])).collect(), ..line(0, c[0], c[1]) };
+            [line(20 * k, [*x, 20.0], [*x, 50.0]), Path { z: 20 * k + 5, ..head }]
+        };
+        let d = beside_conductors(at.iter().enumerate().flat_map(up).collect(), &[("SUPPLY", [22.0, 55.0])]);
+        d.interruptions.into_iter().filter_map(|i| i.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&[30.0]), ["SUPPLY"]);
+    assert!(names(&[25.0, 30.0, 35.0]).is_empty());
 }

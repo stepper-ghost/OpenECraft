@@ -2248,3 +2248,64 @@ fn the_cores_of_a_twisted_pair_go_on_in_each_other() {
     let w = wiring(&[line([30.0, 10.0], [30.0, 30.0]), line([34.0, 10.0], [34.0, 30.0]), line([30.0, 34.0], [30.0, 60.0]), line([30.0, 30.0], [34.0, 34.0]), line([34.0, 30.0], [30.0, 34.0])]);
     assert_eq!(w.nets.len(), 3);
 }
+
+/// A line from x = 30 to 70 that conductors from below, at x = 30, 50 and 70, run into; the middle one goes on through it
+/// to y = 10, with a slant to both sides at the line. `names` beside the three, and with `mark` the sign of a cable across what
+/// leads on, `again` the same lines once more at their lower ends. In how many nets the three are, and how often a cable is told of.
+fn gathering(names: [&str; 3], trunk: &str, mark: &str, again: bool) -> (usize, usize) {
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let text = |s: &str, at: Point| Text { text: s.to_string(), at, width: 2.0, size: 1.5, sure: true, ..Text::default() };
+    let at = [30.0, 50.0, 70.0];
+    // A terminal in each: the lower parts are conductors of their own.
+    let mut all: Vec<Path> = at.iter().map(|x| line([*x, if *x == 50.0 { 10.0 } else { 40.0 }], [*x, 60.0])).collect();
+    all.push(line([30.0, 40.0], [70.0, 40.0]));
+    let mut joints = vec![[50.0, 40.0]; 2];
+    if again {
+        all.extend(at.iter().map(|x| line([*x, 64.0], [*x, if *x == 50.0 { 120.0 } else { 84.0 }])));
+        all.push(line([30.0, 84.0], [70.0, 84.0]));
+        joints.extend([[50.0, 84.0]; 2]);
+    }
+    let mut texts: Vec<Text> = names.iter().zip(at).filter(|n| !n.0.is_empty()).map(|(n, x)| text(n, [x + 0.7, 50.0])).collect();
+    texts.extend((!trunk.is_empty()).then(|| text(trunk, [50.7, 32.0])));
+    if !mark.is_empty() {
+        all.push(line([47.0, 20.0], [53.0, 20.0]));
+        texts.push(text(mark, [53.5, 20.0]));
+    }
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let w = with_joints(&paths, &texts, &BTreeSet::from([250]), &HashSet::new(), &joints);
+    let net = |p: Point| w.wires.iter().position(|l| l.a == p || l.b == p).map(|k| w.net_of[k]).unwrap();
+    let nets: HashSet<usize> = at.iter().map(|x| net([*x, 60.0])).collect();
+    (nets.len(), w.findings.iter().filter(|f| f.doubt == Doubt::Bundle).count())
+}
+
+#[test]
+fn slants_to_both_sides_join_a_conductor_with_its_branches() {
+    let joined = (1, 0);
+    assert_eq!(gathering(["", "", ""], "", "", false), joined);
+    // All of one name, one named alone, and the core of a cable that is named on the cable.
+    assert_eq!(gathering(["BK", "BK", "BK"], "", "", false), joined);
+    assert_eq!(gathering(["", "BK", ""], "", "", false), joined);
+    assert_eq!(gathering(["", "", ""], "BK", "-W5", false), joined);
+}
+
+#[test]
+fn slants_that_gather_the_cores_of_a_cable_into_one_line_join_none() {
+    let apart = (3, 1);
+    // By their colours, their numbers, the sign of the cable, and the same cores at the other end.
+    assert_eq!(gathering(["WHOG", "OG", "BN"], "", "", false), apart);
+    assert_eq!(gathering(["WHOG", "", "BN"], "", "", false), apart);
+    assert_eq!(gathering(["1", "2", "3"], "", "", false), apart);
+    assert_eq!(gathering(["", "", ""], "", "-W5", false), apart);
+    assert_eq!(gathering(["", "", ""], "", "", true), (3, 2));
+}
+
+#[test]
+fn slants_to_both_sides_of_a_rail_do_not_join_conductors_of_different_names() {
+    // The line goes on to both sides with other conductors at it.
+    let line = |a: Point, b: Point| path(vec![Segment::Line(a, b)], [0; 3]);
+    let text = |s: &str, x: f64| Text { text: s.to_string(), at: [x + 0.7, 50.0], width: 2.0, size: 1.5, sure: true, ..Text::default() };
+    let all = [line([10.0, 40.0], [90.0, 40.0]), line([30.0, 40.0], [30.0, 60.0]), line([50.0, 10.0], [50.0, 60.0])];
+    let paths: Vec<(usize, &Path)> = all.iter().enumerate().collect();
+    let nets = |names: [&str; 2]| with_joints(&paths, &[text(names[0], 30.0), text(names[1], 50.0)], &BTreeSet::from([250]), &HashSet::new(), &[[50.0, 40.0]; 2]).nets.len();
+    assert_eq!((nets(["BK", "BK"]), nets(["BK", "BU"])), (1, 2));
+}

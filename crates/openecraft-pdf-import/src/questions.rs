@@ -139,6 +139,11 @@ enum Potential {
     Zero,
 }
 
+/// The text is the name of a potential.
+pub(crate) fn names_potential(s: &str) -> bool {
+    potential(s).is_some()
+}
+
 /// `2L3`, `L1.4`, `N`, `PE`, `+24V`, `24VTI`, `2L+`, `0V`, `GND`; nothing for what may be anything else, as `M` or `COM`.
 fn potential(s: &str) -> Option<Potential> {
     let s: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();

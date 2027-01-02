@@ -950,6 +950,25 @@ fn conductors_from_number_to_number_make_a_circuit_beside_another_one() {
     // Three of them, words at one end, and no circuit beside it.
     assert_eq!(beside(page(&four[..3])), Kind::Other);
     assert_eq!(beside(page(&[["1", "in"], ["2", "out"], ["3", "on"], ["4", "off"]])), Kind::Other);
+    // With the type of a cable along each, one line stands for all its cores.
+    let mut cables = page(&four);
+    for k in 0..4 {
+        cables.texts.push(Text { text: "3x1.5mm²".into(), at: [42.0 + 30.0 * f64::from(k), 80.0], width: 10.0, size: 2.0, sure: true, ..Text::default() });
+    }
+    assert_eq!(beside(cables), Kind::Other);
+    // A table with the connections the terminals lead to.
+    let strip = |places: usize| {
+        let mut s = Sheet(page(&four));
+        for y in [150.0, 160.0, 170.0, 180.0] {
+            s.line([20.0, y], [150.0, y]);
+        }
+        for k in 0..=8 {
+            s.line([20.0 + 16.25 * f64::from(k), 150.0], [20.0 + 16.25 * f64::from(k), 180.0]);
+        }
+        (0..places).for_each(|k| s.text([22.0 + 16.25 * k as f64, 158.0], &format!("K{}:2{k}", k + 1)));
+        s.0
+    };
+    assert_eq!(beside(strip(8)), Kind::Other);
     assert_eq!(kinds(vec![page(&four), list()], Vec::new())[0], Kind::Other);
 }
 

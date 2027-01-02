@@ -2131,6 +2131,11 @@ fn core(s: &str) -> Option<String> {
     (s.len() - bare.len() <= 2 && bare.split(['/', '-']).all(one)).then_some(s)
 }
 
+/// The text names a core by its colour.
+pub(crate) fn is_core(s: &str) -> bool {
+    core(s).is_some()
+}
+
 /// `-W3`, `=A1+B2-W12.1`, `W7`, `-W-U1-X6`: the tag of a cable.
 fn cable_tag(s: &str) -> bool {
     let word = |n: &str| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
@@ -2397,6 +2402,108 @@ fn fans(pieces: &[Piece], texts: &[Text], slashes: &[Point], joints: &[Point], d
             }
             let part = |k: &usize| if forth { pieces[*k].to > p.at + TOUCH } else { pieces[*k].from < p.at - TOUCH };
             out.push((p.point(c.at), lines[bar].1.iter().chain(lines[cable].1.iter().filter(|k| part(k))).copied().collect()));
+        }
+    }
+    out
+}
+
+/// What lines are that branch to both sides of another one with a slant each, at the places that are twice in `joints`.
+#[derive(Default)]
+struct Gathered {
+    /// The place, and which pieces the line has that gathers the cores of a cable.
+    cables: Vec<(Point, Vec<usize>)>,
+    /// The other places where something says that the conductors are different ones.
+    apart: Vec<Point>,
+}
+
+/// Two slants join a conductor with branches to both sides, but the cores of a cable are gathered into its line the same
+/// way. That it is a cable say the colours or the numbers of its cores, the sign of a cable across what leads on, when no
+/// core is named there, and the same cores gathered once more at the other end of this line.
+fn gathered(pieces: &[Piece], every: &[Piece], texts: &[Text], joints: &[Point]) -> Gathered {
+    let mut out = Gathered::default();
+    let twice: Vec<Point> = joints.iter().enumerate().filter(|(k, j)| joints[..*k].iter().filter(|o| dist(**o, **j) <= TOUCH).count() == 1).map(|j| *j.1).collect();
+    if twice.is_empty() {
+        return out;
+    }
+    let lines = whole_lines(pieces);
+    let whole: Vec<Piece> = lines.iter().map(|l| l.0.clone()).collect();
+    let grid = Grid::new(&whole);
+    let known = || texts.iter().filter(|t| t.sure && t.role != Role::Apart);
+    let colours: Vec<(String, Rect)> = known().filter_map(|t| Some((core(&t.text)?, t.bounds()))).collect();
+    let numbers: Vec<(String, Rect)> = core_numbers(texts).into_iter().map(|(n, r)| (n.to_string(), r)).collect();
+    let signs: Vec<Rect> = known().filter(|t| cable_tag(&t.text) || cores_of_type(&t.text).is_some_and(|n| n >= CORES)).map(Text::bounds).collect();
+    /// A line across the other one: where along it, and on which side.
+    type Arm = (usize, bool);
+    // The names beside the arms of a line, each of the nearest line there, and no farther from it than `far`.
+    let named = |bar: &Piece, arms: &[Arm], names: &[(String, Rect)], far: f64| -> BTreeMap<Arm, BTreeSet<String>> {
+        let k = usize::from(bar.level);
+        let mut found: BTreeMap<Arm, BTreeSet<String>> = BTreeMap::new();
+        for (name, r) in names {
+            let after = r[k] + r[k + 2] > 2.0 * bar.at;
+            if if after { r[k] - bar.at } else { bar.at - r[k + 2] } > far {
+                continue;
+            }
+            let near = (0..whole.len()).filter(|j| whole[*j].level != bar.level).filter_map(|j| Some((beside(&whole[j], *r)?, j))).min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some(arm) = near.map(|n| (n.1, after)).filter(|a| arms.contains(a)) {
+                found.entry(arm).or_default().insert(name.clone());
+            }
+        }
+        found
+    };
+    // The cores a place gathers at which line, what leads on from there, and the line itself.
+    let fan = |j: Point, bar: usize| -> (Vec<Arm>, Option<Arm>) {
+        let b = &whole[bar];
+        let arms: Vec<Arm> = grid.near(b).into_iter().filter(|o| whole[*o].level != b.level).filter(|o| b.holds(b.point(whole[*o].at)) && whole[*o].holds(b.point(whole[*o].at))).flat_map(|o| {
+            [(whole[o].from < b.at - TOUCH, false), (whole[o].to > b.at + TOUCH, true)].into_iter().filter(|s| s.0).map(move |s| (o, s.1))
+        }).collect();
+        let closed = [b.from, b.to].iter().all(|e| arms.iter().any(|a| (whole[a.0].at - e).abs() <= TOUCH));
+        let alone = |after: bool| {
+            let side: Vec<Arm> = arms.iter().copied().filter(|a| a.1 == after).collect();
+            side.first().copied().filter(|a| side.len() == 1 && whole[a.0].holds(j))
+        };
+        let on = [false, true].into_iter().find_map(alone).filter(|_| closed && arms.len() > FAN);
+        (arms, on)
+    };
+    for j in &twice {
+        let mut cable = false;
+        let mut apart = false;
+        for bar in grid.at(*j).iter().copied().collect::<BTreeSet<usize>>().into_iter().filter(|k| whole[*k].inside(*j)) {
+            let (arms, on) = fan(*j, bar);
+            let b = &whole[bar];
+            let [by_colour, by_number] = [(&colours, f64::MAX), (&numbers, CORE_NUMBER)].map(|(names, far)| named(b, &arms, names, far));
+            let different = [&by_colour, &by_number].iter().any(|by| {
+                // What leads on is one of them no more than the sign of the cable is.
+                let own: Vec<&BTreeSet<String>> = by.iter().filter(|n| Some(*n.0) != on).map(|n| n.1).collect();
+                own.len() >= CORES && own.iter().all(|n| n.len() == 1) && own.iter().collect::<BTreeSet<_>>().len() == own.len()
+            });
+            let Some(on) = on else {
+                apart |= different;
+                continue;
+            };
+            let (line, k) = (&whole[on.0], usize::from(b.level));
+            let bare = !by_colour.contains_key(&on) && !by_number.contains_key(&on);
+            let beyond = |r: Rect| if on.1 { r[k + 2] > b.at } else { r[k] < b.at };
+            let crossed = || every.iter().filter(|m| m.level == b.level && m.length() <= CABLE_LINE && m.inside(m.point(line.at)) && line.inside(line.point(m.at)) && (m.at > b.at + TOUCH) == on.1 && (m.at - b.at).abs() > TOUCH).any(|m| {
+                let rect = [m.a()[0], m.a()[1], m.b()[0], m.b()[1]];
+                signs.iter().any(|t| beyond(*t) && crate::tags::between(*t, rect) <= NUMBER_DISTANCE)
+            });
+            // The other end: a line that gathers cores at the same places, and what leads on from it leads away from here.
+            let again = || twice.iter().filter(|o| dist(**o, *j) > TOUCH && (line.along(**o).1 - line.at).abs() <= TOUCH).any(|o| {
+                grid.at(*o).iter().filter(|k| whole[**k].level == b.level && whole[**k].inside(*o)).any(|other| {
+                    let (more, lead) = fan(*o, *other);
+                    let after = whole[*other].at > b.at;
+                    let same = more.iter().filter(|m| m.1 != after && arms.iter().any(|a| a.1 == after && (whole[a.0].at - whole[m.0].at).abs() <= TOUCH)).count();
+                    after != on.1 && lead.is_some_and(|l| l.1 == after) && same >= FAN
+                })
+            });
+            cable = different || bare && crossed() || again();
+            if cable {
+                out.cables.push((*j, lines[bar].1.clone()));
+                break;
+            }
+        }
+        if apart && !cable {
+            out.apart.push(*j);
         }
     }
     out
@@ -3031,7 +3138,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let on_purpose: Vec<Point> = dots.iter().map(|d| d.0).chain(joints.iter().copied()).collect();
     let (halves, of_line) = cut_at_bars(&st);
     let (mut in_bundle, mut begin) = bundles(&halves, &lines, texts, &on_purpose);
-    for (at, ids) in fans(&halves, texts, &marks, joints, &on_purpose).into_iter().chain(numbered_cores(&halves, texts, joints)) {
+    let gathered = gathered(&halves, &lines, texts, joints);
+    for (at, ids) in fans(&halves, texts, &marks, joints, &on_purpose).into_iter().chain(numbered_cores(&halves, texts, joints)).chain(gathered.cables) {
         if ids.iter().any(|k| !in_bundle[*k]) {
             begin.push(at);
         }
@@ -3238,7 +3346,8 @@ pub fn with_joints(all: &Paths, texts: &[Text], widths: &BTreeSet<Width>, withou
     let mut slants: Vec<(usize, Wire)> = Vec::new();
     for (p, mut ids, dot) in places {
         // Two slants from one conductor to both sides say that all meet, as a dot does.
-        let dot = dot || joints.iter().filter(|j| dist(**j, p) <= TOUCH).count() >= 2 && ids.iter().map(|i| dir(&st[*i], p)).collect::<HashSet<_>>().len() == 4;
+        let apart = || gathered.apart.iter().any(|j| dist(*j, p) <= TOUCH);
+        let dot = dot || joints.iter().filter(|j| dist(**j, p) <= TOUCH).count() >= 2 && !apart() && ids.iter().map(|i| dir(&st[*i], p)).collect::<HashSet<_>>().len() == 4;
         let at = p.map(r3);
         if ids.iter().any(|i| cable[*i]) {
             // Its pieces are one line without an end that leads anywhere, and the cores go on as if it was not there.

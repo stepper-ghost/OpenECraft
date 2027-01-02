@@ -66,3 +66,78 @@ fn a_text_nearer_to_another_conductor_is_not_the_name() {
     page.paths.push(run(5500, &[[11.0, 25.0], [15.0, 25.0], [15.0, 28.8], [11.0, 28.8], [11.0, 25.0]]));
     assert!(named_as(vec![page, sheet(&[(90.0, "Motor on", false)])]).0.is_empty());
 }
+
+/// A sheet of a plant and a place, as its title block names them.
+fn of(structure: [&str; 2], number: &str, page: Page) -> Page {
+    let height = page.height;
+    let text = |s: &str, x: f64, up: f64| Text { text: s.into(), at: [x, height - up], width: 1.2 * s.len() as f64, size: 2.0, sure: true, ..Text::default() };
+    let mut texts = page.texts;
+    texts.extend([text(structure[0], 170.0, 15.0), text(structure[1], 170.0, 11.0), text(number, 190.0, 5.0)]);
+    Page { texts, ..page }
+}
+
+#[test]
+fn a_name_joins_no_sheets_of_different_plants_or_places() {
+    let (out, into) = ([(30.0, "Motor on", true)], [(90.0, "Motor on", false)]);
+    let joined = |a: [&str; 2], b: [&str; 2]| named_as(vec![of(a, "1", sheet(&out)), of(b, "2", sheet(&into))]);
+    assert_eq!(joined(["=S1", "+P1"], ["=S1", "+P1"]), (vec!["Motor on".to_string(); 2], 0));
+    for other in [["=S2", "+P1"], ["=S1", "+P2"]] {
+        assert_eq!(joined(["=S1", "+P1"], other), (Vec::new(), 2), "{other:?}");
+    }
+    // The plan has plants, and nobody knows of which these two are.
+    let unknown = vec![sheet(&out), sheet(&into), of(["=S1", "+P1"], "1", sheet(&[]))];
+    assert_eq!(named_as(unknown), (Vec::new(), 2));
+}
+
+#[test]
+fn the_name_of_a_potential_joins_nothing() {
+    for name in ["L1", "24V", "PE", "N", "L+", "5L4+", "9M2", "2L-", "0V", "GND", "-L1", "24 VDC", "M"] {
+        assert_eq!(named_as(vec![sheet(&[(30.0, name, true)]), sheet(&[(90.0, name, false)])]), (Vec::new(), 2), "{name}");
+    }
+    // A signal may begin as one.
+    for name in ["Lamp", "M1 on", "Pump", "No_1"] {
+        assert_eq!(named_as(vec![sheet(&[(30.0, name, true)]), sheet(&[(90.0, name, false)])]).0.len(), 2, "{name}");
+    }
+}
+
+#[test]
+fn an_arrow_with_a_text_beyond_it_stays_open() {
+    // A reference that is not understood, beyond the one that leaves, and beyond the one that comes.
+    let with = |first: Option<Point>, second: Option<Point>| {
+        let mut pages = vec![sheet(&[(30.0, "Motor on", true)]), sheet(&[(90.0, "Motor on", false)])];
+        for (page, at) in pages.iter_mut().zip([first, second]) {
+            page.texts.extend(at.map(|at| Text { text: "s. Bl. B7".into(), at, width: 10.0, size: 2.0, sure: true, ..Text::default() }));
+        }
+        named_as(pages)
+    };
+    assert_eq!(with(Some([67.0, 30.8]), None), (Vec::new(), 2));
+    assert_eq!(with(None, Some([67.0, 90.8])), (Vec::new(), 2));
+    // Above it, and far away.
+    assert_eq!(with(Some([67.0, 20.0]), Some([95.0, 90.8])).0.len(), 2);
+}
+
+#[test]
+fn the_kind_of_a_wire_is_no_name() {
+    for name in ["rd 2,5", "BK 1.5mm²", "14 AWG", "bk/vio 1,0", "GNYE", "3G1.5 BU"] {
+        assert_eq!(named_as(vec![sheet(&[(30.0, name, true)]), sheet(&[(90.0, name, false)])]), (Vec::new(), 2), "{name}");
+    }
+    assert_eq!(named_as(vec![sheet(&[(30.0, "Lamp rd", true)]), sheet(&[(90.0, "Lamp rd", false)])]).0.len(), 2);
+}
+
+#[test]
+fn an_arrow_with_a_reference_is_never_joined_by_its_name() {
+    // The reference stands behind a stroke, in one text with the name or beyond the arrow, in one or two texts.
+    let beyond = |texts: &[(&str, f64)]| {
+        let mut first = sheet(&[(30.0, "Motor on", true)]);
+        first.texts.extend(texts.iter().map(|(s, x)| Text { text: s.to_string(), at: [*x, 30.8], width: 1.2 * s.len() as f64, size: 2.0, sure: true, ..Text::default() }));
+        named_as(vec![first, sheet(&[(90.0, "Motor on", false)])]).0
+    };
+    assert_eq!(beyond(&[]).len(), 2);
+    for texts in [&[("Motor on\\10-A1", 66.0)][..], &[("Motor on\\", 66.0), ("10-A1", 77.0)], &[("/2.3", 66.0)], &[("10-A1", 66.0)]] {
+        assert!(beyond(texts).is_empty(), "{texts:?}");
+    }
+    let name = "Motor on\\10-A1";
+    assert!(named_as(vec![sheet(&[(30.0, name, true)]), sheet(&[(90.0, "Motor on", false)])]).0.is_empty());
+    // It counts as a third one of the name.
+    assert!(named_as(vec![sheet(&[(30.0, "Motor on", true)]), sheet(&[(90.0, "Motor on", false)]), sheet(&[(60.0, name, false)])]).0.is_empty());
+}

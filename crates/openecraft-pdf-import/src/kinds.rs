@@ -55,6 +55,9 @@ const AT_NUMBER: f64 = 1.5;
 const APART: f64 = 5.0;
 /// So many conductors between numbered connections show a circuit beside another one.
 const NUMBERED: usize = 4;
+/// But not on a sheet with a table and so many places of connections, nor lines this near to the type of a cable.
+const CONNECTIONS: usize = 6;
+const OF_CABLE: f64 = 5.0;
 /// On a sheet with a potential so many conductors that go on at another place are those of a circuit, where others are.
 const GOES_ON: usize = 4;
 /// The blade of a contact: how much shorter than the gap between the connections it is at most, how far from their line
@@ -671,8 +674,18 @@ fn joined_contacts(page: &Page, d: &Drawing, real: impl Fn(usize) -> bool) -> us
     }).count()
 }
 
+/// The sheet shows the terminals of a strip or the cores of cables in a table, each with the connection it leads to: `K3:24`.
+/// Its lines are those of the circuits once more, or stand for a whole cable.
+fn tells_connections(page: &Page) -> bool {
+    let place = |s: &str| s.split_once(':').is_some_and(|(device, pin)| {
+        let own = device.rsplit(['-', '=', '+']).next().unwrap_or(device);
+        own.starts_with(|c: char| c.is_ascii_uppercase()) && own.ends_with(|c: char| c.is_ascii_digit()) && own.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') && !pin.is_empty() && pin.chars().count() <= 4
+    });
+    page.texts.iter().filter(|t| place(t.text.trim())).count() >= CONNECTIONS
+}
+
 /// How many conductors lead from one connection with a number to another one: `13`, `2A` or `X1` beside the end, each such
-/// text at one end alone.
+/// text at one end alone. None beside the type of a cable with several cores.
 fn numbered(page: &Page, d: &Drawing, form: &HashSet<usize>) -> usize {
     let w = &d.wiring;
     let pins: Vec<(Point, usize)> = d.groups.iter().flat_map(|g| &g.pins).filter_map(|p| Some((p.at, w.net_of[p.wire?]))).filter(|p| shows(d, p.1) && !form.contains(&p.1)).collect();
@@ -689,7 +702,12 @@ fn numbered(page: &Page, d: &Drawing, form: &HashSet<usize>) -> usize {
             at.entry(*net).or_default().push(*p);
         }
     }
-    at.values().filter(|at| at.iter().any(|p| dist(*p, at[0]) > APART)).count()
+    let types: Vec<Rect> = page.texts.iter().filter(|t| crate::wires::cores_of_type(&t.text).is_some_and(|n| n > 1)).map(|t| t.bounds()).collect();
+    let cable = |n: usize| w.nets[n].wires.iter().map(|k| &w.wires[*k]).any(|l| {
+        let line = [l.a[0].min(l.b[0]), l.a[1].min(l.b[1]), l.a[0].max(l.b[0]), l.a[1].max(l.b[1])];
+        types.iter().any(|r| gap(line, *r) <= OF_CABLE)
+    });
+    at.iter().filter(|(n, at)| at.iter().any(|p| dist(*p, at[0]) > APART) && !cable(**n)).count()
 }
 
 /// Where each line begins that joins two symbols or more.
@@ -860,7 +878,7 @@ pub fn decide(doc: &Document, drawings: &mut [Option<Drawing>]) -> Vec<Kind> {
             Kind::Other
         } else if s.tables >= TABLES {
             if own { Kind::Unclear } else { Kind::Other }
-        } else if circuit || s.circuit_alone() || alone.contains(&p) && s.circuit_by_coils() || with_circuit.contains(&section) && (s.circuit_beside() || numbered(p) >= NUMBERED) || !circuits.is_empty() && s.references >= GOES_ON && s.potential {
+        } else if circuit || s.circuit_alone() || alone.contains(&p) && s.circuit_by_coils() || with_circuit.contains(&section) && (s.circuit_beside() || !(s.tables > 0 && tells_connections(&doc.pages[p])) && numbered(p) >= NUMBERED) || !circuits.is_empty() && s.references >= GOES_ON && s.potential {
             Kind::Circuit
         } else if s.circuit(true) || own && alone.contains(&p) {
             Kind::Unclear
