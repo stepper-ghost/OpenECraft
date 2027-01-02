@@ -30,6 +30,9 @@ const BESIDE: f64 = 2.0;
 const SMALL: f64 = 6.0;
 const THIN: f64 = 2.0;
 const PLUG: f64 = 4.0;
+/// How far the places of tags differ that are at one, and how many show it.
+const PLACE: f64 = 1.0;
+const SHOWN: usize = 3;
 const CORNER: f64 = 0.1;
 /// A text above or below the row by more than this stands over its symbol in part, or the symbol is only a part of what the
 /// text is beside.
@@ -234,14 +237,45 @@ impl Row<'_> {
         })
     }
 
+    /// Where each text is above, below or in a symbol, or at the height of one of a column: the tags of these, if they are
+    /// several and all at one place.
+    fn over(&self, at: &BTreeMap<usize, &Label>) -> Option<Vec<Given>> {
+        let (k, n) = (self.k, self.row.len());
+        let off = |i: usize, l: &Label| middle(l.frame)[k] - middle(self.frame(i))[k];
+        let nearest = |l: &Label| (0..n).min_by(|a, b| off(*a, l).abs().total_cmp(&off(*b, l).abs())).unwrap_or(0);
+        let own: Vec<(usize, &Label)> = at.values().map(|l| (nearest(l), *l)).collect();
+        if own.iter().any(|(i, l)| off(*i, l).abs() > ((self.frame(*i)[k + 2] - self.frame(*i)[k]) / 2.0).max(1.0)) {
+            return None;
+        }
+        let spread = |of: &dyn Fn(usize, &Label) -> f64| {
+            let (least, most) = own.iter().map(|(i, l)| of(*i, l)).fold((f64::INFINITY, f64::NEG_INFINITY), |m, v| (m.0.min(v), m.1.max(v)));
+            most - least
+        };
+        let even = spread(&off).min(spread(&|i, l| l.frame[k] - self.frame(i)[k])) <= PLACE;
+        let once = own.iter().map(|o| o.0).collect::<BTreeSet<_>>().len() == own.len();
+        // A box with the name of the device a conductor leads to, and the contacts in a device.
+        let named = own.iter().any(|(i, l)| {
+            let (r, t) = (self.frame(*i), l.frame);
+            self.d.groups[self.row[*i]].pins.len() == 1 && (size(r) <= SMALL || (0..2).all(|k| (r[k]..=r[k + 2]).contains(&middle(t)[k])))
+        });
+        let clear = own.len() >= SHOWN && even && once && !named;
+        Some(if clear { own.iter().filter_map(|(i, l)| Some(Given { group: self.row[*i], block: l.block?, not: None })).collect() } else { Vec::new() })
+    }
+
     fn read(&self, all: &[Label]) -> Vec<Given> {
+        let given = self.sided(all);
+        let fit = |g: &Given| all.iter().filter(|l| l.block == Some(g.block)).all(|l| fits(self.page, self.d, g.group, l));
+        if given.iter().all(fit) { given } else { Vec::new() }
+    }
+
+    /// The tags at one side of the symbols.
+    fn sided(&self, all: &[Label]) -> Vec<Given> {
         let (n, k) = (self.row.len(), self.k);
         let Some(mut at) = self.line(all) else { return Vec::new() };
         let inner: Vec<&Label> = at.iter().filter(|a| (1..n).contains(a.0)).map(|a| *a.1).collect();
         let Some(&like) = inner.first().filter(|l| l.block.is_some()) else { return Vec::new() };
-        // Each text above or below its symbol.
-        if at.values().all(|l| (0..n).any(|i| (middle(l.frame)[k] - middle(self.frame(i))[k]).abs() <= ((self.frame(i)[k + 2] - self.frame(i)[k]) / 2.0).max(1.0))) {
-            return Vec::new();
+        if let Some(own) = self.over(&at) {
+            return own;
         }
         if !at.contains_key(&0) && !at.contains_key(&n) && inner.len() > 1 {
             match (self.end(all, like, false), self.end(all, like, true)) {
@@ -264,18 +298,24 @@ impl Row<'_> {
             let (own, other) = if after { (i - 1, *i) } else { (*i, i.wrapping_sub(1)) };
             Some(Given { group: self.row[own], block: l.block?, not: self.row.get(other).copied() })
         });
-        let given: Vec<Given> = given.collect();
-        let fit = |g: &Given| all.iter().filter(|l| l.block == Some(g.block)).all(|l| fits(self.page, self.d, g.group, l));
-        if given.iter().all(fit) { given } else { Vec::new() }
+        given.collect()
     }
+}
+
+fn size(r: Rect) -> f64 {
+    (r[2] - r[0]).max(r[3] - r[1])
+}
+
+/// The symbols that may have a tag of their own, and all without the frame of a sheet.
+fn devices(page: &Page, d: &Drawing, groups: &[usize]) -> (Vec<usize>, Vec<usize>) {
+    let near: Vec<usize> = groups.iter().copied().filter(|g| size(d.groups[*g].frame) < 0.5 * page.width.max(page.height)).collect();
+    let terminal = |g: usize| size(d.groups[g].frame) <= SMALL && crate::terminals::is_circle(page, &d.groups[g]);
+    (near.iter().copied().filter(|g| !terminal(*g) && !is_end(page, d, *g)).collect(), near)
 }
 
 /// The tags of the symbols in lines where only one side explains them all.
 pub fn assign(page: &Page, d: &Drawing, groups: &[usize], blocks: &[Block]) -> Vec<Given> {
-    let size = |r: Rect| (r[2] - r[0]).max(r[3] - r[1]);
-    let terminal = |g: usize| size(d.groups[g].frame) <= SMALL && crate::terminals::is_circle(page, &d.groups[g]);
-    let devices: Vec<usize> = groups.iter().copied().filter(|g| !terminal(*g) && !is_end(page, d, *g) && size(d.groups[*g].frame) < 0.5 * page.width.max(page.height)).collect();
-    let near: Vec<usize> = groups.iter().copied().filter(|g| size(d.groups[*g].frame) < 0.5 * page.width.max(page.height)).collect();
+    let (devices, near) = devices(page, d, groups);
     let all = labels(page, d, &devices, blocks);
     let mut out: Vec<Given> = Vec::new();
     for k in [0, 1] {

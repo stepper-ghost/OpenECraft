@@ -44,8 +44,11 @@ fn a_gap_in_the_row_does_not_move_the_tags_behind_it() {
 }
 
 #[test]
-fn tags_above_their_symbols_and_those_of_the_next_row_are_left() {
-    assert!(read(&ROW, &[("-M1", [97.0, 96.0]), ("-M2", [118.0, 96.0]), ("-M3", [138.0, 96.0])]).is_empty());
+fn tags_above_their_symbols_are_theirs_and_those_of_the_next_row_are_left() {
+    let below = |x: [f64; 3], y: f64| read(&ROW, &[("-M1", [x[0], y]), ("-M2", [x[1], y]), ("-M3", [x[2], y])]);
+    assert_eq!(below([97.0, 118.0, 138.0], 96.0), [(0, 0), (1, 1), (2, 2)]);
+    // Not at one place.
+    assert!(below([95.0, 118.0, 138.0], 96.0).is_empty());
     // The row below has the tags at its own height.
     let rows = [ROW[0], ROW[1], [100.0, 115.0], [121.0, 115.0]];
     assert_eq!(read(&rows, &[("-K1", [108.5, 118.0]), ("-K2", [129.5, 118.0])]), [(2, 0), (3, 1)]);
@@ -95,4 +98,20 @@ fn the_tag_of_a_terminal_below_a_column_does_not_end_it() {
     let blocks = tags(&[("-K1", [84.0, 50.0]), ("-K2", [84.0, 75.0]), ("-A1", [86.0, 96.5])]);
     let page = Page { width: 420.0, height: 297.0, ..Page::default() };
     assert!(assign(&page, &d, &[0, 1, 2], &blocks).is_empty());
+}
+
+#[test]
+fn boxes_with_the_name_of_another_device_and_contacts_in_a_device_get_no_tag() {
+    let row = [[100.0, 100.0], [100.0, 120.0], [100.0, 140.0]];
+    let page = Page { width: 420.0, height: 297.0, ..Page::default() };
+    let found = |d: &Drawing, x: f64| assign(&page, d, &[0, 1, 2], &tags(&[("-K1", [x, 100.3]), ("-K2", [x, 120.3]), ("-F3", [x, 140.3])])).len();
+    let mut d = drawing(&row);
+    assert_eq!((found(&d, 97.0), found(&d, 92.0)), (0, 3));
+    d.groups.iter_mut().for_each(|g| g.pins.push(g.pins[0].clone()));
+    assert_eq!(found(&d, 97.0), 3);
+    let mut d = drawing(&row);
+    for g in &mut d.groups {
+        (g.frame[2], g.frame[3]) = (g.frame[0] + 3.0, g.frame[1] + 3.0);
+    }
+    assert_eq!(found(&d, 92.0), 0);
 }
