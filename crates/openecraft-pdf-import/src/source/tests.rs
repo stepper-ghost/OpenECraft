@@ -1956,7 +1956,8 @@ fn conductors_at_the_stroke_that_closes_the_outline_of_a_device_stay_apart() {
 fn a_box_drawn_row_after_row_does_not_join_its_conductors() {
     // The first and the last row are strokes round a corner, those between have a stroke at each side; or the last row
     // has the closed box of another device below it. `more` is drawn on top.
-    let nets = |tag: &str, closed: bool, more: &dyn Fn(&mut Sheet)| {
+    let rows = [62.4, 67.2, 72.0, 76.8];
+    let nets = |tag: &str, closed: bool, more: &dyn Fn(&mut Sheet)| -> (usize, usize) {
         let mut s = circuit();
         let run = |s: &mut Sheet, points: &[(f64, f64)]| {
             for (k, (x, y)) in points.iter().enumerate() {
@@ -1975,7 +1976,6 @@ fn a_box_drawn_row_after_row_does_not_join_its_conductors() {
             run(&mut s, &[(244.4, 74.4), (244.4, 79.2), (230.0, 79.2), (230.0, 74.4)]);
         }
         s.text((232.0, 70.5), tag);
-        let rows = [62.4, 67.2, 72.0, 76.8];
         for y in rows {
             s.line((245.4, y), (244.4, y));
         }
@@ -1984,19 +1984,29 @@ fn a_box_drawn_row_after_row_does_not_join_its_conductors() {
         }
         more(&mut s);
         let doc = crate::document::read(&file(&[s], None)).unwrap();
-        let w = crate::symbols::recognise(&doc.pages[0]).wiring;
+        let found = crate::symbols::recognise(&doc.pages[0]);
+        let loops = found.findings.iter().filter(|f| f.text.contains("loop")).count();
+        let w = found.wiring;
         let net = |y: f64| (0..w.wires.len()).find(|k| crate::labels::from_line([270.0, y], w.wires[*k].a, w.wires[*k].b) < 0.1).map(|k| w.net_of[k]);
         let found: Vec<Option<usize>> = rows.into_iter().map(net).collect();
         assert!(found.iter().all(Option::is_some), "{found:?}");
-        found.iter().collect::<std::collections::BTreeSet<_>>().len()
+        (found.iter().collect::<std::collections::BTreeSet<_>>().len(), loops)
     };
-    assert_eq!(nets("-K7", false, &|_| ()), 4);
-    assert_eq!(nets("-K7", true, &|_| ()), 4);
+    // With the names of the connections inside it is a device, without them it may be a loop.
+    let named = |s: &mut Sheet| {
+        for (k, y) in rows.into_iter().enumerate() {
+            s.text((241.5, y + 1.0), &(k + 1).to_string());
+        }
+    };
+    for closed in [false, true] {
+        assert_eq!(nets("-K7", closed, &named), (4, 0));
+    }
+    assert_eq!(nets("-K7", false, &|_| ()), (4, 1));
     // Nothing is named in it, a dot, a conductor on from a corner, and one that leads in: these are conductors.
-    let joined = nets("", false, &|_| ());
+    let joined = nets("", false, &|_| ()).0;
     assert!(joined < 4);
     for more in [&(|s: &mut Sheet| { s.dot((244.4, 62.4)); }) as &dyn Fn(&mut Sheet), &|s| { s.line((230.0, 60.0), (210.0, 60.0)); }, &|s| { s.line((215.0, 62.0), (238.0, 62.0)); }] {
-        assert!(nets("-K7", false, more) < 4);
+        assert!(nets("-K7", false, more).0 < 4);
     }
 }
 

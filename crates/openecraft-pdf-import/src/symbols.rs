@@ -197,6 +197,8 @@ const BOX_SIDE: f64 = 2.0;
 type LinesAt = HashMap<(i64, i64), Vec<(usize, Point, Point)>>;
 /// Most pieces of an outline that are followed.
 const MOST_PIECES: usize = 400;
+/// How far inside the outline of a device the names of its connections begin at most.
+const NAME_INSIDE: f64 = 3.5;
 /// The shorter side of a box that may have partitions.
 const PARTED_BOX: f64 = 3.0;
 /// The sides of a box that do not quite meet: how far one may stop before the corner, about the width of a line, and how
@@ -2947,11 +2949,14 @@ impl Sheet<'_> {
     /// The outlines of devices made of strokes that CAD programs draw conductors with too, as the rows of a box drawn one
     /// after the other: from the corner of such a stroke lines in the same pen lead end to end round a rectangle with a
     /// text in it. Several conductors end at it from outside; none leads into it or on from a corner, and it has no dot.
-    fn outlines_in_strokes(&self, symbols: &mut Vec<Symbol>, w: &Wiring) -> bool {
+    /// Unless each of them has its name inside it may be a loop of conductors: where one ends at such an outline. `None`
+    /// without any outline.
+    fn outlines_in_strokes(&self, symbols: &mut Vec<Symbol>, w: &Wiring) -> Option<Vec<Point>> {
         let without = excluded(symbols);
         let dotted: HashSet<usize> = w.nodes.iter().filter(|n| n.kind == NodeKind::Dot).flat_map(|n| &n.wires).flat_map(|k| w.wires[*k].paths.iter().copied()).collect();
         let solid = |i: &usize| self.page.paths[*i].stroke.as_ref().is_some_and(|s| s.dash.is_empty()) && self.page.paths[*i].fill.is_none();
-        let free: BTreeSet<usize> = w.wires.iter().flat_map(|l| l.paths.iter().copied()).filter(|i| !without.contains(i) && !self.sure(*i) && solid(i)).collect();
+        // Also where the conductors at them are told apart already and only the device is missing.
+        let free: BTreeSet<usize> = self.paths.iter().filter(|(i, p)| !without.contains(i) && !self.sure(*i) && solid(i) && could_be_wire(p, self.widths)).map(|p| p.0).collect();
         let cell = |p: Point| ((p[0] / REACH).floor() as i64, (p[1] / REACH).floor() as i64);
         let mut from: LinesAt = HashMap::new();
         for i in free.iter().copied().chain(symbols.iter().flat_map(|s| s.paths.iter().copied()).filter(solid)) {
@@ -2960,15 +2965,15 @@ impl Sheet<'_> {
                 from.entry(cell(b)).or_default().push((i, b, a));
             }
         }
-        let mut found: Vec<(usize, Rect)> = free.iter().filter_map(|i| Some((*i, self.round_from(*i, &from)?))).filter(|f| {
-            let inside = |t: &crate::page::Text| !t.text.trim().is_empty() && holds(f.1, crate::tags::middle(t.bounds()), -TOUCH);
-            f.1[2] - f.1[0] >= BOX_SIDE && f.1[3] - f.1[1] >= BOX_SIDE && self.box_sized(f.1) && self.page.texts.iter().any(inside)
+        let mut found: Vec<(Vec<usize>, Rect)> = free.iter().filter_map(|i| self.round_from(*i, &from)).filter(|(_, r)| {
+            let inside = |t: &crate::page::Text| !t.text.trim().is_empty() && holds(*r, crate::tags::middle(t.bounds()), -TOUCH);
+            r[2] - r[0] >= BOX_SIDE && r[3] - r[1] >= BOX_SIDE && self.box_sized(*r) && self.page.texts.iter().any(inside)
         }).collect();
         // Each once, whichever of its strokes it was found from.
         found.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
         found.dedup_by(|a, b| a.1.iter().zip(b.1).all(|(u, v)| (u - v).abs() <= TOUCH));
         if found.is_empty() {
-            return false;
+            return None;
         }
         let on = |r: Rect, p: Point| holds(r, p, TOUCH) && !holds(r, p, -TOUCH);
         let along = |r: Rect, (a, b): Stretch| on(r, a) && on(r, b) && on(r, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]);
@@ -2979,12 +2984,12 @@ impl Sheet<'_> {
             let round = places(0).flat_map(|x| [[x, r[1]], [x, r[3]]]).chain(places(1).flat_map(|y| [[r[0], y], [r[2], y]]));
             round.flat_map(|p| cells.at(p)).collect()
         }).collect();
-        let strokes: Vec<BTreeSet<usize>> = found.iter().zip(&near).map(|((i, r), near)| {
-            let same = |j: &usize| free.contains(j) && self.page.paths[*j].stroke == self.page.paths[*i].stroke && drawn(*r, *j);
-            near.iter().flat_map(|k| w.wires[*k].paths.iter().copied()).filter(same).collect()
+        let strokes: Vec<BTreeSet<usize>> = found.iter().zip(&near).map(|((round, r), near)| {
+            let same = |j: &usize| free.contains(j) && self.page.paths[*j].stroke == self.page.paths[round[0]].stroke && drawn(*r, *j);
+            near.iter().flat_map(|k| w.wires[*k].paths.iter().copied()).chain(round.iter().copied()).filter(same).collect()
         }).collect();
         let all: BTreeSet<usize> = strokes.iter().flatten().copied().collect();
-        let mut taken = HashSet::new();
+        let (mut taken, mut unsure) = (HashSet::new(), Vec::new());
         for (((_, r), near), own) in found.iter().zip(&near).zip(&strokes) {
             let r = *r;
             let corner = |p: Point| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]].into_iter().any(|c| dist(c, p) <= TOUCH);
@@ -2996,6 +3001,18 @@ impl Sheet<'_> {
             let tips: Vec<Point> = others().flat_map(|l| [(l.a, l.b), (l.b, l.a)]).filter(|(tip, far)| on(r, *tip) && !corner(*tip) && !holds(r, *far, TOUCH)).map(|e| e.0).collect();
             if leads_in || own.iter().any(|i| dotted.contains(i) || taken.contains(i)) || !tips.iter().any(|p| dist(*p, tips[0]) > 2.0 * TOUCH) {
                 continue;
+            }
+            // The text inside beside the end of a conductor.
+            let name = |p: &Point| {
+                let side = usize::from((p[0] - r[0]).abs().min((p[0] - r[2]).abs()) <= TOUCH);
+                self.page.texts.iter().enumerate().filter(|t| !t.1.text.trim().is_empty()).map(|(k, t)| (k, t.bounds())).filter(|(_, b)| holds(r, crate::tags::middle(*b), -TOUCH) && b[side] - TOUCH <= p[side] && p[side] <= b[side + 2] + TOUCH).map(|(k, b)| (k, (b[1 - side] - p[1 - side]).abs().min((b[3 - side] - p[1 - side]).abs()))).filter(|t| t.1 <= NAME_INSIDE).min_by(|a, b| a.1.total_cmp(&b.1)).map(|t| t.0)
+            };
+            let mut places = tips.clone();
+            places.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            places.dedup_by(|a, b| dist(*a, *b) <= TOUCH);
+            let names: BTreeSet<usize> = places.iter().filter_map(name).collect();
+            if names.len() < places.len() {
+                unsure.push(places[0]);
             }
             // What of the outline is a symbol already, with the strokes that lead to its conductors.
             let leads = |i: usize| only_line(&self.page.paths[i]).is_some_and(|(a, b)| on(r, a) != on(r, b) && !holds(r, a, -TOUCH) && !holds(r, b, -TOUCH));
@@ -3016,12 +3033,13 @@ impl Sheet<'_> {
             symbols.push(s);
         }
         symbols.retain(|s| !s.paths.is_empty());
-        !taken.is_empty()
+        (!taken.is_empty()).then_some(unsure)
     }
 
     /// The rectangle that lines lead round, each from the end of the one before, from the end of this stroke with a corner
-    /// back to its beginning. At each end the next one is the one that turns in, before the one that leads straight on.
-    fn round_from(&self, of: usize, from: &LinesAt) -> Option<Rect> {
+    /// back to its beginning, and their paths. At each end the next one is the one that turns in, before the one that
+    /// leads straight on.
+    fn round_from(&self, of: usize, from: &LinesAt) -> Option<(Vec<usize>, Rect)> {
         let p = &self.page.paths[of];
         let lines: Vec<Stretch> = p.segments.iter().map(is_line).collect::<Option<_>>()?;
         let way = |(a, b): Stretch| {
@@ -3044,21 +3062,23 @@ impl Sheet<'_> {
             return None;
         }
         let mut turns = ways.windows(2).filter(|v| turn(v[0], v[1]) != 0.0).count();
+        let mut round = vec![of];
         let mut points: Vec<Point> = lines.iter().flat_map(|l| [l.0, l.1]).collect();
         while dist(begin, at) > TOUCH {
             if turns > 4 || points.len() > MOST_PIECES {
                 return None;
             }
             let (x, y) = ((at[0] / REACH).floor() as i64, (at[1] / REACH).floor() as i64);
-            let next = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy))).filter_map(|c| from.get(&c)).flatten().filter(|l| dist(l.1, at) <= TOUCH && self.page.paths[l.0].stroke == p.stroke).filter_map(|l| Some((l.2, way((l.1, l.2))?))).filter(|l| !back(d, l.1) && turn(d, l.1) != -hand);
-            let (to, v) = next.min_by(|a, b| (turn(d, a.1) == 0.0).cmp(&(turn(d, b.1) == 0.0)).then(dist(a.0, at).total_cmp(&dist(b.0, at))))?;
+            let next = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy))).filter_map(|c| from.get(&c)).flatten().filter(|l| dist(l.1, at) <= TOUCH && self.page.paths[l.0].stroke == p.stroke).filter_map(|l| Some((l.2, way((l.1, l.2))?, l.0))).filter(|l| !back(d, l.1) && turn(d, l.1) != -hand);
+            let (to, v, i) = next.min_by(|a, b| (turn(d, a.1) == 0.0).cmp(&(turn(d, b.1) == 0.0)).then(dist(a.0, at).total_cmp(&dist(b.0, at))))?;
             turns += usize::from(turn(d, v) != 0.0);
             points.push(to);
+            round.push(i);
             (at, d) = (to, v);
         }
         turns += usize::from(turn(d, ways[0]) != 0.0);
         let r = points.iter().map(|p| [p[0], p[1], p[0], p[1]]).reduce(union)?;
-        (turns == 4 && !back(d, ways[0])).then_some(r)
+        (turns == 4 && !back(d, ways[0])).then_some((round, r))
     }
 
     /// The stroke that closes the outline of a symbol: lines of the symbol in the same pen lead from its one end to the
@@ -3894,7 +3914,8 @@ pub fn recognise(page: &Page) -> Drawing {
     if sheet.last_sides(&mut symbols, &w) {
         w = sheet.wires(&excluded(&symbols));
     }
-    if sheet.outlines_in_strokes(&mut symbols, &w) {
+    let loops = sheet.outlines_in_strokes(&mut symbols, &w);
+    if loops.is_some() {
         w = sheet.wires(&excluded(&symbols));
     }
     if sheet.closing_strokes(&mut symbols, &w) {
@@ -3905,7 +3926,8 @@ pub fn recognise(page: &Page) -> Drawing {
         symbols.extend(std::mem::take(&mut w.heaters).into_iter().map(|paths| Symbol { plain: paths.clone(), paths, ..Symbol::default() }));
         w = sheet.wires(&excluded(&symbols));
     }
-    let mut findings = Vec::new();
+    let loops = loops.into_iter().flatten();
+    let mut findings: Vec<Finding> = loops.map(|at| Finding { doubt: Doubt::Connection, at: at.map(r3), text: "Lines round a text may be the outline of a device or a loop of conductors; what ends there is not connected".to_string() }).collect();
     doubtful.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     doubtful.dedup();
     for r in doubtful {
