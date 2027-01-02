@@ -34,35 +34,74 @@ struct Card<'a> {
     addresses: BTreeMap<&'a str, Option<&'a str>>,
 }
 
-/// The cards with a column of addresses right below their tag.
-fn overviews<'a>(sheets: &BTreeMap<usize, Sheet<'a>>) -> Vec<Card<'a>> {
+/// The tag of a heading, also one written without its sign.
+fn heading(t: &Text) -> Option<&str> {
+    let bare = |s: &str| s.len() <= 5 && s.starts_with(|c: char| c.is_ascii_uppercase()) && s.trim_start_matches(|c: char| c.is_ascii_uppercase()).parse::<u32>().is_ok();
+    device_text(t).or_else(|| Some(t.text.trim()).filter(|s| bare(s)))
+}
+
+/// Addresses one below the other on a sheet, with the next tag at the left above them and none at their height.
+struct Column<'a> {
+    page: usize,
+    short: &'a str,
+    frame: Rect,
+    addresses: Vec<(&'a str, Rect)>,
+}
+
+fn columns<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, tag: fn(&Text) -> Option<&str>) -> Vec<Column<'a>> {
     let mut out = Vec::new();
     for (p, sheet) in sheets {
         let level = || sheet.page.texts.iter().filter(|t| t.angle.abs() < 0.5);
         let mut left: Vec<(&str, Rect)> = level().filter_map(|t| Some((address(&t.text)?, t.bounds()))).collect();
         left.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
+        let tags: Vec<(&str, Rect)> = level().filter_map(|t| Some((tag(t)?, t.bounds()))).collect();
         while let Some(&(_, top)) = left.first() {
-            let (column, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|a| (a.1[0] - top[0]).abs() <= ROW);
+            let (addresses, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|a| (a.1[0] - top[0]).abs() <= ROW);
             left = rest;
-            let all: BTreeSet<&str> = column.iter().map(|a| a.0).collect();
-            if all.len() < COLUMN || all.len() < column.len() {
-                continue;
+            let tags = || tags.iter().filter(|(_, r)| r[0] <= top[0]);
+            let Some(&(short, frame)) = tags().filter(|t| t.1[3] <= top[1]).max_by(|a, b| a.1[0].total_cmp(&b.1[0]).then(a.1[1].total_cmp(&b.1[1]))) else { continue };
+            if !tags().any(|t| t.1[0] >= frame[0] - ROW && t.1 != frame) {
+                out.push(Column { page: *p, short, frame, addresses });
             }
-            // The next tag at the left above the column, and none at the height of its addresses.
-            let tags: Vec<(&str, Rect)> = level().filter_map(|t| Some((device_text(t)?, t.bounds()))).filter(|(_, r)| r[0] <= top[0]).collect();
-            let Some(&(short, frame)) = tags.iter().filter(|t| t.1[3] <= top[1]).max_by(|a, b| a.1[0].total_cmp(&b.1[0]).then(a.1[1].total_cmp(&b.1[1]))) else { continue };
-            if tags.iter().any(|t| t.1[0] >= frame[0] - ROW && t.1 != frame) || crate::tags::is_connector(short) {
-                continue;
-            }
-            let number = |r: Rect| {
-                let digits = |t: &&Text| !t.text.trim().is_empty() && t.text.trim().len() <= 3 && t.text.trim().bytes().all(|b| b.is_ascii_digit());
-                let beside = level().filter(digits).map(|t| (t.text.trim(), t.bounds())).filter(|(_, n)| (0.0..=NUMBER).contains(&(n[0] - r[2])) && (middle(*n)[1] - middle(r)[1]).abs() <= NUMBER_ROW);
-                let mut beside: Vec<(f64, &str)> = beside.map(|(s, n)| ((middle(n)[1] - middle(r)[1]).abs(), s)).collect();
-                beside.sort_by(|a, b| a.0.total_cmp(&b.0));
-                beside.first().filter(|n| beside.get(1).is_none_or(|m| m.0 > n.0 + ROW)).map(|n| n.1)
-            };
-            out.push(Card { page: *p, short, frame, addresses: column.iter().map(|a| (a.0, number(a.1))).collect() });
         }
+    }
+    out
+}
+
+/// The letter and the byte of an address, and its bit.
+fn byte(address: &str) -> (&str, &str) {
+    address.split_once('.').unwrap_or((address, ""))
+}
+
+/// The addresses of each letter follow one another without a gap.
+fn consecutive(addresses: &BTreeSet<&str>) -> bool {
+    let mut of: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
+    for a in addresses {
+        let (front, bit) = byte(a);
+        let at = front.find(|c: char| c.is_ascii_digit()).unwrap_or(front.len());
+        let (Ok(byte), Ok(bit)) = (front[at..].parse::<u32>(), bit.parse::<u32>()) else { return false };
+        of.entry(&front[..at]).or_default().insert(8 * byte + bit);
+    }
+    of.values().all(|all| all.first().zip(all.last()).is_some_and(|(a, b)| (b - a) as usize + 1 == all.len()))
+}
+
+/// The cards with a column of addresses right below their tag.
+fn overviews<'a>(sheets: &BTreeMap<usize, Sheet<'a>>) -> Vec<Card<'a>> {
+    let mut out = Vec::new();
+    for Column { page, short, frame, addresses: column } in columns(sheets, device_text) {
+        let level = || sheets[&page].page.texts.iter().filter(|t| t.angle.abs() < 0.5);
+        let all: BTreeSet<&str> = column.iter().map(|a| a.0).collect();
+        if all.len() < COLUMN || all.len() < column.len() || !consecutive(&all) || crate::tags::is_connector(short) {
+            continue;
+        }
+        let number = |r: Rect| {
+            let digits = |t: &&Text| !t.text.trim().is_empty() && t.text.trim().len() <= 3 && t.text.trim().bytes().all(|b| b.is_ascii_digit());
+            let beside = level().filter(digits).map(|t| (t.text.trim(), t.bounds())).filter(|(_, n)| (0.0..=NUMBER).contains(&(n[0] - r[2])) && (middle(*n)[1] - middle(r)[1]).abs() <= NUMBER_ROW);
+            let mut beside: Vec<(f64, &str)> = beside.map(|(s, n)| ((middle(n)[1] - middle(r)[1]).abs(), s)).collect();
+            beside.sort_by(|a, b| a.0.total_cmp(&b.0));
+            beside.first().filter(|n| beside.get(1).is_none_or(|m| m.0 > n.0 + ROW)).map(|n| n.1)
+        };
+        out.push(Card { page, short, frame, addresses: column.iter().map(|a| (a.0, number(a.1))).collect() });
     }
     out
 }
@@ -111,6 +150,18 @@ pub(super) fn cards<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, pages: &[Shown], kn
     if cards.is_empty() {
         return Vec::new();
     }
+    // A plant with a column of addresses has a controller itself. What stands below a tag in a third plant, in however short
+    // a column, is an address of that one too.
+    let (mut controlled, mut below): (BTreeSet<&str>, BTreeMap<&str, BTreeSet<&str>>) = Default::default();
+    for c in columns(sheets, heading) {
+        let function = sheets[&c.page].function.as_str();
+        if c.addresses.len() >= COLUMN {
+            controlled.insert(function);
+        }
+        for a in c.addresses {
+            below.entry(a.0).or_default().insert(function);
+        }
+    }
     let single = |name: &str| -> Option<usize> {
         let mut of = cards.iter().enumerate().filter(|c| c.1.addresses.contains_key(name));
         of.next().filter(|_| of.next().is_none()).map(|c| c.0)
@@ -146,12 +197,26 @@ pub(super) fn cards<'a>(sheets: &BTreeMap<usize, Sheet<'a>>, pages: &[Shown], kn
             parts.entry((&sheet.function, m.short)).or_default().push(Part { page: *p, frame: m.frame, addresses, numbered, card });
         }
     }
+    // The plants that draw a card of this short tag with an address.
+    let mut claims: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+    for ((function, short), all) in &parts {
+        for a in all.iter().flat_map(|a| &a.addresses) {
+            claims.entry((*short, a.0)).or_default().insert(*function);
+        }
+    }
     let mut out = Vec::new();
     for ((function, short), all) in parts {
         let Some(card) = all.first().and_then(|a| a.card).map(|c| &cards[c]).filter(|_| all.iter().all(|a| a.card == all[0].card)) else { continue };
         let main = &sheets[&card.page];
         let texts: BTreeSet<(usize, usize)> = all.iter().flat_map(|a| a.addresses.iter().map(|t| (a.page, t.1))).collect();
         let addresses: BTreeSet<&str> = all.iter().flat_map(|a| &a.addresses).map(|a| a.0).collect();
+        // No other plant has one of the addresses, and no other card a byte of one that has several.
+        let elsewhere = |of: Option<&BTreeSet<&str>>| of.is_some_and(|all| all.iter().any(|f| !f.is_empty() && *f != function && *f != main.function));
+        let bytes = |c: &Card<'a>| c.addresses.keys().map(|a| byte(a).0).collect::<BTreeSet<_>>();
+        let shared = || bytes(card).len() > 1 && cards.iter().filter(|c| c.short != card.short).any(|c| addresses.iter().any(|a| bytes(c).contains(byte(a).0)));
+        if controlled.contains(function) || shared() || addresses.iter().any(|a| elsewhere(below.get(a)) || elsewhere(claims.get(&(short, *a)))) {
+            continue;
+        }
         // Each address is of one connection.
         let once = addresses.len() == texts.len();
         let written = || sheets.values().flat_map(|s| &s.page.texts).any(|t| of_plant(&t.text, function, short));

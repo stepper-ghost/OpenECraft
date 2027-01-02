@@ -95,3 +95,61 @@ fn symbols_read_at_the_tag_beside_their_own_change_nothing() {
     let main = overview("=S2", "-A3", "E2");
     assert_eq!(read_with(vec![sheet(&["E2.0", "E2.1", "E2.2"], &[]), main], shift), [OTHER; 3]);
 }
+
+/// A sheet with `tag` and these addresses one below the other.
+fn column(function: &str, tag: &str, addresses: &[&str]) -> Page {
+    let mut texts = vec![(tag, 37.0, 29.0)];
+    texts.extend(addresses.iter().enumerate().map(|(k, a)| (*a, 88.0, 82.0 + 8.0 * k as f64)));
+    page(function, "7", &texts)
+}
+
+#[test]
+fn an_address_below_a_tag_of_a_third_plant_is_of_two_controllers() {
+    let all = |third: Page| read(vec![sheet(&["E2.0", "E2.1"], &[]), overview("=S2", "-A3", "E2"), third]);
+    // A short card, the same under another tag, and one without its sign.
+    for tag in ["-A3", "-A9", "A3"] {
+        assert_eq!(all(column("=S3", tag, &["E2.0", "E2.1", "E2.2"])), [OWN; 2], "{tag}");
+        assert_eq!(all(column("=S3", tag, &["E2.1"])), [OWN; 2], "{tag}");
+    }
+    // Other addresses, a list with a tag in each row, and the plant of the overview once more.
+    assert_eq!(all(column("=S3", "-A3", &["E6.0", "E6.1", "E6.2"])), [OTHER; 2]);
+    assert_eq!(all(page("=S3", "7", &[("-A3", 37.0, 29.0), ("-A3", 37.0, 82.0), ("E2.0", 88.0, 82.0)])), [OTHER; 2]);
+    assert_eq!(all(column("=S2", "-K9", &["E2.0"])), [OTHER; 2]);
+}
+
+#[test]
+fn two_plants_that_draw_one_address_have_a_controller_each() {
+    let drawn = |function: &str, addresses: &[&str]| {
+        let mut p = sheet(addresses, &[]);
+        p.texts.iter_mut().filter(|t| t.text == "=S1").for_each(|t| t.text = function.into());
+        p
+    };
+    let main = || overview("=S2", "-A3", "E2");
+    assert_eq!(read(vec![drawn("=S1", &["E2.0", "E2.1"]), drawn("=S3", &["E2.0", "E2.5"]), main()]), [OWN; 2]);
+    assert_eq!(read(vec![drawn("=S1", &["E2.0", "E2.1"]), drawn("=S3", &["E2.4", "E2.5"]), main()]), [OTHER; 2]);
+    assert_eq!(read_with(vec![drawn("=S1", &["E2.4"]), drawn("=S3", &["E2.4"]), main()], named(&[&["5"]])), [OWN]);
+}
+
+#[test]
+fn a_plant_with_an_overview_keeps_its_cards() {
+    let all = |own: Page| read(vec![sheet(&["E2.0", "E2.1"], &[]), overview("=S2", "-A3", "E2"), own]);
+    assert_eq!(all(overview("=S1", "-A4", "E4")), [OWN; 2]);
+    assert_eq!(all(overview("=S1", "A3", "E2")), [OWN; 2]);
+    assert_eq!(all(overview("=S1", "A4", "E4")), [OWN; 2]);
+    assert_eq!(all(overview("=S3", "-A4", "E4")), [OTHER; 2]);
+}
+
+#[test]
+fn a_card_has_addresses_without_a_gap_and_bytes_of_its_own() {
+    let bits = |bytes: &[&str]| -> Vec<String> { bytes.iter().flat_map(|b| (0..8).map(move |k| format!("{b}.{k}"))).collect() };
+    let all = |addresses: &[String], more: Vec<Page>| {
+        let of: Vec<&str> = addresses.iter().map(String::as_str).collect();
+        read([vec![sheet(&["E2.0", "E2.1"], &[]), column("=S2", "-A3", &of)], more].concat())
+    };
+    assert_eq!(all(&bits(&["E2", "E3"]), Vec::new()), [OTHER; 2]);
+    assert_eq!(all(&bits(&["E2", "A2"]), Vec::new()), [OTHER; 2]);
+    assert_eq!(all(&bits(&["E2", "E7"]), Vec::new()), [OWN; 2]);
+    // The byte stands at another card as well; two halves of a byte are two cards.
+    assert_eq!(all(&bits(&["E2", "E3"]), vec![column("=S2", "-A8", &["E2.4", "E2.5", "E2.6", "E2.7"])]), [OWN; 2]);
+    assert_eq!(all(&bits(&["E2"])[..4], vec![column("=S2", "-A8", &["E2.4", "E2.5", "E2.6", "E2.7"])]), [OTHER; 2]);
+}
